@@ -43,15 +43,7 @@ private fun run(discoveryDirectory: File, configurationDirectory: File, globalFi
     println(trialFile)
     println(requirementsFile)
     println(inventoryFile)
-    if (globalFile == null) {
-        System.err.println("warning: no ${FileNames.GLOBAL} given; ${FileNames.EFFECTIVE} not written")
-        return
-    }
-    val effectiveFile = configuration.effective(globalFile, inventoryFile, notes = installed.notes)
-    println(effectiveFile)
-    val effective = configuration.readEffective(effectiveFile)
-    effective.warnings.forEach { System.err.println("warning: $it") }
-    effective.skipped.forEach { System.err.println("skipped: $it") }
+    printEffective(configuration, globalFile, inventoryFile, factsFile = null, notes = installed.notes)
 }
 
 private fun reused(discovery: Discovery): ReusedRun? = when (val found = discovery.reusable()) {

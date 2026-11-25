@@ -17,13 +17,5 @@ fun main(arguments: Array<String>) = command(arguments,
     val configuration = Configuration(configurationDirectory.apply { mkdirs() })
     val inventoryFile = configuration.inventory(captureFile, trialFile)
     println(inventoryFile)
-    if (globalFile == null) {
-        System.err.println("warning: no ${FileNames.GLOBAL} given; ${FileNames.EFFECTIVE} not written")
-        return@command
-    }
-    val effectiveFile = configuration.effective(globalFile, inventoryFile, factsFile, notes = emptyList())
-    println(effectiveFile)
-    val effective = configuration.readEffective(effectiveFile)
-    effective.warnings.forEach { System.err.println("warning: $it") }
-    effective.skipped.forEach { System.err.println("skipped: $it") }
+    printEffective(configuration, globalFile, inventoryFile, factsFile, notes = emptyList())
 }
