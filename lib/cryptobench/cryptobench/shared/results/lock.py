@@ -46,23 +46,16 @@ class DeviceLock:
 
     @staticmethod
     def holder(lock: Path) -> str | None:
-        """The pid of another process holding lock, else None; a missing file or a dead pid is free without any flock, so a run starting
-        then is never refused."""
+        """The live pid named in lock when another process wrote it, else None; reads only, never flocks, so it cannot refuse a run."""
         try:
             fd = os.open(lock, os.O_RDONLY)
         except FileNotFoundError:
             return None
         try:
             owner = _owner(fd)
-            if lock.resolve() in _HELD or not _alive(owner):
-                return None
-            try:
-                fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
-            except BlockingIOError:
-                return owner
-            return None
         finally:
             os.close(fd)
+        return None if lock.resolve() in _HELD or not _alive(owner) else owner
 
     def release(self) -> None:
         if not self.held:
