@@ -121,7 +121,8 @@ Why: a phone's power controller starts capping CPU frequency once skin reaches a
 | samples | `iterations` (10) per case, as `-e cryptobench.pass warmup`: no energy capture |
 | output | deleted on the device right after; never pulled, never converted, never in `benchmark.json` |
 | printed | `warm-up:   <n> cases x <i> samples in <s>s, a pre-flight check, not measured; skin <sensor> <c> C before, <c> C after; CPU <c> C before, <c> C after`, unavailable sides as per pass |
-| failure | `warning: WARM-UP FAILED, measuring anyway: <reason>`; the app is force-stopped and the session goes on |
+| failure | `warning: warmup_failed: <reason>; measuring anyway`, in the manifest's `problems`; the app is force-stopped and the session goes on |
+| skipped | `warning: warmup_skipped: run.warmup.jobs select no planned case[ that prepares]; measuring without a warm-up`, or `warning: warmup_skipped: temperature_unreadable; measuring without a warm-up` when the gate cannot read the temperature; in the manifest's `problems` |
 | off | `iterations: 0` |
 | cost | one process: about 2 s of start, the plan's preparation, and about 1 s per case at 10 samples |
 

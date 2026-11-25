@@ -413,11 +413,18 @@ def test_the_warm_up_runs_once_before_the_first_pass_and_never_reaches_the_resul
     assert names == ["measure[a]", "measure[b]"]
 
 
-def test_a_failed_warm_up_costs_the_run_nothing(tmp_path, monkeypatch):
+def test_a_failed_warm_up_is_a_recorded_problem_and_costs_the_run_no_case(tmp_path, monkeypatch):
     phone, _files, problems, results = measured(tmp_path, monkeypatch, {"warmup": {"iterations": 5, "jobs": [], "cases": 3}},
                                                 cases=("a", "b"), crash=("a,b",))
-    assert problems == []
+    assert problems == ["warmup_failed: INSTRUMENTATION_RESULT: shortMsg=Process crashed.; measuring anyway"]
     assert len(json.loads((results / "benchmark/benchmark.json").read_text())["cases"]) == 2
+
+
+def test_a_warm_up_whose_jobs_select_nothing_is_a_recorded_problem(tmp_path, monkeypatch):
+    nothing = {"provider": "P", "type": "Cipher", "name": "none"}
+    phone, _files, problems, _results = measured(tmp_path, monkeypatch, {"warmup": {"iterations": 5, "jobs": [nothing], "cases": 3}}, cases=("a", "b"))
+    assert not [args for args in phone.arguments if "warmup" in args]
+    assert problems == ["warmup_skipped: run.warmup.jobs select no planned case; measuring without a warm-up"]
 
 
 def test_the_cool_down_sleeps_between_cases_never_before_the_first(tmp_path, monkeypatch):

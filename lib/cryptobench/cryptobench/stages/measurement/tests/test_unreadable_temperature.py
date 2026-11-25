@@ -18,9 +18,10 @@ class NoDevice:
 
 
 def test_the_warm_up_is_skipped_when_the_temperature_cannot_be_read(capsys):
-    gate = Unreadable()
+    gate, problems = Unreadable(), []
     document = {"run": {"warmup": {"iterations": 5, "jobs": [], "cases": 3}}}
-    assert warmup.run(NoDevice(), "CryptoBenchmark", [], ["a", "b"], [], document, gate, dict) == []
+    assert warmup.run(NoDevice(), "CryptoBenchmark", [], ["a", "b"], [], document, gate, dict, problems) == []
     assert gate.held == ["warm-up"]
-    assert "WARM-UP SKIPPED: temperature_unreadable" in capsys.readouterr().out
+    line = "warmup_skipped: temperature_unreadable; measuring without a warm-up"
+    assert f"warning: {line}" in capsys.readouterr().out and problems == [line]
 

@@ -40,8 +40,8 @@ def off(document):
     return False
 
 
-def run(device, test_class, arguments, planned, cases, document, gate, skipped):
-    """One process over the chosen cases; a failure warns and the session goes on. skipped(): the device's final skips by case id
+def run(device, test_class, arguments, planned, cases, document, gate, skipped, problems):
+    """One process over the chosen cases; a failure warns into problems and the session goes on. skipped(): the device's final skips by case id
     (skips.py); a chosen case among them is left out and the choice made again. Returns the cases it warmed."""
     if off(document):
         return []
@@ -50,17 +50,18 @@ def run(device, test_class, arguments, planned, cases, document, gate, skipped):
     while True:
         selected = chosen([case for case in planned if case not in left_out], cases, jobs, count)
         if not selected:
-            warn("WARM-UP SKIPPED: run.warmup.jobs select no planned case" + (" that prepares" if left_out else "") + "; measuring without a warm-up")
+            warn("warmup_skipped: run.warmup.jobs select no planned case" + (" that prepares" if left_out else "") + "; measuring without a warm-up",
+                 problems)
             return []
-        warmed = once(device, test_class, arguments, selected, iterations, gate, left_out, skipped)
+        warmed = once(device, test_class, arguments, selected, iterations, gate, left_out, skipped, problems)
         if warmed is not None:
             return warmed
 
 
-def once(device, test_class, arguments, selected, iterations, gate, left_out, skipped):
+def once(device, test_class, arguments, selected, iterations, gate, left_out, skipped, problems):
     """The warmed cases; [] after a failure; None when every chosen case was a final skip, now in left_out."""
     if not gate.hold("warm-up"):
-        warn("WARM-UP SKIPPED: temperature_unreadable; measuring without a warm-up")
+        warn("warmup_skipped: temperature_unreadable; measuring without a warm-up", problems)
         return []
     before, started = thermal.read(device), time.monotonic()
     named = ("-e", case_isolation.CASE_ARGUMENT, ",".join(selected), "-e", passes.PASS_ARGUMENT, WARMUP_PASS, "-e", passes.SAMPLES_ARGUMENT, str(iterations))
@@ -83,7 +84,7 @@ def once(device, test_class, arguments, selected, iterations, gate, left_out, sk
     left_out.update(found)
     counted = COUNTED.search(output)
     if failed and not (found and counted and int(counted.group(2)) == len(found)):
-        warn("WARM-UP FAILED, measuring anyway: " + one_line(failed, 300))
+        warn(f"warmup_failed: {one_line(failed, 300)}; measuring anyway", problems)
         return []
     warmed = [case for case in selected if case not in found]
     if not warmed:

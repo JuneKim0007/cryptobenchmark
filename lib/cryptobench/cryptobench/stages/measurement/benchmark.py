@@ -200,7 +200,7 @@ def warm_up(run, document, preparation):
     pull_plan(run.device, preparation)
     cases = read_yaml(paths.Preparation(preparation).prepared).get("cases") or []
     warmup.run(run.device, "CryptoBenchmark", arguments, planned, cases, document, run.gate.session("warm-up"),
-               lambda: run.reconnect.retried(lambda: device_skips(run.device, preparation), "the skip record read"))
+               lambda: run.reconnect.retried(lambda: device_skips(run.device, preparation), "the skip record read"), run.problems)
 
 
 def host_cases(options, document, capture, trial, effective, benchmark, preparation, files, problems, measured_blocks, order):
