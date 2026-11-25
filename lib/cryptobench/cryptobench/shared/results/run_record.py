@@ -40,7 +40,7 @@ FLAGS = {
     "harness": (NOT_DATA, "checks scopes, measures nothing"),
     "interop": (NOT_DATA, "checks pairs, measures nothing"),
     "session": (NOT_DATA, "each worker's run has its own record"),
-    "energy_python": (NOT_DATA, "the interpreter reads the energy trace; its packages are pinned by energy/requirements.txt"),
+    "energy_python": (NOT_DATA, "the interpreter reads the energy trace; energy/requirements.txt pins pyyaml, not perfetto"),
     "reconnect_wait_minutes": (NOT_DATA, "how long a lost device is waited for, not what is measured"),
     "reconnect_poll_seconds": (NOT_DATA, "how long a lost device is waited for, not what is measured"),
     "stacktrace": (NOT_DATA, "what a failure prints"),

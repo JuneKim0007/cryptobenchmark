@@ -134,7 +134,7 @@ apps/benchmark-runner/energy/manafa_session.py : the process holding one EManafa
 apps/benchmark-runner/energy/preflight.py : idle and busy traces to energy.yaml; the end idle reading into it
 apps/benchmark-runner/energy/rails/ : cumulative counter arithmetic; trace queries for rails, markers, timed phases, clock offset; the summed and excluded rails by the excluded.yaml catalog
 apps/benchmark-runner/energy/requirements-manafa.txt : manafa, pinned; optional
-apps/benchmark-runner/energy/requirements.txt : perfetto, pyyaml
+apps/benchmark-runner/energy/requirements.txt : perfetto (unpinned), pyyaml (pinned)
 apps/benchmark-runner/energy/tests/ : capture, counters, window, preflight, judge, rail selection and source tests; a fake manafa; recorded rails output; a real busy trace cut to its rails
 lib/cryptobench/cryptobench/stages/measurement/energy/session.py : starts, stops and pulls Perfetto sessions on the device
 lib/cryptobench/cryptobench/stages/measurement/energy/sources/ : one adapter per energy.source on the host; how the host runs apps/benchmark-runner/energy

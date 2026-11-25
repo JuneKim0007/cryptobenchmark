@@ -1,2 +1,2 @@
 perfetto
-pyyaml
+pyyaml==6.0.3
