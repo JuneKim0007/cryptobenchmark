@@ -1,4 +1,4 @@
-"""Which devices adb sees: each transport classified ready or not with its fix, keyed by ro.serialno or emulator:<avd>; an id that cannot be
+"""Which devices adb sees: each transport classified ready or not with its fix, keyed by emulator:<avd> or ro.serialno; an id that cannot be
 trusted keeps the transport serial and an unstable_id note."""
 from __future__ import annotations
 
@@ -6,7 +6,10 @@ import collections
 import dataclasses
 import re
 
+from cryptobench.shared import paths
 from cryptobench.shared.device.adb import call_error
+from cryptobench.shared.device.timeouts import StepTimeout
+from cryptobench.shared.results.lock import DeviceLock
 
 READY = "device"
 PHYSICAL, EMULATOR = "physical", "emulator"
@@ -46,6 +49,16 @@ FEATURES = ("shell", "pm", "list", "features")
 
 
 @dataclasses.dataclass(frozen=True)
+class Features:
+    flags: frozenset[str] = frozenset()
+    # why the flags were not read; the row's form is then None with a form_unknown note
+    unread: str | None = None
+
+
+NOT_READ = Features(unread="the transport is not ready")
+
+
+@dataclasses.dataclass(frozen=True)
 class DeviceRow:
     key: str
     transport: str
@@ -59,7 +72,7 @@ class DeviceRow:
     reason: str | None = None
     # unstable_id: the key is the transport serial, so nothing resumes on it
     note: str | None = None
-    # form_unknown: `pm list features` gave no flags, so form is None
+    # form_unknown: `pm list features` was not read, so form is None
     form_note: str | None = None
 
     @property
@@ -85,7 +98,7 @@ def properties(getprop: str) -> dict[str, str]:
     return dict(m.groups() for m in map(GETPROP.match, getprop.splitlines()) if m)
 
 
-def features(listing: str) -> set[str]:
+def flag_names(listing: str) -> set[str]:
     return {line.strip().removeprefix("feature:").split("=", 1)[0] for line in listing.splitlines() if line.strip().startswith("feature:")}
 
 
@@ -106,8 +119,8 @@ def connection(serial: str, fields: dict[str, str], kind: str | None) -> str:
     return "usb" if "usb" in fields else "unknown"
 
 
-def classify(serial: str, state: str, fields: dict[str, str], props: dict[str, str] | None, flags: set[str] | str) -> DeviceRow:
-    """One transport as a row; props is its getprop dump, None when adb could not read it; flags its feature flags, or why there are none."""
+def classify(serial: str, state: str, fields: dict[str, str], props: dict[str, str] | None, features: Features) -> DeviceRow:
+    """One transport as a row; props is its getprop dump, None when adb could not read it."""
     base = {"key": serial, "transport": serial, "state": state, "model": fields.get("model", "").replace("_", " ") or None}
     if state != READY:
         code, fix = NOT_READY.get(state, NOT_BOOTED)
@@ -116,16 +129,19 @@ def classify(serial: str, state: str, fields: dict[str, str], props: dict[str, s
         return DeviceRow(**base, connection=connection(serial, fields, None), reason=f"device_offline: {serial} did not answer getprop; {NOT_READY['offline'][1]}")
     kind = kind_of(serial, props)
     sdk = props.get("ro.build.version.sdk", "")
-    form, form_note = (None, f"form_unknown: {serial}: {flags}; the form column shows -") if isinstance(flags, str) else (form_of(flags), None)
+    form, form_note = (form_of(features.flags), None) if features.unread is None else \
+        (None, f"form_unknown: {serial}: {features.unread}; the form column shows -")
     row = DeviceRow(**{**base, "model": props.get("ro.product.model") or base["model"]}, kind=kind, sdk=int(sdk) if sdk.isdigit() else None,
                     connection=connection(serial, fields, kind), form=form, form_note=form_note)
     if props.get("sys.boot_completed") != "1":
         return dataclasses.replace(row, form_note=None, reason=f"{NOT_BOOTED[0]}: {serial} has not finished booting; {NOT_BOOTED[1]}")
-    if kind == EMULATOR:
-        avd = props.get("ro.boot.qemu.avd_name") or props.get("ro.kernel.qemu.avd_name") or ""
-        return dataclasses.replace(row, key=f"emulator:{avd}") if avd else unstable(row, "the emulator names no AVD")
+    avd = (props.get("ro.boot.qemu.avd_name") or props.get("ro.kernel.qemu.avd_name")) if kind == EMULATOR else None
+    if avd:
+        return dataclasses.replace(row, key=f"emulator:{avd}")
     serialno = props.get("ro.serialno", "")
-    return dataclasses.replace(row, key=serialno) if serialno not in UNSET else unstable(row, f"ro.serialno is {serialno or 'blank'}")
+    if serialno not in UNSET:
+        return dataclasses.replace(row, key=serialno)
+    return unstable(row, ("the emulator names no AVD and " if kind == EMULATOR else "") + f"ro.serialno is {serialno or 'blank'}")
 
 
 def unstable(row: DeviceRow, why: str) -> DeviceRow:
@@ -146,23 +162,30 @@ def enumerate_devices(adb) -> list[DeviceRow]:
         raise call_error(("devices", "-l"), listed)
     rows = []
     for serial, state, fields in transports(listed.stdout):
-        props, flags = None, frozenset()
+        props, features = None, NOT_READ
         if state == READY:
             answer = adb("-s", serial, "shell", "getprop")
             props = properties(answer.stdout) if answer.returncode == 0 else None
             if props is not None:
-                flags = feature_flags(adb, serial)
-        rows.append(classify(serial, state, fields, props, flags))
+                features = feature_flags(adb, serial)
+        rows.append(classify(serial, state, fields, props, features))
     return deduplicated(rows)
 
 
-def feature_flags(adb, serial: str) -> set[str] | str:
-    """The flags, or what adb said instead: a failed call, or an answer without one feature: line."""
+def feature_flags(adb, serial: str) -> Features:
+    """The flags, or why not: a run holds the phone (nothing more runs on it), the call failed or ran past its ceiling, or it listed none."""
+    holder = DeviceLock.holder(paths.phone_lock(serial))
+    if holder:
+        return Features(unread=f"a run holds the phone (pid {holder}), so the listing adds nothing on it")
     arguments = ("-s", serial, *FEATURES)
-    answer = adb(*arguments)
+    try:
+        answer = adb(*arguments, step="features")
+    except StepTimeout as error:
+        return Features(unread=str(error))
     if answer.returncode != 0:
-        return str(call_error(arguments, answer))
-    return features(answer.stdout) or f"adb {' '.join(arguments)} listed no feature"
+        return Features(unread=str(call_error(arguments, answer)))
+    flags = flag_names(answer.stdout)
+    return Features(frozenset(flags)) if flags else Features(unread=f"adb {' '.join(arguments)} listed no feature")
 
 
 COLUMNS = ("key", "alias", "kind", "form", "model", "api", "connection", "state")

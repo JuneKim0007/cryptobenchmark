@@ -6,6 +6,7 @@ from cryptobench.shared.errors.coded import Coded
 # Seconds. A ceiling only catches a hang, so each is several times the longest real step (docs/timeouts.md).
 SECONDS = {
     "adb": 10 * 60,
+    "features": 30,
     "install": 60 * 60,
     "instrument": 12 * 60 * 60,
     "case": 60 * 60,

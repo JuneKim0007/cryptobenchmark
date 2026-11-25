@@ -5,6 +5,7 @@ Every host subprocess runs under a ceiling from `lib/cryptobench/cryptobench/sha
 | step | ceiling | covers | why this value |
 |---|---|---|---|
 | `adb` | 10 min | one adb command: shell, push, pull, AOT compile, Perfetto pre-flight | a pull of every case's Perfetto trace is the longest; `cmd package compile` takes under a minute |
+| `features` | 30 s | a listing's `adb shell pm list features`; expiry is that row's `form_unknown` note, not an error ([devices.md](devices.md#listing)) | one package-manager call; a listing waits on it per ready transport |
 | `install` | 60 min | root Gradle `installRelease` and `installReleaseAndroidTest` | a cold build with dependency download takes minutes |
 | `case` | 60 min | one case's `am instrument` | one case measures for about a minute |
 | `instrument` | 12 h | one `am instrument`: `CryptoBenchmark`'s case listing and warm-up, `DeviceProbe`, `EnergyDryBenchmark`, `InteropCheck` | `EnergyDryBenchmark` and `InteropCheck` hold every case of the test set in one process |

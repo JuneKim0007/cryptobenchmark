@@ -1,9 +1,15 @@
+import os
+import pathlib
 import subprocess
+import sys
 
 import pytest
 
 from cryptobench.shared.device import probe
+from cryptobench.shared import paths
 from cryptobench.shared.device.adb import DeviceError, DeviceLost
+from cryptobench.shared.device.timeouts import expired
+from cryptobench.shared.results.lock import DeviceLock
 
 # hand-written: what adb devices -l prints for every state the probe classifies
 LISTING = """* daemon not running; starting now at tcp:5038
@@ -39,14 +45,17 @@ PHONE_FEATURES = "feature:android.hardware.camera\nfeature:android.hardware.vulk
 
 def fake_adb(listing=LISTING, props=PROPS, lost=(), flags=None):
     """flags: serial -> `pm list features` output, or a CompletedProcess for a failed call; unlisted serials list phone features."""
-    def adb(*arguments):
+    def adb(*arguments, step="adb"):
         if arguments == ("devices", "-l"):
             return subprocess.CompletedProcess(arguments, 0, listing, "")
         serial = arguments[1]
         if serial in lost:
             return subprocess.CompletedProcess(arguments, 1, "", f"error: device '{serial}' not found")
         if arguments[2:] == probe.FEATURES:
+            assert step == "features"
             answer = (flags or {}).get(serial, PHONE_FEATURES)
+            if isinstance(answer, Exception):
+                raise answer
             return answer if isinstance(answer, subprocess.CompletedProcess) else subprocess.CompletedProcess(arguments, 0, answer, "")
         assert arguments[2:] == ("shell", "getprop"), arguments
         return subprocess.CompletedProcess(arguments, 0, props[serial], "")
@@ -129,12 +138,19 @@ def test_the_first_kind_signal_decides_and_none_is_physical(serial, props, kind)
     assert probe.kind_of(serial, props) == kind
 
 
-def test_a_genymotion_device_over_tcp_is_an_emulator():
-    listing = "List of devices attached\n192.168.56.101:5555    device product:vbox86p model:Genymotion device:vbox86p transport_id:2\n"
-    props = {"192.168.56.101:5555": getprop(**{"ro.hardware": "vbox86", "ro.build.version.sdk": "30", "sys.boot_completed": "1"})}
-    row = probe.enumerate_devices(fake_adb(listing=listing, props=props))[0]
-    assert (row.kind, row.connection) == ("emulator", "emulator")
-    assert row.note.startswith("unstable_id: 192.168.56.101:5555: the emulator names no AVD")
+GENYMOTION = "List of devices attached\n192.168.56.101:5555    device product:vbox86p model:Genymotion device:vbox86p transport_id:2\n"
+
+
+@pytest.mark.parametrize("serialno, key, note", [
+    ("GM0000000005", "GM0000000005", None),
+    ("unknown", "192.168.56.101:5555", "unstable_id: 192.168.56.101:5555: the emulator names no AVD and ro.serialno is unknown"),
+    (None, "192.168.56.101:5555", "unstable_id: 192.168.56.101:5555: the emulator names no AVD and ro.serialno is blank"),
+])
+def test_an_emulator_without_an_avd_is_keyed_by_its_serialno_and_unstable_without_one(serialno, key, note):
+    props = {"ro.hardware": "vbox86", "ro.build.version.sdk": "30", "sys.boot_completed": "1", **({"ro.serialno": serialno} if serialno else {})}
+    row = probe.enumerate_devices(fake_adb(listing=GENYMOTION, props={"192.168.56.101:5555": getprop(**props)}))[0]
+    assert (row.kind, row.connection, row.key) == ("emulator", "emulator", key)
+    assert row.note is None if note is None else row.note.startswith(note)
 
 
 @pytest.mark.parametrize("flags, form", [
@@ -150,7 +166,7 @@ def test_the_first_declared_form_flag_decides_and_none_is_phone(flags, form):
 
 
 def test_features_reads_flag_names_without_versions():
-    assert probe.features("feature:android.hardware.vulkan.level=1\nfeature:reqGlEsVersion=0x30002\n\nnoise\n") == \
+    assert probe.flag_names("feature:android.hardware.vulkan.level=1\nfeature:reqGlEsVersion=0x30002\n\nnoise\n") == \
         {"android.hardware.vulkan.level", "reqGlEsVersion"}
 
 
@@ -177,3 +193,41 @@ def test_a_transport_that_has_not_booted_gets_no_form_note():
     flags = {"emulator-5556": subprocess.CompletedProcess((), 1, "", "cmd: Can't find service: package")}
     row = by_transport(probe.enumerate_devices(fake_adb(flags=flags)))["emulator-5556"]
     assert row.reason.startswith("device_not_booted") and row.form_note is None
+
+
+def test_features_past_their_ceiling_leave_the_row_ready_with_form_unknown():
+    timeout = expired("features", ["adb", "-s", "56301AAAA00001", *probe.FEATURES])
+    row = by_transport(probe.enumerate_devices(fake_adb(flags={"56301AAAA00001": timeout})))["56301AAAA00001"]
+    assert row.ready and row.form is None
+    assert row.form_note.startswith("form_unknown: 56301AAAA00001: timeout: features ran past 30 s: adb -s 56301AAAA00001 shell pm list features")
+
+
+HOLD = ("import sys; from cryptobench.shared import paths; from cryptobench.shared.results.lock import DeviceLock; "
+        "DeviceLock.take_key(paths.phone_lock(sys.argv[1]), sys.argv[1]); print('held', flush=True); sys.stdin.read()")
+
+
+def test_a_phone_a_run_holds_gets_no_features_call(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    holder = subprocess.Popen([sys.executable, "-c", HOLD, "56301AAAA00001"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+                              env={**os.environ, "PYTHONPATH": str(pathlib.Path(paths.__file__).parents[3])})
+    assert holder.stdout.readline().strip() == "held"
+    calls, adb = [], fake_adb()
+    try:
+        rows = by_transport(probe.enumerate_devices(lambda *a, **k: calls.append(a) or adb(*a, **k)))
+    finally:
+        holder.stdin.close()
+        holder.wait(10)
+    assert ("-s", "56301AAAA00001", *probe.FEATURES) not in calls and ("-s", "emulator-5554", *probe.FEATURES) in calls
+    row = rows["56301AAAA00001"]
+    assert row.ready and row.form is None
+    assert row.form_note.startswith(f"form_unknown: 56301AAAA00001: a run holds the phone (pid {holder.pid}), so the listing adds nothing on it")
+    assert by_transport(probe.enumerate_devices(fake_adb()))["56301AAAA00001"].form == "phone"
+
+
+def test_a_lock_file_whose_pid_has_ended_is_free(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    ended = subprocess.run([sys.executable, "-c", "import os; print(os.getpid())"], capture_output=True, text=True).stdout.strip()
+    paths.phone_lock("56301AAAA00001").parent.mkdir(parents=True)
+    paths.phone_lock("56301AAAA00001").write_text(ended)
+    assert DeviceLock.holder(paths.phone_lock("56301AAAA00001")) is None
+    assert DeviceLock.holder(tmp_path / "absent") is None

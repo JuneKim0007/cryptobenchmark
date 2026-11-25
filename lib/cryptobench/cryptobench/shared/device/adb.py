@@ -72,8 +72,8 @@ class Device:
         self.environment = paths.android_env()
         self.adb = paths.platform_tools() / "adb"
 
-    def raw(self, *arguments):
-        return timeouts.run("adb", [str(self.adb), *arguments], capture_output=True, text=True)
+    def raw(self, *arguments, step="adb"):
+        return timeouts.run(step, [str(self.adb), *arguments], capture_output=True, text=True)
 
     def run(self, *arguments, check=True):
         result = self.raw(*arguments)
