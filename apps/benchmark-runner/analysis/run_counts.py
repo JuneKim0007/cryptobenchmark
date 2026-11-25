@@ -8,6 +8,7 @@ import sys
 from chart_input import process_cases
 from chart_model import TIME
 from cryptobench.shared import paths
+from cryptobench.shared.document.write import write_text
 
 
 def spread(values):
@@ -34,7 +35,7 @@ def write(out, process_files):
     lines += ["", f"{sum(r[1] for r in table)} runs in all, {sum(r[4] for r in table)} discarded for heat, {sum(r[5] for r in table):.1f} s waited for temperature"]
     target = paths.Analysis(pathlib.Path(out)).run_counts
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text("\n".join(lines) + "\n")
+    write_text(target, "\n".join(lines) + "\n")
 
 
 def main():

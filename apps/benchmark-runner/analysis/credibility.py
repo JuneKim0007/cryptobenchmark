@@ -10,6 +10,7 @@ import sys
 from chart_input import process_cases
 from chart_model import ENERGY, TIME
 from cryptobench.shared import paths
+from cryptobench.shared.document.write import write_text
 from cryptobench.shared.paths.names import VARIANT_FIXED, VARIANT_NOT_FIXED
 from cryptobench.shared.stats import descriptive, inference
 from cryptobench.shared.stats.equations import median_ranks
@@ -154,8 +155,8 @@ def write(out, process_files):
     cases, rows, pairs = build(process_files)
     target = paths.Analysis(pathlib.Path(out))
     target.credibility.parent.mkdir(parents=True, exist_ok=True)
-    target.credibility.write_text(markdown(rows, pairs))
-    target.credibility_data.write_text(json.dumps({"bootstrap": {"seed": inference.BOOTSTRAP_SEED, "resamples": inference.BOOTSTRAP_RESAMPLES},
+    write_text(target.credibility, markdown(rows, pairs))
+    write_text(target.credibility_data, json.dumps({"bootstrap": {"seed": inference.BOOTSTRAP_SEED, "resamples": inference.BOOTSTRAP_RESAMPLES},
                                                    "cases": rows, "pairs": pairs}, indent=1) + "\n")
     import chart_draw
     for case_id in cases:

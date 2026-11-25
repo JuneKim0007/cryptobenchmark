@@ -6,6 +6,7 @@ from cryptobench.shared.catalogue.guide_items import guide_items
 from cryptobench.shared.document.document import read_yaml
 from cryptobench.shared.device.capture import platform, read_runtime
 from cryptobench.shared.document.dump import dump_yaml
+from cryptobench.shared.document.write import write_text
 
 
 def fallbacks(document):
@@ -25,5 +26,4 @@ def write(effective, capture):
     for line in fallbacks(document):
         warn(line)
     written = paths.Configuration.holding(effective).guide
-    written.write_text(dump_yaml(document))
-    return written
+    return write_text(written, dump_yaml(document))

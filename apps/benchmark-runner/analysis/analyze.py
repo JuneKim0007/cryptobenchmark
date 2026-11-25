@@ -14,6 +14,7 @@ from cryptobench.shared.stats import descriptive
 from cryptobench.shared.stats.units import number
 from outliers import split  # noqa: E402
 from cryptobench.shared import paths
+from cryptobench.shared.document.write import write_text
 
 NO_VALUE = "-"
 RUN_LEVEL = ("throughput", "latency", "stability")
@@ -46,7 +47,7 @@ def summary(rows, out, units, note=None):
     for r in sorted(rows, key=lambda r: (r["type"], r["algorithm"], r["operation"], r["inputSize"] or 0, r.get("variant") or "")):
         lines.append(f"| {r['algorithm']} | {r['operation']}{chart_model.variant(r)} | {r['keySize'] or '-'} | {r['inputSize'] or '-'} "
                      f"| {number(r['latency'], NO_VALUE)} | {number(r['rate'], NO_VALUE)} | {r['cov']:.1%} | {r['removed']} | {_cleaning_cells(r)} |")
-    paths.Analysis(out).summary.write_text("\n".join(lines + (["", note] if note else [])) + "\n")
+    write_text(paths.Analysis(out).summary, "\n".join(lines + (["", note] if note else [])) + "\n")
     if note:
         print(f"note: {note}")
 

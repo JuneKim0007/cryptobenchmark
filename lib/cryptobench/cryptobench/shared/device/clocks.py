@@ -3,6 +3,7 @@ import re
 
 from cryptobench.shared.document.document import DocumentKind, read_yaml
 from cryptobench.shared.document.dump import dump_yaml
+from cryptobench.shared.document.write import write_text
 
 
 READ = ('for c in /sys/devices/system/cpu/cpu[0-9]*; do f=$c/cpufreq; '
@@ -48,7 +49,7 @@ def write(path, before, after, cases=None):
     if cases:
         document["cases"] = cases
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(dump_yaml(document))
+    write_text(path, dump_yaml(document))
     return path
 
 

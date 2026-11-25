@@ -7,6 +7,7 @@ from cryptobench.shared.settings import authored
 from cryptobench.shared.document.document import read_yaml
 from cryptobench.shared.device.capture import platform, read_runtime
 from cryptobench.shared.document.dump import dump_yaml
+from cryptobench.shared.document.write import write_text
 
 
 def user_vectors(configuration):
@@ -20,5 +21,4 @@ def write_known_answers(effective, capture, configuration):
     for line in warnings:
         warn(line)
     written = paths.Configuration.holding(effective).known_answers
-    written.write_text(dump_yaml(document))
-    return written
+    return write_text(written, dump_yaml(document))

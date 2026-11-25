@@ -1,6 +1,7 @@
 """After ScopedInterop: the device's verdicts into scoped-plan.yaml."""
 from cryptobench.shared.document.document import read_yaml
 from cryptobench.shared.document.dump import dump_yaml
+from cryptobench.shared.document.write import write_text
 from cryptobench.shared.errors.coded import Coded
 
 CHECKED = ("passed", "unchecked")
@@ -23,5 +24,5 @@ def merge(plan_path, interop_path):
         if verdict.get("reason"):
             record["interop"]["reason"] = verdict["reason"]
         record["status"] = "checked" if verdict["interop"] in CHECKED else verdict["interop"]
-    plan_path.write_text(dump_yaml(plan))
+    write_text(plan_path, dump_yaml(plan))
     return plan

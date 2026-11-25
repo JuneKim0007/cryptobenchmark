@@ -12,6 +12,7 @@ from cryptobench.stages.verification.scope import wrapper as scope_wrapper
 from cryptobench.shared import paths
 from cryptobench.shared.document.document import DocumentKind
 from cryptobench.shared.document.dump import dump_yaml
+from cryptobench.shared.document.write import write_text
 
 GENERATED_MARK = "/cryptobench/scoped/"
 SCOPED_PLAN_DOC = DocumentKind("scoped plan", 1)
@@ -47,9 +48,9 @@ def write(root, chosen):
         for variant in scope_wrapper.VARIANTS:
             relative, text = scope_wrapper.wrapper(entry, variant)
             (root / relative).parent.mkdir(parents=True, exist_ok=True)
-            (root / relative).write_text(text)
+            write_text(root / relative, text)
     (root / scope_wrapper.FOLDER).mkdir(parents=True, exist_ok=True)
-    (root / scope_wrapper.FOLDER / f"{scope_wrapper.CATALOG}.kt").write_text(scope_wrapper.catalog(chosen))
+    write_text(root / scope_wrapper.FOLDER / f"{scope_wrapper.CATALOG}.kt", scope_wrapper.catalog(chosen))
 
 
 def compile_each(root, scopes, candidates, compiler, records):
@@ -120,6 +121,6 @@ def generate(harness_path, root, out, compiler=scope_compile.gradle):
     out.mkdir(parents=True, exist_ok=True)
     document = {"schemaVersion": SCOPED_PLAN_DOC.version, "app": harness.app, "harness": str(pathlib.Path(harness_path).resolve()),
                 "seed": scope_inputs.SEED, "scopes": list(records.values())}
-    paths.Scoped(out).plan.write_text(dump_yaml(document))
+    write_text(paths.Scoped(out).plan, dump_yaml(document))
     return paths.Scoped(out).plan, list(compiled)
 

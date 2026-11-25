@@ -8,6 +8,7 @@ from cryptobench.shared.device.adb import PACKAGE
 from cryptobench.shared import paths
 from cryptobench.shared.document.document import DocumentKind
 from cryptobench.shared.document.dump import dump_yaml
+from cryptobench.shared.document.write import write_text
 
 NATIVE_LIBRARY = "libaffinity.so"
 APK = paths.repo().apk
@@ -48,5 +49,4 @@ def collect(device, capture, build):
 
 def gather(device, discovery, capture, build):
     path = paths.Discovery(discovery).facts
-    path.write_text(dump_yaml(collect(device, capture, build)))
-    return path
+    return write_text(path, dump_yaml(collect(device, capture, build)))
