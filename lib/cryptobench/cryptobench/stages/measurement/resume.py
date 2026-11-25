@@ -50,8 +50,9 @@ def planned(effective, capture, target, options):
         warn(f"identity_changed: {', '.join(changed)}; starting fresh")
         return NOTHING
     keep, cases, findings, order = [], {}, {}, list(now["run"].get("passes") or {})
+    size = RunView(read_yaml(effective)).resume_block_runs
     for folder in sorted(dict.fromkeys(folder for folder, _, _ in found), key=lambda folder: order.index(folder.name) if folder.name in order else -1):
-        keep += leading(target, folder, [(path, record) for at, path, record in found if at == folder], now, cases, findings)
+        keep += leading(target, folder, [(path, record) for at, path, record in found if at == folder], now, cases, findings, size)
     # the plan the kept runs were converted with; a newly measured process pulls its own over it
     plan = paths.RunTree(target).preparation.root
     redo = RedoPlan(tuple(keep + ([relative(target, plan)] if keep and plan.is_dir() else [])), cases, findings)
@@ -74,7 +75,7 @@ def records(target):
     return found
 
 
-def leading(target, folder, found, now, cases, findings):
+def leading(target, folder, found, now, cases, findings, size):
     """The kept paths of one pass: blocks 1..m in order, each verified and its runs checked; every block after the first that fails is not
     kept. A kept run's failing cases join cases, its check findings."""
     by_block = {block_of(path): (path, record) for path, record in found}
@@ -92,7 +93,7 @@ def leading(target, folder, found, now, cases, findings):
             kept.append(relative(target, folder / run["folder"]))
         kept.append(relative(target, path))
     if last:
-        resumed(last)
+        resumed(last, size)
     return kept
 
 
@@ -150,11 +151,12 @@ def span(first, last):
     return f"{first}" if first == last else f"{first}-{last}"
 
 
-def resumed(last):
+def resumed(last, configured):
     label, blocks_kept, runs, total = last["pass"], last["block"], last["runs"]["last"], last["repetitions"]
     then = f"restarting at run {runs + 1}" if runs < total else "every run of it measured"
+    size = f"; blocks of {last['size']} runs as recorded, not run.resumeBlockRuns {configured}" if last["size"] != configured else ""
     print(f"resumed:   {label + ' pass: ' if label else ''}kept block{'s' if blocks_kept > 1 else ''} {span(1, blocks_kept)} "
-          f"(run{'s' if runs > 1 else ''} {span(1, runs)}), {then}")
+          f"(run{'s' if runs > 1 else ''} {span(1, runs)}), {then}{size}")
 
 
 def note(target):

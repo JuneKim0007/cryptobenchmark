@@ -36,6 +36,11 @@ def ranges(repetitions, size):
     return [(block, first, min(first + size - 1, repetitions)) for block, first in enumerate(range(1, repetitions + 1, size), 1)]
 
 
+def size(folder, configured):
+    """The size the pass folder's kept records were measured in, so a changed run.resumeBlockRuns resumes their blocks; configured when none."""
+    return next((record["size"] for record in recorded(folder).values()), configured)
+
+
 def where(folder, label, block):
     return f"{label + ' pass ' if label else ''}block {block} ({paths.Measurement(folder).block(block)})"
 

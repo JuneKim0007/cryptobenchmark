@@ -131,7 +131,7 @@ def measure_cases(options, device, results, found, problems, require_energy, rec
     repetitions, captures = view.process_repetitions, energy.captures
     timed = bool(captures - {"dry"})
     size = view.resume_block_runs
-    in_blocks = lambda folder, label, boot: blocks.Blocks(folder, size, repetitions, record, document.get("runId"),
+    in_blocks = lambda folder, label, boot: blocks.Blocks(folder, blocks.size(folder, size), repetitions, record, document.get("runId"),
                                                           report.checker(results, folder, expectation.of(record["run"], label)), redo.of_pass(label), label, boot)
     if redo.findings:
         report.written(results, report.RESTART, redo.findings)

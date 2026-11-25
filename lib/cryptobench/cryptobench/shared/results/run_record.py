@@ -81,5 +81,6 @@ def of(effective, capture, order, options):
 
 
 def changed(before, after):
-    """identity.changed without the checkout: commit and clean say which tree ran, the code digests what it ran."""
-    return [name for name in identity.changed(before, after) if name not in PROVENANCE]
+    """identity.changed without the checkout (commit and clean say which tree ran, the code digests what it ran) and without NOT_DATA run keys."""
+    unmeasured = {f"run.{key}" for key, (kind, _) in RUN_KEYS.items() if kind == NOT_DATA}
+    return [name for name in identity.changed(before, after) if name not in PROVENANCE and name not in unmeasured]

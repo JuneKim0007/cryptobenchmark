@@ -161,6 +161,29 @@ def test_a_changed_identity_starts_fresh_and_names_what_changed(tmp_path, monkey
     assert [f"process-{n}" for n in range(1, 7)] == sorted((p.name for p in (aside / "benchmark").glob("process-*")), key=lambda n: int(n[8:]))
 
 
+def test_a_changed_block_size_resumes_in_the_recorded_size_and_measures_only_the_missing_runs(tmp_path, monkeypatch, capsys):
+    rerun = Rerun(tmp_path, monkeypatch)
+    stop = stopped(rerun, SEVEN, launch=2 * 5 + 2)
+    capsys.readouterr()
+    rerun({**SEVEN, "resumeBlockRuns": 10})
+    out = capsys.readouterr().out.splitlines()
+    assert not [line for line in out if "identity_changed" in line]
+    assert "resumed:   kept blocks 1-2 (runs 1-4), restarting at run 5; blocks of 2 runs as recorded, not run.resumeBlockRuns 10" in out
+    assert stop.launches == 2 * 3 and processes(rerun.device) == [f"process-{n}" for n in range(1, 8)] and paths.finished(rerun.device)
+    assert [(record(rerun.device, n)["size"], record(rerun.device, n)["runs"]) for n in range(1, 5)] == [
+        (2, {"first": 1, "last": 2}), (2, {"first": 3, "last": 4}), (2, {"first": 5, "last": 6}), (2, {"first": 7, "last": 7})]
+
+
+def test_a_fresh_run_blocks_in_the_configured_size(tmp_path, monkeypatch, capsys):
+    rerun = Rerun(tmp_path, monkeypatch)
+    stopped(rerun, SEVEN, launch=2 * 5 + 2)
+    capsys.readouterr()
+    rerun({**SEVEN, "resumeBlockRuns": 3, "launchRetries": 1})
+    assert lines(capsys, "warning: identity_changed") == ["warning: identity_changed: run.launchRetries; starting fresh"]
+    assert [record(rerun.device, n)["runs"] for n in range(1, 4)] == [{"first": 1, "last": 3}, {"first": 4, "last": 6}, {"first": 7, "last": 7}]
+    assert {record(rerun.device, n)["size"] for n in range(1, 4)} == {3}
+
+
 def test_blocks_larger_than_the_run_are_one_block_and_a_stop_in_it_keeps_nothing(tmp_path, monkeypatch, capsys):
     rerun = Rerun(tmp_path, monkeypatch)
     stop = stopped(rerun, {"processRepetitions": 3}, launch=2 * 2 + 1)
