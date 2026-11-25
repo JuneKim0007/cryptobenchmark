@@ -62,7 +62,7 @@ cryptobench/shared/device/clocks.py : per-core cpufreq over adb; clocks.yaml and
 cryptobench/shared/device/gradle_runner.py : runs one command of apps/benchmark/cli by its main class; filters its failure to the tool's own lines
 cryptobench/shared/device/identity.py : device id from a capture's runtime block
 cryptobench/shared/device/instrumentation.py : Instrumented, one instrumentation step's row (test class, clears before or after, pass rule, pulls); once() runs it, Failed when it did not pass; run() waits out a lost transport and runs it again
-cryptobench/shared/device/plan.py : the device plan: pushed and AOT-compiled, prepared and skipped pulled back, the skips recorded so far, per-run outputs cleared; a run's push with the suppressErrors warning, then the energy pre-flight's files
+cryptobench/shared/device/plan.py : the device plan: pushed and AOT-compiled, prepared and skipped pulled back, the skips recorded so far, per-run outputs cleared; a run's push and the energy pre-flight's files; the androidx suppressErrors arguments and their warning
 cryptobench/shared/device/probe.py : DeviceRow; adb transports classified ready or not with a coded fix, keyed by ro.serialno or emulator:<avd>, unstable_id otherwise; the --devices listing
 cryptobench/shared/device/reconnect.py : a lost adb transport: adb get-state polled through until, the step or case again, DeviceGone past the bound; Off for no wait
 cryptobench/shared/device/tests/ : pytest tests of the device listing and the alias file, from hand-written adb and getprop text
