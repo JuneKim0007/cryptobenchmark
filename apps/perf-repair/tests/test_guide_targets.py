@@ -356,3 +356,19 @@ def test_targets_yaml_is_written_and_a_path_entry_that_is_no_app_is_its_stop(bas
     assert apps(events) == [(path_id(readme), "stop", "not_android_project"), (path_id(a), "ok", None)]
     doc = yaml.safe_load((base.run_dir / "targets.yaml").read_text())
     assert doc == found.document() and doc["skipped"][0]["entry"] == {"path": str(readme)}
+
+
+def test_guide_config_expands_the_home_folder_once_and_a_missing_one_is_refused(tmp_path, monkeypatch, capsys):
+    from cryptobench.shared.digest.tree import file_digest
+    from perfrepair.guide import command
+    monkeypatch.setenv("HOME", str(tmp_path))
+    global_yaml = tmp_path / "g.yaml"
+    global_yaml.write_text("schemaVersion: 1\nproviders: {bundled: []}\n")
+    (tmp_path / "perfrepair.yaml").write_text("{}\n")
+    handed = []
+    monkeypatch.setattr(command, "run_targets", lambda base, *_rest, **_kw: handed.append(base) or 0)
+    args = ["--app", str(APP), "--agent", "dry-run", "--perfrepair-config", str(tmp_path / "perfrepair.yaml"), "--results-root", str(tmp_path / "results")]
+    assert guide_main([*args, "--config", "~/g.yaml"]) == 0
+    assert handed[0].config == global_yaml.resolve() and file_digest(handed[0].config) == file_digest(global_yaml) is not None
+    assert guide_main([*args, "--config", "~/absent.yaml"]) != 0
+    assert "error: missing_file: ~/absent.yaml (--config)" in capsys.readouterr().err

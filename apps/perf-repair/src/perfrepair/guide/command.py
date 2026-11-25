@@ -35,6 +35,7 @@ from ..inputs.table import (
 from ..log import attach
 from ..result.modes import Mode, mode_of
 from ..run_dir.run_record import ON_EXISTING, OVERWRITE
+from cryptobench.shared import paths
 from cryptobench.shared.stop.terminate import terminate
 from .outcome import write_outcome
 from .state import Guide
@@ -136,13 +137,14 @@ def _app_modes(a: argparse.Namespace, found: TargetSet | None) -> dict[Path, Mod
 
 
 def _run(ap: argparse.ArgumentParser, a: argparse.Namespace, settings: Loaded, missing: MissingList, held: list) -> int:
+    config, app_config = (paths.settings_file(((value, flag),)) for value, flag in ((a.config, "--config"), (a.harness_config, "--harness-config")))
     found = _targets(ap, a, settings)
     roots = [a.app.expanduser().resolve()] if found is None else [t.path for t in found.apps]
     root = device_root(ap, a, settings)
     base = Guide(a.device_results, None, mode_of(PerfMode.parse(a.perf_mode)), spawn(a, settings, select_cmd.dry_run()),
-                 load_prompts(ap, a, settings), limit=a.limit, config=a.config, settings=settings, root=root,
+                 load_prompts(ap, a, settings), limit=a.limit, config=config, settings=settings, root=root,
                  on_device=bool(a.device), grouping_args=_grouping_args(a), config_args=_config_args(a), refresh=a.refresh, targets=tuple(roots),
-                 filter_by_apps=settings.read(FILTER_BY_APPS), app_config=a.harness_config,
+                 filter_by_apps=settings.read(FILTER_BY_APPS), app_config=app_config,
                  bundled=BundledPolicy.read(settings.read(BUNDLED_FROM_APPS)),
                  max_change=a.max_change, app_modes=_app_modes(a, found), target_set=found,
                  run_id=a.run_id, on_existing=a.on_existing, missing=missing, stop_after_device=a.stop_after_device,
