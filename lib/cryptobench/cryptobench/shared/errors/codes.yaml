@@ -1095,6 +1095,7 @@ codes:
   harness_other_device: {kind: error}
   hook_failed: {kind: notice}
   host_benchmark_not_set: {kind: notice}
+  host_shares_group: {kind: notice}
   idle_span_short: {kind: notice}
   idle_start_only: {kind: notice}
   identity_changed: {kind: notice}

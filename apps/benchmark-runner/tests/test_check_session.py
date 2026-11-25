@@ -31,6 +31,8 @@ def test_the_plan_lists_groups_skips_and_notices(tmp_path):
     assert f"order 0:   emulator:cb-api33 (emulator:cb-api33, adb emulator-5554, phone): tier1, tier2 -> {results}/<device_id>/<suite>/" in out
     assert f"order 0:   host (host): tier1, tier2 -> {results}/<device_id>/<suite>/" in out
     assert "warning: parallel_unavailable: order 0 has 2 targets; they run one after another" in out
+    assert ("warning: host_shares_group: order 0 has the host and emulator:cb-api33; a group's targets may share this machine's CPU, "
+            "so the host benchmark is not isolated") in out
     assert any(line.startswith("skipped:   R58N1: device_unauthorized: R58N1 is unauthorized") for line in out)
 
 

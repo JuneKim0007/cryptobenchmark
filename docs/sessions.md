@@ -53,6 +53,7 @@ targets:                     # keys: a device key, an alias, a transport serial,
 |---|---|
 | `host_benchmark_not_set: host.benchmark is false` | `host.benchmark` false |
 | `parallel_unavailable: order <n> has <k> targets; ...` | a group of several targets: they run one after another |
+| `host_shares_group: order <n> has the host and <targets>; ...` | the host target in a group with device targets; it still runs |
 
 No target left: `nothing_to_measure: no device target is ready or resolved[; host.benchmark is false]`, exit 1.
 

@@ -170,3 +170,16 @@ def test_emulator_suppression_follows_each_device_targets_kind_and_the_host_gets
         assert (f"warning: {line}" in out) == changed
         assert any(entry.endswith(f"session: notice: {line}") for entry in lines(folder / f"{name.replace(':', '-')}/tier1.log")) == changed
     assert "suppress_errors_by_kind: host" not in out
+
+
+def test_a_host_after_the_phones_gets_no_shared_group_notice(session, capsys):
+    session("devices: {select: listed}\nhost: {benchmark: true}\ndefaults: {config: global.yaml, suites: [tier1.yaml]}\ntargets: {56301AAAA00001: {}}\n")
+    assert "host_shares_group" not in capsys.readouterr().out
+
+
+def test_a_host_in_a_phone_group_is_a_logged_notice_and_still_runs(session, capsys):
+    rows, _ = session("devices: {select: listed}\nhost: {benchmark: true}\ndefaults: {config: global.yaml, suites: [tier1.yaml]}\n"
+                      "targets: {56301AAAA00001: {}, host: {order: 0}}\n")
+    line = "host_shares_group: order 0 has the host and 56301AAAA00001; a group's targets may share this machine's CPU, so the host benchmark is not isolated"
+    assert f"warning: {line}" in capsys.readouterr().out and f"notice: {line}" in logged(session.folder, "notice:")
+    assert [(r.target, r.state) for r in rows] == [("56301AAAA00001", "finished"), ("host", "finished")]

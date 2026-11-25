@@ -26,10 +26,17 @@ def lines(session, plan, results):
 
 
 def notices(plan):
-    """What resolve noticed, then one parallel_unavailable per group of several targets: groups run their targets one after another."""
-    parallel = [f"parallel_unavailable: order {group[0].order} has {len(group)} targets; they run one after another"
-                for group in targets.groups(plan.targets) if len(group) > 1]
-    return plan.notices + parallel
+    """What resolve noticed, then per group of several targets parallel_unavailable (they run one after another) and host_shares_group when
+    the host is one of them."""
+    out = list(plan.notices)
+    for group in targets.groups(plan.targets):
+        if len(group) > 1:
+            out.append(f"parallel_unavailable: order {group[0].order} has {len(group)} targets; they run one after another")
+            devices = [t.name for t in group if t.transport is not None]
+            if len(devices) < len(group):
+                out.append(f"host_shares_group: order {group[0].order} has the host and {', '.join(devices)}; "
+                           "a group's targets may share this machine's CPU, so the host benchmark is not isolated")
+    return out
 
 
 def check(session_file, results, config):
