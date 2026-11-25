@@ -26,12 +26,37 @@ def test_a_harness_run_writes_the_verdicts_into_the_plan_and_times_nothing(tmp_p
     discovered = lambda *_arguments: Discovered(tmp_path, tmp_path / "effective", capture, tmp_path / "trial", {})
     monkeypatch.setattr(harness, "require_harness_device", lambda *_arguments: None)
     pushed = []
-    monkeypatch.setattr(harness, "push", lambda _device, _options, files: pushed.extend(files))
+    monkeypatch.setattr(harness, "push", lambda _device, files: pushed.extend(files))
     monkeypatch.setattr(phone, "pull", lambda _remote, local: pathlib.Path(local).write_text('"a": {interop: passed, check: same_output}\n'))
-    files = harness.check_scopes(types.SimpleNamespace(harness=str(tmp_path / "harness.yaml"), reconnect_wait_minutes=None, reconnect_poll_seconds=None), None, phone, tmp_path, scoped, plan, [], discovered)
+    files = harness.check_scopes(types.SimpleNamespace(harness=str(tmp_path / "harness.yaml"), reconnect_wait_minutes=None, reconnect_poll_seconds=None,
+                                                       suppress_errors=""), None, phone, tmp_path, scoped, plan, [], discovered)
     assert capture in pushed and phone.ran == [] and files["scopedPlan"] == plan
     record = yaml.safe_load(plan.read_text())["scopes"][0]
     assert (record["status"], record["interop"]["result"]) == ("checked", "passed")
+
+
+class PushedTwice(Off):
+    """The plan push retried once, as after a USB drop."""
+    def retried(self, call, what):
+        if what == "the plan push":
+            call()
+        return call()
+
+
+def test_a_retried_push_warns_of_suppressed_errors_once(tmp_path, monkeypatch, capsys):
+    phone, scoped = Phone(tmp_path), tmp_path / "scoped"
+    scoped.mkdir()
+    plan = scoped / "scoped-plan.yaml"
+    plan.write_text(yaml.safe_dump({"scopes": [{"id": "a", "status": "compiled", "interop": {"check": "same_output"}}]}))
+    discovered = lambda *_arguments: Discovered(tmp_path, tmp_path / "effective", tmp_path / "capture", tmp_path / "trial", {})
+    monkeypatch.setattr(harness, "require_harness_device", lambda *_arguments: None)
+    monkeypatch.setattr(harness, "push", lambda _device, _files: None)
+    monkeypatch.setattr(harness.reconnect.Reconnect, "of", lambda *_arguments: PushedTwice())
+    monkeypatch.setattr(phone, "pull", lambda _remote, local: pathlib.Path(local).write_text('"a": {interop: passed, check: same_output}\n'))
+    harness.check_scopes(types.SimpleNamespace(harness=str(tmp_path / "harness.yaml"), suppress_errors="EMULATOR"), None, phone, tmp_path, scoped, plan, [],
+                         discovered)
+    assert [line for line in capsys.readouterr().out.splitlines() if "suppressErrors" in line] == [
+        "warning: suppressErrors EMULATOR: these numbers are not comparable to an unsuppressed run"]
 
 
 def test_a_failed_generate_leaves_the_plan_its_failure_line_names(tmp_path, monkeypatch):

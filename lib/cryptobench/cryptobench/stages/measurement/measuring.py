@@ -3,6 +3,7 @@ import dataclasses, pathlib, shutil, time
 
 from cryptobench.shared.device import gradle_runner
 from cryptobench.shared.device.adb import NO_DEFAULT_PROFILER, Device
+from cryptobench.shared.device.plan import suppress_arguments
 from cryptobench.stages.measurement.energy.session import EnergySession
 from cryptobench.shared.device import reconnect
 from cryptobench.stages.measurement import thermal
@@ -52,7 +53,7 @@ def gate_opened(device, document, problems, waits):
 
 
 def measure_arguments(suppress, throttle_sleep=None):
-    return (NO_DEFAULT_PROFILER + (["-e", "androidx.benchmark.suppressErrors", suppress] if suppress else [])
+    return (NO_DEFAULT_PROFILER + suppress_arguments(suppress)
             + (["-e", THROTTLE_SLEEP, str(throttle_sleep)] if throttle_sleep is not None else []))
 
 

@@ -7,7 +7,7 @@ from cryptobench.shared import paths
 from cryptobench.shared.device import instrumentation, reconnect
 from cryptobench.shared.device.adb import ONE_PASSED
 from cryptobench.shared.device.identity import capture_id
-from cryptobench.shared.device.plan import push
+from cryptobench.shared.device.plan import push, warn_suppressed
 from cryptobench.shared.document.document import read_yaml
 from cryptobench.shared.errors.failures import CommandError
 from cryptobench.shared.results import layout as results_layout
@@ -53,7 +53,8 @@ def check_scopes(options, configuration, device, results, scoped, plan, shipped,
     effective, capture, trial, files = found.effective, found.capture, found.trial, found.files
     require_harness_device(pathlib.Path(options.harness).resolve(), capture)
     waits = reconnect.Reconnect.of(device, options)
-    waits.retried(lambda: push(device, options, [effective, capture, trial]), "the plan push")
+    warn_suppressed(options)
+    waits.retried(lambda: push(device, [effective, capture, trial]), "the plan push")
     started = time.monotonic()
     print("check:     ScopedInterop on the device")
     interop = scoped_interop(device, waits, scoped)

@@ -4,6 +4,7 @@ import json
 
 from cryptobench.shared import paths
 from cryptobench.shared.document.json_dump import json_text
+from cryptobench.shared.document.write import write_text
 
 
 def path(into, case):
@@ -17,12 +18,12 @@ def opened(into):
 
 def ordered(into, cases):
     """The order this process launches its cases in, one id per line."""
-    paths.Measurement(into).order.write_text("".join(f"{case}\n" for case in cases))
+    write_text(paths.Measurement(into).order, "".join(f"{case}\n" for case in cases))
     print(f"order:     {paths.Measurement(into).order}")
 
 
 def merge(into, cases, data):
     """data from the kept files of cases, in their order: the first case's context, every case's benchmarks."""
     documents = [json.loads(path(into, case).read_text()) for case in cases]
-    data.write_text(json_text({"context": documents[0].get("context") or {},
-                               "benchmarks": [benchmark for document in documents for benchmark in document.get("benchmarks") or []]}))
+    write_text(data, json_text({"context": documents[0].get("context") or {},
+                                "benchmarks": [benchmark for document in documents for benchmark in document.get("benchmarks") or []]}))

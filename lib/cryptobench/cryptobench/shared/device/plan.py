@@ -1,5 +1,5 @@
-"""The device plan: pushed and AOT-compiled, prepared and skipped pulled back, the skips recorded so far, the per-run outputs cleared; a run's push with the
-suppressErrors warning and the energy settle's files."""
+"""The device plan: pushed and AOT-compiled, prepared and skipped pulled back, the skips recorded so far, the per-run outputs cleared; a run's push with
+the energy settle's files; the androidx suppressErrors arguments and their warning."""
 from cryptobench.shared import paths
 from cryptobench.shared.device.adb import PACKAGE, DeviceError
 from cryptobench.shared.document.document import read_yaml
@@ -44,10 +44,18 @@ def clear_outputs(device, plan_files=()):
     device.shell(f"rm -f {' '.join(outputs(device, plan_files))}")
 
 
-def push(device, options, plan, energy=None):
-    """dex2oat runs in the AOT compile, so the idle reading comes after it, never before; energy.yaml follows the reading."""
-    push_plan(device, *plan)
+def suppress_arguments(suppress):
+    return ["-e", "androidx.benchmark.suppressErrors", suppress] if suppress else []
+
+
+def warn_suppressed(options):
+    """Once per run, before its push and the push's retries."""
     if options.suppress_errors:
         warn(f"suppressErrors {options.suppress_errors}: these numbers are not comparable to an unsuppressed run")
+
+
+def push(device, plan, energy=None):
+    """dex2oat runs in the AOT compile, so the idle reading comes after it, never before; energy.yaml follows the reading."""
+    push_plan(device, *plan)
     if energy:
         device.push_files(energy())
