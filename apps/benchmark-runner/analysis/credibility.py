@@ -157,7 +157,7 @@ def write(out, process_files):
     target.credibility.parent.mkdir(parents=True, exist_ok=True)
     write_text(target.credibility, markdown(rows, pairs))
     write_text(target.credibility_data, json.dumps({"bootstrap": {"seed": inference.BOOTSTRAP_SEED, "resamples": inference.BOOTSTRAP_RESAMPLES},
-                                                   "cases": rows, "pairs": pairs}, indent=1) + "\n")
+                                                    "cases": rows, "pairs": pairs}, indent=1) + "\n")
     import chart_draw
     for case_id in cases:
         panels = [(r["metric"], [statistics.median(s) for s in _samples(cases[case_id], r["metric"])], r["qq"], r["qqCritical"])

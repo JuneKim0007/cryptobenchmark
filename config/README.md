@@ -5,9 +5,9 @@ Every file a user edits, by the tool that reads it. Nothing here is generated.
 | file | edited | reader | lookup |
 |---|---|---|---|
 | `config/facade/settings.yaml` | a git-ignored copy of `settings.example.yaml` beside it | `apps/cli/facade.py` | `--settings`, required; its paths resolve against its folder |
-| `config/benchmark/global.yaml` | in place, tracked | `apps/benchmark-runner/pipeline.py` (`lib/cryptobench/cryptobench/stages/configuration/global_file.py`) | `--config`, then `$CRYPTOBENCH_CONFIG`, then `~/.config/cryptobench/global.yaml`, then this file; a leading `~` in the flag or variable is the home folder |
+| `config/benchmark/global.yaml` | in place, tracked | `apps/benchmark-runner/pipeline.py` (`lib/cryptobench/cryptobench/stages/configuration/global_file.py`) | `--config`, then `$CRYPTOBENCH_CONFIG`, then `~/.config/cryptobench/global.yaml`, then this file; in the flag or variable, `~` is the home folder and `~user` that user's |
 | `config/benchmark/testsets/*.yaml` | in place, tracked | the config module | `selection.testSet` of the run's `global.yaml`, relative to it |
-| `config/perf-repair/perfrepair.yaml` | a git-ignored copy of `perfrepair.example.yaml` beside it | every perf-repair command (`apps/perf-repair/src/perfrepair/config/load.py`) | `--perfrepair-config`, then `$PERFREPAIR_CONFIG`, then this file; a leading `~` in the flag or variable is the home folder; none is code defaults, logged |
+| `config/perf-repair/perfrepair.yaml` | a git-ignored copy of `perfrepair.example.yaml` beside it | every perf-repair command (`apps/perf-repair/src/perfrepair/config/load.py`) | `--perfrepair-config`, then `$PERFREPAIR_CONFIG`, then this file; in the flag or variable, `~` is the home folder and `~user` that user's; none is code defaults, logged |
 | `config/perf-repair/.env` | a git-ignored copy of `.env.example` beside it | perf-repair (`apps/perf-repair/src/perfrepair/config/dotenv.py`) | fixed; a layer below `perfrepair.yaml`; absent adds nothing |
 | a targets file | a copy of `config/perf-repair/targets.example.yaml`; `config/perf-repair/targets.yaml` is git-ignored | perf-repair `apps.targets` | relative to `perfrepair.yaml`'s folder |
 | a `screening.yaml` | a copy of the packaged catalog | perf-repair `device.screening.catalog` | relative to `perfrepair.yaml`'s folder; unset is the packaged catalog |
