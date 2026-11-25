@@ -48,7 +48,6 @@ providers:
   SUN:
     MessageDigest:
       SHA-256: {}
-skipped: []
 """.trimIndent())
     }.also { GuideFixture.beside(it) }
 

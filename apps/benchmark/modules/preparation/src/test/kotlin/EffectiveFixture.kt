@@ -49,7 +49,5 @@ providers:
         inputSizes: [32]
         parameters: {class: javax.crypto.spec.OAEPParameterSpec, arguments: [SHA-256, MGF1, {field: java.security.spec.MGF1ParameterSpec.SHA256}, {field: javax.crypto.spec.PSource${'$'}PSpecified.DEFAULT}]}
         providerDefaults: [keySize, modeAndPadding]
-skipped:
-- {type: Mac, name: HmacSHA256, reason: 'no_match: nothing on this device matches the include'}
 """
 }

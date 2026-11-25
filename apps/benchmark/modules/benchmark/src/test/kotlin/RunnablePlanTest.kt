@@ -49,7 +49,6 @@ providers:
       ${ThrowingProvider.ASSERTION}: {}
       ${ThrowingProvider.OVERFLOW}: {}
       ${ThrowingProvider.EXCEPTION}: {}
-skipped: []
 """.trimIndent())
         File(folder.root, "guide.yaml").writeText("""
 schemaVersion: 1

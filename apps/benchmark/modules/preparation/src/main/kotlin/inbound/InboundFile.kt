@@ -14,7 +14,7 @@ object InboundFile {
     private const val ROOT = "effective"
 
     // Every key :config writes; preparation reads run, policy, providers and runId.
-    private val KEYS = listOf(SchemaVersion.FIELD, "generatedFrom", "runId", "run", "policy", "analysis", "bundledProviders", "providers", "warnings", "skipped")
+    private val KEYS = listOf(SchemaVersion.FIELD, "generatedFrom", "runId", "run", "policy", "analysis", "bundledProviders", "providers")
 
     fun read(file: File): InboundDocument = YamlFiles().readOnly(file, Reader(file.name)).read()
 

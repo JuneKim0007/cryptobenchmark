@@ -57,7 +57,7 @@ class PrimitiveReaderTest {
         }.message
         assertEquals("unknown_operation", rejection(EffectiveFixture.TEXT.replace("operations: [DECRYPT]", "operations: [WRAP]"))!!.substringBefore(':'))
         assertEquals("wrong_type: SUN.MessageDigest.SHA-256", rejection(EffectiveFixture.TEXT.replace("      SHA-256: {}", "      SHA-256: yes")))
-        assertEquals("nothing_selected: effective.yaml", rejection(EffectiveFixture.TEXT.replace(Regex("(?s)providers:.*?\\nskipped:"), "providers: {}\nskipped:")))
+        assertEquals("nothing_selected: effective.yaml", rejection(EffectiveFixture.TEXT.replace(Regex("(?s)providers:.*"), "providers: {}\n")))
     }
 
     private companion object {

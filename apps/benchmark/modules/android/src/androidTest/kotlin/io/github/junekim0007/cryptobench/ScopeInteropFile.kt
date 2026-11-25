@@ -1,5 +1,6 @@
 package io.github.junekim0007.cryptobench
 
+import io.github.junekim0007.cryptobench.document.YamlLine.quoted
 import io.github.junekim0007.cryptobench.files.FileNames
 import java.io.File
 
@@ -13,7 +14,4 @@ object ScopeInteropFile {
         }
         File(directory, FileNames.SCOPED_INTEROP).writeText(lines)
     }
-
-    private fun quoted(text: String): String =
-        "\"" + text.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n") + "\""
 }

@@ -23,4 +23,11 @@ class InboundFileTest {
         assertEquals("missing_file: /no/such/effective.yaml",
             assertThrows(IllegalArgumentException::class.java) { InboundFile.read(File("/no/such/effective.yaml")) }.message)
     }
+
+    /** :config writes warnings and skips to report.yaml, never to effective.yaml. */
+    @Test
+    fun aHandWrittenWarningsOrSkippedKeyIsRefused() {
+        for (key in listOf("warnings", "skipped"))
+            assertTrue(rejection(EffectiveFixture.TEXT + "$key: []\n").startsWith("unknown_keys: effective.yaml: effective [$key],"))
+    }
 }
