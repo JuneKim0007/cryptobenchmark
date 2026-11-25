@@ -84,7 +84,7 @@ def leading(target, folder, found, now, cases, findings, size):
         if block not in by_block:
             break
         path, record = by_block[block]
-        reason = unverified(record, block, now) or content(target, folder, record, cases, findings)
+        reason = unverified(record, block, now) or sized(record, last) or content(target, folder, record, cases, findings)
         if reason:
             warn(f"block_unverified: {path}: {reason}; it and every later block of this pass are measured again")
             break
@@ -145,6 +145,11 @@ def unverified(record, block, now):
     except (KeyError, TypeError, AttributeError) as error:
         return f"malformed: {type(error).__name__}: {error}"
     return None
+
+
+def sized(record, last):
+    """Every kept block of a pass shares block 1's size, the size the pass resumes in (blocks.size)."""
+    return f"its size {record['size']} differs from block 1's {last['size']}" if last and record["size"] != last["size"] else None
 
 
 def span(first, last):

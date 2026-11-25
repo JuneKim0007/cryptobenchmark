@@ -174,6 +174,28 @@ def test_a_changed_block_size_resumes_in_the_recorded_size_and_measures_only_the
         (2, {"first": 1, "last": 2}), (2, {"first": 3, "last": 4}), (2, {"first": 5, "last": 6}), (2, {"first": 7, "last": 7})]
 
 
+def test_a_kept_block_of_another_size_than_block_1_is_measured_again(tmp_path, monkeypatch, capsys):
+    import shutil
+    (tmp_path / "mixed").mkdir()
+    (tmp_path / "five").mkdir()
+    five = Rerun(tmp_path / "five", monkeypatch, Phone(tmp_path / "five"))
+    five({**SEVEN, "resumeBlockRuns": 5})
+    rerun = Rerun(tmp_path / "mixed", monkeypatch)
+    stopped(rerun, SEVEN, launch=2 * 3 + 1)
+    benchmark, copied = paths.RunTree(rerun.device).benchmark, paths.RunTree(five.device).benchmark
+    for name in ("process-6", "process-7"):
+        shutil.copytree(copied.root / name, benchmark.root / name)
+    shutil.copy(copied.block(2), benchmark.block(2))
+    capsys.readouterr()
+    stop = Stop(rerun.phone, monkeypatch)
+    rerun(SEVEN)
+    out = capsys.readouterr().out.splitlines()
+    assert [line for line in out if line.startswith("warning: block_unverified")] == [
+        f"warning: block_unverified: {benchmark.block(2)}: its size 5 differs from block 1's 2; it and every later block of this pass are measured again"]
+    assert "resumed:   kept block 1 (runs 1-2), restarting at run 3" in out
+    assert stop.launches == 2 * 5 and [record(rerun.device, n)["runs"]["first"] for n in range(1, 5)] == [1, 3, 5, 7]
+
+
 def test_a_fresh_run_blocks_in_the_configured_size(tmp_path, monkeypatch, capsys):
     rerun = Rerun(tmp_path, monkeypatch)
     stopped(rerun, SEVEN, launch=2 * 5 + 2)
