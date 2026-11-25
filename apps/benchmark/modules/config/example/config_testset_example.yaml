@@ -10,7 +10,8 @@ include:                                 # optional — empty selects every prim
   - {provider: SunJCE, type: KeyGenerator, name: AES, variants: [secure]}   # secure: the hardware-isolated key path only
   - {type: KeyPairGenerator, name: RSA}                  # generation is the measured call
 
-exclude: []                              # optional, default [] — same rule shape; exclude always wins
+exclude:                                 # optional, default [] — same rule shape; exclude always wins
+  - {type: Signature, name: SHA256withECDSA}             # matches nothing here: one exclude_matches_nothing warning
 
 overrides:                               # optional
   - match: {type: Cipher, name: "AES/*"} # required — a rule; precedence in docs/config.md

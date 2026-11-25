@@ -23,6 +23,13 @@ class GlobalReaderTest {
             assertThrows(IllegalArgumentException::class.java) { global(EffectiveFixture.TEXT.replace("  phases: [WARM]\n", "  phases: [COLD]\n")) }.message)
     }
 
+    /** Config owns the run value rules: preparation reads an empty inputSizes and processRepetitions 0 as written. */
+    @Test
+    fun runValuesConfigWouldRefuseAreReadAsWritten() {
+        assertEquals(emptyList<Int>(), global(EffectiveFixture.TEXT.replace("  inputSizes: [1024]\n", "  inputSizes: []\n")).inputSizes)
+        assertEquals(0, global(EffectiveFixture.TEXT.replace("  processRepetitions: 3\n", "  processRepetitions: 0\n")).processRepetitions)
+    }
+
     /** A typo in run or policy, or a key no run has (isolation), is refused as :config refuses it. */
     @Test
     fun anUnknownRunOrPolicyKeyIsRefused() {
