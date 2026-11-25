@@ -59,7 +59,7 @@ class Configuration(
         val effective = files.at(file, EffectiveDocument).read()
         val report = Beside.file(file, FileNames.CONFIG_REPORT).takeIf { it.isFile } ?: return effective
         val noticed = files.at(report, ReportDocument).read()
-        return effective.copy(warnings = effective.warnings + noticed.warnings, skipped = effective.skipped + noticed.skipped)
+        return effective.copy(warnings = noticed.warnings, skipped = noticed.skipped)
     }
 
     private fun readFacts(file: File): Facts = files.readOnly(file, FactsSource).read()

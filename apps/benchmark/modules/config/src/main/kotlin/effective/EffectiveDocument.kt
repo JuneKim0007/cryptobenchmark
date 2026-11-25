@@ -30,7 +30,6 @@ import io.github.junekim0007.cryptobench.config.layers.LayerStack
 import io.github.junekim0007.cryptobench.document.DocumentFields.string
 import io.github.junekim0007.cryptobench.document.versioned.DocumentHandler
 import io.github.junekim0007.cryptobench.config.yaml.ProviderTree
-import io.github.junekim0007.cryptobench.records.Skip
 
 object EffectiveDocument : DocumentHandler<EffectiveConfig> {
 
@@ -42,8 +41,6 @@ object EffectiveDocument : DocumentHandler<EffectiveConfig> {
     private const val ANALYSIS = "analysis"
     private const val RUN_ID = "runId"
     private const val PROVIDERS = "providers"
-    private const val SKIPPED = "skipped"
-    private const val WARNINGS = "warnings"
 
     private const val PROVIDER_DEFAULTS = "providerDefaults"
     private const val FROM = "from"
@@ -91,8 +88,6 @@ object EffectiveDocument : DocumentHandler<EffectiveConfig> {
             policy = PolicyDocument.parse(section(document, POLICY), POLICY),
             analysis = optionalSection(document, ANALYSIS)?.let { AnalysisDocument.parse(it, ANALYSIS) } ?: AnalysisSettings(),
             providers = ProviderTree.parse(section(document, PROVIDERS), PROVIDERS, ::entryOf),
-            warnings = optionalStrings(document, WARNINGS),
-            skipped = optionalSections(document, SKIPPED).map(Skip::read),
             bundledProviders = BundledProvider.parseList(optionalSections(document, BundledProvider.KEY), BundledProvider.KEY),
         )
     }
