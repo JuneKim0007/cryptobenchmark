@@ -76,6 +76,9 @@ class Loaded:
 def load(argument: Path | None, environ: Mapping[str, str], dotenv: Mapping[str, str]) -> Loaded:
     try:
         path = config_file(argument, environ)
+    except InputError as e:
+        raise ConfigError(str(e), e.path) from None
+    try:
         settings = parse(read_yaml(path), str(path)) if path else Settings()
     except ConfigError as e:
         raise ConfigError(f"{e} ({path})") from None

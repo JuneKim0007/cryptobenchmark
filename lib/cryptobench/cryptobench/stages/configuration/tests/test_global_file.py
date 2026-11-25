@@ -43,6 +43,12 @@ def test_a_named_config_expands_the_home_folder(tmp_path, monkeypatch):
     assert global_file.global_config(None) == named.resolve()
 
 
+def test_a_home_folder_that_cannot_be_found_is_missing_file(monkeypatch):
+    monkeypatch.delenv("CRYPTOBENCH_CONFIG", raising=False)
+    with pytest.raises(global_file.CommandError, match=r"^missing_file: ~nosuchuser_cb/g.yaml \(--config\)$"):
+        global_file.global_config("~nosuchuser_cb/g.yaml")
+
+
 def test_a_composition_is_refused_since_the_authored_reader_merges_no_layers(tmp_path):
     composition = tmp_path / "energy.yaml"
     composition.write_text("schemaVersion: 1\nlayers: [base.yaml]\n")
