@@ -57,7 +57,7 @@ def test_a_coded_error_is_no_bug(tmp_path, logger, capsys):
         raise ValueError("missing_file: x")
 
     assert _run(tmp_path, body) == 1
-    assert capsys.readouterr().err.startswith("error missing_file: ")
+    assert capsys.readouterr().err.startswith("error: missing_file: ")
     assert not (RunTree(tmp_path).log.bug).exists()
     lines = _lines(RunTree(tmp_path).log.events)
     assert [e["event"] for e in lines] == ["run_start", "error", "run_end"] and lines[-1]["outcome"] == "error"
@@ -69,7 +69,7 @@ def test_an_uncoded_exception_is_one_line_and_its_traceback_in_bug_log(tmp_path,
 
     assert _run(tmp_path, body) == 1
     err = capsys.readouterr().err
-    assert err.startswith("error bug: ") and "Traceback" not in err
+    assert err.startswith("error: bug: ") and "Traceback" not in err
     bug = (RunTree(tmp_path).log.bug).read_text()
     assert "KeyError: 'oops'" in bug and "Traceback (most recent call last)" in bug
     assert _lines(RunTree(tmp_path).log.events)[-1]["outcome"] == "bug"
@@ -79,4 +79,4 @@ def test_a_bug_before_the_folder_is_known_prints_its_traceback(logger, capsys):
     attach()
     assert failure.reported(lambda: {}["x"]) == 1
     err = capsys.readouterr().err
-    assert err.startswith("error bug: KeyError: 'x'\nTraceback")
+    assert err.startswith("error: bug: KeyError: 'x'\nTraceback")

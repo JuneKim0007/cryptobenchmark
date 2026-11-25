@@ -152,7 +152,7 @@ def test_a_report_after_paid_runs_does_not_hide_them(tmp_path, capsys):
 
 def test_a_summary_without_events_is_one_error_line(tmp_path, capsys):
     assert log_main(["summary", str(tmp_path)]) == 1
-    assert capsys.readouterr().err.startswith("error missing_file: ")
+    assert capsys.readouterr().err.startswith("error: missing_file: ")
 
 
 def test_a_run_start_drops_a_counter_a_killed_run_left_open():
@@ -166,3 +166,9 @@ def test_a_run_start_drops_a_counter_a_killed_run_left_open():
     progress.feed(ev("decision", outcome="reviewed"))
     progress.feed(ev("run_start", kind="static"))
     assert progress.feed(ev("decision", outcome="reviewed"))[0].text.startswith("grouping review 1/1 ")
+
+
+def test_an_error_event_is_the_error_line_the_command_printed():
+    from perfrepair.log.progress import Progress
+    error = Event("2026-11-03T00:00:00.000Z", "r", "run", "error", "error", "static", outcome="error", detail="missing_file: x")
+    assert [line.text for line in Progress().feed(error)] == ["error: missing_file: x"]

@@ -22,7 +22,7 @@
 
 ```
 src/perfrepair/__main__.py : command: `python3 -m perfrepair guide`; dispatch only
-src/perfrepair/failure.py : FAILURES and reported: every command's failure as one `error ...` line and its code's exit; a Halt adds no event (terminate wrote it), another coded failure one error event with data.code, none when run in-process (last_failure hands it to the caller)
+src/perfrepair/failure.py : FAILURES and reported: every command's failure as one `error: ...` line and its code's exit; a Halt adds no event (terminate wrote it), another coded failure one error event with data.code, none when run in-process (last_failure hands it to the caller)
 src/perfrepair/guide/app_steps.py : the steps for one app: app, dossier, upgrade, replace, edit, harness, device, report; their stop codes
 src/perfrepair/guide/command.py : guide arguments, among them --run-id, --on-existing, --harness-config, --stop-after-device, --outcome, --run-settings; `--app` or apps.targets, the one reader of that row, resolved by `app/facts/target_set.py`: skip lines, root warnings, no_targets; device.filterByApps's reader
 src/perfrepair/guide/device_steps.py : the device-level steps: interop (the pair check, its counts and coded lines); prerequisites (the RunRecord opened once the folder is known, run_exists and device_busy; probe_device when no folder is named; with device.filterByApps the targets' detect and used.json, else used.json removed), detect_targets, targets (target_file.py), grouping (coverage: reused, or assign and report for what is missing), the benchmark gate after the used set and after grouping (gate_steps.py), summary; their stop codes

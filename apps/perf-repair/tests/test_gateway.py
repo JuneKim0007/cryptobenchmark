@@ -194,7 +194,7 @@ def test_every_model_command_refuses_a_missing_secret_before_any_work(run, tmp_p
     capsys.readouterr()
     assert command([*[a.replace("{run}", str(run)) for a in argv], "--perfrepair-config", str(config)]) == 1
     err = [line for line in capsys.readouterr().err.splitlines() if not line.startswith("setting ")]
-    assert len(err) == 1 and err[0].startswith("error missing_secret: ANTHROPIC_API_KEY")
+    assert len(err) == 1 and err[0].startswith("error: missing_secret: ANTHROPIC_API_KEY")
     assert sorted(p for p in run.rglob("*")) == before
 
 
@@ -204,7 +204,7 @@ def test_build_with_ai_review_refuses_before_any_work(tmp_path, capsys):
     config.write_text("device: {screening: {aiReview: true}}\naiGateway: {use: nope}\n")
     capsys.readouterr()
     assert grouping(["build", "--device-results", str(with_results(run)), "--perfrepair-config", str(config)]) == 1
-    assert capsys.readouterr().err.splitlines()[-1].startswith("error unknown_gateway: nope ")
+    assert capsys.readouterr().err.splitlines()[-1].startswith("error: unknown_gateway: nope ")
     assert not (run / "grouping").exists()
 
 

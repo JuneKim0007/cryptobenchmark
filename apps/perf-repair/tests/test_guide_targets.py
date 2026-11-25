@@ -205,7 +205,7 @@ def test_a_bug_in_one_app_is_logged_and_the_others_go_on(base, monkeypatch, caps
     monkeypatch.setattr(guide_steps, "dossier", buggy)
     code, events = base.go([a, b])
     assert code == 1 and apps(events) == [(path_id(a), "stop", "bug"), (path_id(b), "ok", None)]
-    assert "error bug: TypeError: a bug" in capsys.readouterr().err
+    assert "error: bug: TypeError: a bug" in capsys.readouterr().err
 
 
 def test_a_provider_failure_stops_the_whole_loop(base):
@@ -265,7 +265,7 @@ def test_no_app_and_no_targets_is_a_usage_error(tmp_path, capsys):
 
 def test_a_string_target_is_a_targets_file_and_a_missing_one_is_a_coded_error(tmp_path, capsys):
     assert guide_main(command(tmp_path, settings(tmp_path, targets="one"))) == 1
-    assert f"error missing_file: apps.targets file {tmp_path.resolve() / 'one'}" in capsys.readouterr().err
+    assert f"error: missing_file: apps.targets file {tmp_path.resolve() / 'one'}" in capsys.readouterr().err
 
 
 def test_targets_take_a_bare_string_or_a_path_and_app_narrows_to_one(tmp_path, capsys, monkeypatch):
@@ -341,7 +341,7 @@ def test_no_entry_that_is_an_app_stops_before_any_device_step(tmp_path, capsys, 
     (tmp_path / "readme" / "README.md").write_text("x")
     config = settings(tmp_path, targets=["readme", {"root": "readme"}])
     assert guide_main(["--agent", "dry-run", "--perfrepair-config", str(config), "--results-root", str(tmp_path / "results")]) == 1
-    assert "error no_targets: " in capsys.readouterr().err
+    assert "error: no_targets: " in capsys.readouterr().err
     assert not (tmp_path / "results").exists()
 
 

@@ -18,6 +18,7 @@ from ..failure import reported
 from cryptobench.shared.document.json_dump import write_json
 from ..log import attach
 from cryptobench.shared.log.emit import step
+from cryptobench.shared.log import stdout
 from ..scope.build import Scoping, build_scopes
 from cryptobench.shared.stop.terminate import terminate
 from ..scope.units.build import build_units, unit_counts, units_document
@@ -57,7 +58,7 @@ def _app(ap: argparse.ArgumentParser, a: argparse.Namespace) -> int:
     try:
         apps = open_apps(a.app)
     except GateError as e:
-        print(f"error {e}", file=sys.stderr)
+        stdout.say(stdout.ERROR, e, file=sys.stderr)
         return 2
     pid = path_id(a.app)
     units = {pid: apps[0]} if len(apps) == 1 else {unit_id(pid, app.projectRoot): app for app in apps}
@@ -72,7 +73,7 @@ def _app(ap: argparse.ArgumentParser, a: argparse.Namespace) -> int:
         engine_types = Names.load().engine_types
         found = {name: _detected(name, app, engine_types, primitives) for name, app in units.items()}
     except NamesError as e:
-        print(f"error {e}", file=sys.stderr)
+        stdout.say(stdout.ERROR, e, file=sys.stderr)
         return 2
     for name, app in units.items():
         write_unit(name, pid, app, dirs[name], found[name])

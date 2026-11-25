@@ -355,7 +355,7 @@ def test_stops_not_on_device_stop_ends_the_command_after_the_app_folder_is_writt
     device = with_results(tmp_path / "d")
     assert main(["--app", str(APP), "--device-results", str(device), "--perfrepair-config", str(settings)]) == 1
     err = capsys.readouterr().err.splitlines()
-    assert [line.split(":")[0] for line in err if line.startswith("error ")] == ["error not_on_device"]
+    assert [line.split(":")[1].strip() for line in err if line.startswith("error: ")] == ["not_on_device"]
     assert (device / path_id(APP) / "scopes.json").is_file()
 
 

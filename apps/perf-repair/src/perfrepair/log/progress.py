@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import Callable
 
 from cryptobench.shared.log.event import BUG, DECISION, END, ERROR, FINDING, LOG, RUN_END, RUN_START, START, Event
+from cryptobench.shared.log import stdout
 from .status import status_line
 from .views import counts_text, seconds
 
@@ -43,7 +44,7 @@ TEXTS: dict[str, Callable[[Event], str | None]] = {
     END: _end,
     RUN_START: lambda e: f"run {e.detail or e.step}: started",
     RUN_END: lambda e: f"run {e.step}: {e.outcome} ({seconds(e.durationMs)})",
-    ERROR: lambda e: f"error {e.detail}",
+    ERROR: lambda e: stdout.line(stdout.ERROR, e.detail),
     BUG: lambda e: f"bug {e.detail}",
     FINDING: status_line,
     LOG: lambda e: f"{e.outcome}: {e.detail}" if e.outcome in SHOWN_LEVELS else None,

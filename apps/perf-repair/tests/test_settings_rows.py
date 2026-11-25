@@ -105,7 +105,7 @@ def test_a_bad_perf_mode_in_the_file_warns_and_a_bad_flag_is_argparse(tmp_path, 
 def test_a_catalog_that_is_no_path_stops_the_step(tmp_path, capsys):
     config = write(tmp_path, "device: {screening: {catalog: 3}}\n")
     assert grouping(["build", "--device-results", str(tmp_path), "--perfrepair-config", str(config)]) == 1
-    assert capsys.readouterr().err.splitlines()[-1].startswith("error invalid: device.screening.catalog")
+    assert capsys.readouterr().err.splitlines()[-1].startswith("error: invalid: device.screening.catalog")
 
 
 def test_a_malformed_setting_warns_and_the_command_proceeds(tmp_path, capsys):

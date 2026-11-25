@@ -102,7 +102,7 @@
 
 - A key no row knows is one warning, `unknown_key: <key>, known [...] (<file>)`; a block's key is checked at spawn.
 - `secret_key`, `invalid_yaml` and a named file that is missing exit 2 through the command's argument parser, the first two ending with ` (<file>)`.
-- A gateway's block is checked at spawn, against that gateway's settings class, every block on each spawn; errors at spawn print one `error ...` line and exit 1 before the command does any work.
+- A gateway's block is checked at spawn, against that gateway's settings class, every block on each spawn; errors at spawn print one `error: ...` line and exit 1 before the command does any work.
 - Each error and warning from a resolved value names the role's key and ends with the value's source: `invalid: device.grouping.assign.effort hgh, one of [...]; using the default low (env PERFREPAIR_EFFORT)`.
 
 ## Inputs

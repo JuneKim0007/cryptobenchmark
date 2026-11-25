@@ -149,4 +149,4 @@ def test_build_with_a_missing_input_is_a_one_line_error(tmp_path, capsys):
     assert main(["build", "--device-results", str(tmp_path)]) == 1
     log, error = capsys.readouterr().err.splitlines()
     assert log == "device.screening.catalog: packaged catalog (no perfrepair.yaml); aiReview off"
-    assert error.startswith("error ") and "Traceback" not in error
+    assert error.startswith("error: ") and "Traceback" not in error

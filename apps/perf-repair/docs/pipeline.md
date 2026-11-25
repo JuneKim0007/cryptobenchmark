@@ -40,7 +40,7 @@ flowchart LR
 
 - `grouping build` (with `device.screening.aiReview`), `grouping assign`, and `grouping report` accept `--agent dry-run` in place of a model.
 - Inbound, app, grouping build and repair dossier, edit and harness validate before they write.
-- A command that cannot read an input, is refused by a gate, is refused at spawn or loses its model CLI prints one `error ...` line (a refused gate adds its `- problem` lines) and exits 1, never a traceback (`failure.py`); bad usage exits 2. A CLI that cannot run or fails is `claude_cli_failed`; the guide stops with `<step>_failed`.
+- A command that cannot read an input, is refused by a gate, is refused at spawn or loses its model CLI prints one `error: ...` line (a refused gate adds its `- problem` lines) and exits 1, never a traceback (`failure.py`); bad usage exits 2. A CLI that cannot run or fails is `claude_cli_failed`; the guide stops with `<step>_failed`.
 - A rerun of `grouping assign` with the same prompts resumes after the last record of that charter's outbox; a change starts a new outbox, and an earlier set resumes its own. `ai replace` asks only what has no record on its current evidence: a unit whose dossier changed is asked again (`docs/decisions.md` Select). An item change keeps the assign outbox and asks only what has no record (`docs/grouping.md` Record key).
 - `--prompts DIR`: `docs/decisions.md`.
 - `grouping assign`, `grouping report`, `ai` and `guide` fill unset flags from `perfrepair.yaml`; a bad value there warns and uses the default, a bad flag errors: `docs/settings.md`; `grouping build`, `repair dossier`, `guide` and `validation` read `device.screening.catalog` from it (`docs/screening.md` Settings).

@@ -1,4 +1,4 @@
-"""Every command reports a bad input as one `error ...` line and exit 1, never a traceback."""
+"""Every command reports a bad input as one `error: ...` line and exit 1, never a traceback."""
 from pathlib import Path
 
 import pytest
@@ -43,7 +43,7 @@ def test_a_bad_input_is_one_error_line_and_exit_1(n, tmp_path, capsys):
     command, argv = _commands(tmp_path)[n]
     assert command(argv) == 1
     err = capsys.readouterr().err
-    assert "Traceback" not in err and sum(line.startswith("error ") for line in err.splitlines()) == 1, err
+    assert "Traceback" not in err and sum(line.startswith("error: ") for line in err.splitlines()) == 1, err
 
 
 def test_a_malformed_rows_json_is_a_reported_problem(tmp_path, capsys):
@@ -66,7 +66,7 @@ def test_a_cli_that_cannot_run_is_claude_cli_failed_in_a_model_command(tmp_path,
     assert grouping(["build", "--device-results", str(with_results(run))]) == 0
     capsys.readouterr()
     assert grouping(["assign", "--device-results", str(run), "--perfrepair-config", str(_claude_missing(tmp_path))]) == 1
-    assert capsys.readouterr().err.splitlines()[-1].startswith("error claude_cli_failed: cannot run ")
+    assert capsys.readouterr().err.splitlines()[-1].startswith("error: claude_cli_failed: cannot run ")
 
 
 def test_the_guide_stops_on_claude_cli_failed(tmp_path, capsys, monkeypatch):
@@ -101,4 +101,4 @@ def test_a_refused_bundled_list_is_a_coded_error_not_a_bug(capsys):
         raise BundledError("wrong_type: g.yaml: providers.bundled, expected a list of {artifact, create, alias?}")
     assert reported(step) == 1
     err = capsys.readouterr().err
-    assert err.startswith("error wrong_type: g.yaml: providers.bundled") and "bug" not in err, err
+    assert err.startswith("error: wrong_type: g.yaml: providers.bundled") and "bug" not in err, err

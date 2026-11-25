@@ -189,7 +189,7 @@ def test_s7_a_folder_an_interrupted_benchmark_left_is_refused_by_a_standalone_co
     left.mkdir()
     (RunTree(left).rows).write_text((RunTree(p.run_dir).rows).read_text())
     assert grouping(["build", "--device-results", str(left)]) == 1
-    assert capsys.readouterr().err.splitlines()[-1].startswith("error not_device_results: ")
+    assert capsys.readouterr().err.splitlines()[-1].startswith("error: not_device_results: ")
 
 
 def test_s8_a_second_guide_on_the_folder_is_device_busy(p):

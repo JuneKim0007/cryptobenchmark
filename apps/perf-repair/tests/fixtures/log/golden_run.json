@@ -188,5 +188,5 @@
   "missing_file error: x",
   "end RUN: error (Ns)"
  ],
- "stderr": "an input line\nerror missing_file: x\n"
+ "stderr": "an input line\nerror: missing_file: x\n"
 }

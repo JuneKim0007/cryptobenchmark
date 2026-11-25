@@ -1,4 +1,4 @@
-"""The failures every command reports as one `error ...` line and its code's exit, instead of a traceback."""
+"""The failures every command reports as one `error: ...` line and its code's exit, instead of a traceback."""
 from __future__ import annotations
 
 import logging
@@ -14,6 +14,7 @@ from cryptobench.shared.errors.validation import ValidationFailed
 from cryptobench.shared.log.event import BUG, ERROR
 from cryptobench.shared.log.attach import bug_log, command_run, nested
 from cryptobench.shared.log.emit import emit
+from cryptobench.shared.log import stdout
 from cryptobench.shared.stop.codes import CODES
 
 # ValueError covers JSON and YAML parse errors and every coded error (InputError, CatalogMismatch, ...)
@@ -43,7 +44,7 @@ def record_bug(e: Exception) -> None:
     emit("run", "bug", BUG, outcome="bug", detail=f"{type(e).__name__}: {e}", data={"traceback": trace},
          level=logging.ERROR)
     where = bug_log()
-    print(f"error bug: {type(e).__name__}: {e}" + (f"; traceback in {where}" if where else ""), file=sys.stderr)
+    stdout.say(stdout.ERROR, f"bug: {type(e).__name__}: {e}" + (f"; traceback in {where}" if where else ""), file=sys.stderr)
     if where is None:
         print(trace, file=sys.stderr, end="")
 
@@ -54,13 +55,13 @@ def _failed(e: Exception) -> int:
     code = code_of(e)
     if not isinstance(e, Halt) and not nested():
         emit("run", "error", ERROR, outcome="error", detail=str(e), data={"code": code} if code else {})
-    print(f"error {e}", file=sys.stderr)
+    stdout.say(stdout.ERROR, e, file=sys.stderr)
     _last = Failed(code, e.detail, e) if isinstance(e, Halt) else Failed(code, str(e))
     return e.exit if isinstance(e, Halt) else CODES[code].exit if code in CODES else 1
 
 
 def reported(step: Callable[[], object]) -> int:
-    """step's exit code when it returns one, else 0; a FAILURES exception is `error <it>` on stderr and its code's exit."""
+    """step's exit code when it returns one, else 0; a FAILURES exception is `error: <it>` on stderr and its code's exit."""
     with command_run() as run:
         try:
             code = step()

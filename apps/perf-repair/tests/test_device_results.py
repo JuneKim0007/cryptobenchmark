@@ -142,4 +142,4 @@ def test_validation_reports_several_devices_as_its_error_line(tmp_path, capsys):
     device(tmp_path / "results", "a")
     device(tmp_path / "results", "b")
     assert validation(["--results-root", str(tmp_path / "results")]) == 1
-    assert capsys.readouterr().err.splitlines()[-1].startswith("error several_device_results: ")
+    assert capsys.readouterr().err.splitlines()[-1].startswith("error: several_device_results: ")
