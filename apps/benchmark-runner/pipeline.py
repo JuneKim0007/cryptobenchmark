@@ -224,15 +224,19 @@ def benchmarked(options, device, results, found, problems, run, redo):
         analyse(results, found.files, found.effective, preparation, benchmark, written, repetitions)
 
 
-# the first row whose option is set runs; None marks the plain run, the last row; holds_device: a --device run takes the phone's lock
+# the first row whose option is set runs; None marks the plain run, the last row; holds_device: the run takes its phone's or the host's lock
 ROUTES: tuple[tuple[str | None, Stage, bool], ...] = (
     ("identify", identified, False), ("harness", harnessed, True), ("interop", interoperated, True), ("check", checked, True),
     (None, measured, True))
 
 
 @contextlib.contextmanager
-def phone_held(device):
-    """One run per phone, whatever its results root; a blank serial names no phone, so that run is not locked."""
+def target_held(device):
+    """One run per phone and one host run per machine, whatever the results root; a blank serial names no phone, so that run is not locked."""
+    if device is None:
+        with DeviceLock.take_key(paths.host_lock(), "host"):
+            yield
+        return
     serial = device.serial()
     if not serial:
         warn("unstable_id: adb reports no serial for this device; a second run on it is not refused")
@@ -265,7 +269,7 @@ def main():
         device.connect()
     stage, holds_device = next((stage, holds) for option, stage, holds in ROUTES if option is None or getattr(options, option))
     suite = pathlib.Path(checked["testSet"]).stem if options.per_suite and checked else None
-    with phone_held(device) if device and holds_device else contextlib.nullcontext():
+    with target_held(device) if holds_device else contextlib.nullcontext():
         return stage(StageContext(options, configuration, device, checked, suite))
 
 

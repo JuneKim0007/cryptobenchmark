@@ -1,5 +1,6 @@
 """A device run locks its phone by serial, whatever its results root; a second run on that phone is refused
-device_busy before it writes anything; the results-root lock nests inside. A blank serial gets an unstable_id notice and no phone lock."""
+device_busy before it writes anything; the results-root lock nests inside. A blank serial gets an unstable_id notice and no phone lock.
+A host run locks the machine the same way."""
 import os, pathlib, subprocess, sys, types
 
 import pytest
@@ -7,6 +8,7 @@ import pytest
 from cryptobench.shared import paths
 from cryptobench.shared.device.adb import Device
 from cryptobench.shared.errors.input_error import InputError
+from test_pipeline_main import calls  # noqa: F401  (fixture)
 from test_rerun_safety import Rerun
 
 SERIAL = "56301AAAA00001"
@@ -67,3 +69,24 @@ def test_a_device_serial_is_android_serial_else_adb_get_serialno(monkeypatch, na
     device = Device(pathlib.Path("."), False, False)
     monkeypatch.setattr(device, "run", lambda *arguments, **_: types.SimpleNamespace(stdout=answer) if arguments == ("get-serialno",) else None)
     assert device.serial() == serial
+
+
+HOST_HOLD = ("from cryptobench.shared import paths; from cryptobench.shared.results.lock import DeviceLock; "
+             "DeviceLock.take_key(paths.host_lock(), 'host'); print('held', flush=True); import sys; sys.stdin.read()")
+
+
+@pytest.mark.parametrize("flags", [{"bench": True}, {}, {"check": True, "bench": True}, {"interop": "plan.yaml", "bench": True}],
+                         ids=["bench", "plain", "check", "interop"])
+def test_a_second_host_run_on_one_machine_is_device_busy_before_it_writes(calls, flags):
+    library = pathlib.Path(paths.__file__).parents[3]
+    holder = subprocess.Popen([sys.executable, "-c", HOST_HOLD], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+                              env={**os.environ, "PYTHONPATH": str(library)})
+    assert holder.stdout.readline().strip() == "held"
+    try:
+        with pytest.raises(InputError, match=rf"^device_busy: host is in use by another run \(pid {holder.pid}\)"):
+            calls(**flags)
+        assert calls(identify=True) == ["global_config", "dependencies", "identify"]
+    finally:
+        holder.stdin.close()
+        holder.wait(10)
+    assert "warn_if_temp" in calls(**flags)
