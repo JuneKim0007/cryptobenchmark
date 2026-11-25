@@ -178,6 +178,19 @@ def test_a_delta_may_differ_in_selection_order_and_checkout(device, tmp_path, ed
     assert run_changes(device, staged, False) == []
 
 
+def test_a_delta_may_differ_in_a_not_data_run_key_but_not_in_a_data_one(device, tmp_path):
+    staged = staged_copy(device, tmp_path)
+    for folder, run in ((device, {"resumeBlockRuns": 10, "seed": 0}), (staged, {"resumeBlockRuns": 5, "seed": 0})):
+        manifest = read_yaml(RunTree(folder).manifest)
+        manifest["run"]["run"].update(run)
+        RunTree(folder).manifest.write_text(yaml.safe_dump(manifest))
+    assert run_changes(device, staged, False) == []
+    manifest = read_yaml(RunTree(staged).manifest)
+    manifest["run"]["run"].update(seed=9)
+    RunTree(staged).manifest.write_text(yaml.safe_dump(manifest))
+    assert [line.split(":")[0] for line in run_changes(device, staged, False)] == ["run.seed"]
+
+
 def test_a_narrowed_delta_may_cut_the_stored_passes_and_variants(device, tmp_path):
     for folder, passes, variants in ((device, {"timing": {"samples": 1}, "energy": {"samples": 1}}, ["fixed", "notFixed"]),
                                     (staged_copy(device, tmp_path), {"timing": {"samples": 1}}, ["fixed"])):
