@@ -15,7 +15,7 @@ from cryptobench.pipeline.orchestrator import plan as session_plan
 from cryptobench.pipeline.orchestrator import suite_config
 from cryptobench.pipeline.orchestrator.board import StatusBoard
 from cryptobench.pipeline.orchestrator.summary import Row, table, written
-from cryptobench.pipeline.orchestrator.worker import COMPLETE, SERIAL, Worker, suppression_notice
+from cryptobench.pipeline.orchestrator.worker import COMPLETE, SERIAL, Worker
 from cryptobench.shared import paths
 from cryptobench.shared.device import probe
 from cryptobench.shared.document.append import append_line
@@ -23,6 +23,7 @@ from cryptobench.shared.errors.failures import CommandError
 from cryptobench.shared.log.warn import warn
 from cryptobench.shared.results.lock import DeviceLock
 from cryptobench.shared.session import targets as session_targets
+from cryptobench.shared.session.document import HOST
 from cryptobench.shared.session.targets import TargetSpec
 from cryptobench.shared.stop import child
 
@@ -36,7 +37,7 @@ def folder_name(target: str) -> str:
 
 
 def pipeline_command(target: TargetSpec, config: Path, results: Path, passed: list[str]) -> list[str]:
-    mode = "--bench" if target.transport is None else "--device"
+    mode = "--bench" if target.kind == HOST else "--device"
     return [sys.executable, str(paths.repo().root / paths.PIPELINE), "--config", str(config), "--results", str(results), "--per-suite", mode, *passed]
 
 
@@ -83,6 +84,8 @@ def orchestrated(session, resolved, log: Session, results, passed, command, boar
         notice(log, f"android_serial_ignored: {SERIAL} is set; each device target gets its own serial")
     for line in session_plan.notices(resolved):
         notice(log, line)
+    for name, line in session_plan.suppressions(resolved):
+        notice(log, line, name)
     summary = []
     for name, line in resolved.skipped:
         print(f"skipped:   {name}: {line}")
@@ -109,9 +112,10 @@ def orchestrated(session, resolved, log: Session, results, passed, command, boar
     return summary
 
 
-def notice(log: Session, line: str) -> None:
+def notice(log: Session, line: str, target: str | None = None) -> None:
+    """A warning line, logged in the session log and, for a target's notice, its target log."""
     warn(line)
-    log.log(f"notice: {line}")
+    log.log(f"notice: {line}", target)
 
 
 def ran(target: TargetSpec, suite: Path, log: Session, results: Path, passed, command, board) -> Row:
@@ -119,10 +123,6 @@ def ran(target: TargetSpec, suite: Path, log: Session, results: Path, passed, co
     config = suite_config.written(target.config, suite, log.config(target.name, suite.stem))
     worker = Worker(command(target, config, results, passed), target.transport, target.kind, log.target_log(target.name, suite.stem))
     label = f"{target.name} {suite.stem}"
-    changed = suppression_notice(target.name, target.kind) if target.transport else None
-    if changed:
-        warn(changed)
-        log.log(f"notice: {changed}", target.name, suite.stem)
     log.log(f"start: {label}: {' '.join(worker.command)}", target.name, suite.stem)
     worker.start()
     try:

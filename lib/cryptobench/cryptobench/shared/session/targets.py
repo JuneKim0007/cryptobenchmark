@@ -21,9 +21,9 @@ class TargetSpec:
     config: Path
     suites: tuple[Path, ...]
     order: int
+    # physical or emulator, the device row's; host on the host: the one device-or-host decision every reader asks
+    kind: str
     unstable: bool = False
-    # physical or emulator, the device row's; host on the host
-    kind: str = HOST
     # the device's form, a label only; None on the host or when unread
     form: str | None = None
 
@@ -116,12 +116,13 @@ def resolve(session: Session, rows: list[DeviceRow], aliases: dict[str, str], co
     def add(name: str, key: str, transport: str | None, entry: dict, fallback: int | None, row: DeviceRow | None):
         """The target, or the line that skips it: discovery's refusal, then the order's, then the files'; row is None on the host."""
         order, files = order_of(name, entry, session.defaults, fallback), files_of(name, entry, session.defaults, config)
-        problem = discovery_of(name, "host" if row is None else "device", session.discovery) or next((value for value in (order, files) if isinstance(value, str)), None)
+        kind = HOST if row is None else row.kind
+        problem = discovery_of(name, "host" if kind == HOST else "device", session.discovery) or next((value for value in (order, files) if isinstance(value, str)), None)
         if problem:
             skipped.append((name, problem))
         else:
-            device = {} if row is None else {"unstable": row.note is not None, "kind": row.kind, "form": row.form}
-            targets.append(TargetSpec(name, key, transport, files[0], files[1], order, **device))
+            device = {} if row is None else {"unstable": row.note is not None, "form": row.form}
+            targets.append(TargetSpec(name, key, transport, files[0], files[1], order, kind, **device))
 
     for key, named in _devices(session, rows, aliases, skipped).items():
         if len(named) > 1:

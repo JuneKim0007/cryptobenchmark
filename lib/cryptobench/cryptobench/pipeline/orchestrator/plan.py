@@ -1,9 +1,11 @@
 """A session's plan before anything runs: the devices adb lists, the targets resolved and grouped, each skip and notice as one line."""
+from cryptobench.pipeline.orchestrator.worker import suppression_notice
 from cryptobench.shared import paths
 from cryptobench.shared.device import aliases, probe
 from cryptobench.shared.device.adb import Device
 from cryptobench.shared.log.warn import warn
 from cryptobench.shared.session import document, targets
+from cryptobench.shared.session.document import HOST
 
 
 def resolved(session_file, config):
@@ -19,7 +21,7 @@ def resolved(session_file, config):
 def lines(session, plan, results):
     out = [f"session:   {session.name} ({session.path})"]
     for target in sorted(plan.targets, key=lambda t: t.order):
-        device = "host" if target.transport is None else f"{target.key}, adb {target.transport}, {target.form or 'form unknown'}"
+        device = "host" if target.kind == HOST else f"{target.key}, adb {target.transport}, {target.form or '-'}"
         suites = ", ".join(s.stem for s in target.suites)
         out.append(f"order {target.order}:   {target.name} ({device}): {suites} -> {results}/<device_id>/<suite>/")
     return out
@@ -27,16 +29,22 @@ def lines(session, plan, results):
 
 def notices(plan):
     """What resolve noticed, then per group of several targets parallel_unavailable (they run one after another) and host_shares_group when
-    the host is one of them."""
+    the host is one of them (it runs last in that group)."""
     out = list(plan.notices)
     for group in targets.groups(plan.targets):
         if len(group) > 1:
             out.append(f"parallel_unavailable: order {group[0].order} has {len(group)} targets; they run one after another")
-            devices = [t.name for t in group if t.transport is not None]
+            devices = [t.name for t in group if t.kind != HOST]
             if len(devices) < len(group):
                 out.append(f"host_shares_group: order {group[0].order} has the host and {', '.join(devices)}; "
-                           "a group's targets may share this machine's CPU, so the host benchmark is not isolated")
+                           "they run one after another, the host last in this group and before any later group")
     return out
+
+
+def suppressions(plan) -> list[tuple[str, str]]:
+    """(target, suppress_errors_by_kind line) for each device target whose kind changes the session's --suppress-errors."""
+    found = ((target.name, suppression_notice(target.name, target.kind)) for target in plan.targets)
+    return [(name, line) for name, line in found if line]
 
 
 def check(session_file, results, config):
@@ -46,7 +54,7 @@ def check(session_file, results, config):
         print(line)
     for line in lines(session, plan, results):
         print(line)
-    for line in notices(plan):
+    for line in notices(plan) + [line for _, line in suppressions(plan)]:
         warn(line)
     for name, line in plan.skipped:
         print(f"skipped:   {name}: {line}")

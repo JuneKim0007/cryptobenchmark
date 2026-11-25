@@ -53,13 +53,14 @@ targets:                     # keys: a device key, an alias, a transport serial,
 |---|---|
 | `host_benchmark_not_set: host.benchmark is false` | `host.benchmark` false |
 | `parallel_unavailable: order <n> has <k> targets; ...` | a group of several targets: they run one after another |
-| `host_shares_group: order <n> has the host and <targets>; ...` | the host target in a group with device targets; it still runs |
+| `host_shares_group: order <n> has the host and <targets>; ...` | the host target in a group with device targets; they run one after another, the host last in the group |
+| `suppress_errors_by_kind: <target>: ...` | a device target's kind changes the session's `--suppress-errors` (`ANDROID_SERIAL` row below); once per target, in the session log and `<target>/target.log` |
 
 No target left: `nothing_to_measure: no device target is ready or resolved[; host.benchmark is false]`, exit 1.
 
 ## --check-session
 
-Prints the device listing, one `order <n>:   <target> (<key>, adb <serial>, <form> | host): <suites> -> <results>/<device_id>/<suite>/` line per target in ascending order, the notices as `warning:` lines and each skip as `skipped:   <target>: <line>`. Runs no tool and writes nothing.
+Prints the device listing, one `order <n>:   <target> (<key>, adb <serial>, <form or -> | host): <suites> -> <results>/<device_id>/<suite>/` line per target in ascending order, the notices as `warning:` lines and each skip as `skipped:   <target>: <line>`. Runs no tool and writes nothing.
 
 ## --session
 
@@ -70,7 +71,7 @@ Prints the device listing, one `order <n>:   <target> (<key>, adb <serial>, <for
 | groups | ascending `order`; a group starts when the previous one ended, failed and skipped targets included |
 | within a group | one target after another, its suites in the listed order (`parallel_unavailable`) |
 | worker | `pipeline.py --config <suite config> --results <DIR> --per-suite --device` on a device, `--bench` on the host, plus `--stacktrace` and `--energy-python` when given, then `--discovery` and `--probe-store` when the session file sets them; its own process group; stdin closed; `--session` with `--discovery` or `--probe-store` fails |
-| `ANDROID_SERIAL` | the target's transport serial on a device worker; an inherited value is ignored with `warning: android_serial_ignored: ...`; `--suppress-errors` (or `CRYPTOBENCH_SUPPRESS_ERRORS`) reaches device workers as that variable, its names other than `EMULATOR` kept, with `EMULATOR` added on an `emulator` target and removed on a `physical` one (`suppress_errors_by_kind` notice in the session and target log when that changes the set); a host worker gets neither it nor `CRYPTOBENCH_SUPPRESS_ERRORS` |
+| `ANDROID_SERIAL` | the target's transport serial on a device worker; an inherited value is ignored with `warning: android_serial_ignored: ...`; `--suppress-errors` (or `CRYPTOBENCH_SUPPRESS_ERRORS`) reaches device workers as that variable, its names other than `EMULATOR` kept, with `EMULATOR` added on an `emulator` target and removed on a `physical` one (`suppress_errors_by_kind`); a host worker gets neither it nor `CRYPTOBENCH_SUPPRESS_ERRORS` |
 | suite config | the target's config with `selection.testSet` set to the suite's absolute path, written to the session folder |
 | a run | one suite on one target, at `<DIR>/<device_id>/<suite>/` ([results.md](results.md#device-folder)); a failed run ends only itself |
 | status | one line per target, `target:    <target>: <suite>: <worker's last line>`; redrawn in place on a terminal, else printed when it changes |

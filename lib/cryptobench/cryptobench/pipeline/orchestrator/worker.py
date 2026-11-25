@@ -12,8 +12,9 @@ from cryptobench.shared.device.probe import EMULATOR
 from cryptobench.shared.document.document import read_yaml
 from cryptobench.shared.errors.coded import code_in
 from cryptobench.shared.errors.failures import ALL_CASES_SKIPPED
-from cryptobench.shared.results.identity import error_names
 from cryptobench.shared.log.stdout import ERROR, RESULTS, last
+from cryptobench.shared.results.identity import error_names
+from cryptobench.shared.session.document import HOST
 from cryptobench.shared.stop import child
 
 SERIAL = "ANDROID_SERIAL"
@@ -43,14 +44,16 @@ DEVICE_ONLY = (SERIAL, SUPPRESS)
 EMULATOR_ERROR = "EMULATOR"
 
 
-def suppressed(given: str, kind: str | None) -> str:
+def suppressed(given: str, kind: str) -> str:
     """The session's --suppress-errors for one device target: EMULATOR on an emulator, never on any other kind; the other names kept."""
     names = [name for name in error_names(given) if name != EMULATOR_ERROR] + ([EMULATOR_ERROR] if kind == EMULATOR else [])
     return ",".join(names)
 
 
-def suppression_notice(name: str, kind: str | None) -> str | None:
-    """The notice when the target's kind changed what the session gave; None when the set is the same."""
+def suppression_notice(name: str, kind: str) -> str | None:
+    """The notice when a device target's kind changed what the session gave; None on the host or when the set is the same."""
+    if kind == HOST:
+        return None
     given = os.environ.get(SUPPRESS, "")
     chosen = suppressed(given, kind)
     if error_names(chosen) == error_names(given):
@@ -58,16 +61,16 @@ def suppression_notice(name: str, kind: str | None) -> str | None:
     return f"suppress_errors_by_kind: {name}: {kind} target gets suppressErrors {chosen or 'none'} (session gave {given or 'none'})"
 
 
-def environment(serial: str | None, kind: str | None) -> dict[str, str]:
+def environment(serial: str | None, kind: str) -> dict[str, str]:
     """The orchestrator's environment with ANDROID_SERIAL set to the target's serial and suppressErrors by its kind; on the host without the
     device-only variables."""
     kept = {k: v for k, v in os.environ.items() if k not in DEVICE_ONLY}
-    return {**kept, SERIAL: serial, SUPPRESS: suppressed(os.environ.get(SUPPRESS, ""), kind)} if serial else kept
+    return kept if kind == HOST else {**kept, SERIAL: serial, SUPPRESS: suppressed(os.environ.get(SUPPRESS, ""), kind)}
 
 
 class Worker:
 
-    def __init__(self, command: list[str], serial: str | None, kind: str | None, log: Path):
+    def __init__(self, command: list[str], serial: str | None, kind: str, log: Path):
         self.command, self.serial, self.kind, self.log = command, serial, kind, log
         self.process: subprocess.Popen | None = None
         self.stopped = False

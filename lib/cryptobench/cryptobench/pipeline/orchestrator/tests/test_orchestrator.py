@@ -157,7 +157,7 @@ def test_unwritten_discovery_keys_leave_the_worker_default(session):
 ])
 def test_emulator_suppression_follows_each_device_targets_kind_and_the_host_gets_none(session, monkeypatch, capsys, given, pixel, emulator):
     monkeypatch.setenv("CRYPTOBENCH_SUPPRESS_ERRORS", given)
-    session("devices: {emulators: true}\nhost: {benchmark: true}\ndefaults: {config: global.yaml, suites: [tier1.yaml]}\n")
+    session("devices: {emulators: true}\nhost: {benchmark: true}\ndefaults: {config: global.yaml, suites: [tier1.yaml, tier2.yaml]}\n")
     folder = session.folder
     assert f"suppress:  {pixel}" in lines(folder / "56301AAAA00001/tier1.log")
     assert f"suppress:  {emulator}" in lines(folder / "emulator-cb-api33/tier1.log")
@@ -168,7 +168,9 @@ def test_emulator_suppression_follows_each_device_targets_kind_and_the_host_gets
         line = f"suppress_errors_by_kind: {name}: {kind} target gets suppressErrors {value or 'none'} (session gave {given or 'none'})"
         changed = set(filter(None, map(str.strip, given.split(",")))) != set(filter(None, value.split(",")))
         assert (f"warning: {line}" in out) == changed
-        assert any(entry.endswith(f"session: notice: {line}") for entry in lines(folder / f"{name.replace(':', '-')}/tier1.log")) == changed
+        target_log = folder / f"{name.replace(':', '-')}/target.log"
+        assert any(entry.endswith(f"session: notice: {line}") for entry in (lines(target_log) if target_log.is_file() else [])) == changed
+        assert out.count(line) == changed
     assert "suppress_errors_by_kind: host" not in out
 
 
@@ -180,6 +182,6 @@ def test_a_host_after_the_phones_gets_no_shared_group_notice(session, capsys):
 def test_a_host_in_a_phone_group_is_a_logged_notice_and_still_runs(session, capsys):
     rows, _ = session("devices: {select: listed}\nhost: {benchmark: true}\ndefaults: {config: global.yaml, suites: [tier1.yaml]}\n"
                       "targets: {56301AAAA00001: {}, host: {order: 0}}\n")
-    line = "host_shares_group: order 0 has the host and 56301AAAA00001; a group's targets may share this machine's CPU, so the host benchmark is not isolated"
+    line = "host_shares_group: order 0 has the host and 56301AAAA00001; they run one after another, the host last in this group and before any later group"
     assert f"warning: {line}" in capsys.readouterr().out and f"notice: {line}" in logged(session.folder, "notice:")
     assert [(r.target, r.state) for r in rows] == [("56301AAAA00001", "finished"), ("host", "finished")]
