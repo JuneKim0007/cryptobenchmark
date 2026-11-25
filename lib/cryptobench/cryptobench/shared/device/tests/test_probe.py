@@ -34,13 +34,21 @@ PROPS = {
 }
 
 
-def fake_adb(listing=LISTING, props=PROPS, lost=()):
+PHONE_FEATURES = "feature:android.hardware.camera\nfeature:android.hardware.vulkan.level=1\n"
+
+
+def fake_adb(listing=LISTING, props=PROPS, lost=(), flags=None):
+    """flags: serial -> `pm list features` output, or a CompletedProcess for a failed call; unlisted serials list phone features."""
     def adb(*arguments):
         if arguments == ("devices", "-l"):
             return subprocess.CompletedProcess(arguments, 0, listing, "")
         serial = arguments[1]
         if serial in lost:
             return subprocess.CompletedProcess(arguments, 1, "", f"error: device '{serial}' not found")
+        if arguments[2:] == probe.FEATURES:
+            answer = (flags or {}).get(serial, PHONE_FEATURES)
+            return answer if isinstance(answer, subprocess.CompletedProcess) else subprocess.CompletedProcess(arguments, 0, answer, "")
+        assert arguments[2:] == ("shell", "getprop"), arguments
         return subprocess.CompletedProcess(arguments, 0, props[serial], "")
     return adb
 
@@ -101,8 +109,8 @@ def test_nothing_attached_is_an_empty_listing():
 def test_the_listing_shows_aliases_then_each_reason_and_note():
     lines = probe.listing(probe.enumerate_devices(fake_adb()), {"pixel10": "56301AAAA00001"})
     assert lines[0] == "devices:   3 ready, 5 not ready"
-    assert lines[1].split() == ["key", "alias", "kind", "model", "api", "connection", "state"]
-    assert lines[2].split()[:3] == ["56301AAAA00001", "pixel10", "physical"]
+    assert lines[1].split() == ["key", "alias", "kind", "form", "model", "api", "connection", "state"]
+    assert lines[2].split()[:4] == ["56301AAAA00001", "pixel10", "physical", "phone"]
     assert any(line.startswith("  device_unauthorized: R58N00000001 is unauthorized; unlock") for line in lines)
     assert any(line.startswith("  unstable_id: HT0000000002") for line in lines)
 
@@ -127,3 +135,45 @@ def test_a_genymotion_device_over_tcp_is_an_emulator():
     row = probe.enumerate_devices(fake_adb(listing=listing, props=props))[0]
     assert (row.kind, row.connection) == ("emulator", "emulator")
     assert row.note.startswith("unstable_id: 192.168.56.101:5555: the emulator names no AVD")
+
+
+@pytest.mark.parametrize("flags, form", [
+    ({"android.hardware.camera"}, "phone"),
+    ({"android.software.leanback", "android.hardware.camera"}, "tv"),
+    ({"android.hardware.type.watch"}, "wear"),
+    ({"android.hardware.type.automotive"}, "auto"),
+    ({"android.hardware.type.pc"}, "pc"),
+    ({"org.chromium.arc", "android.hardware.type.pc"}, "chromeos"),
+])
+def test_the_first_declared_form_flag_decides_and_none_is_phone(flags, form):
+    assert probe.form_of(flags) == form
+
+
+def test_features_reads_flag_names_without_versions():
+    assert probe.features("feature:android.hardware.vulkan.level=1\nfeature:reqGlEsVersion=0x30002\n\nnoise\n") == \
+        {"android.hardware.vulkan.level", "reqGlEsVersion"}
+
+
+def test_the_form_comes_from_each_ready_transports_features():
+    rows = by_transport(probe.enumerate_devices(fake_adb(flags={"emulator-5554": "feature:android.software.leanback\n"})))
+    assert (rows["56301AAAA00001"].form, rows["emulator-5554"].form, rows["R58N00000001"].form) == ("phone", "tv", None)
+    assert all(row.form_note is None for row in rows.values())
+
+
+@pytest.mark.parametrize("answer, said", [
+    (subprocess.CompletedProcess((), 1, "", "error: closed"), "device_lost: adb -s 56301AAAA00001 shell pm list features: error: closed"),
+    (subprocess.CompletedProcess((), 1, "", "cmd: Can't find service: package"), "adb -s 56301AAAA00001 shell pm list features: cmd: Can't find"),
+    ("Error: Could not access the Package Manager.\n", "adb -s 56301AAAA00001 shell pm list features listed no feature"),
+])
+def test_features_that_cannot_be_read_leave_the_row_ready_with_form_unknown(answer, said):
+    rows = probe.enumerate_devices(fake_adb(flags={"56301AAAA00001": answer}))
+    row = by_transport(rows)["56301AAAA00001"]
+    assert row.ready and row.form is None and row.form_note.startswith(f"form_unknown: 56301AAAA00001: {said}")
+    lines = probe.listing(rows, {})
+    assert lines[2].split()[3] == "-" and any(line.startswith("  form_unknown: 56301AAAA00001: ") for line in lines)
+
+
+def test_a_transport_that_has_not_booted_gets_no_form_note():
+    flags = {"emulator-5556": subprocess.CompletedProcess((), 1, "", "cmd: Can't find service: package")}
+    row = by_transport(probe.enumerate_devices(fake_adb(flags=flags)))["emulator-5556"]
+    assert row.reason.startswith("device_not_booted") and row.form_note is None

@@ -28,7 +28,7 @@ def test_the_plan_lists_groups_skips_and_notices(tmp_path):
     assert done.returncode == 0, done.stderr
     out = done.stdout.splitlines()
     results = tmp_path / "results"
-    assert f"order 0:   emulator:cb-api33 (emulator:cb-api33, adb emulator-5554): tier1, tier2 -> {results}/<device_id>/<suite>/" in out
+    assert f"order 0:   emulator:cb-api33 (emulator:cb-api33, adb emulator-5554, phone): tier1, tier2 -> {results}/<device_id>/<suite>/" in out
     assert f"order 0:   host (host): tier1, tier2 -> {results}/<device_id>/<suite>/" in out
     assert "warning: parallel_unavailable: order 0 has 2 targets; they run one after another" in out
     assert any(line.startswith("skipped:   R58N1: device_unauthorized: R58N1 is unauthorized") for line in out)

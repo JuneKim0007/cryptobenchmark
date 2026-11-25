@@ -33,6 +33,16 @@ KIND_SIGNALS = (
     ("ro.hardware", "goldfish", EMULATOR),
     ("ro.hardware", "vbox86", EMULATOR),
 )
+PHONE = "phone"
+# (`pm list features` flag, form): the first declared decides, phone when none is; a label, never a selection rule
+FORMS = (
+    ("org.chromium.arc", "chromeos"),
+    ("android.software.leanback", "tv"),
+    ("android.hardware.type.watch", "wear"),
+    ("android.hardware.type.automotive", "auto"),
+    ("android.hardware.type.pc", "pc"),
+)
+FEATURES = ("shell", "pm", "list", "features")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -44,10 +54,13 @@ class DeviceRow:
     model: str | None = None
     sdk: int | None = None
     connection: str | None = None
+    form: str | None = None
     # the coded line that keeps it from running, with its fix; None: ready
     reason: str | None = None
     # unstable_id: the key is the transport serial, so nothing resumes on it
     note: str | None = None
+    # form_unknown: `pm list features` gave no flags, so form is None
+    form_note: str | None = None
 
     @property
     def ready(self) -> bool:
@@ -72,6 +85,14 @@ def properties(getprop: str) -> dict[str, str]:
     return dict(m.groups() for m in map(GETPROP.match, getprop.splitlines()) if m)
 
 
+def features(listing: str) -> set[str]:
+    return {line.strip().removeprefix("feature:").split("=", 1)[0] for line in listing.splitlines() if line.strip().startswith("feature:")}
+
+
+def form_of(flags: set[str]) -> str:
+    return next((form for flag, form in FORMS if flag in flags), PHONE)
+
+
 def kind_of(serial: str, props: dict[str, str]) -> str:
     matched = (kind for source, value, kind in KIND_SIGNALS if (serial.startswith(value) if source == SERIAL else props.get(source) == value))
     return next(matched, PHYSICAL)
@@ -85,8 +106,8 @@ def connection(serial: str, fields: dict[str, str], kind: str | None) -> str:
     return "usb" if "usb" in fields else "unknown"
 
 
-def classify(serial: str, state: str, fields: dict[str, str], props: dict[str, str] | None) -> DeviceRow:
-    """One transport as a row; props is its getprop dump, None when adb could not read it."""
+def classify(serial: str, state: str, fields: dict[str, str], props: dict[str, str] | None, flags: set[str] | str) -> DeviceRow:
+    """One transport as a row; props is its getprop dump, None when adb could not read it; flags its feature flags, or why there are none."""
     base = {"key": serial, "transport": serial, "state": state, "model": fields.get("model", "").replace("_", " ") or None}
     if state != READY:
         code, fix = NOT_READY.get(state, NOT_BOOTED)
@@ -95,10 +116,11 @@ def classify(serial: str, state: str, fields: dict[str, str], props: dict[str, s
         return DeviceRow(**base, connection=connection(serial, fields, None), reason=f"device_offline: {serial} did not answer getprop; {NOT_READY['offline'][1]}")
     kind = kind_of(serial, props)
     sdk = props.get("ro.build.version.sdk", "")
+    form, form_note = (None, f"form_unknown: {serial}: {flags}; the form column shows -") if isinstance(flags, str) else (form_of(flags), None)
     row = DeviceRow(**{**base, "model": props.get("ro.product.model") or base["model"]}, kind=kind, sdk=int(sdk) if sdk.isdigit() else None,
-                    connection=connection(serial, fields, kind))
+                    connection=connection(serial, fields, kind), form=form, form_note=form_note)
     if props.get("sys.boot_completed") != "1":
-        return dataclasses.replace(row, reason=f"{NOT_BOOTED[0]}: {serial} has not finished booting; {NOT_BOOTED[1]}")
+        return dataclasses.replace(row, form_note=None, reason=f"{NOT_BOOTED[0]}: {serial} has not finished booting; {NOT_BOOTED[1]}")
     if kind == EMULATOR:
         avd = props.get("ro.boot.qemu.avd_name") or props.get("ro.kernel.qemu.avd_name") or ""
         return dataclasses.replace(row, key=f"emulator:{avd}") if avd else unstable(row, "the emulator names no AVD")
@@ -118,31 +140,42 @@ def deduplicated(rows: list[DeviceRow]) -> list[DeviceRow]:
 
 
 def enumerate_devices(adb) -> list[DeviceRow]:
-    """adb(*arguments) returns a finished process; a transport lost between the listing and its getprop is offline."""
+    """adb(*arguments) returns a finished process; a transport lost between the listing and its getprop is offline, after it only form_unknown."""
     listed = adb("devices", "-l")
     if listed.returncode != 0:
         raise call_error(("devices", "-l"), listed)
     rows = []
     for serial, state, fields in transports(listed.stdout):
-        props = None
+        props, flags = None, frozenset()
         if state == READY:
             answer = adb("-s", serial, "shell", "getprop")
             props = properties(answer.stdout) if answer.returncode == 0 else None
-        rows.append(classify(serial, state, fields, props))
+            if props is not None:
+                flags = feature_flags(adb, serial)
+        rows.append(classify(serial, state, fields, props, flags))
     return deduplicated(rows)
 
 
-COLUMNS = ("key", "alias", "kind", "model", "api", "connection", "state")
+def feature_flags(adb, serial: str) -> set[str] | str:
+    """The flags, or what adb said instead: a failed call, or an answer without one feature: line."""
+    arguments = ("-s", serial, *FEATURES)
+    answer = adb(*arguments)
+    if answer.returncode != 0:
+        return str(call_error(arguments, answer))
+    return features(answer.stdout) or f"adb {' '.join(arguments)} listed no feature"
+
+
+COLUMNS = ("key", "alias", "kind", "form", "model", "api", "connection", "state")
 
 
 def listing(rows: list[DeviceRow], aliases: dict[str, str]) -> list[str]:
     """One table row per transport, then each reason and note as its own coded line."""
     by_key = {key: alias for alias, key in aliases.items()}
-    table = [COLUMNS] + [(row.key, by_key.get(row.key, "-"), row.kind or "-", row.model or "-", str(row.sdk or "-"), row.connection or "-",
-                          "ready" if row.ready else row.reason.split(":", 1)[0]) for row in rows]
+    table = [COLUMNS] + [(row.key, by_key.get(row.key, "-"), row.kind or "-", row.form or "-", row.model or "-", str(row.sdk or "-"),
+                          row.connection or "-", "ready" if row.ready else row.reason.split(":", 1)[0]) for row in rows]
     widths = [max(len(cells[i]) for cells in table) for i in range(len(COLUMNS))]
     ready = sum(row.ready for row in rows)
     lines = [f"devices:   {ready} ready, {len(rows) - ready} not ready"]
     lines += ["  " + "  ".join(cell.ljust(width) for cell, width in zip(cells, widths)).rstrip() for cells in table] if rows else []
-    lines += [f"  {line}" for row in rows for line in (row.reason, row.note) if line]
+    lines += [f"  {line}" for row in rows for line in (row.reason, row.note, row.form_note) if line]
     return lines

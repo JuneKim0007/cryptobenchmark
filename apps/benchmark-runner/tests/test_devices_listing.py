@@ -4,6 +4,7 @@ import os, pathlib, subprocess, sys
 PIPELINE = pathlib.Path(__file__).resolve().parents[1] / "pipeline.py"
 FAKE_ADB = """#!/bin/sh
 if [ "$1" = devices ]; then printf 'List of devices attached\\nemulator-5554  device product:p model:m device:d transport_id:1\\nR58N1  unauthorized usb:1-2 transport_id:2\\n'; exit 0; fi
+if [ "$4" = pm ]; then printf 'feature:android.hardware.camera\\n'; exit 0; fi
 printf '[ro.kernel.qemu]: [1]\\n[ro.boot.qemu.avd_name]: [cb-api33]\\n[ro.build.version.sdk]: [33]\\n[sys.boot_completed]: [1]\\n'
 """
 
@@ -26,7 +27,7 @@ def test_devices_lists_before_any_config(tmp_path):
     assert done.returncode == 0, done.stderr
     lines = done.stdout.splitlines()
     assert lines[0] == "devices:   1 ready, 1 not ready"
-    assert lines[2].split()[:3] == ["emulator:cb-api33", "api33", "emulator"]
+    assert lines[2].split()[:4] == ["emulator:cb-api33", "api33", "emulator", "phone"]
     assert lines[-1].startswith("  device_unauthorized: R58N1 is unauthorized;")
 
 

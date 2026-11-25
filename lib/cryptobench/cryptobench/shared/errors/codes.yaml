@@ -1130,6 +1130,7 @@ codes:
   target_conflict: {kind: error}
   temperature_discarded: {kind: notice}
   unstable_id: {kind: notice}
+  form_unknown: {kind: notice}
   library_outside_checkout: {kind: error, default: stop}
   mac_needs_a_secret_key: {kind: error}
   manafa_cannot_start: {kind: error}

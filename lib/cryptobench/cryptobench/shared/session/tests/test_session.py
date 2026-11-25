@@ -164,3 +164,10 @@ def test_a_skipped_target_names_the_discovery_refusal_before_its_order_and_its_f
                               "defaults: {suites: [absent.yaml]}\ntargets: {56301AAAA00001: {order: -1}, host: {order: -1}}\n")
     assert result.skipped == [("56301AAAA00001", "discovery_not_applicable: 56301AAAA00001: discovery reuse: a device run probes the device it measures"),
                               ("host", "invalid_order: host: -1; use an integer >= 0")]
+
+
+def test_a_form_is_a_label_select_all_still_takes_a_tv(folder):
+    tv = DeviceRow("TV0000000003", "TV0000000003", "device", "physical", "Box", 30, "usb", form="tv")
+    result = by_name(resolved(folder, "defaults: {suites: [tier1.yaml]}\nhost: {benchmark: true}\n", rows=[tv, EMU]))
+    assert set(result) == {"TV0000000003", "host"}
+    assert (result["TV0000000003"].form, result["host"].form) == ("tv", None)

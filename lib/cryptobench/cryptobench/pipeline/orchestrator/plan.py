@@ -19,7 +19,7 @@ def resolved(session_file, config):
 def lines(session, plan, results):
     out = [f"session:   {session.name} ({session.path})"]
     for target in sorted(plan.targets, key=lambda t: t.order):
-        device = "host" if target.transport is None else f"{target.key}, adb {target.transport}"
+        device = "host" if target.transport is None else f"{target.key}, adb {target.transport}, {target.form or 'form unknown'}"
         suites = ", ".join(s.stem for s in target.suites)
         out.append(f"order {target.order}:   {target.name} ({device}): {suites} -> {results}/<device_id>/<suite>/")
     return out

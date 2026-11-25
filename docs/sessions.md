@@ -58,7 +58,7 @@ No target left: `nothing_to_measure: no device target is ready or resolved[; hos
 
 ## --check-session
 
-Prints the device listing, one `order <n>:   <target> (<key>, adb <serial> | host): <suites> -> <results>/<device_id>/<suite>/` line per target in ascending order, the notices as `warning:` lines and each skip as `skipped:   <target>: <line>`. Runs no tool and writes nothing.
+Prints the device listing, one `order <n>:   <target> (<key>, adb <serial>, <form> | host): <suites> -> <results>/<device_id>/<suite>/` line per target in ascending order, the notices as `warning:` lines and each skip as `skipped:   <target>: <line>`. Runs no tool and writes nothing.
 
 ## --session
 

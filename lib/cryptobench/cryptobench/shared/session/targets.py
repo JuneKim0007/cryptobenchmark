@@ -22,6 +22,8 @@ class TargetSpec:
     suites: tuple[Path, ...]
     order: int
     unstable: bool = False
+    # the device's form, a label only; None on the host or when unread
+    form: str | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -109,14 +111,14 @@ def resolve(session: Session, rows: list[DeviceRow], aliases: dict[str, str], co
     """config() is the run's own global.yaml chain, asked only when neither the target nor defaults name one."""
     skipped, notices, targets = [], [], []
 
-    def add(name: str, key: str, transport: str | None, kind: str, entry: dict, fallback: int | None, unstable: bool = False):
+    def add(name: str, key: str, transport: str | None, kind: str, entry: dict, fallback: int | None, row: DeviceRow | None = None):
         """The target, or the line that skips it: discovery's refusal, then the order's, then the files'."""
         order, files = order_of(name, entry, session.defaults, fallback), files_of(name, entry, session.defaults, config)
         problem = discovery_of(name, kind, session.discovery) or next((value for value in (order, files) if isinstance(value, str)), None)
         if problem:
             skipped.append((name, problem))
         else:
-            targets.append(TargetSpec(name, key, transport, files[0], files[1], order, unstable))
+            targets.append(TargetSpec(name, key, transport, files[0], files[1], order, row is not None and row.note is not None, row and row.form))
 
     for key, named in _devices(session, rows, aliases, skipped).items():
         if len(named) > 1:
@@ -124,7 +126,7 @@ def resolve(session: Session, rows: list[DeviceRow], aliases: dict[str, str], co
             skipped += [(n, f"target_conflict: {names} name one device, {key}") for n, _, _ in named]
             continue
         name, entry, row = named[0]
-        add(name, key, row.transport, "device", entry, None, row.note is not None)
+        add(name, key, row.transport, "device", entry, None, row)
     if not session.host_benchmark:
         notices.append(HOST_OFF)
         if HOST in session.targets:
