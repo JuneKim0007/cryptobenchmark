@@ -249,7 +249,7 @@ def main():
     if options.devices:
         return list_devices()
     if options.session:
-        # device workers inherit it, host workers never get it (worker.environment)
+        # each device worker gets it with EMULATOR by its kind, host workers never (worker.environment)
         os.environ["CRYPTOBENCH_SUPPRESS_ERRORS"] = options.suppress_errors
         return session_run.run_session(pathlib.Path(options.session), results_root(options), lambda: global_config(None), worker_options(options))
     if options.check_session:

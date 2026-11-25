@@ -45,7 +45,7 @@ def transcript(rerun, monkeypatch, **flags):
 def outcome(tmp_path, lines, code, stopped=False):
     log = tmp_path / "worker.log"
     log.write_text("".join(f"{line}\n" for line in lines))
-    worker = Worker(["pipeline.py"], None, log)
+    worker = Worker(["pipeline.py"], None, "host", log)
     worker.process, worker.stopped = types.SimpleNamespace(returncode=code), stopped
     return worker.outcome()
 

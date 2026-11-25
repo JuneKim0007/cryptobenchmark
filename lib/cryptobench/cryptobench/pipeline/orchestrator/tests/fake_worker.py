@@ -1,4 +1,4 @@
-"""A pipeline.py stand-in: the suite's file stem picks what it does; it prints ANDROID_SERIAL and its mode like a run's lines."""
+"""A pipeline.py stand-in: the suite's file stem picks what it does; it prints ANDROID_SERIAL, its mode and CRYPTOBENCH_SUPPRESS_ERRORS like a run's lines."""
 import os, pathlib, signal, sys, time
 
 import yaml
@@ -10,6 +10,7 @@ suite = pathlib.Path(yaml.safe_load(config.read_text())["selection"]["testSet"])
 mode = "--device" if "--device" in args else "--bench"
 print(f"config:    {config}")
 print(f"serial:    {os.environ.get('ANDROID_SERIAL', '-')} {mode} {'--per-suite' in args}", flush=True)
+print(f"suppress:  {os.environ.get('CRYPTOBENCH_SUPPRESS_ERRORS', '-')}", flush=True)
 if suite == "fails":
     print("error: device_lost: adb shell: error: closed", file=sys.stderr)
     sys.exit(1)

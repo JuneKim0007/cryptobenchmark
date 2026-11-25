@@ -171,3 +171,9 @@ def test_a_form_is_a_label_select_all_still_takes_a_tv(folder):
     result = by_name(resolved(folder, "defaults: {suites: [tier1.yaml]}\nhost: {benchmark: true}\n", rows=[tv, EMU]))
     assert set(result) == {"TV0000000003", "host"}
     assert (result["TV0000000003"].form, result["host"].form) == ("tv", None)
+
+
+def test_a_target_carries_its_devices_kind_and_the_host_is_host(folder):
+    result = by_name(resolved(folder, "devices: {emulators: true}\nhost: {benchmark: true}\ndefaults: {suites: [tier1.yaml]}\n"))
+    assert {name: t.kind for name, t in result.items()} == {"56301AAAA00001": "physical", "emulator:cb-api33": "emulator",
+                                                           "HT0000000002": "physical", "host": "host"}

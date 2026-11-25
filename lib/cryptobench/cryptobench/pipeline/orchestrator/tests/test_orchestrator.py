@@ -147,3 +147,26 @@ def test_a_mode_every_kind_takes_reaches_the_host_worker_too(session):
 def test_unwritten_discovery_keys_leave_the_worker_default(session):
     session("devices: {select: listed}\ndefaults: {config: global.yaml, suites: [tier1.yaml]}\ntargets: {56301AAAA00001: {}}\n")
     assert "--discovery" not in logged(session.folder, "start:")[0]
+
+
+@pytest.mark.parametrize("given, pixel, emulator", [
+    ("", "", "EMULATOR"),
+    ("EMULATOR", "", "EMULATOR"),
+    ("UNLOCKED, EMULATOR", "UNLOCKED", "UNLOCKED,EMULATOR"),
+    ("UNLOCKED", "UNLOCKED", "UNLOCKED,EMULATOR"),
+])
+def test_emulator_suppression_follows_each_device_targets_kind_and_the_host_gets_none(session, monkeypatch, capsys, given, pixel, emulator):
+    monkeypatch.setenv("CRYPTOBENCH_SUPPRESS_ERRORS", given)
+    session("devices: {emulators: true}\nhost: {benchmark: true}\ndefaults: {config: global.yaml, suites: [tier1.yaml]}\n")
+    folder = session.folder
+    assert f"suppress:  {pixel}" in lines(folder / "56301AAAA00001/tier1.log")
+    assert f"suppress:  {emulator}" in lines(folder / "emulator-cb-api33/tier1.log")
+    assert "suppress:  -" in lines(folder / "host/tier1.log")
+    out = capsys.readouterr().out
+    expected = {"56301AAAA00001": (pixel, "physical"), "emulator:cb-api33": (emulator, "emulator")}
+    for name, (value, kind) in expected.items():
+        line = f"suppress_errors_by_kind: {name}: {kind} target gets suppressErrors {value or 'none'} (session gave {given or 'none'})"
+        changed = set(filter(None, map(str.strip, given.split(",")))) != set(filter(None, value.split(",")))
+        assert (f"warning: {line}" in out) == changed
+        assert any(entry.endswith(f"session: notice: {line}") for entry in lines(folder / f"{name.replace(':', '-')}/tier1.log")) == changed
+    assert "suppress_errors_by_kind: host" not in out

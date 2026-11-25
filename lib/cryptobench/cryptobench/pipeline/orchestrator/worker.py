@@ -8,9 +8,11 @@ import subprocess
 from pathlib import Path
 
 from cryptobench.shared import paths
+from cryptobench.shared.device.probe import EMULATOR
 from cryptobench.shared.document.document import read_yaml
 from cryptobench.shared.errors.coded import code_in
 from cryptobench.shared.errors.failures import ALL_CASES_SKIPPED
+from cryptobench.shared.results.identity import error_names
 from cryptobench.shared.log.stdout import ERROR, RESULTS, last
 from cryptobench.shared.stop import child
 
@@ -34,21 +36,39 @@ class Outcome:
         return code_in(self.line) if self.line else None
 
 
-# a host run refuses --suppress-errors, which this variable sets
-DEVICE_ONLY = (SERIAL, "CRYPTOBENCH_SUPPRESS_ERRORS")
+SUPPRESS = "CRYPTOBENCH_SUPPRESS_ERRORS"
+# a host run refuses --suppress-errors, which SUPPRESS sets
+DEVICE_ONLY = (SERIAL, SUPPRESS)
+# androidx.benchmark's error an emulator raises
+EMULATOR_ERROR = "EMULATOR"
 
 
-def environment(serial: str | None) -> dict[str, str]:
-    """The orchestrator's environment with ANDROID_SERIAL set to the target's serial; on the host without the device-only variables."""
-    if serial:
-        return {**{k: v for k, v in os.environ.items() if k != SERIAL}, SERIAL: serial}
-    return {k: v for k, v in os.environ.items() if k not in DEVICE_ONLY}
+def suppressed(given: str, kind: str | None) -> str:
+    """The session's --suppress-errors for one device target: EMULATOR on an emulator, never on any other kind; the other names kept."""
+    names = [name for name in error_names(given) if name != EMULATOR_ERROR] + ([EMULATOR_ERROR] if kind == EMULATOR else [])
+    return ",".join(names)
+
+
+def suppression_notice(name: str, kind: str | None) -> str | None:
+    """The notice when the target's kind changed what the session gave; None when the set is the same."""
+    given = os.environ.get(SUPPRESS, "")
+    chosen = suppressed(given, kind)
+    if error_names(chosen) == error_names(given):
+        return None
+    return f"suppress_errors_by_kind: {name}: {kind} target gets suppressErrors {chosen or 'none'} (session gave {given or 'none'})"
+
+
+def environment(serial: str | None, kind: str | None) -> dict[str, str]:
+    """The orchestrator's environment with ANDROID_SERIAL set to the target's serial and suppressErrors by its kind; on the host without the
+    device-only variables."""
+    kept = {k: v for k, v in os.environ.items() if k not in DEVICE_ONLY}
+    return {**kept, SERIAL: serial, SUPPRESS: suppressed(os.environ.get(SUPPRESS, ""), kind)} if serial else kept
 
 
 class Worker:
 
-    def __init__(self, command: list[str], serial: str | None, log: Path):
-        self.command, self.serial, self.log = command, serial, log
+    def __init__(self, command: list[str], serial: str | None, kind: str | None, log: Path):
+        self.command, self.serial, self.kind, self.log = command, serial, kind, log
         self.process: subprocess.Popen | None = None
         self.stopped = False
 
@@ -56,7 +76,7 @@ class Worker:
         self.log.parent.mkdir(parents=True, exist_ok=True)
         with self.log.open("a") as out:
             self.process = subprocess.Popen(self.command, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                            env=environment(self.serial), start_new_session=True)
+                                            env=environment(self.serial, self.kind), start_new_session=True)
 
     def poll(self) -> int | None:
         return self.process.poll()

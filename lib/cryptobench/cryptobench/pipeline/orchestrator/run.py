@@ -15,7 +15,7 @@ from cryptobench.pipeline.orchestrator import plan as session_plan
 from cryptobench.pipeline.orchestrator import suite_config
 from cryptobench.pipeline.orchestrator.board import StatusBoard
 from cryptobench.pipeline.orchestrator.summary import Row, table, written
-from cryptobench.pipeline.orchestrator.worker import COMPLETE, SERIAL, Worker
+from cryptobench.pipeline.orchestrator.worker import COMPLETE, SERIAL, Worker, suppression_notice
 from cryptobench.shared import paths
 from cryptobench.shared.device import probe
 from cryptobench.shared.document.append import append_line
@@ -117,8 +117,12 @@ def notice(log: Session, line: str) -> None:
 def ran(target: TargetSpec, suite: Path, log: Session, results: Path, passed, command, board) -> Row:
     """One suite on one target; its config generated, its worker started, watched and its outcome logged."""
     config = suite_config.written(target.config, suite, log.config(target.name, suite.stem))
-    worker = Worker(command(target, config, results, passed), target.transport, log.target_log(target.name, suite.stem))
+    worker = Worker(command(target, config, results, passed), target.transport, target.kind, log.target_log(target.name, suite.stem))
     label = f"{target.name} {suite.stem}"
+    changed = suppression_notice(target.name, target.kind) if target.transport else None
+    if changed:
+        warn(changed)
+        log.log(f"notice: {changed}", target.name, suite.stem)
     log.log(f"start: {label}: {' '.join(worker.command)}", target.name, suite.stem)
     worker.start()
     try:

@@ -14,7 +14,7 @@
 - serial: with several devices attached, set `ANDROID_SERIAL` to one.
 - root: a device run needs no root; never require it in code or scripts.
 - discovery: `--device` probes the attached device; never combine it with `--discovery reuse`.
-- suppress-errors: pass `--suppress-errors EMULATOR,UNLOCKED` only on an emulator or a device with unlocked clocks.
+- suppress-errors: pass `--suppress-errors EMULATOR,UNLOCKED` only on an emulator or a device with unlocked clocks; a `--session` sets `EMULATOR` per target from its kind.
 - suppress-errors: never compare numbers from a suppressed run with a locked device's.
 - clocks: read `cpuLocked` in `results/<device_id>/manifest.yaml` before comparing two device runs.
 - pinning: request a core through `harness.cpu` (`core: <index>|big`, `required`) in `config/`, never in code.

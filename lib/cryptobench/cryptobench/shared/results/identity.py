@@ -34,7 +34,12 @@ def of(effective, capture, order, suppress_errors):
     if isinstance(rest.get("providers"), dict):
         rest["providers"] = without_origin(rest["providers"])
     return {"schema": SCHEMA, "run": document.get("run") or {}, "selection": digest(rest), "code": code(), "device": device(capture),
-            "order": order, "suppressErrors": sorted({name.strip() for name in suppress_errors.split(",") if name.strip()})}
+            "order": order, "suppressErrors": error_names(suppress_errors)}
+
+
+def error_names(suppress_errors: str) -> list[str]:
+    """--suppress-errors as the sorted set a run's identity holds."""
+    return sorted({name.strip() for name in suppress_errors.split(",") if name.strip()})
 
 
 def without_origin(providers):
