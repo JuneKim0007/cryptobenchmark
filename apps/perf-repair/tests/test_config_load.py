@@ -10,6 +10,7 @@ from perfrepair.ai.__main__ import main as ai_main
 from perfrepair.config.args import fill, load_settings, positive_int
 from perfrepair.config.load import config_file, load
 from perfrepair.config.settings import ConfigError
+from cryptobench.shared.errors.input_error import InputError
 from perfrepair.grouping.__main__ import main as grouping_main
 from perfrepair.inputs.check import check_any, check_text
 from perfrepair.inputs.table import (AI_GATEWAY_KEY, AI_GATEWAY_USE, APPS_REPLACE, GROUPING_ASSIGN, GROUPING_LIMIT,
@@ -43,10 +44,18 @@ def test_lookup_order_is_flag_then_env_then_the_package_file(tmp_path, monkeypat
 
 
 def test_a_named_file_that_is_missing_is_an_error(tmp_path):
-    with pytest.raises(ConfigError, match=r"missing_file: .*nope.yaml \(--perfrepair-config\)"):
+    with pytest.raises(InputError, match=r"missing_file: .*nope.yaml \(--perfrepair-config\)"):
         config_file(tmp_path / "nope.yaml", {})
-    with pytest.raises(ConfigError, match=r"\(PERFREPAIR_CONFIG\)"):
+    with pytest.raises(InputError, match=r"\(PERFREPAIR_CONFIG\)"):
         config_file(None, {"PERFREPAIR_CONFIG": str(tmp_path / "nope.yaml")})
+    with pytest.raises(ConfigError, match=r"^missing_file: .*nope.yaml \(--perfrepair-config\)$"):
+        load(tmp_path / "nope.yaml", {}, {})
+
+
+def test_a_named_file_expands_the_home_folder(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    named = write(tmp_path / "named.yaml", "{}")
+    assert config_file(None, {"PERFREPAIR_CONFIG": "~/named.yaml"}) == named.resolve()
 
 
 def test_file_errors_name_the_file(tmp_path):

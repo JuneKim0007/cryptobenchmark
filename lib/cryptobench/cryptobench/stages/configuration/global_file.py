@@ -1,21 +1,20 @@
 """The global.yaml a run reads: --config, CRYPTOBENCH_CONFIG, the user's, then the repository's."""
 import os
-import pathlib
 
 from cryptobench.shared.errors.failures import CommandError
+from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared import paths
 from cryptobench.shared.settings import authored
 
 
 def global_config(argument):
-    for named, where in ((argument, "--config"), (os.environ.get("CRYPTOBENCH_CONFIG"), "CRYPTOBENCH_CONFIG")):
-        if named:
-            if not pathlib.Path(named).is_file():
-                raise CommandError(f"missing_file: {named} ({where})")
-            return single(pathlib.Path(named).resolve())
-    for candidate in (paths.user_global(), paths.repo().default_global):
-        if candidate.is_file():
-            return single(candidate.resolve())
+    try:
+        found = paths.settings_file(((argument, "--config"), (os.environ.get("CRYPTOBENCH_CONFIG"), "CRYPTOBENCH_CONFIG")),
+                                    (paths.user_global(), paths.repo().default_global))
+    except InputError as error:
+        raise CommandError(str(error)) from None
+    if found:
+        return single(found)
     repository = paths.repo()
     raise CommandError(f"no global.yaml: pass --config, set CRYPTOBENCH_CONFIG, or keep {repository.default_global.relative_to(repository.root)}")
 

@@ -8,7 +8,7 @@
 | `settings.yaml` | no | beside its template in `../../config/facade/`: the index of a facade run, and the keys `placement` names ([facade.md](../../../docs/facade.md)) |
 | `.env` | no | `PERFREPAIR_AGENT`, `PERFREPAIR_AUTH`, `PERFREPAIR_MODEL`, `PERFREPAIR_EFFORT`, `ANTHROPIC_API_KEY`; template `../../config/perf-repair/.env.example`, the copy beside it, read from there only |
 
-- Settings file lookup: `--perfrepair-config FILE`, then `$PERFREPAIR_CONFIG`, then `perfrepair.yaml` in `../../config/perf-repair/`; never the working directory. A file named by the flag or `PERFREPAIR_CONFIG` that does not exist exits 2 with `missing_file`.
+- Settings file lookup: `--perfrepair-config FILE`, then `$PERFREPAIR_CONFIG`, then `perfrepair.yaml` in `../../config/perf-repair/`; never the working directory; a leading `~` in the flag or `PERFREPAIR_CONFIG` is the home folder. A file named by the flag or `PERFREPAIR_CONFIG` that does not exist exits 2 with `missing_file`.
 - Relative paths in the file resolve against the file's folder.
 - `.env` keys outside `PERFREPAIR_*` fill unset environment keys; its `PERFREPAIR_*` keys are a layer below `perfrepair.yaml`; `PERFREPAIR_CONFIG` is read from the environment only, never from `.env`.
 

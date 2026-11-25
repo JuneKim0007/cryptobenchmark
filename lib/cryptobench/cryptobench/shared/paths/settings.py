@@ -1,10 +1,24 @@
-"""What a path value in a settings file means (Python's rule, and Kotlin's for the authored test set), and whether a location is one the system may wipe."""
+"""Which settings file a command reads, what a path value in one means (Python's rule, and Kotlin's for the authored test set), and whether a location is one the system may wipe."""
 from __future__ import annotations
 
 import tempfile
 from pathlib import Path
+from typing import Iterable
+
+from ..errors.input_error import InputError
 
 TEMP_ROOTS = ("/tmp", "/var/tmp", "/var/folders")
+
+
+def settings_file(named: Iterable[tuple[Path | str | None, str]], fallbacks: Iterable[Path] = ()) -> Path | None:
+    """The first set (value, where) with ~ expanded, refused missing_file when it names no file; else the first fallback that is a file; else None."""
+    for value, where in named:
+        if value:
+            path = Path(str(value)).expanduser()
+            if not path.is_file():
+                raise InputError(f"missing_file: {value} ({where})")
+            return path.resolve()
+    return next((fallback.resolve() for fallback in fallbacks if fallback.is_file()), None)
 
 
 def against(settings_file: Path | str, value: Path | str) -> Path:

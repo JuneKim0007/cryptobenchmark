@@ -20,12 +20,7 @@ GATEWAY_ENV = {"gateway": "PERFREPAIR_AGENT", "auth": "PERFREPAIR_AUTH", "model"
 
 
 def config_file(argument: Path | None, environ: Mapping[str, str]) -> Path | None:
-    for path, origin in ((argument, "--perfrepair-config"), (environ.get(CONFIG_ENV), CONFIG_ENV)):
-        if path:
-            if not Path(path).expanduser().is_file():
-                raise ConfigError(f"missing_file: {path} ({origin})")
-            return Path(path).expanduser().resolve()
-    return DEFAULT_FILE if DEFAULT_FILE.is_file() else None
+    return paths.settings_file(((argument, "--perfrepair-config"), (environ.get(CONFIG_ENV), CONFIG_ENV)), (DEFAULT_FILE,))
 
 
 def _gateway_layer(values: Mapping[str, str]) -> dict[str, str | None]:
@@ -79,8 +74,8 @@ class Loaded:
 
 
 def load(argument: Path | None, environ: Mapping[str, str], dotenv: Mapping[str, str]) -> Loaded:
-    path = config_file(argument, environ)
     try:
+        path = config_file(argument, environ)
         settings = parse(read_yaml(path), str(path)) if path else Settings()
     except ConfigError as e:
         raise ConfigError(f"{e} ({path})") from None

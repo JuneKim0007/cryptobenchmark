@@ -1,3 +1,4 @@
+import pathlib
 import sys
 
 import pytest
@@ -26,11 +27,20 @@ def test_the_argument_comes_before_the_environment_which_comes_before_the_defaul
     assert global_file.global_config(None) == named.resolve()
     assert global_file.global_config(str(other)) == other.resolve()
     monkeypatch.delenv("CRYPTOBENCH_CONFIG")
-    monkeypatch.setattr(global_file.pathlib.Path, "home", lambda: tmp_path / "home")
+    monkeypatch.setattr(pathlib.Path, "home", lambda: tmp_path / "home")
     monkeypatch.setattr(global_file.paths, "repo", lambda: global_file.paths.Repo(tmp_path / "repo"))
     with pytest.raises(SystemExit) as stopped, reported():
         global_file.global_config(None)
     assert stopped.value.code == 1
+
+
+def test_a_named_config_expands_the_home_folder(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    named = tmp_path / "named.yaml"
+    named.write_text("")
+    assert global_file.global_config("~/named.yaml") == named.resolve()
+    monkeypatch.setenv("CRYPTOBENCH_CONFIG", "~/named.yaml")
+    assert global_file.global_config(None) == named.resolve()
 
 
 def test_a_composition_is_refused_since_the_authored_reader_merges_no_layers(tmp_path):
