@@ -13,6 +13,7 @@ from cryptobench.stages.verification import known_answers
 from cryptobench.shared.catalogue import guide_items, vectors
 from cryptobench.shared.catalogue.names import NAMES_DOC, Canonical, Names
 from cryptobench.shared import paths
+from cryptobench.shared.device.capture import CaptureError
 from cryptobench.shared.document.document import parse_yaml, read_yaml
 
 DOCUMENTS, CODEC = paths.repo().contract_documents, paths.repo().contract_yaml_codec
@@ -64,7 +65,7 @@ def test_current_behaviour_a_duplicate_key_keeps_the_last_value():
 def test_the_guide_writer_writes_the_shared_guide(tmp_path, monkeypatch):
     effective, capture = tmp_path / "effective.yaml", tmp_path / "probe.yaml"
     effective.write_text("providers: {}\n")
-    capture.write_text("runtime: {sdkInt: 36}\n")
+    capture.write_text("schemaVersion: 1\nruntime: {sdkInt: 36}\n")
     monkeypatch.setattr(guide, "guide_items", lambda _effective, platform: stated("guide") if platform == "android-36" else None)
     assert guide.write(effective, capture).read_text() == written(GUIDE)
     assert stated("guide")["schemaVersion"] == guide_items.SCHEMA_VERSION
@@ -72,11 +73,22 @@ def test_the_guide_writer_writes_the_shared_guide(tmp_path, monkeypatch):
 
 def test_the_known_answers_writer_writes_the_shared_known_answers(tmp_path, monkeypatch):
     effective, capture, configuration = tmp_path / "effective.yaml", tmp_path / "probe.yaml", tmp_path / "global.yaml"
-    for path in (effective, capture, configuration):
+    for path in (effective, configuration):
         path.write_text("{}\n")
+    capture.write_text("schemaVersion: 1\n")
     monkeypatch.setattr(known_answers.vectors, "filled", lambda *_arguments: (stated("known-answers"), []))
     assert known_answers.write_known_answers(effective, capture, configuration).read_text() == (DOCUMENTS / "known-answers.yaml").read_text()
     assert stated("known-answers")["schemaVersion"] == vectors.SCHEMA_VERSION
+
+
+def test_a_capture_of_another_schema_is_refused_by_the_guide_and_known_answers_writers(tmp_path):
+    effective, capture, configuration = tmp_path / "effective.yaml", tmp_path / "probe.yaml", tmp_path / "global.yaml"
+    for path in (effective, configuration):
+        path.write_text("{}\n")
+    capture.write_text("schemaVersion: 99\nruntime: {sdkInt: 36}\n")
+    for write in (lambda: guide.write(effective, capture), lambda: known_answers.write_known_answers(effective, capture, configuration)):
+        with pytest.raises(CaptureError, match="unsupported_schema_version: capture: 99"):
+            write()
 
 
 def test_the_facts_writer_writes_the_shared_facts(tmp_path, monkeypatch):

@@ -5,7 +5,7 @@ from cryptobench.shared import paths
 from cryptobench.shared.catalogue import vectors
 from cryptobench.shared.settings import authored
 from cryptobench.shared.document.document import read_yaml
-from cryptobench.shared.device.capture import platform
+from cryptobench.shared.device.capture import platform, read_runtime
 from cryptobench.shared.document.dump import dump_yaml
 
 
@@ -15,7 +15,7 @@ def user_vectors(configuration):
 
 
 def write_known_answers(effective, capture, configuration):
-    runtime = read_yaml(capture).get("runtime") or {}
+    runtime = read_runtime(capture)
     document, warnings = vectors.filled(read_yaml(effective), platform(runtime), user_vectors(configuration))
     for line in warnings:
         warn(line)

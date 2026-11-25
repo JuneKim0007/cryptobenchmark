@@ -44,6 +44,14 @@ def read_yaml(path: Path | str, shape: type = dict):
     return parse_yaml(Path(path).read_text(), str(path), shape=shape)
 
 
+def found(document, path):
+    """The value at a dotted path, or None."""
+    value = document
+    for key in path.split("."):
+        value = value.get(key) if isinstance(value, dict) else None
+    return value
+
+
 @dataclass(frozen=True)
 class DocumentKind:
     """name: the document in a refusal when no path is given; with a path, its file name, as Kotlin's SchemaVersion."""

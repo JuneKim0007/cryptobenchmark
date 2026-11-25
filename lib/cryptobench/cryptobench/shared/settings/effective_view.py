@@ -4,7 +4,7 @@ import dataclasses, pathlib
 from cryptobench.shared.results import skipped
 from cryptobench.shared.errors.failures import CommandError, EnergyError
 from cryptobench.shared import paths
-from cryptobench.shared.document.document import read_yaml
+from cryptobench.shared.document.document import found, read_yaml
 from cryptobench.shared.settings import defaults, energy_capture
 
 
@@ -27,14 +27,6 @@ def entry_name(key):
 
 def entry_count(document):
     return sum(len(names) for types in (document.get("providers") or {}).values() for names in types.values())
-
-
-def found(document, path):
-    """The value at a dotted path, or None."""
-    value = document
-    for key in path.split("."):
-        value = value.get(key) if isinstance(value, dict) else None
-    return value
 
 
 def required(document, path):

@@ -4,7 +4,7 @@ from cryptobench.shared.log.warn import warn
 from cryptobench.shared import paths
 from cryptobench.shared.catalogue.guide_items import guide_items
 from cryptobench.shared.document.document import read_yaml
-from cryptobench.shared.device.capture import platform
+from cryptobench.shared.device.capture import platform, read_runtime
 from cryptobench.shared.document.dump import dump_yaml
 
 
@@ -20,7 +20,7 @@ def fallbacks(document):
 
 
 def write(effective, capture):
-    runtime = read_yaml(capture).get("runtime") or {}
+    runtime = read_runtime(capture)
     document = guide_items(read_yaml(effective), platform(runtime))
     for line in fallbacks(document):
         warn(line)

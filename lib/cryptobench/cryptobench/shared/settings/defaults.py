@@ -2,7 +2,7 @@
 import functools
 from importlib import resources
 
-from cryptobench.shared.document.document import parse_yaml
+from cryptobench.shared.document.document import found, parse_yaml
 
 
 @functools.cache
@@ -12,7 +12,4 @@ def _document():
 
 def at(path):
     """The default at a dotted path, or None where :config has none (orderSeed, thermalGate.temperatureKeptCelsius, most harness keys)."""
-    value = _document()
-    for key in path.split("."):
-        value = value.get(key) if isinstance(value, dict) else None
-    return value
+    return found(_document(), path)
