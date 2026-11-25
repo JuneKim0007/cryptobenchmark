@@ -1,10 +1,10 @@
 """The device benchmark on a fake phone: processes, passes, energy windows and failures, as one shared session runs them."""
-import json, pathlib, types
+import json, pathlib, sys, types
 
 import pytest
 import yaml
 
-from cryptobench.shared.device.adb import DeviceError  # noqa: E402
+from cryptobench.shared.device.adb import DeviceError, DeviceLost  # noqa: E402
 from cryptobench.shared.errors.failures import EnergyError  # noqa: E402
 from cryptobench.shared.device import reconnect  # noqa: E402
 from cryptobench.stages.measurement.session import clocks_hook, dynamic_temperature, variant_order  # noqa: E402
@@ -425,6 +425,25 @@ def test_a_warm_up_whose_jobs_select_nothing_is_a_recorded_problem(tmp_path, mon
     phone, _files, problems, _results = measured(tmp_path, monkeypatch, {"warmup": {"iterations": 5, "jobs": [nothing], "cases": 3}}, cases=("a", "b"))
     assert not [args for args in phone.arguments if "warmup" in args]
     assert problems == ["warmup_skipped: run.warmup.jobs select no planned case; measuring without a warm-up"]
+
+
+def test_suppressed_errors_are_warned_once_though_the_plan_push_is_retried(tmp_path, monkeypatch, capsys):
+    phone, lost = Phone(tmp_path), []
+    run = phone.run
+
+    def dropped(*arguments, check=True):
+        if arguments[0] == "push" and not lost:
+            lost.append(arguments)
+            raise DeviceLost("adb push: device offline")
+        return run(*arguments, check=check)
+    monkeypatch.setattr(phone, "run", dropped)
+    monkeypatch.setattr(phone, "state", lambda: "device")
+    monkeypatch.setattr(sys.modules[__name__], "OPTIONS", types.SimpleNamespace(**{**vars(OPTIONS), "suppress_errors": "EMULATOR",
+                                                                                      "reconnect_poll_seconds": 0}))
+    measured(tmp_path, monkeypatch, {}, phone=phone)
+    out = capsys.readouterr().out.splitlines()
+    assert lost and [line for line in steps(phone) if line.startswith("adb push")] == ["adb push effective.yaml guide.yaml probe_1.yaml trial_1.yaml"]
+    assert [line for line in out if "suppressErrors" in line] == ["warning: suppressErrors EMULATOR: these numbers are not comparable to an unsuppressed run"]
 
 
 def test_the_cool_down_sleeps_between_cases_never_before_the_first(tmp_path, monkeypatch):
