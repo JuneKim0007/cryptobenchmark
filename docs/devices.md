@@ -8,7 +8,7 @@
 |---|---|
 | `key` | `ro.serialno` on a physical device; `emulator:<avd>` (`ro.boot.qemu.avd_name`, else `ro.kernel.qemu.avd_name`) on an emulator; the transport serial when neither can be trusted |
 | `alias` | from `~/.config/cryptobench/devices.yaml` |
-| `kind`, `model`, `api`, `connection` | `physical` or `emulator`; `ro.product.model`; `ro.build.version.sdk`; `usb`, `tcp` or `emulator` |
+| `kind`, `model`, `api`, `connection` | `emulator` on the first of: serial prefix `emulator-`, `ro.boot.qemu` or `ro.kernel.qemu` `1`, `ro.hardware` `ranchu`, `goldfish` or `vbox86` (`KIND_SIGNALS`), else `physical`; `ro.product.model`; `ro.build.version.sdk`; `usb`, `tcp` or `emulator` |
 | `state` | `ready` or the code below |
 
 | adb state or reading | code |

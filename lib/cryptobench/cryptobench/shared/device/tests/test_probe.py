@@ -105,3 +105,25 @@ def test_the_listing_shows_aliases_then_each_reason_and_note():
     assert lines[2].split()[:3] == ["56301AAAA00001", "pixel10", "physical"]
     assert any(line.startswith("  device_unauthorized: R58N00000001 is unauthorized; unlock") for line in lines)
     assert any(line.startswith("  unstable_id: HT0000000002") for line in lines)
+
+
+@pytest.mark.parametrize("serial, props, kind", [
+    ("emulator-5554", {}, "emulator"),
+    ("R58N00000001", {"ro.boot.qemu": "1"}, "emulator"),
+    ("R58N00000001", {"ro.kernel.qemu": "1"}, "emulator"),
+    ("192.168.56.101:5555", {"ro.hardware": "vbox86"}, "emulator"),
+    ("R58N00000001", {"ro.hardware": "ranchu"}, "emulator"),
+    ("R58N00000001", {"ro.hardware": "goldfish"}, "emulator"),
+    ("R58N00000001", {"ro.hardware": "frankel", "ro.boot.qemu": "0"}, "physical"),
+    ("R58N00000001", {}, "physical"),
+])
+def test_the_first_kind_signal_decides_and_none_is_physical(serial, props, kind):
+    assert probe.kind_of(serial, props) == kind
+
+
+def test_a_genymotion_device_over_tcp_is_an_emulator():
+    listing = "List of devices attached\n192.168.56.101:5555    device product:vbox86p model:Genymotion device:vbox86p transport_id:2\n"
+    props = {"192.168.56.101:5555": getprop(**{"ro.hardware": "vbox86", "ro.build.version.sdk": "30", "sys.boot_completed": "1"})}
+    row = probe.enumerate_devices(fake_adb(listing=listing, props=props))[0]
+    assert (row.kind, row.connection) == ("emulator", "emulator")
+    assert row.note.startswith("unstable_id: 192.168.56.101:5555: the emulator names no AVD")

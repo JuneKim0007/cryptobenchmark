@@ -23,6 +23,16 @@ GETPROP = re.compile(r"^\[([^\]]+)\]: \[(.*)\]$")
 FIELD = re.compile(r"^([a-z_]+):(\S*)$")
 TCP = re.compile(r"^[\w.-]+:\d+$|\._adb-tls-connect\._tcp")
 UNSET = ("", "unknown")
+SERIAL = "serial"
+# (source, value, kind): the first match decides, physical when none does; the serial matches by prefix, a property exactly
+KIND_SIGNALS = (
+    (SERIAL, "emulator-", EMULATOR),
+    ("ro.boot.qemu", "1", EMULATOR),
+    ("ro.kernel.qemu", "1", EMULATOR),
+    ("ro.hardware", "ranchu", EMULATOR),
+    ("ro.hardware", "goldfish", EMULATOR),
+    ("ro.hardware", "vbox86", EMULATOR),
+)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -62,8 +72,13 @@ def properties(getprop: str) -> dict[str, str]:
     return dict(m.groups() for m in map(GETPROP.match, getprop.splitlines()) if m)
 
 
+def kind_of(serial: str, props: dict[str, str]) -> str:
+    matched = (kind for source, value, kind in KIND_SIGNALS if (serial.startswith(value) if source == SERIAL else props.get(source) == value))
+    return next(matched, PHYSICAL)
+
+
 def connection(serial: str, fields: dict[str, str], kind: str | None) -> str:
-    if kind == EMULATOR or serial.startswith("emulator-"):
+    if (kind or kind_of(serial, {})) == EMULATOR:
         return EMULATOR
     if TCP.search(serial):
         return "tcp"
@@ -78,7 +93,7 @@ def classify(serial: str, state: str, fields: dict[str, str], props: dict[str, s
         return DeviceRow(**base, connection=connection(serial, fields, None), reason=f"{code}: {serial} is {state}; {fix}")
     if props is None:
         return DeviceRow(**base, connection=connection(serial, fields, None), reason=f"device_offline: {serial} did not answer getprop; {NOT_READY['offline'][1]}")
-    kind = EMULATOR if serial.startswith("emulator-") or "1" in (props.get("ro.kernel.qemu"), props.get("ro.boot.qemu")) else PHYSICAL
+    kind = kind_of(serial, props)
     sdk = props.get("ro.build.version.sdk", "")
     row = DeviceRow(**{**base, "model": props.get("ro.product.model") or base["model"]}, kind=kind, sdk=int(sdk) if sdk.isdigit() else None,
                     connection=connection(serial, fields, kind))
