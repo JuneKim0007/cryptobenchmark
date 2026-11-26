@@ -1134,6 +1134,8 @@ codes:
   temperature_discarded: {kind: notice}
   unstable_id: {kind: notice}
   library_outside_checkout: {kind: error, default: stop}
+  log_level_invalid: {kind: error}
+  log_unwritable: {kind: error}
   mac_needs_a_secret_key: {kind: error}
   manafa_cannot_start: {kind: error}
   manafa_failed: {kind: error}

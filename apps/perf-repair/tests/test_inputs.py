@@ -1,5 +1,4 @@
 import logging
-import sys
 from pathlib import Path
 
 import pytest
@@ -7,7 +6,7 @@ import pytest
 from perfrepair.inputs.resolve import Candidate, InputError, Need, resolve
 from perfrepair.inputs.table import Row
 from perfrepair.log import attach
-from cryptobench.shared.log.stderr import Stderr
+from cryptobench.shared.log.tty import TTY
 
 
 def read(path):
@@ -69,18 +68,16 @@ def test_a_policy_appends_its_packaged_default(tmp_path, caplog):
     assert [r.code for r in caplog.records] == ["default"]
 
 
-def test_the_stderr_handler_is_attached_once_and_follows_a_replaced_stderr(capsys):
+def test_the_tty_is_attached_once_and_follows_a_replaced_stream(capsys):
     logger = logging.getLogger("perfrepair")
     before = list(logger.handlers)
     logger.handlers[:] = []
     try:
         attach()
         attach()
-        stderr = [h for h in logger.handlers if isinstance(h, Stderr)]
-        assert len(stderr) == 1 and len(logger.handlers) == 2
+        assert logger.handlers.count(TTY) == 1 and len(logger.handlers) == 2
         logging.getLogger("perfrepair.inputs").info("hello")
         logging.getLogger("perfrepair.inputs").debug("for the run log only")
         assert capsys.readouterr().err == "hello\n"
-        assert stderr[0].stream is sys.stderr
     finally:
         logger.handlers[:] = before

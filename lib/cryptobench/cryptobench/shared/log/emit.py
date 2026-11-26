@@ -10,17 +10,20 @@ from .event import END, START
 from cryptobench.shared.digest.tree import file_digest
 
 EVENT_ATTR = "cryptobench_event"
+# a record crypto_log made: the tty renders it, though it carries an event
+LINE_ATTR = "cryptobench_line"
 LOGGER = logging.getLogger("cryptobench.event")
 
 
 def emit(stage: str, step: str, event: str, *, kind: str = "static", item: str | None = None, app: str | None = None,
          outcome: str | None = None, durationMs: int | None = None, tokens: dict | None = None,
          costUsd: float | None = None, ref: str | None = None, detail: str = "", data: dict | None = None,
-         level: int = logging.INFO) -> None:
+         level: int = logging.INFO, line: str | None = None) -> None:
     fields = {"stage": stage, "step": step, "event": event, "kind": kind, "item": item, "app": app, "outcome": outcome,
               "durationMs": durationMs, "tokens": tokens, "costUsd": costUsd, "ref": ref, "detail": detail,
               "data": dict(data or {})}
-    LOGGER.log(level, detail or f"{stage} {step} {event}", extra={EVENT_ATTR: fields})
+    extra = {EVENT_ATTR: fields, **({LINE_ATTR: True} if line is not None else {})}
+    LOGGER.log(level, line if line is not None else detail or f"{stage} {step} {event}", extra=extra)
 
 
 def elapsed_ms(started: float) -> int:

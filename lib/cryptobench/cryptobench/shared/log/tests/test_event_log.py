@@ -10,6 +10,7 @@ from cryptobench.shared.log import sink as sink_module
 from cryptobench.shared.log.attach import attach, command_run
 from cryptobench.shared.log.emit import LOGGER, emit, step
 from cryptobench.shared.log.event import FIELDS, SCHEMA_VERSION, Event
+from cryptobench.shared.log.tty import TTY
 from cryptobench.shared.paths import RunTree
 
 ROOT = "logtest"
@@ -21,7 +22,7 @@ def logger():
     loggers = [logging.getLogger(ROOT), LOGGER]
     kept = [(list(lg.handlers), lg.level) for lg in loggers]
     for lg in loggers:
-        lg.handlers[:] = []
+        lg.handlers[:] = [h for h in lg.handlers if h is TTY]
     yield loggers[0]
     log_attach.SINK.close()
     for lg, (handlers, level) in zip(loggers, kept):
@@ -73,13 +74,14 @@ def test_a_missing_folder_is_never_created(tmp_path):
     assert not (tmp_path / "absent").exists()
 
 
-def test_event_records_stay_off_stderr_and_log_lines_stay_on_it(tmp_path, capsys):
+def test_event_records_stay_off_the_tty_and_log_lines_stay_on_it(tmp_path, capsys):
     def body():
-        emit("grouping", "build", "end", detail="not for stderr")
-        logging.getLogger(f"{ROOT}.inputs").info("for stderr")
+        emit("grouping", "build", "end", detail="not for the tty")
+        logging.getLogger(f"{ROOT}.inputs").info("for stdout")
+        logging.getLogger(f"{ROOT}.inputs").error("for stderr")
 
     _run(tmp_path, body)
-    assert capsys.readouterr().err == "for stderr\n"
+    assert capsys.readouterr() == ("for stdout\n", "error: for stderr\n")
 
 
 def test_a_step_emits_start_and_end_with_counts_and_file_digests(tmp_path):

@@ -62,6 +62,11 @@ def python():
                 if (text := literal(node)) is not None and (code := leading(unprefixed(text))):
                     written.add(code)
                 call = node.exc if isinstance(node, ast.Raise) else node
+                # crypto_log(level, code, detail): the code is its own argument
+                if isinstance(call, ast.Call) and getattr(call.func, "attr", "") == "crypto_log" and len(call.args) > 1 \
+                        and isinstance(code := literal(call.args[1]), str):
+                    written.add(code)
+                    raised.setdefault(code, []).append(f"{path.relative_to(REPO)}:{node.lineno}")
                 if not isinstance(call, ast.Call) or not call.args or (text := literal(call.args[0])) is None:
                     continue
                 name = getattr(call.func, "id", getattr(call.func, "attr", ""))

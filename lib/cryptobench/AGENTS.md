@@ -79,15 +79,19 @@ cryptobench/shared/errors/input_error.py : InputError, the one coded error a ref
 cryptobench/shared/errors/line.py : one_line, a failure as one line of at most limit characters (500 unless given)
 cryptobench/shared/errors/policy.py : the stops reader the settings layer installs; a code's action, its default without one; resolve, an alias setting's value to its code's action
 cryptobench/shared/errors/validation.py : ValidationFailed, code artifact_invalid, and require: the stage gate
-cryptobench/shared/log/__init__.py : package of the event log library code writes through, and the handlers a command attaches
-cryptobench/shared/log/attach.py : attach(root, views): the stderr handler and the event sink a command installs on its root logger (the sink on cryptobench.event too), then the device folder it binds; command_run(): run_start and run_end of the outermost command; run_id(): the attached run's id; bug_log(), nested(), current_run()
+cryptobench/shared/log/__init__.py : package of the one log: crypto_log, levels, the tty, run.log and events.jsonl targets a command attaches
+cryptobench/shared/log/attach.py : attach(root, views): the tty and the event sink a command installs on its root logger (the sink on cryptobench.event too), then the folder it binds (bind()); a run named by RUN_ENV joined; command_run(): run_start and run_end of the outermost command that opened its run; run_id(): the attached run's id; bug_log(), nested(), current_run()
+cryptobench/shared/log/crypto_log.py : CryptoLog: crypto_log(level, code, detail, problems) with the level test first, a coded line's level from its code; context (target, suite, pass, process) and derive(); echo(level); coded_parts, tty_text (subject first), file_text (code first); process_log
 cryptobench/shared/log/emit.py : emit(): one event as a log record (logger cryptobench.event, attribute cryptobench_event); step(): a timed start and end with counts and the digests of the files written; a step ended by a Halt records its code and `reported`; elapsed_ms
 cryptobench/shared/log/event.py : Event: one events.jsonl line (schema 1); event names (a `finding`: a coded fact for the status log), kinds, each field's types
-cryptobench/shared/log/sink.py : EventSink(views): each record under the root logger as an Event line in events.jsonl, then each view's line; records before the folder is known kept in order; append_repaired and log_dropped, its own two notices; a data value JSON cannot write kept as text
-cryptobench/shared/log/stderr.py : the stderr handler: INFO and above, event records left out
-cryptobench/shared/log/stdout.py : the labelled lines other programs read (results:, wrote:, identity:, took:, error:) one column wide; line(), say(), last()
-cryptobench/shared/log/tests/ : pytest tests of the event log: append_line, attach, the sink, emit and step, warn
-cryptobench/shared/log/warn.py : warn(): a `warning:` line, added to the run's problems when it keeps a list, and one log event with the line's code
+cryptobench/shared/log/flags.py : --log-level and -q for every entry point: the tty threshold, LEVEL_ENV set for the children; an invalid LEVEL_ENV is log_level_invalid
+cryptobench/shared/log/levels.py : CRYPTO_DEBUG, CRYPTO_INFO, CRYPTO_NOTICE, CRYPTO_WARN, CRYPTO_ERROR on stdlib logging (NOTICE registered), their names, a code's level from its codes.yaml kind
+cryptobench/shared/log/run_log.py : the run.log view: `<UTC time> [<level>] <code>: <subject>: <detail>` per log, error and bug event
+cryptobench/shared/log/sink.py : EventSink(views): each record under the root logger as an Event line in events.jsonl, then run.log's and each view's line; a file it cannot write is log_unwritable; records before the folder is known kept in order; append_repaired and log_dropped, its own two notices; a data value JSON cannot write kept as text
+cryptobench/shared/log/stdout.py : the terminal rendering: label() one column wide, the level labels (error:, warning:, notice:), tty_line(), level_in() of a printed line; the labelled lines other programs read (results:, wrote:, identity:, took:); line(), say(), last()
+cryptobench/shared/log/tests/ : pytest tests of the log: append_line, attach, the sink, emit and step, crypto_log's levels, thresholds, flags, run.log and context, warn
+cryptobench/shared/log/tty.py : the tty target: crypto_log lines and plain records at its threshold, errors on stderr, the rest on its info stream; set_tty_level()
+cryptobench/shared/log/warn.py : warn(line, problems): crypto_log at WARN of a `code: detail` line
 cryptobench/shared/paths/__init__.py : one interface to every path the Python modules use: `from cryptobench.shared import paths`
 cryptobench/shared/paths/device_dirs.py : DeviceDirs(sdk): folders on a device per API level, POSIX paths
 cryptobench/shared/paths/host.py : the user's and host's locations: home, the user's global.yaml and devices.yaml, the Android SDK and its platform-tools, the per-phone and host locks under the user cache

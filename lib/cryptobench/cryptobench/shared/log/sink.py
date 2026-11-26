@@ -1,4 +1,4 @@
-"""EventSink: every log record under a command's root logger as one Event line in events.jsonl, then the line each view renders."""
+"""EventSink: every log record under a command's root logger as one Event line in events.jsonl, then the line run.log and each view render."""
 from __future__ import annotations
 
 import dataclasses
@@ -10,9 +10,12 @@ from pathlib import Path
 from typing import Callable
 
 from cryptobench.shared.document.append import append_line
+from cryptobench.shared.errors.failures import LogUnwritable
 from cryptobench.shared.paths import EVENTS, RunTree
 from .emit import EVENT_ATTR
 from .event import FINDING, LOG, Event
+from .levels import name_of
+from .run_log import RUN_VIEW
 
 # records logged before the device folder is known; a command that never names one drops them
 BUFFER_LIMIT = 10000
@@ -32,7 +35,7 @@ def to_event(record: logging.LogRecord, run: str) -> Event:
     parts = record.name.split(".")
     stage = parts[1] if len(parts) > 1 else parts[0]
     return Event(timestamp(record.created), run, stage, ".".join(parts[2:]) or stage, LOG,
-                 outcome=record.levelname.lower(), detail=record.getMessage(),
+                 outcome=name_of(record.levelno), detail=record.getMessage(),
                  data={k: getattr(record, k) for k in EXTRA_KEYS if hasattr(record, k)})
 
 
@@ -81,6 +84,8 @@ class EventSink(logging.Handler):
                     self.dropped += 1
                 return
             self._write(event)
+        except LogUnwritable:
+            raise
         except Exception:
             self.handleError(record)
 
@@ -93,16 +98,24 @@ class EventSink(logging.Handler):
         self._write(Event(timestamp(time.time()), self.run, "run", "log", FINDING, outcome="warn", detail=detail,
                           data={**data, "code": code, "action": "warn"}))
 
+    def _append(self, path: Path, line: str) -> bool:
+        """A file the log cannot write stops the run with one coded line; the folder is let go first, so that line is not logged there again."""
+        try:
+            return append_line(path, line)
+        except OSError as e:
+            self.folder = None
+            raise LogUnwritable(f"log_unwritable: {path}: {e.strerror or e}") from e
+
     def _write(self, event: Event) -> None:
         data = event.data if isinstance(event.data, dict) else {"data": event.data}
         if isinstance(data.get("files"), dict):
             data = {**data, "files": {self._relative(p): d for p, d in data["files"].items()}}
         event = dataclasses.replace(event, ref=self._relative(event.ref), data=data)
         # default=str: a value of a shape no writer planned is written as text, never lost with its event
-        cut = [EVENTS] if append_line(RunTree(self.folder).log.events, json.dumps(event.to_json(), default=str)) else []
-        for name, view in self.views:
+        cut = [EVENTS] if self._append(RunTree(self.folder).log.events, json.dumps(event.to_json(), default=str)) else []
+        for name, view in (RUN_VIEW, *self.views):
             line = view(event)
-            if line is not None and append_line(self.folder / name, line):
+            if line is not None and self._append(self.folder / name, line):
                 cut.append(name)
         for name in cut:
             self._notice("append_repaired", f"{name} ended mid-line; a newline went before the next line", {"file": name})

@@ -1,7 +1,8 @@
-"""attach(): the handlers a command installs under its root logger, stderr and the event sink; command_run(): one command's run events."""
+"""attach(): the targets a command installs under its root logger, the tty and the event sink with run.log; command_run(): one command's run events."""
 from __future__ import annotations
 
 import logging
+import os
 import secrets
 import sys
 import time
@@ -13,11 +14,13 @@ from cryptobench.shared.paths import BUG_LOG
 from .emit import LOGGER, elapsed_ms, emit
 from .event import RUN_END, RUN_START
 from .sink import EventSink, Views
-from .stderr import Stderr, stderr_handler
+from .tty import TTY
 
+# a child that names this joins its parent's run: the parent's device folder may be the child's run folder
+RUN_ENV = "CRYPTOBENCH_LOG_RUN"
 SINK = EventSink(())
 _root: str | None = None
-_depth, _opened = 0, time.monotonic()
+_depth, _opened, _joined = 0, time.monotonic(), False
 
 
 def _run_id() -> str:
@@ -35,27 +38,35 @@ def _sink(root: str, views: Views) -> None:
 
 
 def attach(root: str, views: Views, device_results: Path | None = None) -> None:
-    """At a command's start with no folder: handlers on the root logger, a new run; again once the folder is known:
-    events.jsonl."""
+    """At a command's start with no folder: the targets on the root logger, a new run (or the parent's, RUN_ENV); again once the folder is known:
+    events.jsonl and run.log."""
     _sink(root, views)
     logger = logging.getLogger(root)
-    if not any(isinstance(h, Stderr) for h in logger.handlers):
-        logger.addHandler(stderr_handler())
-    # the root's own records and the library's events (which a root above them already receives); DEBUG reaches
-    # events.jsonl only, stderr keeps INFO
-    for target in (logger,) if LOGGER.name.startswith(f"{root}.") else (logger, LOGGER):
+    under = LOGGER.name.startswith(f"{root}.")
+    # the library logger has the tty already; a root above it would print its records twice
+    if not under and TTY not in logger.handlers:
+        logger.addHandler(TTY)
+    # the root's own records and the library's events (which a root above them already receives); the sink takes every level
+    for target in (logger,) if under else (logger, LOGGER):
         if SINK not in target.handlers:
             target.addHandler(SINK)
         target.setLevel(logging.DEBUG)
     # a command another command calls in-process joins the caller's run
-    global _opened
+    global _opened, _joined
     if _depth == 0 and device_results is None:
-        _opened = time.monotonic()
-        SINK.open(_run_id())
+        _opened, parent = time.monotonic(), os.environ.get(RUN_ENV)
+        _joined = bool(parent)
+        SINK.open(parent or _run_id())
         command = _command()
-        emit("run", command, RUN_START, detail=" ".join([command, *sys.argv[1:]]))
+        if not _joined:
+            emit("run", command, RUN_START, detail=" ".join([command, *sys.argv[1:]]))
     if device_results is not None:
         SINK.bind(Path(device_results))
+
+
+def bind(folder: Path) -> None:
+    """The run's folder once it is known: the buffered records are written there; without an attached run, nothing."""
+    SINK.bind(Path(folder))
 
 
 def nested() -> bool:
@@ -102,5 +113,6 @@ def command_run():
     finally:
         _depth -= 1
         if outer:
-            emit("run", _command(), RUN_END, outcome=run.outcome, durationMs=elapsed_ms(_opened))
+            if not _joined:
+                emit("run", _command(), RUN_END, outcome=run.outcome, durationMs=elapsed_ms(_opened))
             SINK.close()

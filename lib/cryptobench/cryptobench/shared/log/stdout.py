@@ -1,8 +1,19 @@
-"""The labelled lines other programs read from a run's output: a label padded to one column, then its value."""
+"""The terminal rendering: a label padded to one column, the level labels, and the labelled lines other programs read from a run's output."""
 from __future__ import annotations
 
-RESULTS, WROTE, IDENTITY, TOOK = (f"{label:<11}" for label in ("results:", "wrote:", "identity:", "took:"))
-ERROR = "error: "
+from .levels import CRYPTO_ERROR, CRYPTO_NOTICE, CRYPTO_WARN, known_level
+from cryptobench.shared.errors.coded import code_in
+
+WIDTH = 11
+ERROR, WARNING, NOTICE = "error: ", "warning: ", "notice: "
+LEVEL_LABELS = {CRYPTO_ERROR: ERROR, CRYPTO_WARN: WARNING, CRYPTO_NOTICE: NOTICE}
+
+
+def label(name: str) -> str:
+    return f"{name}:".ljust(WIDTH)
+
+
+RESULTS, WROTE, IDENTITY, TOOK = (label(name) for name in ("results", "wrote", "identity", "took"))
 
 
 def line(label: str, value) -> str:
@@ -17,3 +28,15 @@ def last(label: str, lines) -> str | None:
     """The value of the last line that starts with label, None without one."""
     found = [text[len(label):].strip() for text in lines if text.startswith(label)]
     return found[-1] if found else None
+
+
+def tty_line(level: int, text: str) -> str:
+    return LEVEL_LABELS.get(level, "") + text
+
+
+def level_in(text: str) -> tuple[int | None, str]:
+    """A printed line's level and its text after the level label: the label's level, else its code's kind; None for text with neither."""
+    for level, prefix in LEVEL_LABELS.items():
+        if text.startswith(prefix):
+            return level, text[len(prefix):]
+    return known_level(code_in(text)), text
