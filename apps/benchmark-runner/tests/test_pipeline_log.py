@@ -98,3 +98,24 @@ def test_a_rerun_moves_the_earlier_crypto_log_aside_with_its_unit(tmp_path, rest
     layout.publish(stage, tmp_path, "overwrite")
     [aside] = (tmp_path / "superseded").iterdir()
     assert (aside / CRYPTO_LOG).read_text() == "earlier run\n" and not (tmp_path / CRYPTO_LOG).exists()
+
+
+def test_a_joined_run_s_open_crypto_log_stays_and_an_earlier_closed_one_moves(tmp_path, monkeypatch, restored):
+    earlier = "2026-11-26T09:00:00.000Z [info] run 20261126T090000Z-aaaaaa started: guide\n" \
+              "2026-11-26T09:00:01.000Z [info] run 20261126T090000Z-aaaaaa ended: ok in 1.0s\n"
+    joined = "2026-11-26T10:00:00.000Z [info] run 20261126T100000Z-bbbbbb started: guide\n"
+
+    def rerun(log):
+        (tmp_path / "manifest.yaml").write_text("schemaVersion: 1\n")
+        (tmp_path / CRYPTO_LOG).write_text(log)
+        stage = tmp_path.parent / f"{tmp_path.name}-stage"
+        (stage / "configuration").mkdir(parents=True, exist_ok=True)
+        monkeypatch.setattr(pipeline, "main", lambda: layout.publish(stage, tmp_path, "overwrite"))
+        pipeline.logged()
+        return sorted((tmp_path / "superseded").iterdir())[-1]
+
+    monkeypatch.setenv(log_attach.RUN_ENV, "20261126T100000Z-bbbbbb")
+    aside = rerun(earlier + joined)
+    assert (tmp_path / CRYPTO_LOG).read_text() == earlier + joined and not (aside / CRYPTO_LOG).exists()
+    aside = rerun(earlier)
+    assert (aside / CRYPTO_LOG).read_text() == earlier and not (tmp_path / CRYPTO_LOG).exists()

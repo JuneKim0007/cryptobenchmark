@@ -22,3 +22,4 @@ def text_line(e: Event) -> str | None:
 
 
 TEXT_VIEW = (CRYPTO_LOG, text_line)
+

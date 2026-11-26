@@ -10,7 +10,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-from cryptobench.shared.paths import BUG_LOG
+from cryptobench.shared.paths import BUG_LOG, CRYPTO_LOG
 from .emit import LOGGER, elapsed_ms, emit
 from .event import RUN_END, RUN_START
 from .sink import EventSink, Views
@@ -75,6 +75,16 @@ def bind(folder: Path) -> None:
 def nested() -> bool:
     """Inside command_run, whether another command's run encloses this one: a command it calls in-process."""
     return _depth > 1
+
+
+def open_here(folder: Path) -> bool:
+    """Whether the folder's crypto.log is the run this process logs into (its own or the parent's it joined), so it is still being written."""
+    path = Path(folder) / CRYPTO_LOG
+    if SINK.run is None or not path.is_file():
+        return False
+    with path.open(encoding="utf-8", errors="replace") as f:
+        marks = {tuple(line.split()[2:5]) for line in f}
+    return ("run", SINK.run, "started:") in marks and ("run", SINK.run, "ended:") not in marks
 
 
 def current_run() -> str | None:

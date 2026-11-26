@@ -39,7 +39,7 @@ flowchart LR
 - An invalid `CRYPTOBENCH_LOG_LEVEL` is `log_level_invalid: CRYPTOBENCH_LOG_LEVEL: <value> is not one of debug, info, notice, warn, error`, the parser's refusal, exit 2.
 - A file the log cannot write is one `error: log_unwritable: <file>: <reason>; the run goes on without its log files` line on stderr; the run goes on and its files take no more records.
 - Records before the folder is known are kept in order; a run that never names a folder writes neither file.
-- `crypto.log` holds one run: a `run <id> started: <command>` line, its records, a `run <id> ended: <outcome> in <s>s` line; a child that joins a run writes neither; the next run of the unit moves it aside with the manifest ([results.md](results.md#device-folder)); `log/events.jsonl` stays and gains each run.
+- `crypto.log` holds one run: a `run <id> started: <command>` line, its records, a `run <id> ended: <outcome> in <s>s` line; a child that joins a run writes neither; the next run of the unit moves it aside with the manifest ([results.md](results.md#device-folder)), unless it holds a start line and no end line of the run that process logs into (a joined child's open parent run); `log/events.jsonl` stays and gains each run.
 - `pipeline.py` binds the folder a unit is published to (`results:`), a harness run's `checked/` and a session's folder.
 - A child whose `CRYPTOBENCH_LOG_RUN` names a run joins it: no `run_start` or `run_end` of its own; perf-repair sets it for each `pipeline.py` it starts.
 - `results:`, `wrote:`, `identity:` and `took:` lines are data lines on stdout; no threshold hides them.
