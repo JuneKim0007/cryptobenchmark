@@ -2,7 +2,6 @@
 import argparse
 import ast
 import collections
-import pathlib
 import sys
 import textwrap
 
