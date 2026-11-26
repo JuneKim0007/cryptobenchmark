@@ -19,7 +19,7 @@ The command for both sides is `apps/cli/facade.py` ([facade.md](facade.md)); thi
 python3 apps/benchmark-runner/pipeline.py [--config PATH] [--results DIR] [--discovery overwrite|keep|reuse|verify] [--probe-store DIR]
                             [--bench | --device] [--suppress-errors ERRORS] [--energy-python PYTHON]
                             [--energy-accept-unresponsive] [--reconnect-wait-minutes M] [--reconnect-poll-seconds S]
-                            [--stacktrace] [--stream] [--harness HARNESS_YAML] [--interop PLAN_YAML] [--probe] [--identify] [--devices] [--check-session SESSION_YAML] [--audit RESULTS] [--session SESSION_YAML] [--per-suite]
+                            [--stacktrace] [--stream] [--log-level LEVEL | -q] [--harness HARNESS_YAML] [--interop PLAN_YAML] [--probe] [--identify] [--devices] [--check-session SESSION_YAML] [--audit RESULTS] [--session SESSION_YAML] [--per-suite]
 ```
 
 | flag | default | effect |
@@ -39,6 +39,7 @@ python3 apps/benchmark-runner/pipeline.py [--config PATH] [--results DIR] [--dis
 | `--energy-accept-unresponsive` | off | run energy cases on unresponsive rails, see [energy.md](energy.md#pre-flight); part of the run record ([results.md](results.md#resuming-a-stopped-run)) |
 | `--reconnect-wait-minutes M`, `--reconnect-poll-seconds S` | 60, 10 (`lib/cryptobench/cryptobench/shared/device/reconnect.py`) | `--device`: how long a lost adb transport is waited for before the run stops, and how often `adb get-state` is asked meanwhile ([device-session.md](device-session.md#lost-device)); without `--device` or negative fails |
 | `--stacktrace`, `--stream` | off | print the tool's full output on failure; show each tool's progress |
+| `--log-level LEVEL`, `-q` | `CRYPTOBENCH_LOG_LEVEL`, else `info` | the lowest level the terminal shows; `-q` is `error`; `run.log` keeps every level ([log.md](log.md)) |
 | `--harness HARNESS_YAML` | off | with `--device`: generate, compile, install and interop-check perf-repair's scopes, original against patched, instead of the plan's cases; nothing is timed, see [scoped.md](../apps/benchmark/modules/android/docs/scoped.md) |
 | `--interop PLAN_YAML` | off | with `--bench` or `--device`: discover, then check perf-repair's `interop_plan.yaml` pairs instead of measuring, see [interop.md](../apps/benchmark/modules/preparation/docs/interop.md) |
 
@@ -53,7 +54,7 @@ python3 apps/benchmark-runner/pipeline.py [--config PATH] [--results DIR] [--dis
 | `--probe` or `--identify` with `--bench`, `--harness` or `--interop` | fails |
 | `global.yaml` or its test set refused by `CheckConfigKt`, any run but `--identify` | one line before any build |
 | `--probe`, or neither `--bench` nor `--device` | discover and configure only, then a manifest; the device's last unit moved aside first ([results.md](results.md#device-folder)) |
-| any failure | prints `error: <message>`, exits 1; an error with no code of its own is `subprocess_failed: <command> exited <n>` or `internal_error: <type>: <message>`, with the traceback under `--stacktrace` |
+| any failure | prints `error: <message>` (also in `run.log` once a folder is known), exits 1; an error with no code of its own is `subprocess_failed: <command> exited <n>` or `internal_error: <type>: <message>`, with the traceback under `--stacktrace` |
 
 - Host discovery runs `ProbeKt`; `--discovery reuse` runs `RuntimeFieldsKt` first, then adds `--reuse`; when the newest kept capture is not reusable `ProbeKt` prints `warning: reuse_refused: <reason>` and probes again, then the run prints `warning: discovery_reprobed: ...`.
 - Device discovery runs `ConfigureKt` with `--facts`. The run's capture is the one its discovery wrote: on a host the file `ProbeKt` printed, on a device the one capture the probe added to `discovery/`; its trial and requirements are the files with the same stamp. With `--discovery keep` older captures stay beside it and are never picked by their stamp, which comes from the host on a device run; `deviceClockMillis` keeps the device clock beside it.

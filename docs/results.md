@@ -7,7 +7,7 @@
 
 ```
 <results root>/<device_id>/
-  discovery/ configuration/ preparation/ benchmark/ analysis/ chart/ check/ interop/ manifest.yaml validation.yaml superseded/ rejected/
+  discovery/ configuration/ preparation/ benchmark/ analysis/ chart/ check/ interop/ manifest.yaml validation.yaml superseded/ rejected/ run.log log/
   rows.json measurements.json run_log.json primitives.tsv grouping/ summary.json summary.md
   <path_id>/ sites.json app.json ... harness.yaml checked/ report.json report.md
 ```

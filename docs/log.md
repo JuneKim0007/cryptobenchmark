@@ -1,0 +1,43 @@
+# Log
+
+## Diagram
+
+```mermaid
+flowchart LR
+    C[crypto_log level code detail] -- level test --> R[one record]
+    P[a plain logging record] --> R
+    R --> T[tty: threshold from --log-level or -q]
+    R --> F[run.log: every level, a line per record]
+    R --> E[log/events.jsonl: the structured record]
+```
+
+## Levels
+| level | name | tty label | a code's kind in `codes.yaml` that takes it |
+|---|---|---|---|
+| `CRYPTO_DEBUG` | `debug` | none | none |
+| `CRYPTO_INFO` | `info` | none | `outcome` |
+| `CRYPTO_NOTICE` | `notice` | `notice: ` | `notice` |
+| `CRYPTO_WARN` | `warn` | `warning: ` | none |
+| `CRYPTO_ERROR` | `error` | `error: ` | `error` |
+
+- `crypto_log(level, code, detail, *, problems=None)` (`lib/cryptobench/cryptobench/shared/log/crypto_log.py`) tests the level before it builds the record; `level` None takes the code's kind; a code `codes.yaml` lacks has no level.
+- `problems` gets the line whatever the thresholds.
+- A log object carries context (`target`, `suite`, `pass`, `process`); `derive()` adds to it; the context is the record's subject.
+- `warn(line, problems)` is `crypto_log` at `CRYPTO_WARN` of a `code: detail` line.
+
+## Targets
+| target | threshold | line |
+|---|---|---|
+| tty | `--log-level debug\|info\|notice\|warn\|error`, `-q` (error); else `CRYPTOBENCH_LOG_LEVEL`; else `info` | `<label><subject>: <code>: <detail>`; errors on stderr, the rest on stdout (perf-repair commands: stderr) |
+| `run.log` beside a run's `manifest.yaml` (perf-repair: the device folder) | every level | `<UTC time> [<level>] <code>: <subject>: <detail>`, appended and flushed per line |
+| `log/events.jsonl` | every level | one Event, schema 1 ([run-log.md](../apps/perf-repair/docs/run-log.md)) |
+
+- The flags are parsed in `lib/cryptobench/cryptobench/shared/log/flags.py` for `pipeline.py`, `apps/cli/facade.py` and `perfrepair guide`; each sets `CRYPTOBENCH_LOG_LEVEL`, which every child inherits.
+- An invalid `CRYPTOBENCH_LOG_LEVEL` is `log_level_invalid: CRYPTOBENCH_LOG_LEVEL: <value> ...`, the entry point's one refusal line.
+- A file the log cannot write is `log_unwritable: <file>: <reason>`, the entry point's failure line.
+- Records before the folder is known are kept in order; a run that never names a folder writes neither file.
+- `run.log` and `log/events.jsonl` are appended by each run of a folder and never move aside with a unit ([results.md](results.md#device-folder)).
+- `pipeline.py` binds the folder a unit is published to (`results:`), a harness run's `checked/` and a session's folder.
+- A child whose `CRYPTOBENCH_LOG_RUN` names a run joins it: no `run_start` or `run_end` of its own; perf-repair sets it for each `pipeline.py` it starts.
+- `results:`, `wrote:`, `identity:` and `took:` lines are data lines on stdout; no threshold hides them.
+- A child's output relayed by its parent (the gradle tool's passed-on lines aside) is printed as the child wrote it.

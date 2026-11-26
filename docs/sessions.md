@@ -60,7 +60,7 @@ No target left: `nothing_to_measure: no device target is ready or resolved[; hos
 
 ## --check-session
 
-Prints the device listing, one `order <n>:   <target> (<key>, adb <serial>, <form or -> | host): <suites> -> <results>/<device_id>/<suite>/` line per target in ascending order, the notices as `warning:` lines and each skip as `skipped:   <target>: <line>`. Runs no tool and writes nothing.
+Prints the device listing, one `order <n>:   <target> (<key>, adb <serial>, <form or -> | host): <suites> -> <results>/<device_id>/<suite>/` line per target in ascending order, the notices as `notice:` lines and each skip as `skipped:   <target>: <line>`. Runs no tool and writes nothing.
 
 ## --session
 
@@ -71,7 +71,7 @@ Prints the device listing, one `order <n>:   <target> (<key>, adb <serial>, <for
 | groups | ascending `order`; a group starts when the previous one ended, failed and skipped targets included |
 | within a group | one target after another, its suites in the listed order (`parallel_unavailable`) |
 | worker | `pipeline.py --config <suite config> --results <DIR> --per-suite --device` on a device, `--bench` on the host, plus `--stacktrace` and `--energy-python` when given, then `--discovery` and `--probe-store` when the session file sets them; its own process group; stdin closed; `--session` with `--discovery` or `--probe-store` fails |
-| `ANDROID_SERIAL` | the target's transport serial on a device worker; an inherited value is ignored with `warning: android_serial_ignored: ...`; `--suppress-errors` (or `CRYPTOBENCH_SUPPRESS_ERRORS`) reaches device workers as that variable, its names other than `EMULATOR` kept, with `EMULATOR` added on an `emulator` target and removed on a `physical` one (`suppress_errors_by_kind`); a host worker gets neither it nor `CRYPTOBENCH_SUPPRESS_ERRORS` |
+| `ANDROID_SERIAL` | the target's transport serial on a device worker; an inherited value is ignored with `notice: android_serial_ignored: ...`; `--suppress-errors` (or `CRYPTOBENCH_SUPPRESS_ERRORS`) reaches device workers as that variable, its names other than `EMULATOR` kept, with `EMULATOR` added on an `emulator` target and removed on a `physical` one (`suppress_errors_by_kind`); a host worker gets neither it nor `CRYPTOBENCH_SUPPRESS_ERRORS` |
 | suite config | the target's config with `selection.testSet` set to the suite's absolute path, written to the session folder |
 | a run | one suite on one target, at `<DIR>/<device_id>/<suite>/` ([results.md](results.md#device-folder)); a failed run ends only itself |
 | status | one line per target, `target:    <target>: <suite>: <worker's last line>`; redrawn in place on a terminal, else printed when it changes |
@@ -83,8 +83,8 @@ Prints the device listing, one `order <n>:   <target> (<key>, adb <serial>, <for
 
 | file | holds |
 |---|---|
-| `session.log` | one stamped line per event: `session`, `notice:`, `skipped: <target>: <line>`, `start: <target> <suite>: <argv>`, `finished:`, `all_skipped: <target> <suite>: <the manifest's all_cases_skipped line>`, `failed: <target> <suite>: <worker's error line>`, `stopped:`, `summary:`, `index:` |
-| `<target>/<suite>.log` | the worker's stdout and stderr, then the session's line for it; `<target>` with characters other than letters, digits, `.`, `_`, `-` as `-` |
+| `run.log`, `log/events.jsonl` | the session's records ([log.md](log.md)), a target's with `<target> <suite>` as its subject: `session <name>: <path>`, each notice, `skipped: <line>`, `start: <argv>`, `finished:`, `all_skipped: <the manifest's all_cases_skipped line>`, `failed: <worker's error line>`, `stopped:`, `summary:`, `index:`; the session's own lines at `debug`, a skip at `info`, a notice at its code's level |
+| `<target>/<suite>.log` | the worker's stdout and stderr, then `session: <line>` for each session line about it; `<target>` with characters other than letters, digits, `.`, `_`, `-` as `-` |
 | `<target>/target.log` | a skipped target's line |
 | `<target>/<suite>.global.yaml` | the suite config |
 | `summary.txt` | `target suite state code results`; state `finished`, `all_skipped` (exit 0 and the run's manifest `problems` hold `all_cases_skipped: ...`; code `all_cases_skipped`), `failed`, `skipped`, `stopped` or `not started`; code the first word of the worker's last `error:` line, `subprocess_failed` for an exit without one |

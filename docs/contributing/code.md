@@ -33,6 +33,10 @@
 - examples: config, preparation and benchmark keep `example/<module>_<responsibility>_example.(yaml|json)` and a test that compares them with what the code writes.
 - gradle: every Gradle build uses the one wrapper `apps/benchmark/gradlew`; run `apps/benchmark/cli` or a `tools/` build through `apps/benchmark/gradlew -p <dir>`.
 - python: a new host dependency goes in the root `requirements.txt`, and in `apps/benchmark-runner/dependencies.py` when only some runs need it; `apps/benchmark-runner/energy/requirements.txt` and `requirements-manafa.txt` stay for a separate `--energy-python`.
+- output: a progress, notice, warning or error line goes through `crypto_log` (`lib/cryptobench/cryptobench/shared/log/crypto_log.py`), a coded one with its code; text without a code only at DEBUG or INFO; never a bare `print`.
+- output: a line's label comes from `stdout.label()`; never a hand-padded literal.
+- output: data a program reads (YAML, JSON, written paths, `results:`, `wrote:`, `identity:`, `took:`) and a child's relayed output stay plain stdout.
+- output: an entry point parses `--log-level` and `-q` through `lib/cryptobench/cryptobench/shared/log/flags.py`; it never sets `CRYPTOBENCH_LOG_LEVEL` itself.
 - comments: none by default; a kept comment is at most two lines and names a non-obvious trap or constraint.
 - comments: no KDoc or docstring essays, no author, date, ticket or changelog comments.
 - comments: a change updates or deletes every comment it made untrue.
