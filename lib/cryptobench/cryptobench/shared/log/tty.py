@@ -6,7 +6,7 @@ import logging
 import sys
 
 from .emit import EVENT_ATTR, LINE_ATTR, LOGGER
-from .levels import CRYPTO_ERROR, CRYPTO_INFO
+from .levels import CRYPTO_DEBUG, CRYPTO_ERROR, CRYPTO_INFO
 from .stdout import tty_line
 
 
@@ -29,10 +29,19 @@ class Tty(logging.Handler):
 
 TTY = Tty()
 LOGGER.addHandler(TTY)
-LOGGER.setLevel(CRYPTO_INFO)
+# the logger passes every level: each target keeps its own threshold on its handler
+LOGGER.setLevel(CRYPTO_DEBUG)
 
 
 def set_tty_level(level: int) -> None:
-    """The library logger is lowered to the lowest threshold any target asked for; crypto_log tests it before formatting."""
     TTY.setLevel(level)
-    LOGGER.setLevel(min(level, LOGGER.level))
+
+
+def wanted(level: int) -> bool:
+    """Whether any target on the library logger's way to the root takes this level: crypto_log's test before it formats."""
+    logger = LOGGER
+    while logger is not None:
+        if any(level >= handler.level for handler in logger.handlers):
+            return True
+        logger = logger.parent if logger.propagate else None
+    return False

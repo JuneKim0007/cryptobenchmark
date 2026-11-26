@@ -10,7 +10,7 @@ from failure import fail, reported
 from cryptobench.shared.errors.line import one_line
 from cryptobench.shared.errors.coded import Coded
 from cryptobench.shared.errors.input_error import InputError
-from cryptobench.shared.log.attach import attach, command_run
+from cryptobench.shared.log.attach import LIBRARY_ROOT, attach, command_run
 from cryptobench.shared.log.flags import add_log_flags, apply_log_flags
 from cryptobench.shared.log.warn import warn
 from cryptobench.shared.log.stdout import IDENTITY, WROTE, say
@@ -37,8 +37,6 @@ from cryptobench.stages.verification.harness import harness_run, checked_folder
 from cryptobench.stages.verification.interop import interop_run
 
 
-# the root logger a run's records go under; the library's events are below it
-LOG_ROOT = "cryptobench"
 
 
 def parse_options():
@@ -296,7 +294,7 @@ def failure_line(error):
 
 def logged():
     """main inside one log run, so its failure line still reaches the run's folder before the run ends."""
-    attach(LOG_ROOT, ())
+    attach(LIBRARY_ROOT, ())
     with command_run() as run:
         try:
             with reported():

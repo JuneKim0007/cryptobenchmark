@@ -16,6 +16,8 @@ from .event import RUN_END, RUN_START
 from .sink import EventSink, Views
 from .tty import TTY
 
+# the root a runner process attaches: the library's logger is below it
+LIBRARY_ROOT = "cryptobench"
 # a child that names this joins its parent's run: the parent's device folder may be the child's run folder
 RUN_ENV = "CRYPTOBENCH_LOG_RUN"
 SINK = EventSink(())
@@ -46,10 +48,12 @@ def attach(root: str, views: Views, device_results: Path | None = None) -> None:
     # the library logger has the tty already; a root above it would print its records twice
     if not under and TTY not in logger.handlers:
         logger.addHandler(TTY)
-    # the root's own records and the library's events (which a root above them already receives); the sink takes every level
+    # the root's own records and the library's events (which a root above them already receives); the sink takes every level, so every
+    # logger on the way passes it
     for target in (logger,) if under else (logger, LOGGER):
         if SINK not in target.handlers:
             target.addHandler(SINK)
+    for target in (logger, LOGGER):
         target.setLevel(logging.DEBUG)
     # a command another command calls in-process joins the caller's run
     global _opened, _joined

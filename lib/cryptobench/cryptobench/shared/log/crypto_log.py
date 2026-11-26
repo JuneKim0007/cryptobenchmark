@@ -5,10 +5,10 @@ from __future__ import annotations
 from typing import Callable
 
 from cryptobench.shared.errors.coded import code_in
-from .emit import LOGGER, emit
+from .emit import emit
 from .event import LOG
 from .levels import CRYPTO_DEBUG, CRYPTO_INFO, level_of, name_of
-from . import tty  # noqa: F401  the tty target, installed on import
+from .tty import wanted
 
 CONTEXT = ("target", "suite", "pass", "process")
 
@@ -57,7 +57,7 @@ class CryptoLog:
             level = level_of(code)
         if problems is not None:
             problems.append(file_text(code, self.subject, detail))
-        if not LOGGER.isEnabledFor(level):
+        if not wanted(level):
             return
         name = name_of(level)
         emit(stage, step or name, event, item=self.subject, outcome=name, detail=detail, level=level,

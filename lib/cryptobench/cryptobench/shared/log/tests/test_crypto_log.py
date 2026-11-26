@@ -20,7 +20,7 @@ from cryptobench.shared.log.levels import CRYPTO_DEBUG, CRYPTO_ERROR, CRYPTO_INF
 from cryptobench.shared.log.tty import TTY, set_tty_level
 from cryptobench.shared.paths import TEXT_LOG
 
-ROOT = "cryptologtest"
+ROOT = log_attach.LIBRARY_ROOT
 LINE = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z \[(debug|info|notice|warn|error)\] .+")
 
 
@@ -133,3 +133,19 @@ def test_a_folder_the_log_cannot_write_is_one_coded_failure(tmp_path):
         finally:
             tmp_path.chmod(0o700)
     assert LogUnwritable("log_unwritable: x").code == "log_unwritable"
+
+
+@pytest.mark.parametrize("root", [log_attach.LIBRARY_ROOT, "perfrepair"])
+def test_every_level_reaches_the_files_under_each_production_root(root, tmp_path, capsys):
+    attach(root, ())
+    try:
+        with command_run():
+            attach(root, (), tmp_path)
+            process_log.crypto_log(CRYPTO_DEBUG, None, "a debug line")
+            process_log.derive(target="t").crypto_log(CRYPTO_DEBUG, None, "with context")
+            process_log.crypto_log(CRYPTO_INFO, None, "an info line")
+    finally:
+        logging.getLogger(root).handlers[:] = [h for h in logging.getLogger(root).handlers if h is not TTY and h is not log_attach.SINK]
+    lines = [line.split(" ", 1)[1] for line in (tmp_path / TEXT_LOG).read_text().splitlines()]
+    assert [line for line in lines if not line.startswith("[info] run ")] == ["[debug] a debug line", "[debug] t: with context", "[info] an info line"]
+    assert capsys.readouterr().out == "an info line\n"

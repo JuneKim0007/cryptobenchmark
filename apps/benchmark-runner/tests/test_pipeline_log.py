@@ -24,7 +24,7 @@ PIPELINE = Path(pipeline.__file__)
 @pytest.fixture
 def restored(monkeypatch):
     monkeypatch.delenv(log_attach.RUN_ENV, raising=False)
-    root = logging.getLogger(pipeline.LOG_ROOT)
+    root = logging.getLogger(log_attach.LIBRARY_ROOT)
     kept = [(list(lg.handlers), lg.level) for lg in (root, LOGGER)] + [TTY.level]
     yield
     log_attach.SINK.close()
@@ -71,3 +71,17 @@ def test_an_invalid_inherited_level_is_one_coded_refusal(tmp_path):
 def test_quiet_and_a_level_are_one_choice(tmp_path):
     done = run(tmp_path, "-q", "--log-level", "debug")
     assert done.returncode == 2 and "not allowed with argument" in done.stderr
+
+
+def test_a_session_s_debug_lines_reach_its_run_log(tmp_path, monkeypatch, restored):
+    from cryptobench.pipeline.orchestrator.run import Session
+
+    def main():
+        log_attach.bind(tmp_path)
+        Session(tmp_path, "s").log("start: pipeline.py --bench", "host", "tier1")
+        Session(tmp_path, "s").log("finished: results/dev-host/tier1", "host", "tier1")
+
+    monkeypatch.setattr(pipeline, "main", main)
+    pipeline.logged()
+    lines = [line.split(" ", 1)[1] for line in (tmp_path / TEXT_LOG).read_text().splitlines()]
+    assert "[debug] host tier1: start: pipeline.py --bench" in lines and "[debug] host tier1: finished: results/dev-host/tier1" in lines

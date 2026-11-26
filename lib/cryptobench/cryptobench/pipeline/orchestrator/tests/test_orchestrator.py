@@ -53,7 +53,7 @@ def lines(path):
     return path.read_text().splitlines()
 
 
-LOG_ROOT = "orchestratortest"
+LOG_ROOT = log_attach.LIBRARY_ROOT
 
 
 def logged(folder, word):

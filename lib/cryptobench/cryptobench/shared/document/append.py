@@ -19,6 +19,6 @@ def append_line(path: Path, line: str) -> bool:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     cut = _ends_mid_line(path)
-    with path.open("a") as f:
+    with path.open("a", encoding="utf-8") as f:
         f.write(("\n" if cut else "") + line.rstrip("\n") + "\n")
     return cut
