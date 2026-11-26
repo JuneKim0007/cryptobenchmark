@@ -156,11 +156,13 @@ def test_every_level_reaches_the_files_under_each_production_root(root, tmp_path
     assert capsys.readouterr().out == "an info line\n"
 
 
-def test_a_subcommand_keeps_the_flag_given_before_it(capsys):
+def test_the_flags_work_before_and_after_a_subcommand(capsys):
     from cryptobench.shared.log.flags import LogParser
     parser = LogParser()
     parser.add_subparsers(dest="command").add_parser("summary")
     assert parser.parse_args(["-q", "summary"]).quiet and TTY.level == CRYPTO_ERROR
+    assert parser.parse_args(["summary", "--log-level", "debug"]).log_level == "debug" and TTY.level == CRYPTO_DEBUG
+    assert not parser.parse_args(["summary"]).quiet
 
 
 def test_a_captured_child_logs_every_level_and_its_parent_relays_at_its_own(capsys):

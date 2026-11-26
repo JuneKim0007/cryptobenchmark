@@ -31,6 +31,7 @@ from .harness import harness
 from .inputs import read_effective
 from cryptobench.shared.document.dump import dump_yaml
 from cryptobench.shared.log.flags import LogParser
+from cryptobench.shared.log.crypto_log import process_log
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -69,8 +70,9 @@ def _load(paths: AppTree) -> tuple[dict[str, Scope], dict[str, Replacement]]:
 
 
 def _report(path: Path, problems: list[str]) -> int:
-    print("\n".join(problems), file=sys.stderr)
-    print(f"{path}: not written, {len(problems)} problem(s)", file=sys.stderr)
+    for problem in problems:
+        process_log.crypto_log(None, "artifact_invalid", problem)
+    process_log.crypto_log(None, "artifact_invalid", f"{path}: not written, {len(problems)} problem(s)")
     return 1
 
 

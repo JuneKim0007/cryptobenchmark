@@ -35,13 +35,14 @@ flowchart LR
 | `crypto.log` beside a standalone `pipeline.py` run's `manifest.yaml`; `log/crypto.log` in the device folder for a perf-repair command and a `pipeline.py` joined to its run | every level | `<UTC time> [<level>] <code>: <subject>: <detail>`, appended and flushed per line |
 | `log/events.jsonl` | every level | one Event, schema 1 ([run-log.md](../apps/perf-repair/docs/run-log.md)) |
 
+- The flags go before or after a subcommand; one given after it wins.
 - Every entry point's parser is `LogParser` (`lib/cryptobench/cryptobench/shared/log/flags.py`): `pipeline.py`, `apps/cli/facade.py` and every `perfrepair` command; each sets `CRYPTOBENCH_LOG_LEVEL`, which a child sharing the terminal inherits.
-- A child whose output its parent captures (a session worker into its target log, `pipeline.py` under perf-repair) logs every level; the parent relays its lines at the parent's own threshold, on the parent's tty streams, flushed per line.
+- A child whose output its parent captures logs every level: a session worker writes them to its target log, which the session reads (`last(ERROR)`, `last(RESULTS)`) and relays nothing of; perf-repair relays a `pipeline.py` child's lines at its own threshold, on its own tty streams, flushed per line.
 - An invalid `CRYPTOBENCH_LOG_LEVEL` is `log_level_invalid: CRYPTOBENCH_LOG_LEVEL: <value> is not one of debug, info, notice, warn, error`, the parser's refusal, exit 2.
 - A file the log cannot write is one `error: log_unwritable: <file>: <reason>; the run goes on without its log files` line on stderr; the run goes on and its files take no more records.
 - Records before the folder is known are kept in order; a run that never names a folder writes neither file.
 - One writer per file: the unit's `crypto.log` holds one standalone `pipeline.py` run, from its `run <id> started: <command>` line to its `run <id> ended: <outcome> in <s>s` line, and moves aside with the unit's manifest at the next run ([results.md](results.md#device-folder)); `log/crypto.log` (perf-repair's runs, each bracketed by its own lines, and the records of the `pipeline.py` runs joined to them) and `log/events.jsonl` never move.
 - `pipeline.py` binds the folder a unit is published to (`results:`), a harness run's `checked/` and a session's folder.
 - A child whose `CRYPTOBENCH_LOG_RUN` names a run joins it: no `run_start` or `run_end` of its own; perf-repair sets it for each `pipeline.py` it starts.
-- `results:`, `wrote:`, `identity:` and `took:` lines are data lines on stdout; no threshold hides them.
+- A process's own `results:`, `wrote:`, `identity:` and `took:` lines are data lines on stdout; no threshold hides them. Relayed by perf-repair they are INFO lines, hidden at `-q`; perf-repair reads them from the pipe and the transcript, not the terminal.
 - A relayed line is printed as the child wrote it; the gradle tool's passed-on lines are logged at their own level instead.

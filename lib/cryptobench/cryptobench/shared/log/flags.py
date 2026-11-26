@@ -12,11 +12,20 @@ from .tty import set_tty_level
 LEVEL_ENV = "CRYPTOBENCH_LOG_LEVEL"
 
 
-def add_log_flags(parser: argparse.ArgumentParser) -> None:
+def add_log_flags(parser: argparse.ArgumentParser, unset=None) -> None:
     group = parser.add_mutually_exclusive_group()
-    group.add_argument("--log-level", choices=tuple(BY_NAME), help=f"the lowest level the terminal shows (default: {LEVEL_ENV}, else info); "
-                                                                   "crypto.log keeps every level")
-    group.add_argument("-q", "--quiet", action="store_true", help="the terminal shows errors only: --log-level error")
+    group.add_argument("--log-level", choices=tuple(BY_NAME), default=unset,
+                       help=f"the lowest level the terminal shows (default: {LEVEL_ENV}, else info); crypto.log keeps every level")
+    group.add_argument("-q", "--quiet", action="store_true", default=False if unset is None else unset,
+                       help="the terminal shows errors only: --log-level error")
+
+
+class _Subcommand(argparse.ArgumentParser):
+    """A subcommand's parser: the flags again, unset unless given, so the ones before the subcommand stand."""
+
+    def __init__(self, *arguments, **options):
+        super().__init__(*arguments, **options)
+        add_log_flags(self, argparse.SUPPRESS)
 
 
 def apply_log_flags(options: argparse.Namespace) -> int:
@@ -42,8 +51,7 @@ class LogParser(argparse.ArgumentParser):
         add_log_flags(self)
 
     def add_subparsers(self, **options):
-        # a subcommand parser registering the flags again would reset them to its defaults
-        options.setdefault("parser_class", argparse.ArgumentParser)
+        options.setdefault("parser_class", _Subcommand)
         return super().add_subparsers(**options)
 
     def parse_args(self, args=None, namespace=None):
