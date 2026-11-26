@@ -8,7 +8,7 @@ import pytest
 import yaml
 
 from cryptobench.stages.discovery import build_versions, discover, probe_store
-from test_manifest import RUNTIME
+from fake_phone import RUNTIME
 
 APEX = '<apex-info moduleName="com.android.conscrypt" versionCode="2" isActive="true"/><apex-info moduleName="com.android.art" versionCode="1" isActive="true"/>'
 

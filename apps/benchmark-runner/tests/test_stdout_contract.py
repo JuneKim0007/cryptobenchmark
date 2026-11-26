@@ -10,7 +10,8 @@ from cryptobench.shared.log import stdout
 from cryptobench.shared.results.manifest import add_to_manifest
 from perfrepair.data_handler.outbound import benchmark_runner
 from perfrepair.device.delta_estimate import _whole_run_took
-from test_manifest import RUNTIME, layout, written
+from fake_phone import RUNTIME
+from test_manifest import layout, written
 from cryptobench.shared.device.identity import device_id
 
 

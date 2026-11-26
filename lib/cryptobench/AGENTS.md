@@ -186,7 +186,7 @@ cryptobench/stages/measurement/session/variant_order.py : run.variants on a devi
 cryptobench/stages/measurement/session/window.py : run.passes.energy.minWindowSeconds: a case's window from its pulled file, one relaunch at 1.5 x the minimum, short_window, energy-samples.yaml
 cryptobench/stages/measurement/session/warmup.py : run.warmup: a pre-flight run of a few planned cases before the first pass, final skips left out and chosen again, off at 0 iterations; its output never pulled
 cryptobench/stages/measurement/start_margin.py : the temperature gate's start margin: hot, clean and ignored outcomes, the start limit and how the margin moves; no I/O
-cryptobench/stages/measurement/tests/ : pytest tests of the measurement stage
+cryptobench/stages/measurement/tests/ : pytest tests of the measurement stage; fake_phone.py, the phone over adb faked, the other stages' and the runner's tests too
 cryptobench/stages/measurement/validation/__init__.py : package of result validation: the rules table, the expectation it reads, rejected attempts, validation.yaml, the audit
 cryptobench/stages/measurement/validation/audit.py : pipeline.py --audit: every measured unit under a results root read only, per case runs, relaunches, rejected attempts, findings, outliers; audit.yaml
 cryptobench/stages/measurement/validation/expectation.py : what a run of one pass promised, from the run record's run block: samples per case, minimum window
