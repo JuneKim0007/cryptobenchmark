@@ -3,6 +3,7 @@ import json
 
 from cryptobench.shared.settings.energy_capture import capture
 from cryptobench.shared.document.document import read_yaml
+from cryptobench.shared.log.crypto_log import process_log
 
 
 def timed(prepared):
@@ -11,12 +12,11 @@ def timed(prepared):
     return [case["id"] for case in document.get("cases") or [] if capture(case, default) != "dry"]
 
 
-def lines(prepared, benchmark):
+def missing(prepared, benchmark):
     measured = {case["id"] for case in json.loads(benchmark.read_text()).get("cases") or []}
-    return [f"not_measured: {case}" for case in timed(prepared) if case not in measured]
+    return [case for case in timed(prepared) if case not in measured]
 
 
 def report(prepared, benchmark, problems):
-    for line in lines(prepared, benchmark):
-        print(line)
-        problems.append(line)
+    for case in missing(prepared, benchmark):
+        process_log.crypto_log(None, "not_measured", case, problems=problems)

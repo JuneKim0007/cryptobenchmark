@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Callable
 
 from cryptobench.shared.log.event import BUG, DECISION, END, ERROR, FINDING, LOG, RUN_END, RUN_START, START, Event
-from cryptobench.shared.log.crypto_log import tty_text
+from cryptobench.shared.log.crypto_log import said_code, tty_text
 from cryptobench.shared.log.levels import BY_NAME, CRYPTO_WARN, NAMES
 from cryptobench.shared.log.stdout import tty_line
 from .status import status_line
@@ -44,7 +44,7 @@ def _end(e: Event) -> str:
 
 def _said(e: Event) -> str:
     """A log record as the tty printed it."""
-    return tty_line(BY_NAME[e.outcome], tty_text(e.data.get("code"), e.item, e.detail))
+    return tty_line(BY_NAME[e.outcome], tty_text(said_code(e.data.get("code"), e.detail), e.item, e.detail))
 
 
 TEXTS: dict[str, Callable[[Event], str | None]] = {

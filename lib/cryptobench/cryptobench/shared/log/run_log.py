@@ -2,14 +2,14 @@
 from __future__ import annotations
 
 from cryptobench.shared.paths import TEXT_LOG
-from .crypto_log import file_text
+from .crypto_log import file_text, said_code
 from .event import BUG, ERROR, LOG, Event
 
 
 def run_line(e: Event) -> str | None:
     if e.event not in (LOG, ERROR, BUG):
         return None
-    return f"{e.ts} [{e.outcome}] {file_text(e.data.get('code'), e.item, e.detail)}"
+    return f"{e.ts} [{e.outcome}] {file_text(said_code(e.data.get('code'), e.detail), e.item, e.detail)}"
 
 
 RUN_VIEW = (TEXT_LOG, run_line)

@@ -1,5 +1,6 @@
 import io
 import pathlib
+import re
 import sys
 
 import pytest
@@ -10,6 +11,8 @@ from cryptobench.pipeline.orchestrator.board import StatusBoard
 from cryptobench.shared.device.probe import DeviceRow
 from cryptobench.shared.errors.failures import CommandError
 from cryptobench.shared.errors.input_error import InputError
+from cryptobench.shared.log import attach as log_attach
+from cryptobench.shared.log.attach import attach, command_run
 
 FAKE = pathlib.Path(__file__).with_name("fake_worker.py")
 PIXEL = DeviceRow("56301AAAA00001", "56301AAAA00001", "device", "physical", "Pixel 10", 37, "usb")
@@ -35,11 +38,14 @@ def session(tmp_path, monkeypatch):
     def run(text):
         (tmp_path / "session.yaml").write_text("schemaVersion: 1\nname: s\n" + text)
         board = io.StringIO()
+        attach(LOG_ROOT, ())
         try:
-            return session_run.run_session(tmp_path / "session.yaml", tmp_path / "results", lambda: tmp_path / "global.yaml", [], fake,
-                                           StatusBoard(board)), board.getvalue()
+            with command_run():
+                return session_run.run_session(tmp_path / "session.yaml", tmp_path / "results", lambda: tmp_path / "global.yaml", [], fake,
+                                               StatusBoard(board)), board.getvalue()
         finally:
             run.folder = tmp_path / "results/sessions/s"
+            log_attach.SINK.close()
     return run
 
 
@@ -47,8 +53,21 @@ def lines(path):
     return path.read_text().splitlines()
 
 
+LOG_ROOT = "orchestratortest"
+
+
 def logged(folder, word):
-    return [line.split(" ", 1)[1] for line in lines(folder / "session.log") if line.split(" ", 2)[1] == word]
+    """The session's run.log records whose text starts with word, as `<word> <target suite>: <rest>`; a notice is `notice: <its line>`."""
+    found = []
+    for text in lines(folder / "run.log"):
+        level, rest = re.match(r"\S+ \[(\w+)\] (.*)", text).groups()
+        if word == "notice:":
+            found += [f"notice: {rest}"] if level == "notice" else []
+            continue
+        subject, said = rest.split(": ", 1) if f": {word} " in f": {rest}" and not rest.startswith(word) else (None, rest)
+        if said.startswith(word):
+            found.append(f"{word} {subject}: {said[len(word) + 1:]}" if subject else said)
+    return found
 
 
 def test_groups_run_in_order_each_worker_with_its_serial_and_the_host_last(session):
@@ -79,8 +98,8 @@ def test_a_failed_or_skipped_target_never_holds_the_next_group(session):
                                                          ["56301AAAA00001", "fails", "failed", "device_lost"], ["host", "tier1", "finished", "-"]]
     assert logged(folder, "skipped:") == ["skipped: R58N00000001: device_unauthorized: R58N00000001 is unauthorized; unlock it"]
     assert logged(folder, "failed:") == ["failed: 56301AAAA00001 fails: device_lost: adb shell: error: closed"]
-    assert lines(folder / "R58N00000001/target.log")[-1].endswith("session: skipped: R58N00000001: device_unauthorized: R58N00000001 is unauthorized; unlock it")
-    assert lines(folder / "56301AAAA00001/fails.log")[-1].endswith("session: failed: 56301AAAA00001 fails: device_lost: adb shell: error: closed")
+    assert lines(folder / "R58N00000001/target.log")[-1].endswith("session: skipped: device_unauthorized: R58N00000001 is unauthorized; unlock it")
+    assert lines(folder / "56301AAAA00001/fails.log")[-1].endswith("session: failed: device_lost: adb shell: error: closed")
 
 
 def test_a_run_whose_every_case_is_a_coded_skip_is_an_all_skipped_row_and_the_session_completes(session):
@@ -100,7 +119,7 @@ def test_nothing_to_measure_still_writes_the_summary(session):
 def test_an_inherited_serial_is_ignored_with_a_notice(session, monkeypatch, capsys):
     monkeypatch.setenv("ANDROID_SERIAL", "R58N00000001")
     session("devices: {select: listed}\ndefaults: {config: global.yaml, suites: [tier1.yaml]}\ntargets: {56301AAAA00001: {}}\n")
-    assert "warning: android_serial_ignored: ANDROID_SERIAL is set; each device target gets its own serial" in capsys.readouterr().out
+    assert "notice: android_serial_ignored: ANDROID_SERIAL is set; each device target gets its own serial" in capsys.readouterr().out
     assert "serial:    56301AAAA00001 --device True" in lines(session.folder / "56301AAAA00001/tier1.log")
 
 
@@ -167,7 +186,7 @@ def test_emulator_suppression_follows_each_device_targets_kind_and_the_host_gets
     for name, (value, kind) in expected.items():
         line = f"suppress_errors_by_kind: {name}: {kind} target gets suppressErrors {value or 'none'} (session gave {given or 'none'})"
         changed = set(filter(None, map(str.strip, given.split(",")))) != set(filter(None, value.split(",")))
-        assert (f"warning: {line}" in out) == changed
+        assert (f"notice: {line}" in out) == changed
         target_log = folder / f"{name.replace(':', '-')}/target.log"
         assert any(entry.endswith(f"session: notice: {line}") for entry in (lines(target_log) if target_log.is_file() else [])) == changed
         assert out.count(line) == changed
@@ -183,5 +202,5 @@ def test_a_host_in_a_phone_group_is_a_logged_notice_and_still_runs(session, caps
     rows, _ = session("devices: {select: listed}\nhost: {benchmark: true}\ndefaults: {config: global.yaml, suites: [tier1.yaml]}\n"
                       "targets: {56301AAAA00001: {}, host: {order: 0}}\n")
     line = "host_shares_group: order 0 has the host and 56301AAAA00001; they run one after another, the host last in this group and before any later group"
-    assert f"warning: {line}" in capsys.readouterr().out and f"notice: {line}" in logged(session.folder, "notice:")
+    assert f"notice: {line}" in capsys.readouterr().out and f"notice: {line}" in logged(session.folder, "notice:")
     assert [(r.target, r.state) for r in rows] == [("56301AAAA00001", "finished"), ("host", "finished")]

@@ -3,7 +3,8 @@ from cryptobench.pipeline.orchestrator.worker import suppression_notice
 from cryptobench.shared import paths
 from cryptobench.shared.device import aliases, probe
 from cryptobench.shared.device.adb import Device
-from cryptobench.shared.log.warn import warn
+from cryptobench.shared.log.crypto_log import coded_parts, process_log
+from cryptobench.shared.log.stdout import label, line
 from cryptobench.shared.session import document, targets
 from cryptobench.shared.session.document import HOST
 
@@ -19,11 +20,11 @@ def resolved(session_file, config):
 
 
 def lines(session, plan, results):
-    out = [f"session:   {session.name} ({session.path})"]
+    out = [line(label("session"), f"{session.name} ({session.path})")]
     for target in sorted(plan.targets, key=lambda t: t.order):
         device = "host" if target.kind == HOST else f"{target.key}, adb {target.transport}, {target.form or '-'}"
         suites = ", ".join(s.stem for s in target.suites)
-        out.append(f"order {target.order}:   {target.name} ({device}): {suites} -> {results}/<device_id>/<suite>/")
+        out.append(line(label(f"order {target.order}"), f"{target.name} ({device}): {suites} -> {results}/<device_id>/<suite>/"))
     return out
 
 
@@ -44,20 +45,18 @@ def notices(plan):
 def suppressions(plan) -> list[tuple[str, str]]:
     """(target, suppress_errors_by_kind line) for each device target whose kind changes the session's --suppress-errors."""
     found = ((target.name, suppression_notice(target.name, target.kind)) for target in plan.targets)
-    return [(name, line) for name, line in found if line]
+    return [(name, text) for name, text in found if text]
 
 
 def check(session_file, results, config):
     """--check-session: the plan, then each skip; runs nothing and writes nothing."""
     session, rows, known, plan = resolved(session_file, config)
-    for line in probe.listing(rows, known):
-        print(line)
-    for line in lines(session, plan, results):
-        print(line)
-    for line in notices(plan) + [line for _, line in suppressions(plan)]:
-        warn(line)
-    for name, line in plan.skipped:
-        print(f"skipped:   {name}: {line}")
+    for text in probe.listing(rows, known) + lines(session, plan, results):
+        print(text)
+    for text in notices(plan) + [text for _, text in suppressions(plan)]:
+        process_log.crypto_log(None, *coded_parts(text))
+    for name, text in plan.skipped:
+        print(line(label("skipped"), f"{name}: {text}"))
     stop = targets.nothing_to_measure(plan)
     if stop:
         raise stop

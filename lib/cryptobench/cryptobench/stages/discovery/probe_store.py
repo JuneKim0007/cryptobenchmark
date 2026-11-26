@@ -13,6 +13,8 @@ from cryptobench.shared.errors.line import one_line
 from cryptobench.shared.log.warn import warn
 from cryptobench.shared.results import identity
 from cryptobench.stages.discovery import capture_files
+from cryptobench.shared.log.crypto_log import INFO_LINE
+from cryptobench.shared.log import stdout
 
 KEY = "key.yaml"
 
@@ -23,8 +25,8 @@ def trio(capture):
     return capture, paths.Discovery(capture.parent).trial(stamp), capture_files.requirements(capture)
 
 
-def say(line):
-    print(f"discovery: verify: {line}")
+def say(text):
+    INFO_LINE(stdout.line(stdout.label("discovery"), f"verify: {text}"))
 
 
 def installed_apks(device, package):

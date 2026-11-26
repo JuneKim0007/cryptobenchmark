@@ -3,7 +3,10 @@ from __future__ import annotations
 
 import sys
 
+from cryptobench.shared.log.stdout import label
+
 WIDTH = 160
+TARGET = label("target")
 
 
 class StatusBoard:
@@ -15,7 +18,7 @@ class StatusBoard:
         self.live = self.stream.isatty()
 
     def update(self, target: str, status: str) -> None:
-        line = f"target:    {target}: {status}"[:WIDTH]
+        line = f"{TARGET}{target}: {status}"[:WIDTH]
         if self.lines.get(target) == line:
             return
         self.lines[target] = line

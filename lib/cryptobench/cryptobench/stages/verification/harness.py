@@ -3,7 +3,8 @@ import pathlib, shutil, time
 
 from cryptobench.pipeline.took import elapsed
 from cryptobench.shared.log.attach import bind
-from cryptobench.shared.log.stdout import WROTE, say
+from cryptobench.shared.log.crypto_log import INFO_LINE
+from cryptobench.shared.log.stdout import WROTE, label, line, say
 from cryptobench.shared import paths
 from cryptobench.shared.device import instrumentation, reconnect
 from cryptobench.shared.device.adb import ONE_PASSED
@@ -57,13 +58,13 @@ def check_scopes(options, configuration, device, results, scoped, plan, shipped,
     warn_suppressed(options)
     waits.retried(lambda: push(device, [effective, capture, trial]), "the plan push")
     started = time.monotonic()
-    print("check:     ScopedInterop on the device")
+    INFO_LINE(line(label("check"), "ScopedInterop on the device"))
     interop = scoped_interop(device, waits, scoped)
     record = scope_results.merge(plan, interop)
     files.update(scopedPlan=plan, scopedInterop=interop)
     for scope in record["scopes"]:
-        print(f"scope:     {scope['id']} {scope['status']}" + (f": {scope['reason']}" if scope.get("reason") else "")
-              + (f" ({scope['interop'].get('reason')})" if scope.get("interop", {}).get("reason") else ""))
+        INFO_LINE(line(label("scope"), f"{scope['id']} {scope['status']}" + (f": {scope['reason']}" if scope.get("reason") else "")
+                       + (f" ({scope['interop'].get('reason')})" if scope.get("interop", {}).get("reason") else "")))
     elapsed("interop check", started)
     return files
 
@@ -73,7 +74,7 @@ def keep_failed_plan(scoped):
     plan, kept = paths.Scoped(scoped).plan, paths.RunTree(scoped.parent).scoped_plan_failed
     if plan.is_file():
         shutil.copyfile(plan, kept)
-        print(f"kept:      {kept}")
+        INFO_LINE(line(label("kept"), kept))
 
 
 def harness_run(options, configuration, device, results, shipped, discover, reported):

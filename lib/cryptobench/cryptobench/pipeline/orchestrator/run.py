@@ -1,5 +1,5 @@
 """pipeline.py --session: the plan, then order groups in ascending order, one worker per target and suite (sequential until parallel lands); a
-skip or failure ends only its own run and is logged in the session log, the target log and the summary; a stop reaches the running worker."""
+skip or failure ends only its own run and is logged in the session's run.log, the target log and the summary; a stop reaches the running worker."""
 from __future__ import annotations
 
 import datetime
@@ -21,7 +21,9 @@ from cryptobench.shared.device import probe
 from cryptobench.shared.document.append import append_line
 from cryptobench.shared.errors.failures import CommandError
 from cryptobench.shared.log.attach import bind
-from cryptobench.shared.log.warn import warn
+from cryptobench.shared.log.crypto_log import INFO_LINE, coded_parts, process_log
+from cryptobench.shared.log.levels import CRYPTO_DEBUG, CRYPTO_INFO
+from cryptobench.shared.log.stdout import label, say
 from cryptobench.shared.results.lock import DeviceLock
 from cryptobench.shared.session import targets as session_targets
 from cryptobench.shared.session.document import HOST
@@ -49,16 +51,19 @@ def session_options(session) -> list[str]:
 
 
 class Session:
-    """The session folder's log and the target logs; each line stamped, one coded line per skip or failure."""
+    """The session's records, in its folder's run.log with the target and suite as their context; a target's line also joins its target log."""
 
     def __init__(self, folder: Path, name: str):
         self.folder, self.name = folder, name
 
-    def log(self, line: str, target: str | None = None, suite: str | None = None) -> None:
-        stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        append_line(self.folder / paths.SESSION_LOG, f"{stamp} {line}")
+    def log(self, text: str, target: str | None = None, suite: str | None = None, level: int = CRYPTO_DEBUG) -> None:
+        process_log.derive(target=target, suite=suite).crypto_log(level, None, text)
         if target is not None:
-            append_line(self.target_log(target, suite), f"{stamp} session: {line}")
+            self.to_target(target, suite, text)
+
+    def to_target(self, target: str, suite: str | None, text: str) -> None:
+        stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        append_line(self.target_log(target, suite), f"{stamp} session: {text}")
 
     def target_log(self, target: str, suite: str | None) -> Path:
         return self.folder / folder_name(target) / f"{suite or 'target'}.log"
@@ -72,7 +77,7 @@ def run_session(session_file: Path, results: Path, config: Callable[[], Path], p
     """passed: the run options every worker gets; command builds a worker's argv (tests pass fake workers)."""
     session, rows, known, resolved = session_plan.resolved(session_file, config)
     for line in probe.listing(rows, known) + session_plan.lines(session, resolved, results):
-        print(line)
+        INFO_LINE(line)
     folder = paths.Results(results).session(session.name)
     passed = passed + session_options(session)
     with DeviceLock.take(folder):
@@ -90,8 +95,7 @@ def orchestrated(session, resolved, log: Session, results, passed, command, boar
         notice(log, line, name)
     summary = []
     for name, line in resolved.skipped:
-        print(f"skipped:   {name}: {line}")
-        log.log(f"skipped: {name}: {line}", name)
+        log.log(f"skipped: {line}", name, level=CRYPTO_INFO)
         summary.append(Row(name, "-", "skipped", line.split(":", 1)[0]))
     stop = session_targets.nothing_to_measure(resolved)
     if stop:
@@ -115,17 +119,17 @@ def orchestrated(session, resolved, log: Session, results, passed, command, boar
 
 
 def notice(log: Session, line: str, target: str | None = None) -> None:
-    """A warning line, logged in the session log and, for a target's notice, its target log."""
-    warn(line)
-    log.log(f"notice: {line}", target)
+    """A coded line at its code's level, for a target's notice also in its target log."""
+    process_log.crypto_log(None, *coded_parts(line))
+    if target is not None:
+        log.to_target(target, None, f"notice: {line}")
 
 
 def ran(target: TargetSpec, suite: Path, log: Session, results: Path, passed, command, board) -> Row:
     """One suite on one target; its config generated, its worker started, watched and its outcome logged."""
     config = suite_config.written(target.config, suite, log.config(target.name, suite.stem))
     worker = Worker(command(target, config, results, passed), target.transport, target.kind, log.target_log(target.name, suite.stem))
-    label = f"{target.name} {suite.stem}"
-    log.log(f"start: {label}: {' '.join(worker.command)}", target.name, suite.stem)
+    log.log(f"start: {' '.join(worker.command)}", target.name, suite.stem)
     worker.start()
     try:
         while worker.poll() is None:
@@ -136,7 +140,7 @@ def ran(target: TargetSpec, suite: Path, log: Session, results: Path, passed, co
     outcome = worker.outcome()
     status = outcome.state if outcome.line is None else f"{outcome.state}: {outcome.line}"
     board.update(target.name, f"{suite.stem}: {status}")
-    log.log(f"{outcome.state}: {label}: {outcome.line or outcome.results or ''}".rstrip(": "), target.name, suite.stem)
+    log.log(f"{outcome.state}: {outcome.line or outcome.results or ''}".rstrip(": "), target.name, suite.stem)
     return Row(target.name, suite.stem, outcome.state, outcome.code, outcome.results)
 
 
@@ -144,10 +148,10 @@ def finish(log: Session, summary: list[Row], board: StatusBoard | None = None) -
     if board:
         board.done()
     path = written(summary, log.folder / paths.SESSION_SUMMARY)
-    print(f"summary:   {path}")
-    for line in table(summary):
-        print(f"  {line}")
+    say(label("summary"), path)
+    for row in table(summary):
+        print(f"  {row}")
     log.log(f"summary: {path}")
     listed = index.written(log.name, summary, log.folder / paths.INDEX)
-    print(f"index:     {listed}")
+    say(label("index"), listed)
     log.log(f"index: {listed}")

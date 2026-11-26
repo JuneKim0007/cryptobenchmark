@@ -10,6 +10,7 @@ from cryptobench.shared import paths
 from cryptobench.shared.device.adb import call_error
 from cryptobench.shared.device.timeouts import StepTimeout
 from cryptobench.shared.results.lock import DeviceLock
+from cryptobench.shared.log import stdout
 
 READY = "device"
 PHYSICAL, EMULATOR = "physical", "emulator"
@@ -198,7 +199,7 @@ def listing(rows: list[DeviceRow], aliases: dict[str, str]) -> list[str]:
                           row.connection or "-", "ready" if row.ready else row.reason.split(":", 1)[0]) for row in rows]
     widths = [max(len(cells[i]) for cells in table) for i in range(len(COLUMNS))]
     ready = sum(row.ready for row in rows)
-    lines = [f"devices:   {ready} ready, {len(rows) - ready} not ready"]
+    lines = [stdout.line(stdout.label("devices"), f"{ready} ready, {len(rows) - ready} not ready")]
     lines += ["  " + "  ".join(cell.ljust(width) for cell, width in zip(cells, widths)).rstrip() for cells in table] if rows else []
     lines += [f"  {line}" for row in rows for line in (row.reason, row.note, row.form_note) if line]
     return lines

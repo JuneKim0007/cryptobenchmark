@@ -19,6 +19,11 @@ def coded_parts(text: str) -> tuple[str | None, str]:
     return (code, text[len(code) + 2:]) if code and text.startswith(f"{code}: ") else (None, text)
 
 
+def said_code(code: str | None, detail: str) -> str | None:
+    """A record's code as its line shows it: none when the detail already starts with it (a line logged without a code keeps the word it starts with)."""
+    return None if code is None or detail.startswith(f"{code}:") else code
+
+
 def tty_text(code: str | None, subject: str | None, detail: str) -> str:
     return ": ".join(part for part in (subject, code, detail) if part)
 

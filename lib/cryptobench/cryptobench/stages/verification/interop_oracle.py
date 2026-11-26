@@ -7,6 +7,8 @@ from cryptobench.shared.device.adb import ONE_PASSED
 from cryptobench.shared.device.plan import push_plan
 from cryptobench.shared.document.document import read_yaml
 from cryptobench.shared.settings import bundled
+from cryptobench.shared.log.crypto_log import INFO_LINE
+from cryptobench.shared.log.stdout import label, line
 
 
 def stage_plan(plan, into):
@@ -36,5 +38,5 @@ def summary(out):
     for pair in pairs:
         counts[pair["result"]] = counts.get(pair["result"], 0) + 1
         if pair["result"] != "pass":
-            print(f"interop:   {pair['id']} {pair['group']} {pair['result']}: {pair['reason']}")
-    print(f"interop:   {len(pairs)} pairs, " + ", ".join(f"{n} {result}" for result, n in sorted(counts.items())))
+            INFO_LINE(line(label("interop"), f"{pair['id']} {pair['group']} {pair['result']}: {pair['reason']}"))
+    INFO_LINE(line(label("interop"), f"{len(pairs)} pairs, " + ", ".join(f"{n} {result}" for result, n in sorted(counts.items()))))

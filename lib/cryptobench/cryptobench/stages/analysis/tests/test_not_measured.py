@@ -17,4 +17,4 @@ def test_a_run_that_measured_every_planned_case_records_nothing(tmp_path):
     prepared, benchmark = tmp_path / "prepared.yaml", tmp_path / "benchmark.json"
     prepared.write_text("cases: [{id: a}]\n")
     benchmark.write_text(json.dumps({"cases": [{"id": "a"}]}))
-    assert not_measured.lines(prepared, benchmark) == []
+    assert not_measured.missing(prepared, benchmark) == []

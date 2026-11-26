@@ -9,6 +9,7 @@ from cryptobench.shared.log.stdout import TOOK
 from cryptobench.shared.paths import RunTree
 from ..dto.benchmark_coverage import Gap
 from cryptobench.shared.catalogue.grouping import parse_qualified
+from cryptobench.shared.log.stdout import label
 
 DELTA_RESULTS = "/delta/results"
 MEASURED_IN = re.compile(rf"^{re.escape(TOOK)}prepare and measure in (?P<s>[0-9.]+)s$")
@@ -47,4 +48,4 @@ def planned_cases(gaps: tuple[Gap, ...], anchors: frozenset[str], planned: dict[
 
 def estimate_line(cases: int, items: int, anchors: int, per_case: float | None) -> str:
     time = f"about {cases * per_case / 60:.1f} min at {per_case:.1f} s a case" if per_case else "time unknown: no earlier took: line"
-    return f"delta:     {cases} cases of {items} gap items and {anchors} anchors, {time}"
+    return f"{label('delta')}{cases} cases of {items} gap items and {anchors} anchors, {time}"

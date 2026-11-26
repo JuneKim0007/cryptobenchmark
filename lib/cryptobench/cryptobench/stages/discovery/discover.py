@@ -14,8 +14,9 @@ from cryptobench.stages.discovery import build_versions, capture_files, facts, p
 from cryptobench.stages.discovery.probe import probe
 from cryptobench.pipeline.took import elapsed
 from cryptobench.shared.log.warn import warn
-from cryptobench.shared.log.stdout import WROTE, say
+from cryptobench.shared.log.stdout import WROTE, label, line, say
 from cryptobench.shared.document.document import parse_yaml
+from cryptobench.shared.log.crypto_log import INFO_LINE
 
 
 def summary(effective):
@@ -23,8 +24,8 @@ def summary(effective):
     for warning in view["warnings"]:
         warn(warning)
     for skip in view["skipped"]:
-        print(f"skipped: {skipped.line(skip)}")
-    print(f"effective: {effective_view.entry_count(view['document'])} entries, {len(view['skipped'])} skipped")
+        INFO_LINE(line(label("skipped"), skipped.line(skip)))
+    INFO_LINE(line(label("effective"), f"{effective_view.entry_count(view['document'])} entries, {len(view['skipped'])} skipped"))
 
 
 def discover_in_place(options, configuration, device, results, shipped):
@@ -34,7 +35,7 @@ def discover_in_place(options, configuration, device, results, shipped):
         shutil.rmtree(discovery)
     discovery.mkdir(parents=True, exist_ok=True)
 
-    print(f"config:    {configuration}")
+    INFO_LINE(line(label("config"), configuration))
     if device:
         started = time.monotonic()
         device.install(bundled.gradle_properties(shipped))

@@ -15,6 +15,10 @@ from cryptobench.pipeline.took import elapsed
 from cryptobench.shared.log.warn import warn
 from cryptobench.shared.settings import bundled
 from cryptobench.shared.document.document import read_yaml
+from cryptobench.shared.log.crypto_log import INFO_LINE
+from cryptobench.shared.log.stdout import label, line
+
+CHECK_LABEL = label("check")
 
 # androidx.benchmark 1.5.0: one call per measureRepeated, no warm-up, no timing, no output file
 DRY_RUN = ["-e", "androidx.benchmark.dryRunMode.enable", "true"]
@@ -67,16 +71,16 @@ def summary(result):
     """Prints the outcome and per-oracle counts and every failed case; returns how many failed or errored."""
     document = read_yaml(result)
     counts = document["summary"]
-    print("check:     " + ", ".join(f"{n} {outcome}" for outcome, n in counts["outcomes"].items()) + f" of {counts['cases']} cases")
+    INFO_LINE(line(CHECK_LABEL, ", ".join(f"{n} {outcome}" for outcome, n in counts["outcomes"].items()) + f" of {counts['cases']} cases"))
     for oracle, verdicts in counts["oracles"].items():
-        print(f"check:     {oracle}: " + ", ".join(f"{n} {verdict}" for verdict, n in verdicts.items()))
+        INFO_LINE(line(CHECK_LABEL, f"{oracle}: " + ", ".join(f"{n} {verdict}" for verdict, n in verdicts.items())))
     bad = [case for case in document["cases"] if case["outcome"] in ("fail", "error")]
     for case in bad:
         reasons = case.get("reason") or "; ".join(f"{name}: {v.get('reason')}" for name, v in (case.get("oracles") or {}).items() if v["verdict"] == "fail")
-        print(f"check:     {case['outcome']} {case['id']}: {reasons}")
-    lines, compared = vectors.coverage(document["cases"])
-    for line in lines:
-        print(f"check:     {line}")
+        INFO_LINE(line(CHECK_LABEL, f"{case['outcome']} {case['id']}: {reasons}"))
+    covered, compared = vectors.coverage(document["cases"])
+    for text in covered:
+        INFO_LINE(line(CHECK_LABEL, text))
     if not compared:
         warn("no_known_vector_applied: no case was compared with a known answer; list vectors in the guide entries")
     return len(bad)
