@@ -79,3 +79,26 @@ def test_identify_on_a_device_reads_getprop_and_says_device(tmp_path, monkeypatc
     pipeline.identify(types.SimpleNamespace(), tmp_path / "global.yaml", types.SimpleNamespace(identity=lambda: RUNTIME))
     found = json.loads(capsys.readouterr().out.removeprefix("identity:  "))
     assert found["mode"] == "device" and found["deviceId"] == device_id(RUNTIME)
+
+
+def test_a_tty_at_error_keeps_every_line_a_reader_needs(tmp_path, capsys):
+    from cryptobench.shared.log.levels import CRYPTO_ERROR
+    from cryptobench.shared.log.tty import TTY, set_tty_level
+    from cryptobench.shared.log.warn import warn
+    from cryptobench.shared.results import layout as results_layout
+    before = TTY.level
+    set_tty_level(CRYPTO_ERROR)
+    try:
+        warn("plan_not_pulled: adb lost")
+        results_layout.announce(tmp_path)
+        written(tmp_path, "host", layout(tmp_path, measured=False))
+        took.elapsed("prepare and measure", time.monotonic())
+        with pytest.raises(SystemExit):
+            failure.fail("refused_plan: metrics [ALLOCATION]")
+    finally:
+        TTY.level = before
+    out, err = capsys.readouterr()
+    lines = out.splitlines()
+    assert stdout.last(stdout.RESULTS, lines) == str(tmp_path) and streamed(lines) == tmp_path / "manifest.yaml"
+    assert _whole_run_took(lines)[0] >= 0 and "warning:" not in out
+    assert stdout.last(stdout.ERROR, err.splitlines()) == "refused_plan: metrics [ALLOCATION]"
