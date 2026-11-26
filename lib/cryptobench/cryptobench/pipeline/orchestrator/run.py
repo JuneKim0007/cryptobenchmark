@@ -95,7 +95,8 @@ def orchestrated(session, resolved, log: Session, results, passed, command, boar
         notice(log, line, name)
     summary = []
     for name, line in resolved.skipped:
-        log.log(f"skipped: {line}", name, level=CRYPTO_INFO)
+        process_log.crypto_log(CRYPTO_INFO, None, session_plan.skip_line(name, line))
+        log.to_target(name, None, f"skipped: {line}")
         summary.append(Row(name, "-", "skipped", line.split(":", 1)[0]))
     stop = session_targets.nothing_to_measure(resolved)
     if stop:

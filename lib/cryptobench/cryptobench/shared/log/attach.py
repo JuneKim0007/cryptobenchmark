@@ -45,8 +45,7 @@ def attach(root: str, views: Views, device_results: Path | None = None) -> None:
     _sink(root, views)
     logger = logging.getLogger(root)
     under = LOGGER.name.startswith(f"{root}.")
-    # the library logger has the tty already; a root above it would print its records twice
-    if not under and TTY not in logger.handlers:
+    if TTY not in logger.handlers:
         logger.addHandler(TTY)
     # the root's own records and the library's events (which a root above them already receives); the sink takes every level, so every
     # logger on the way passes it

@@ -83,7 +83,7 @@ Prints the device listing, one `order <n>:   <target> (<key>, adb <serial>, <for
 
 | file | holds |
 |---|---|
-| `crypto.log`, `log/events.jsonl` | the session's records ([log.md](log.md)), a target's with `<target> <suite>` as its subject: `session <name>: <path>`, each notice, `skipped: <line>`, `start: <argv>`, `finished:`, `all_skipped: <the manifest's all_cases_skipped line>`, `failed: <worker's error line>`, `stopped:`, `summary:`, `index:`; the session's own lines at `debug`, a skip at `info`, a notice at its code's level |
+| `crypto.log`, `log/events.jsonl` | the session's records ([log.md](log.md)), a target's with `<target> <suite>` as its subject: `session <name>: <path>`, each notice, `skipped:   <target>: <line>` at `info` (the line `--check-session` prints, also on the terminal), `start: <argv>`, `finished:`, `all_skipped: <the manifest's all_cases_skipped line>`, `failed: <worker's error line>`, `stopped:`, `summary:`, `index:`; the session's own lines at `debug`, a skip at `info`, a notice at its code's level |
 | `<target>/<suite>.log` | the worker's stdout and stderr at every level (`debug: ` lines too), then `session: <line>` for each session line about it; `<target>` with characters other than letters, digits, `.`, `_`, `-` as `-` |
 | `<target>/target.log` | a skipped target's line |
 | `<target>/<suite>.global.yaml` | the suite config |

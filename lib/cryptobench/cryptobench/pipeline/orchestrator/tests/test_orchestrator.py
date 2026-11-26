@@ -96,7 +96,7 @@ def test_a_failed_or_skipped_target_never_holds_the_next_group(session):
     assert summary[0].split() == ["target", "suite", "state", "code", "results"]
     assert [line.split()[:4] for line in summary[1:]] == [["R58N00000001", "-", "skipped", "device_unauthorized"],
                                                          ["56301AAAA00001", "fails", "failed", "device_lost"], ["host", "tier1", "finished", "-"]]
-    assert logged(folder, "skipped:") == ["skipped: R58N00000001: device_unauthorized: R58N00000001 is unauthorized; unlock it"]
+    assert logged(folder, "skipped:") == ["skipped:   R58N00000001: device_unauthorized: R58N00000001 is unauthorized; unlock it"]
     assert logged(folder, "failed:") == ["failed: 56301AAAA00001 fails: device_lost: adb shell: error: closed"]
     assert lines(folder / "R58N00000001/target.log")[-1].endswith("session: skipped: device_unauthorized: R58N00000001 is unauthorized; unlock it")
     assert lines(folder / "56301AAAA00001/fails.log")[-1].endswith("session: failed: device_lost: adb shell: error: closed")
@@ -152,7 +152,7 @@ def test_every_worker_command_carries_the_session_discovery_keys(session):
     store = pathlib.Path(session.folder).parents[2] / "store"
     started = logged(session.folder, "start:")
     assert len(started) == 4 and all(line.endswith(f"--discovery verify --probe-store {store}") for line in started)
-    assert logged(session.folder, "skipped:") == ["skipped: host: discovery_not_applicable: host: discovery verify: verify checks a device's stored probe"]
+    assert logged(session.folder, "skipped:") == ["skipped:   host: discovery_not_applicable: host: discovery verify: verify checks a device's stored probe"]
 
 
 def test_a_mode_every_kind_takes_reaches_the_host_worker_too(session):

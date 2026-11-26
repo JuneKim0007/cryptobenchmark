@@ -28,6 +28,11 @@ def lines(session, plan, results):
     return out
 
 
+def skip_line(name, text):
+    """A skipped target as --check-session prints it and --session logs it."""
+    return line(label("skipped"), f"{name}: {text}")
+
+
 def notices(plan):
     """What resolve noticed, then per group of several targets parallel_unavailable (they run one after another) and host_shares_group when
     the host is one of them (it runs last in that group)."""
@@ -56,7 +61,7 @@ def check(session_file, results, config):
     for text in notices(plan) + [text for _, text in suppressions(plan)]:
         process_log.crypto_log(None, *coded_parts(text))
     for name, text in plan.skipped:
-        print(line(label("skipped"), f"{name}: {text}"))
+        print(skip_line(name, text))
     stop = targets.nothing_to_measure(plan)
     if stop:
         raise stop

@@ -24,6 +24,8 @@ flowchart LR
 - `problems` gets the line whatever the thresholds.
 - A log object carries context (`target`, `suite`, `pass`, `process`); `derive()` adds to it; the context is the record's subject.
 - `warn(line, problems)` is `crypto_log` at `CRYPTO_WARN` of a `code: detail` line.
+- A plain `logging` record under a command's root reaches the same targets, the tty once; no module logs that way.
+- `--log-level` takes the names above; `warning` is refused with the list.
 
 ## Targets
 | target | threshold | line |

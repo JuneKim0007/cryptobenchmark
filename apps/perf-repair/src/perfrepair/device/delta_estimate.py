@@ -5,11 +5,10 @@ import re
 import statistics
 from pathlib import Path
 
-from cryptobench.shared.log.stdout import TOOK
+from cryptobench.shared.log.stdout import TOOK, label
 from cryptobench.shared.paths import RunTree
 from ..dto.benchmark_coverage import Gap
 from cryptobench.shared.catalogue.grouping import parse_qualified
-from cryptobench.shared.log.stdout import label
 
 DELTA_RESULTS = "/delta/results"
 MEASURED_IN = re.compile(rf"^{re.escape(TOOK)}prepare and measure in (?P<s>[0-9.]+)s$")

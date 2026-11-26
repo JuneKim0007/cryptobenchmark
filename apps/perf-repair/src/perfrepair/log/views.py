@@ -35,7 +35,7 @@ VIEWS: tuple[tuple[str, Callable[[Event], str | None]], ...] = (
 
 
 def render(events: list[Event]) -> dict[str, list[str]]:
-    """Every view's lines from a list of events: what the sink appends, recomputed."""
+    """Every view's lines from a list of events: what the sink appends to status.log and bug.log, recomputed."""
     out: dict[str, list[str]] = {}
     for path, view in VIEWS:
         out[path] = [line for line in map(view, events) if line is not None]

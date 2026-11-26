@@ -174,3 +174,13 @@ def test_a_captured_child_logs_every_level_and_its_parent_relays_at_its_own(caps
     for line in child.stdout.splitlines() + ["error: x: y"]:
         relay(line)
     assert capsys.readouterr() == ("at 20\nwarning: at 30\n", "error: x: y\n")
+
+
+def test_a_plain_record_under_the_library_root_reaches_the_tty_once(capsys):
+    attach(ROOT, ())
+    try:
+        logging.getLogger(f"{ROOT}.somewhere").warning("plain")
+        process_log.crypto_log(CRYPTO_INFO, None, "a line")
+    finally:
+        log_attach.SINK.close()
+    assert capsys.readouterr().out == "warning: plain\na line\n"

@@ -9,6 +9,8 @@ from .emit import EVENT_ATTR, LINE_ATTR, LOGGER
 from .levels import CRYPTO_DEBUG, CRYPTO_ERROR, CRYPTO_INFO
 from .stdout import level_in, tty_line
 
+SHOWN_ATTR = "cryptobench_shown"
+
 
 class Tty(logging.Handler):
 
@@ -18,6 +20,10 @@ class Tty(logging.Handler):
         self.addFilter(lambda record: getattr(record, LINE_ATTR, False) or not hasattr(record, EVENT_ATTR))
 
     def emit(self, record: logging.LogRecord) -> None:
+        # one handler on the library logger and on a root above it: a record is printed once
+        if getattr(record, SHOWN_ATTR, False):
+            return
+        setattr(record, SHOWN_ATTR, True)
         try:
             # the current stream per record, so a replaced stdout or stderr (tests, a guide calling a command) still receives it
             stream = getattr(sys, "stderr" if record.levelno >= CRYPTO_ERROR else self.info_stream)
