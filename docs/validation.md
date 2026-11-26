@@ -26,7 +26,7 @@ Every pulled `cases/<id>.json` is held against one rules table (`lib/cryptobench
 | `case_extra` | note | a `cases/*.json` the run did not launch |
 | `files_differ` | fail | a file missing, added or changed against the block record's `files`; the case named when the file is `cases/<id>.json` |
 | `short_window` | note | energy pass only: `energy-samples.yaml` flags the case `shortWindow` (kept below `minWindowSeconds`) |
-| `window_uncovered` | note | energy pass only: `energy.json` gives the case `window_uncovered` among its `invalid` reasons |
+| `window_uncovered`, `rails_gap`, `rails_buffer_full` | note | energy pass only: `energy.json` gives the case that code among its `invalid` reasons (`WINDOW_NOTES` in `lib/cryptobench/cryptobench/stages/measurement/validation/rules.py`); none relaunches the case |
 
 | when | what runs | on a fail |
 |---|---|---|

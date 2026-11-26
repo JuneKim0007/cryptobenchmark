@@ -162,11 +162,16 @@ def window_kept_short(run, _expectation):
     return [(case, f"{entry.get('windowSeconds')} s window kept below the minimum") for case, entry in cases.items() if entry.get("shortWindow")]
 
 
-def window_covered(run, _expectation):
+# energy.json's invalid reasons a pass notes per case; rails_gap keeps its joules, the others have none
+WINDOW_NOTES = {"window_uncovered": "the timed phase reaches past the rail samples; no energy number",
+                "rails_gap": "rail polls lost at a window edge or for over 1 s inside it; the joules are kept but invalid",
+                "rails_buffer_full": "the rails buffer filled and took no more rails; no energy number"}
+
+
+def window_covered(code, run, _expectation):
     energy = paths.Measurement(run.folder).energy
     cases = (json.loads(energy.read_text()).get("cases") or {}) if energy.is_file() else {}
-    return [(case, "the timed phase reaches past the rail samples; no energy number") for case, entry in cases.items()
-            if any("window_uncovered" in str(reason) for reason in entry.get("invalid") or [])]
+    return [(case, WINDOW_NOTES[code]) for case, entry in cases.items() if any(code in str(reason) for reason in entry.get("invalid") or [])]
 
 
 @dataclasses.dataclass(frozen=True)
@@ -188,7 +193,7 @@ RULES = (
     Rule("case_extra", RUN, NOTE, no_extra_case),
     Rule("files_differ", RUN, FAIL, files_match_record),
     Rule("short_window", PASS, NOTE, window_kept_short),
-    Rule("window_uncovered", PASS, NOTE, window_covered),
+    *(Rule(code, PASS, NOTE, functools.partial(window_covered, code)) for code in WINDOW_NOTES),
 )
 
 

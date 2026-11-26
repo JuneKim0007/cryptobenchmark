@@ -151,12 +151,15 @@ def test_a_later_process_is_held_to_the_count_its_entry_asked(tmp_path):
     assert rules.asked_samples({"samples": 3}) == 3 and rules.asked_samples({"samples": 3, "relaunched": {"samples": 75}}) == 75
 
 
-def test_the_energy_pass_rows_note_a_kept_short_window_and_an_uncovered_window(tmp_path):
-    run = run_folder(tmp_path, ["a", "b"], ["a", "b"])
+def test_the_energy_pass_rows_note_a_kept_short_window_an_uncovered_window_a_rails_gap_and_a_full_rails_buffer(tmp_path):
+    run = run_folder(tmp_path, ["a", "b", "c", "d"], ["a", "b", "c", "d"])
     (run.folder / "energy-samples.yaml").write_text(yaml.safe_dump({"cases": {"a": {"samples": 3, "windowSeconds": 1.0, "shortWindow": True}}}))
-    (run.folder / "energy.json").write_text(json.dumps({"cases": {"b": {"valid": False, "invalid": ["window_uncovered"]}}}))
+    (run.folder / "energy.json").write_text(json.dumps({"cases": {"b": {"valid": False, "invalid": ["window_uncovered"]},
+                                                                  "c": {"valid": False, "invalid": ["rails_gap"]},
+                                                                  "d": {"valid": False, "invalid": ["rails_buffer_full"]}}}))
     found = [(f.code, f.scope, f.case, f.severity) for f in rules.check_run(run, expectation.Expectation("energy", 3, 5))]
-    assert found == [("short_window", "pass", "a", "note"), ("window_uncovered", "pass", "b", "note")]
+    assert found == [("short_window", "pass", "a", "note"), ("window_uncovered", "pass", "b", "note"), ("rails_gap", "pass", "c", "note"),
+                     ("rails_buffer_full", "pass", "d", "note")]
     assert rules.check_run(run, expectation.Expectation("timing", 3)) == []
 
 
