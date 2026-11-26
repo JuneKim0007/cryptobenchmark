@@ -61,7 +61,7 @@ def test_rails_records_the_idle_window_it_is_given_and_a_short_busy_one(tmp_path
     p, t = tmp_path / "p", tmp_path / "t"
     source.joules({"measured", "dry"}, "cap", p, "data", t, "calls", "out")
     assert calls == [("energy.py", "--capability", "cap", "-o", "out", "--prepared", str(p / "prepared.yaml"), "--benchmark-data", "data",
-                      "--traces", str(t), "--dry-trace", str(t / "dry.pftrace"), "--dry-calls", "calls")]
+                      "--traces", str(t), "--rails-trace", str(t / "rails.pftrace"), "--dry-trace", str(t / "dry.pftrace"), "--dry-calls", "calls")]
 
 
 def test_a_run_without_dry_passes_no_dry_calls():

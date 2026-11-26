@@ -155,6 +155,9 @@ class SuspendedDeviceTrace:
     def rails(self):
         return Rails({"r": [(t, float(t)) for t in range(1000, 1300, 10)]}, {}, {})
 
+    def packets_skipped(self):
+        return 0
+
     def close(self):
         pass
 
@@ -166,7 +169,8 @@ def test_a_measured_window_is_moved_onto_the_rails_clock(tmp_path):
     prepared = tmp_path / "prepared.yaml"
     prepared.write_text("cases: [{id: c1, harness: {energy: {capture: measured}}}]\n")
     (tmp_path / "c1.trace").write_text("")
-    result = energy.measured_cases(data, prepared, tmp_path, NO_IDLE, lambda path: SuspendedDeviceTrace())["c1"]
+    (tmp_path / "rails.pftrace").write_text("")
+    result = energy.measured_cases(data, prepared, tmp_path, tmp_path / "rails.pftrace", NO_IDLE, lambda path: SuspendedDeviceTrace())["c1"]
     assert result["windowSeconds"] == pytest.approx(100 / 1e9) and result["joules"] == pytest.approx(100 / 1e6)
     assert result["clockOffsetNs"] == 1000
 
@@ -185,7 +189,8 @@ def test_a_phase_past_the_last_rail_sample_is_one_invalid_case_not_a_failed_run(
     prepared = tmp_path / "prepared.yaml"
     prepared.write_text("cases: [{id: c1, harness: {energy: {capture: measured}}}]\n")
     (tmp_path / "c1.trace").write_text("")
-    result = energy.measured_cases(data, prepared, tmp_path, NO_IDLE, lambda path: RailsStopEarlyTrace())["c1"]
+    (tmp_path / "rails.pftrace").write_text("")
+    result = energy.measured_cases(data, prepared, tmp_path, tmp_path / "rails.pftrace", NO_IDLE, lambda path: RailsStopEarlyTrace())["c1"]
     assert result["joulesPerOperation"] is None
     assert energy.judge(result, True)["invalid"] == ["window_uncovered"]
 
@@ -242,7 +247,6 @@ class Broken(SuspendedDeviceTrace):
     (Phases(phases=[]), "timed_phases: 0"),
     (Phases(phases=[(100, 200), (300, 400)]), "timed_phases: 2"),
     (Phases(offset=None), "no_clock_snapshot"),
-    (Phases(rails=Rails({}, {}, {})), "no_rails"),
     (Phases(phases=[(200, 100)]), "empty_window"),
     (Phases(phases=[{"start": 100, "end": 200, "runs": [], "sleeps": []}]), "no_measurement_slices"),
     (Broken(), "trace_unreadable: truncated trace"),
@@ -255,8 +259,9 @@ def test_one_bad_measured_case_is_its_own_invalid_reason_and_the_others_still_me
     (tmp_path / "good.trace").write_text("")
     if trace is not None:
         (tmp_path / "bad.trace").write_text("")
-    traces = {"good.trace": SuspendedDeviceTrace(), "bad.trace": trace}
-    cases = energy.measured_cases(data, prepared, tmp_path, NO_IDLE, lambda path: traces[path.name])
+    (tmp_path / "rails.pftrace").write_text("")
+    traces = {"good.trace": SuspendedDeviceTrace(), "bad.trace": trace, "rails.pftrace": SuspendedDeviceTrace()}
+    cases = energy.measured_cases(data, prepared, tmp_path, tmp_path / "rails.pftrace", NO_IDLE, lambda path: traces[path.name])
     bad, good = (energy.judge(cases[c], True) for c in ("bad", "good"))
     assert bad["invalid"] == [reason] and bad["joulesPerOperation"] is None and bad["operations"] == 10
     assert good["joulesPerOperation"] is not None and good["operations"] == 20 and "notMeasured" not in good
@@ -291,3 +296,62 @@ def test_a_case_without_operations_is_never_valid():
 def test_end_before_start_is_an_empty_window_not_an_uncovered_one():
     with pytest.raises(counters.EmptyWindow):
         counters.between(SAMPLES, 150, 50)
+
+
+class JetpackOnly(SuspendedDeviceTrace):
+    """Jetpack's trace: the window and the clock offset; its rails are never read."""
+
+    def rails(self):
+        raise AssertionError("rails read from Jetpack's trace")
+
+
+class RailsOnly(SuspendedDeviceTrace):
+
+    def __init__(self, rails=None, failing=False):
+        self.rail_samples, self.failing = rails, failing
+
+    def timed_phases(self):
+        raise AssertionError("the window read from the rails trace")
+
+    def rails(self):
+        if self.failing:
+            raise RuntimeError("truncated rails trace")
+        return super().rails() if self.rail_samples is None else self.rail_samples
+
+    def packets_skipped(self):
+        return 3
+
+
+def two_traces(tmp_path, rails_trace, pulled=True):
+    data = tmp_path / "data.json"
+    data.write_text(json.dumps({"benchmarks": [_benchmark("c1", "c1.trace"), _benchmark("c2", "c2.trace", runs=2)]}))
+    prepared = tmp_path / "prepared.yaml"
+    prepared.write_text("run: {harness: {energy: {capture: measured}}}\ncases: [{id: c1}, {id: c2}]\n")
+    for name in ("c1.trace", "c2.trace") + (("rails.pftrace",) if pulled else ()):
+        (tmp_path / name).write_text("")
+    traces = {"c1.trace": JetpackOnly(), "c2.trace": JetpackOnly(), "rails.pftrace": rails_trace}
+    cases = energy.measured_cases(data, prepared, tmp_path, tmp_path / "rails.pftrace", NO_IDLE, lambda path: traces[path.name])
+    return {c: energy.judge(r, True) for c, r in cases.items()}
+
+
+def test_the_window_and_offset_come_from_jetpacks_trace_and_the_rails_from_the_rails_trace(tmp_path):
+    cases = two_traces(tmp_path, RailsOnly())
+    assert all("notMeasured" not in r and r["clockOffsetNs"] == 1000 and r["railsPacketsSkipped"] == 3 for r in cases.values())
+    assert cases["c1"]["joules"] == pytest.approx(100 / 1e6)
+
+
+@pytest.mark.parametrize("rails_trace, pulled, reason", [
+    (RailsOnly(), False, "trace_not_pulled"),
+    (RailsOnly(rails=Rails({}, {}, {})), True, "no_rails"),
+    (RailsOnly(failing=True), True, "trace_unreadable: truncated rails trace"),
+])
+def test_a_rails_trace_without_rails_is_every_cases_reason_never_a_failed_run(tmp_path, rails_trace, pulled, reason):
+    cases = two_traces(tmp_path, rails_trace, pulled)
+    assert all(r["invalid"] == [reason] and r["joules"] is None for r in cases.values())
+
+
+def test_skipped_rail_packets_are_one_coded_line_per_capture(capsys):
+    case = lambda capture, skipped: {"capture": capture, "railsPacketsSkipped": skipped, "valid": True}
+    energy.report_cases({"m1": case("measured", 5), "m2": case("measured", 5), "d1": case("dry", 0)})
+    lines = [line for line in capsys.readouterr().out.splitlines() if line.startswith("rails_packets_skipped")]
+    assert lines == ["rails_packets_skipped: measured: the trace reader skipped 5 rail packets after a dropped packet; a window across the loss is rails_gap"]

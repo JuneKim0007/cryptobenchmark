@@ -1,4 +1,4 @@
-"""energy.json: joules per case from power-rail traces (measured: Jetpack's timed phase; dry: the case's marker)."""
+"""energy.json: joules per case from power-rail traces (measured: Jetpack's timed phase over the process's rails trace; dry: the case's marker)."""
 import argparse, json, pathlib, sys
 
 import yaml
@@ -7,8 +7,8 @@ from capture import capture  # noqa: E402
 from rails import counters, selection  # noqa: E402
 
 MIN_POLLS = 20
-# Valid windows read about 7 MB traces; the four cases that lost rail data read 38 to 125 MB, flooded by memory counters.
-LARGE_TRACE_BYTES = 32 * 1024 * 1024
+# rails_gap: a lost stretch of polls at a window edge widens its interpolation; inside it, only resolution is lost
+EDGE_GAP_POLLS, INSIDE_GAP_NS = 3, 1_000_000_000
 # Excluded rails above this share of the summed load: the supply side carries the load, e.g. a USB-limited charger.
 EXCLUDED_HIGH = 0.05
 # 2: source and kind
@@ -38,6 +38,9 @@ def idle_of(capability):
 
 
 def window(rails, start, end, idle, operations):
+    """rails: the trace's Rails, or the NotMeasured every case of an unread rails trace shares."""
+    if isinstance(rails, NotMeasured):
+        raise rails
     if not rails.summed:
         raise NotMeasured("no_rails")
     try:
@@ -51,6 +54,9 @@ def window(rails, start, end, idle, operations):
     idle_uj = idle(start, end)
     net_uj = gross_uj - idle_uj
     polls = min(counters.polls_inside(s, start, end) for s in rails.summed.values())
+    spacings = [counters.spacing(s, start, end) for s in rails.summed.values()]
+    widest = max(w for _, _, w in spacings)
+    gap = any(edge > EDGE_GAP_POLLS * poll for poll, edge, _ in spacings) or widest > INSIDE_GAP_NS
     share = sum(excluded.values()) / gross_uj if gross_uj > 0 else None
     return {
         "joules": gross_uj / 1e6,
@@ -61,6 +67,8 @@ def window(rails, start, end, idle, operations):
         "windowSeconds": (end - start) / 1e9,
         "polls": polls,
         "shortWindow": polls < MIN_POLLS,
+        "widestGapSeconds": widest / 1e9,
+        "railsGap": gap,
         "rails": {name: uj / 1e6 for name, uj in sorted(per_rail.items())},
         "excludedRails": {name: uj / 1e6 for name, uj in sorted(excluded.items())},
         "excludedShare": share,
@@ -71,8 +79,8 @@ def window(rails, start, end, idle, operations):
 def not_measured(reason, operations):
     """The case's record when it has no window to read; manafa's judge reads the same notMeasured."""
     return {"joules": None, "netJoules": None, "idleJoules": None, "operations": operations, "joulesPerOperation": None,
-            "windowSeconds": None, "polls": 0, "shortWindow": False, "rails": {}, "excludedRails": {}, "excludedShare": None,
-            "excludedHigh": False, "notMeasured": reason}
+            "windowSeconds": None, "polls": 0, "shortWindow": False, "widestGapSeconds": None, "railsGap": False, "rails": {}, "excludedRails": {},
+            "excludedShare": None, "excludedHigh": False, "notMeasured": reason}
 
 
 def judge(result, rails_responsive):
@@ -81,6 +89,7 @@ def judge(result, rails_responsive):
         (result.get("notMeasured"), "notMeasured" in result),
         ("no_operations", "notMeasured" not in result and not result["operations"]),
         ("short_window", result["shortWindow"]),
+        ("rails_gap", result["railsGap"]),
         ("net_not_positive", result["netJoules"] is not None and result["netJoules"] <= 0),
     ) if failed]
     if result["joulesPerOperation"] is None and not reasons:
@@ -95,19 +104,35 @@ def captures(prepared_path):
     return {c["id"]: capture(c, run) for c in prepared.get("cases") or []}
 
 
-def measured_cases(data_path, prepared_path, traces, idle, open_trace, measure=window):
+def measured_cases(data_path, prepared_path, traces, rails_path, idle, open_trace, measure=window):
+    """Each case's window from its own Jetpack trace, its rails from the process's rails trace (rails_source.py's session)."""
     data = json.loads(pathlib.Path(data_path).read_text())
     wanted = {case for case, capture in captures(prepared_path).items() if capture == "measured"}
+    rails, skipped = rails_of(rails_path, open_trace) if wanted else (None, None)
     out = {}
     for benchmark in data["benchmarks"]:
         name = benchmark["name"]
         case_id = name[name.index("[") + 1:-1] if "[" in name and name.endswith("]") else name
         if case_id in wanted:
-            out[case_id] = measured_case(benchmark, traces, idle, open_trace, measure)
+            out[case_id] = measured_case(benchmark, traces, rails, idle, open_trace, measure) | {"railsPacketsSkipped": skipped}
     return out
 
 
-def measured_case(benchmark, traces, idle, open_trace, measure):
+def rails_of(path, open_trace):
+    """(rails, packets the trace reader skipped), or (NotMeasured, None) for every case when the trace is missing or unreadable."""
+    if path is None or not pathlib.Path(path).is_file():
+        return NotMeasured("trace_not_pulled"), None
+    try:
+        trace = open_trace(path)
+        try:
+            return trace.rails(), trace.packets_skipped()
+        finally:
+            trace.close()
+    except Exception as error:  # a truncated trace fails inside trace_processor
+        return NotMeasured(f"trace_unreadable: {one_line(error)}"), None
+
+
+def measured_case(benchmark, traces, rails, idle, open_trace, measure):
     operations = benchmark.get("repeatIterations", 0) * len(((benchmark.get("metrics") or {}).get("timeNs") or {}).get("runs") or [])
     trace_file = next((o["filename"] for o in benchmark.get("profilerOutputs") or [] if o.get("type") == "PerfettoTrace"), None)
     if trace_file is None or not (pathlib.Path(traces) / trace_file).is_file():
@@ -117,15 +142,15 @@ def measured_case(benchmark, traces, idle, open_trace, measure):
         trace = open_trace(path)
         try:
             start, end, offset, slept = timed_window(trace)
-            result = measure(trace.rails(), start, end, idle, operations)
         finally:
             trace.close()
+        # both traces stamp BOOTTIME of one boot; the offset moves only Jetpack's MONOTONIC slices
+        result = measure(rails, start, end, idle, operations)
     except NotMeasured as reason:
         result = not_measured(str(reason), operations)
     except Exception as error:  # a truncated trace fails inside trace_processor; that case alone has no energy
         result = not_measured(f"trace_unreadable: {one_line(error)}", operations)
-    return result | {"capture": "measured", "clockOffsetNs": offset, "heatSleepAfterKeptRuns": slept, "traceBytes": path.stat().st_size,
-                     "traceLarge": path.stat().st_size > LARGE_TRACE_BYTES}
+    return result | {"capture": "measured", "clockOffsetNs": offset, "heatSleepAfterKeptRuns": slept, "traceBytes": path.stat().st_size}
 
 
 def kept_runs(phase):
@@ -158,7 +183,7 @@ def dry_cases(trace_path, calls_path, idle, open_trace, measure=window):
     calls = yaml.safe_load(pathlib.Path(calls_path).read_text()) or {}
     trace = open_trace(trace_path)
     try:
-        markers, rail_samples = trace.markers(), trace.rails()
+        markers, rail_samples, skipped = trace.markers(), trace.rails(), trace.packets_skipped()
     finally:
         trace.close()
     out = {}
@@ -170,7 +195,7 @@ def dry_cases(trace_path, calls_path, idle, open_trace, measure=window):
         except NotMeasured as reason:
             result = not_measured(str(reason), calls.get(case_id))
         # Markers and rails are both atrace/BOOTTIME in one session: no second clock to disagree with.
-        out[case_id] = result | {"capture": "dry", "clockOffsetNs": 0}
+        out[case_id] = result | {"capture": "dry", "clockOffsetNs": 0, "railsPacketsSkipped": skipped}
     return out
 
 
@@ -180,6 +205,7 @@ def parser():
     ap.add_argument("--prepared")
     ap.add_argument("--benchmark-data")
     ap.add_argument("--traces")
+    ap.add_argument("--rails-trace")
     ap.add_argument("--dry-trace")
     ap.add_argument("--dry-calls")
     ap.add_argument("-o", "--out", required=True)
@@ -189,7 +215,7 @@ def parser():
 def read_cases(a, idle, open_trace, measure=window):
     cases = {}
     if a.benchmark_data:
-        cases.update(measured_cases(a.benchmark_data, a.prepared, a.traces, idle, open_trace, measure))
+        cases.update(measured_cases(a.benchmark_data, a.prepared, a.traces, a.rails_trace, idle, open_trace, measure))
     if a.dry_trace:
         cases.update(dry_cases(a.dry_trace, a.dry_calls, idle, open_trace, measure))
     return cases
@@ -204,8 +230,11 @@ def report_cases(cases):
         print(f"flagged:   {c}: Jetpack slept for heat after its kept runs started; they may be hot")
     for c in (c for c, r in cases.items() if r.get("excludedHigh")):
         print(f"flagged:   {c}: excluded rails {cases[c]['excludedShare']:.0%} of the summed load; the supply side carried load")
-    for c in (c for c, r in cases.items() if r.get("traceLarge")):
-        print(f"flagged:   {c}: trace {cases[c]['traceBytes'] / 1e6:.0f} MB; rail samples may be lost to the trace buffer")
+    for capture in ("measured", "dry"):
+        skipped = max((r.get("railsPacketsSkipped") or 0 for r in cases.values() if r["capture"] == capture), default=0)
+        if skipped:
+            print(f"rails_packets_skipped: {capture}: the trace reader skipped {skipped} rail packets after a dropped packet; "
+                  "a window across the loss is rails_gap")
 
 
 def main(argv=None):

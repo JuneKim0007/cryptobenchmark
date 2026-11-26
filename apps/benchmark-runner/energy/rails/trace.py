@@ -7,6 +7,8 @@ MARKER_PREFIX = "energy:"
 JETPACK_TIMED = "Benchmark Time"
 JETPACK_THERMAL_SLEEP = "Sleep due to Thermal Throttle"
 JETPACK_RUN = "measurement "
+# packets trace_processor drops when their sequence lost its descriptors; rail packets need them, battery packets do not
+SKIPPED_STAT = "packet_skipped_seq_needs_incremental_state_invalid"
 
 
 class Trace:
@@ -28,6 +30,10 @@ class Trace:
         for r in rows:
             tracks.setdefault((r.name, r.raw, r.subsystem), []).append((r.ts, r.value))
         return selection.split(tracks, selection.excluded_subsystems())
+
+    def packets_skipped(self):
+        rows = list(self.processor.query(f"select sum(value) as skipped from stats where name = '{SKIPPED_STAT}'"))
+        return int(rows[0].skipped or 0) if rows else 0
 
     def markers(self):
         rows = self.processor.query(

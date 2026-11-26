@@ -41,7 +41,8 @@ class Host:
 def case_arguments(captures_found, capability, preparation, data, traces, dry_calls, out):
     arguments = ["--capability", capability, "-o", out]
     if "measured" in captures_found:
-        arguments += ["--prepared", paths.Preparation(preparation).prepared, "--benchmark-data", data, "--traces", traces]
+        arguments += ["--prepared", paths.Preparation(preparation).prepared, "--benchmark-data", data, "--traces", traces,
+                      "--rails-trace", traces / paths.RAILS_TRACE]
     if "dry" in captures_found:
         arguments += ["--dry-trace", traces / paths.DRY_TRACE, "--dry-calls", dry_calls]
     return arguments

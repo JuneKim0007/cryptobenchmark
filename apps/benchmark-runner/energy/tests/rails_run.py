@@ -28,6 +28,9 @@ class FakeTrace:
         return Rails(*({name: [(t, v * 3 if self.loaded else v) for t, v in samples] for name, samples in group.items()}
                        for group in (RAILS, SUPPLY)), SUBSYSTEMS)
 
+    def packets_skipped(self):
+        return 0
+
     def close(self):
         pass
 
@@ -47,6 +50,7 @@ def inputs(folder):
     (folder / "m1.trace").write_text("")
     (folder / "m2.trace").write_text("")
     (folder / "dry.pftrace").write_text("")
+    (folder / "rails.pftrace").write_text("")
     (folder / "calls.yaml").write_text("d1: 77\n")
     (folder / "energy.yaml").write_text("schemaVersion: 4\nrailsPresent: true\nrailsResponsive: true\nidleMicrojoules: 3000.0\n"
                                         "busyMicrojoules: 9000.0\nidleWindowSeconds: 3.0\nbusyWindowSeconds: 3.0\nidleSpanSeconds: 3.0\n"
@@ -57,7 +61,7 @@ def inputs(folder):
 def arguments(folder, out):
     inputs(folder)
     return ["--capability", str(folder / "energy.yaml"), "-o", str(out), "--prepared", str(folder / "prepared.yaml"),
-            "--benchmark-data", str(folder / "data.json"), "--traces", str(folder),
+            "--benchmark-data", str(folder / "data.json"), "--traces", str(folder), "--rails-trace", str(folder / "rails.pftrace"),
             "--dry-trace", str(folder / "dry.pftrace"), "--dry-calls", str(folder / "calls.yaml")]
 
 

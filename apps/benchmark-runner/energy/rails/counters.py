@@ -1,5 +1,6 @@
 """Rail counters are cumulative microjoules; a window edge between polls is interpolated linearly."""
 from bisect import bisect_left
+from statistics import median
 
 
 class Uncovered(ValueError):
@@ -29,6 +30,17 @@ def between(samples, start, end):
 
 def polls_inside(samples, start, end):
     return sum(1 for t, _ in samples if start <= t <= end)
+
+
+def spacing(samples, start, end):
+    """(poll, edge, widest) over the samples that span [start, end]: their median step, the widest step around either edge, the widest step."""
+    times = [t for t, _ in samples]
+    first, last = max(bisect_left(times, start) - 1, 0), min(bisect_left(times, end), len(times) - 1)
+    steps = [b - a for a, b in zip(times[first:last], times[first + 1:last + 1])]
+    if not steps:
+        return 0, 0, 0
+    around = lambda ts: 0 if (i := bisect_left(times, ts)) == 0 or times[i] == ts else times[i] - times[i - 1]
+    return median(steps), max(around(start), around(end)), max(steps)
 
 
 def whole(samples):

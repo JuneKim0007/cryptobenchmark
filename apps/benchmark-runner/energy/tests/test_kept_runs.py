@@ -27,6 +27,9 @@ class RealShape:
         first, last, _count = SHAPE["rails"]
         return Rails({"a": [(t, t / 1e6) for t in range(first, last, 100_000_000)]}, {}, {})
 
+    def packets_skipped(self):
+        return 0
+
     def close(self):
         pass
 
@@ -38,10 +41,11 @@ def test_the_window_is_the_kept_runs_between_the_sleeps_and_the_case_is_flagged(
     prepared = tmp_path / "prepared.yaml"
     prepared.write_text("cases: [{id: c, harness: {energy: {capture: measured}}}]\n")
     (tmp_path / "c.trace").write_bytes(b"x" * 7)
-    result = energy.judge(energy.measured_cases(data, prepared, tmp_path, NO_IDLE, lambda _path: RealShape())["c"], True)
+    (tmp_path / "rails.pftrace").write_text("")
+    result = energy.judge(energy.measured_cases(data, prepared, tmp_path, tmp_path / "rails.pftrace", NO_IDLE, lambda _path: RealShape())["c"], True)
     assert result["windowSeconds"] == pytest.approx(56.43, abs=0.01)
     assert result["polls"] > 500 and result["valid"]
-    assert result["heatSleepAfterKeptRuns"] is True and result["traceBytes"] == 7 and result["traceLarge"] is False
+    assert result["heatSleepAfterKeptRuns"] is True and result["traceBytes"] == 7 and result["railsGap"] is False
 
 
 def test_every_kept_run_is_inside_the_window_and_both_sleeps_outside():

@@ -17,6 +17,7 @@ FACTS, ENERGY_CAPABILITY, ENERGY_PREFLIGHT = "facts.yaml", "energy.yaml", "energ
 PREPARED, SKIPPED = "prepared.yaml", "skipped.yaml"
 BENCHMARK_JSON, BENCHMARK_DATA, CLOCKS, THERMAL, CPU_PINS = "benchmark.json", "benchmarkData.json", "clocks.yaml", "thermal.json", "cpu-pins.yaml"
 ENERGY_JSON, TRACES, DRY_TRACE, ENERGY_DRY, MANAFA = "energy.json", "traces", "dry.pftrace", "energy-dry.yaml", "manafa"
+RAILS_TRACE = "rails.pftrace"
 ENERGY_SAMPLES, ENERGY_REDO = "energy-samples.yaml", "energy-redo"
 CASES, PROCESS_FORM, ORDER = "cases", "process-{}", "order.txt"
 BLOCKS, BLOCK_FORM, BLOCK_PATTERN = "blocks", "block-{}.yaml", "block-*.yaml"
