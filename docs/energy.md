@@ -35,15 +35,14 @@
 | `manafa` | `estimated` | `manafa` 0.4.14: `power_profile.xml`, cpufreq, batterystats | an idle session of `run.energyIdleSeconds` |
 
 - A run has one source; entries that differ fail with `energy_sources_differ`. Each adapter's `CAPTURES` lists the captures it measures (`rails`: `measured`, `dry`; `manafa`: `dry`); any other capture in the run stops it with `not_supported: energy.source <source> captures <captures>; it measures <captures>` before any device step.
-- `lib/cryptobench/cryptobench/stages/measurement/energy/steps.py` picks the adapter; each adapter has `preflight`, `idle_end`, `window` (around the device run) and `joules`.
-- `manafa` facts, its pre-flight and its reasons: [energy-manafa.md](energy-manafa.md).
+- `lib/cryptobench/cryptobench/stages/measurement/energy/steps.py` picks the adapter; each adapter has `preflight`, `idle_end`, `window` (around the device run) and `joules`; `manafa` facts, its pre-flight and its reasons: [energy-manafa.md](energy-manafa.md).
 
 ## Pre-flight
 
 | step | value |
 |---|---|
 | windows | after the plan push and the AOT compile (dex2oat): idle `run.energyIdleSeconds` (default 120, [config.md](../apps/benchmark/modules/config/docs/config.md)), then busy 3 s (`BUSY_SECONDS` in `lib/cryptobench/cryptobench/stages/measurement/energy/sources/rails_source.py`, one spin loop per core); rails: after the last pass, idle again (`idle-end.pftrace`); manafa subtracts no idle and takes no end reading |
-| source | Perfetto `android.power`, rails polled every 100 ms, 4096 KB buffer (`RAILS_CONFIG`) |
+| source | Perfetto `android.power`, rails polled every 100 ms, `RAILS_CONFIG` (the measured window's config, its own length) |
 | heat | each idle reading (start and end) first holds behind the energy pass's thermal gate (`run.passes.energy.thermalGate` when :config wrote one, else `run.thermalGate`; its session `energy idle`; no other wait); no sleep after the busy window ([device-session.md](device-session.md#thermal-gate)) |
 | output | `discovery/energy.yaml`, traces in `discovery/energy-preflight/`; `energy.yaml` is pushed with the plan |
 
@@ -74,11 +73,12 @@
 
 | capture | source |
 |---|---|
-| `measured` | Jetpack per-case Perfetto traces, pulled from the androidx media directory |
+| `measured` | the window and clock offset: Jetpack per-case Perfetto traces, pulled from the androidx media directory; the rails: one host Perfetto session per process (`traces/rails.pftrace`) |
 | `dry` | host Perfetto session around `EnergyDryBenchmark` from `apps/benchmark-runner/energy/energy.pbtx` |
 
-- `energy.pbtx`: 16384 KB ring buffer, power rails every 100 ms, `atrace_apps io.github.junekim0007.cryptobench`, `process_stats`, `write_into_file` every 2500 ms, max 3600000 ms.
-- Traces are pulled after every case (`traces:    <case>: <n> pulled`, with `, <m> expected` when fewer arrived): a case's own process may remove the earlier cases' traces on the device. Jetpack's own trace config records memory counters; an allocating call floods the trace, and rails in it are lost as `window_uncovered`. The energy pass's `samples` shorten the window; a trace above 32 MiB is flagged `traceLarge`; a lost window is `window_uncovered` with no number, never a wrong one.
+- Rails session (`RAILS_CONFIG` in `lib/cryptobench/cryptobench/stages/measurement/energy/sources/rails_source.py`, written to `traces/rails.pbtx`): `android.power` alone, rails and battery every 100 ms, a 1024 KB `DISCARD` buffer, `incremental_state_config { clear_period_ms: 250 }`, `write_into_file` every 2500 ms, max 24 h (`WINDOW_SECONDS`). It starts before the process's first case (`RailsSource.window`), stops after its last case's pull, then is pulled from `/data/misc/perfetto-traces/rails.pftrace`. Jetpack's trace config shares its buffer and traced_probes' shared memory with memory counters an allocating call floods; a dropped rail packet there loses the rest of its rails, so its rails are not read. Every rail packet needs the rail descriptors: after a dropped packet the trace processor skips rail packets until the next clear re-sends them (`railsPacketsSkipped`, about 2-3 polls per drop at 250 ms). The energy pass launches every case with `-e androidx.benchmark.killExistingPerfettoRecordings false` (`KEEP_RECORDINGS` in `lib/cryptobench/cryptobench/stages/measurement/measuring.py`); Jetpack then stops no other session, so before every energy case and before any host session starts, `EnergySession.cleared` stops every `perfetto` and `tracebox` process but the running host session.
+- `energy.pbtx`: buffer 0 16384 KB ring for `atrace_apps io.github.junekim0007.cryptobench` and `process_stats`; buffer 1 1024 KB `DISCARD` for power rails alone, every 100 ms; `clear_period_ms: 250`; `write_into_file` every 2500 ms, max 3600000 ms.
+- Traces are pulled after every case (`traces:    <case>: <n> pulled`, with `, <m> expected` when fewer arrived): a case's own process may remove the earlier cases' traces on the device. Both traces stamp BOOTTIME of one boot; a lost window is `window_uncovered` or `rails_gap`, never a wrong number.
 - Rails are counter tracks named `power.%`, cumulative µJ, keyed by their source arg `raw_name`; a track without one, or a `raw_name` seen twice, is `rail_unidentified: <track>: …` (a `measured` case's `trace_unreadable`, a whole dry or pre-flight step's failure). Summed rails: every rail except those whose `subsystem_name` is listed in `apps/benchmark-runner/energy/rails/excluded.yaml` (`Battery`: the channel measures the battery's supply into the system, not a load, and double-counts under load); a rail with no or an unlisted subsystem is summed. The sum leaves out regulator conversion losses, so it is below whole-device energy. A missing or malformed catalog stops the step with `rails_catalog: <path>: <problem>`; every rail excluded reads as no rails. Window edges are interpolated linearly; a window outside the samples of any rail, summed or excluded, is `window_uncovered`, one that ends before it starts `empty_window`; `measured` windows shift by BOOTTIME − MONOTONIC, taken from the first clock snapshot holding both (a trace can open with BOOTTIME alone); exactly one timed phase per case is required.
 
 ## Outputs
@@ -93,9 +93,10 @@
 | `operations` | see capture modes |
 | `joulesPerOperation` | net / operations |
 | `windowSeconds`, `polls`, `shortWindow`, `rails`, `capture`, `clockOffsetNs` | window facts; `rails`: joules per summed rail by `raw_name` |
+| `widestGapSeconds`, `railsGap`, `railsPacketsSkipped` | the widest step between the rail samples spanning the window; `rails_gap` (`EDGE_GAP_POLLS`, `INSIDE_GAP_NS` in `apps/benchmark-runner/energy/energy.py`); the trace processor's `packet_skipped_seq_needs_incremental_state_invalid` of the trace the rails came from (`measured`: `rails.pftrace`, `dry`: `dry.pftrace`); above 0 prints `rails_packets_skipped: <capture>: …` once |
 | `excludedRails`, `excludedShare`, `excludedHigh` | joules per excluded rail by `raw_name`; their total / `joules` (null when `joules` is 0); share above 5% (`EXCLUDED_HIGH` in `apps/benchmark-runner/energy/energy.py`: the supply side carried load, e.g. a USB-limited charger), printed `flagged:` |
 | `heatSleepAfterKeptRuns` | `measured`: Jetpack slept for heat after the kept runs began; it keeps such runs once its sleeps are spent, so they may be hot; printed `flagged:` |
-| `traceBytes`, `traceLarge` | `measured`: the trace's size; large above 32 MiB (`LARGE_TRACE_BYTES` in `apps/benchmark-runner/energy/energy.py`), where rail samples can be lost; printed `flagged:` |
+| `traceBytes` | `measured`: the size of the case's Jetpack trace |
 | `valid`, `invalid` | judgement and reasons |
 
 | invalid reason | condition |
@@ -103,25 +104,24 @@
 | `rails_unresponsive` | rails not responsive |
 | `window_uncovered` | the timed phase reaches past the first or last rail sample; the case has no number, the run goes on |
 | `short_window` | < 20 polls (`MIN_POLLS` in `apps/benchmark-runner/energy/energy.py`) |
+| `rails_gap` | a rail's step around a window edge above 3 × its median step across the window, or any step across the window above 1 s; the joules are kept |
 | `net_not_positive` | `netJoules` ≤ 0 |
 | `no_operations` | `operations` is 0 or absent |
 | `no_joules_per_operation` | `joulesPerOperation` is null and no other reason applies, so a valid case always has a number |
-| `trace_not_pulled` | `measured`: the case's Jetpack trace is not in `traces/` |
-| `trace_unreadable: <error>` | `measured`: the trace processor failed on the case's trace |
+| `trace_not_pulled` | `measured`: the case's Jetpack trace or the process's `rails.pftrace` is not in `traces/` (a rails session that did not start or was not pulled: every case, plus one `energy_failed` line) |
+| `trace_unreadable: <error>` | `measured`: the trace processor failed on the case's trace or on `rails.pftrace` |
 | `timed_phases: <n>` | `measured`: not exactly one timed phase |
 | `no_measurement_slices` | `measured`: the timed phase has no `measurement 0` child |
 | `no_clock_snapshot` | `measured`: no BOOTTIME/MONOTONIC snapshot in the trace |
 | `no_call_count` | `dry`: a marker without its line in `energy-dry.yaml` |
-| `no_rails` | the trace has no summed `power.%` counter |
+| `no_rails` | the trace the rails come from has no summed `power.%` counter (a device without power rails: every case) |
 | `empty_window` | the window ends before it starts |
 | `not_measured: <reason>` | manafa gave no number: [energy-manafa.md](energy-manafa.md#not-measured); the case-level reasons above reach manafa the same way |
 
 - A case without a window keeps `operations` and holds its reason in `notMeasured`; `joules`, `joulesPerOperation`, `windowSeconds` are null, `clockOffsetNs` is null when no trace was read.
-- One case's problem is that case's reason; `energy.py` exits 0 and writes every other case. An energy step that fails as a whole (the source's window around a timed process, trace pull, dry pass beside a timed run, `energy.py` or manafa's answer) prints `warning: energy_failed: <message>`, adds the line to `manifest.yaml` `problems`, and leaves no `energy.json` for that process; `ConvertKt` still writes the timing.
-- `ConvertKt` joins valid `measured` cases into `benchmark.json` as `energyJ` (runs = [`joulesPerOperation`], iterations = `operations`, `source`, `kind`); `MergeRunsKt` carries `source`, `kind` and `idleBaseline`; processes with different `source` or `kind` fail with `energy_kinds_differ` or `energy_sources_differ`, different `idleBaseline` merge as `mixed`.
+- One case's problem is that case's reason; `energy.py` exits 0 and writes every other case. An energy step that fails as a whole (the source's window around a timed process, trace pull, dry pass beside a timed run, `energy.py` or manafa's answer) prints `warning: energy_failed: <message>`, adds the line to `manifest.yaml` `problems`, and leaves no `energy.json` for that process; `ConvertKt` still writes the timing. A `measured` window that fails to start or to pull its rails trace still pulls each case's trace and runs `energy.py`, so each case is `trace_not_pulled`; a failed stale-session stop before a case is one `energy_failed` line and the case runs.
+- `ConvertKt` joins valid `measured` cases into `benchmark.json` as `energyJ` (runs = [`joulesPerOperation`], iterations = `operations`, `source`, `kind`); `MergeRunsKt` carries `source`, `kind` and `idleBaseline`; processes with different `source` or `kind` fail with `energy_kinds_differ` or `energy_sources_differ`, different `idleBaseline` merge as `mixed`. Other `measured` cases print `energy_not_joined: <id>: <reasons>` (`unjudged` when no reason; `missing_field: joulesPerOperation`, `out_of_range: operations <n>` for a valid case without a usable number). An `energy.json` `ConvertKt` cannot read (another `schemaVersion` is `unsupported_schema_version`) prints `energy_not_joined: <file>: <message>`; the timing converts without energy.
 - An estimated run: `manifest.yaml` top-level `energy`, a closing line in `analysis/summary.md`, `(estimated)` on its `energyJ` chart.
-- Other `measured` cases print `energy_not_joined: <id>: <reasons>` (`unjudged` when no reason; `missing_field: joulesPerOperation`, `out_of_range: operations <n>` for a valid case without a usable number).
-- An `energy.json` `ConvertKt` cannot read (another `schemaVersion` is `unsupported_schema_version`) prints `energy_not_joined: <file>: <message>`; the timing converts without energy.
 
 ## Files
 
@@ -135,8 +135,8 @@ apps/benchmark-runner/energy/preflight.py : idle and busy traces to energy.yaml;
 apps/benchmark-runner/energy/rails/ : cumulative counter arithmetic; trace queries for rails, markers, timed phases, clock offset; the summed and excluded rails by the excluded.yaml catalog
 apps/benchmark-runner/energy/requirements-manafa.txt : manafa, pinned; optional
 apps/benchmark-runner/energy/requirements.txt : perfetto (unpinned), pyyaml (pinned)
-apps/benchmark-runner/energy/tests/ : capture, counters, window, preflight, judge, rail selection and source tests; a fake manafa; recorded rails output; a real busy trace cut to its rails
-lib/cryptobench/cryptobench/stages/measurement/energy/session.py : starts, stops and pulls Perfetto sessions on the device
+apps/benchmark-runner/energy/tests/ : capture, counters, window, preflight, judge, rail selection and source tests; session configs parsed; a rails trace built from perfetto's protos; a fake manafa; recorded rails output; a real busy trace cut to its rails
+lib/cryptobench/cryptobench/stages/measurement/energy/session.py : starts, stops and pulls Perfetto sessions on the device; stops stale ones
 lib/cryptobench/cryptobench/stages/measurement/energy/sources/ : one adapter per energy.source on the host; how the host runs apps/benchmark-runner/energy
 lib/cryptobench/cryptobench/stages/measurement/energy/steps.py : capture selection, the run's one source
 ```
@@ -144,7 +144,7 @@ lib/cryptobench/cryptobench/stages/measurement/energy/steps.py : capture selecti
 | command | arguments |
 |---|---|
 | `preflight.py` | `<idle.pftrace> <busy.pftrace> <idle seconds> <busy seconds> <out energy.yaml> [--accept-unresponsive] [--skin <json>]`; `--end <idle-end.pftrace> <idle seconds> <energy.yaml> [--skin <json>]` adds the end reading |
-| `energy.py` | `--capability F -o OUT [--prepared --benchmark-data --traces] [--dry-trace --dry-calls]` |
+| `energy.py` | `--capability F -o OUT [--prepared --benchmark-data --traces --rails-trace] [--dry-trace --dry-calls]` |
 | `manafa_session.py` | `[--check <seconds> --capability <energy.yaml>]`, the source passing `run.energyIdleSeconds`; without them, stdin `stop`, then a JSON list of `energy.py`'s arguments |
 
 - Without `--energy-python`, a run whose interpreter lacks the source's module (`perfetto`, `manafa`) installs `energy/requirements.txt` (+ `requirements-manafa.txt` for manafa) on first use into `$XDG_CACHE_HOME/cryptobench/energy/<source>-<digest>/` (default `~/.cache`) and runs the source there; a changed requirements file is a new folder; a failed install is `energy_install_failed: <source>: <pip's last line>` and leaves nothing; an explicit `--energy-python` without the module is `missing_dependency: <module> in --energy-python <python>`.

@@ -21,3 +21,4 @@
 - pinning: a pinned run needs `libaffinity.so` in the installed release APK; check `pinning` in `discovery/facts.yaml`.
 - pinning: report a pinned run as pinned, never as core-isolated; pinning restricts the measuring thread only.
 - energy: set `harness.energy.capture` only for `--device` runs; pass `--energy-python` an interpreter with `apps/benchmark-runner/energy/requirements.txt` installed, plus `apps/benchmark-runner/energy/requirements-manafa.txt` for `harness.energy.source: manafa`.
+- energy: start no Perfetto session by hand during a `measured` run; the runner stops every `perfetto` and `tracebox` process but its own rails session before each energy case.
