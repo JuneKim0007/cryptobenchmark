@@ -8,7 +8,6 @@ import sys
 
 import pytest
 
-from cryptobench.shared.errors.failures import LogUnwritable
 from cryptobench.shared.errors.glossary import codes
 from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared.log import attach as log_attach
@@ -122,17 +121,21 @@ def test_the_tty_puts_the_subject_first(capsys):
         process_log.derive(device="x")
 
 
-def test_a_folder_the_log_cannot_write_is_one_coded_failure(tmp_path):
+def test_a_folder_the_log_cannot_write_is_one_coded_line_and_the_run_goes_on(tmp_path, capsys):
     attach(ROOT, ())
     with command_run():
         process_log.crypto_log(CRYPTO_INFO, None, "buffered")
         tmp_path.chmod(0o500)
         try:
-            with pytest.raises(LogUnwritable, match=f"^log_unwritable: {tmp_path}/log/events.jsonl: "):
-                attach(ROOT, (), tmp_path)
+            attach(ROOT, (), tmp_path)
+            process_log.crypto_log(CRYPTO_WARN, "plan_not_pulled", "adb lost")
+            process_log.crypto_log(CRYPTO_INFO, None, "after")
         finally:
             tmp_path.chmod(0o700)
-    assert LogUnwritable("log_unwritable: x").code == "log_unwritable"
+    out, err = capsys.readouterr()
+    assert out == "buffered\nwarning: plan_not_pulled: adb lost\nafter\n"
+    assert err.splitlines() == [f"error: log_unwritable: {tmp_path}/log/events.jsonl: Permission denied; the run goes on without its log files"]
+    assert not (tmp_path / "log").exists()
 
 
 @pytest.mark.parametrize("root", [log_attach.LIBRARY_ROOT, "perfrepair"])

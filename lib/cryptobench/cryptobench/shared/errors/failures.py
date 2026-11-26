@@ -38,9 +38,5 @@ class AllSkipped(Coded):
     ALL_CASES_SKIPPED, joins the manifest's problems."""
 
 
-class LogUnwritable(OSError, Coded):
-    """A run log file the process cannot write: one coded line through each entry point's failure path."""
-
-
 class CommandError(Coded):
     """Raised by the runner's library code, reported by its entry point as one `error:` line and exit 1, never a traceback."""

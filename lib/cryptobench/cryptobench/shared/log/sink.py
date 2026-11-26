@@ -4,18 +4,19 @@ from __future__ import annotations
 import dataclasses
 import json
 import logging
+import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
 from cryptobench.shared.document.append import append_line
-from cryptobench.shared.errors.failures import LogUnwritable
 from cryptobench.shared.paths import EVENTS, RunTree
 from .emit import EVENT_ATTR
 from .event import FINDING, LOG, Event
-from .levels import name_of
+from .levels import CRYPTO_ERROR, name_of
 from .run_log import RUN_VIEW
+from .stdout import tty_line
 
 # records logged before the device folder is known; a command that never names one drops them
 BUFFER_LIMIT = 10000
@@ -47,23 +48,24 @@ class EventSink(logging.Handler):
         self.folder: Path | None = None
         self.run: str | None = None
         self.buffer: list[Event] = []
-        self.dropped = 0
+        self.dropped, self.failed = 0, False
 
     def open(self, run: str) -> None:
-        self.folder, self.run, self.buffer, self.dropped = None, run, [], 0
+        self.folder, self.run, self.buffer, self.dropped, self.failed = None, run, [], 0, False
 
     def close(self) -> None:
-        self.folder, self.run, self.buffer, self.dropped = None, None, [], 0
+        self.folder, self.run, self.buffer, self.dropped, self.failed = None, None, [], 0, False
 
     def bind(self, folder: Path) -> None:
         folder = Path(folder)
         # a folder that does not exist is an error the command reports; the log never creates it
-        if self.run is None or folder == self.folder or not folder.is_dir():
+        if self.run is None or self.failed or folder == self.folder or not folder.is_dir():
             return
         self.folder = folder
         pending, self.buffer = self.buffer, []
         for event in pending:
-            self._write(event)
+            if not self.failed:
+                self._write(event)
         if self.dropped:
             self._notice("log_dropped", f"{self.dropped} records logged before the device folder was known were "
                                         f"dropped past the first {BUFFER_LIMIT}", {"dropped": self.dropped})
@@ -73,7 +75,7 @@ class EventSink(logging.Handler):
         return None if self.folder is None else self.folder / name
 
     def emit(self, record: logging.LogRecord) -> None:
-        if self.run is None:
+        if self.run is None or self.failed:
             return
         try:
             event = to_event(record, self.run)
@@ -84,8 +86,6 @@ class EventSink(logging.Handler):
                     self.dropped += 1
                 return
             self._write(event)
-        except LogUnwritable:
-            raise
         except Exception:
             self.handleError(record)
 
@@ -99,12 +99,14 @@ class EventSink(logging.Handler):
                           data={**data, "code": code, "action": "warn"}))
 
     def _append(self, path: Path, line: str) -> bool:
-        """A file the log cannot write stops the run with one coded line; the folder is let go first, so that line is not logged there again."""
+        """A file the log cannot write never stops the run: one coded line on stderr, then this target writes nothing more for the run."""
         try:
             return append_line(path, line)
         except OSError as e:
-            self.folder = None
-            raise LogUnwritable(f"log_unwritable: {path}: {e.strerror or e}") from e
+            if not self.failed:
+                sys.stderr.write(tty_line(CRYPTO_ERROR, f"log_unwritable: {path}: {e.strerror or e}; the run goes on without its log files") + "\n")
+            self.folder, self.buffer, self.failed = None, [], True
+            return False
 
     def _write(self, event: Event) -> None:
         data = event.data if isinstance(event.data, dict) else {"data": event.data}
@@ -114,8 +116,8 @@ class EventSink(logging.Handler):
         # default=str: a value of a shape no writer planned is written as text, never lost with its event
         cut = [EVENTS] if self._append(RunTree(self.folder).log.events, json.dumps(event.to_json(), default=str)) else []
         for name, view in (RUN_VIEW, *self.views):
-            line = view(event)
+            line = None if self.failed else view(event)
             if line is not None and self._append(self.folder / name, line):
                 cut.append(name)
-        for name in cut:
+        for name in [] if self.failed else cut:
             self._notice("append_repaired", f"{name} ended mid-line; a newline went before the next line", {"file": name})

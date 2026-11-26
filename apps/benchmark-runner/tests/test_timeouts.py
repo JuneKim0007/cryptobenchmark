@@ -48,7 +48,7 @@ KNOWN = [
     "cryptobench.shared.device.timeouts.StepTimeout", "cryptobench.stages.measurement.session.dynamic_temperature.Terminated", "cryptobench.shared.errors.input_error.InputError",
     "cryptobench.shared.device.adb.DeviceError", "cryptobench.shared.device.identity.DeviceIdError", "cryptobench.shared.errors.failures.EnergyError",
     "cryptobench.shared.device.reconnect.DeviceGone",
-    "cryptobench.shared.errors.failures.AllSkipped", "cryptobench.shared.errors.failures.CommandError", "cryptobench.shared.errors.failures.LogUnwritable"]
+    "cryptobench.shared.errors.failures.AllSkipped", "cryptobench.shared.errors.failures.CommandError"]
 
 
 def _class(name):

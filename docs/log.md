@@ -34,7 +34,7 @@ flowchart LR
 
 - The flags are parsed in `lib/cryptobench/cryptobench/shared/log/flags.py` for `pipeline.py`, `apps/cli/facade.py` and `perfrepair guide`; each sets `CRYPTOBENCH_LOG_LEVEL`, which every child inherits.
 - An invalid `CRYPTOBENCH_LOG_LEVEL` is `log_level_invalid: CRYPTOBENCH_LOG_LEVEL: <value> ...`, the entry point's one refusal line.
-- A file the log cannot write is `log_unwritable: <file>: <reason>`, the entry point's failure line.
+- A file the log cannot write is one `error: log_unwritable: <file>: <reason>; the run goes on without its log files` line on stderr; the run goes on and its files take no more records.
 - Records before the folder is known are kept in order; a run that never names a folder writes neither file.
 - `run.log` and `log/events.jsonl` are appended by each run of a folder and never move aside with a unit ([results.md](results.md#device-folder)).
 - `pipeline.py` binds the folder a unit is published to (`results:`), a harness run's `checked/` and a session's folder.
