@@ -44,9 +44,20 @@ def test_current_behaviour_every_printed_code_is_passed_on_but_runtime_differs()
 
 def test_current_behaviour_a_runtime_mismatch_is_not_passed_on(capsys):
     gradle_runner.pass_on(["not_merged: a: process 2: x", "runtime_differs: model: process 1 m, process 2 n", "merged=1 processes=2"])
-    assert capsys.readouterr().out == "not_merged: a: process 2: x\n"
+    assert capsys.readouterr().out == "notice: not_merged: a: process 2: x\n"
 
 
-def test_current_behaviour_bench_progress_after_a_skip_joins_the_failure_message():
+def test_each_passed_on_line_takes_its_level_and_a_word_outside_codes_yaml_stays_plain(capsys):
+    gradle_runner.pass_on(["warning: bundled_android_only: P", "skipped: Cipher X: no_key", "reused: probe.yaml", "error: x"])
+    assert capsys.readouterr().out == "warning: bundled_android_only: P\nskipped: Cipher X: no_key\nreused: probe.yaml\n"
+
+
+def test_a_skip_and_the_progress_after_it_are_not_the_failure():
     output = ["prepared=1 skipped=1", "skipped: Cipher X: no_key", "  Cipher_AES: median 12 ns/op", "error: nothing_measured"]
-    assert gradle_runner.failure_message(output) == "skipped: Cipher X: no_key\n  Cipher_AES: median 12 ns/op\nnothing_measured"
+    assert gradle_runner.failure_message(output) == "nothing_measured"
+
+
+def test_a_warning_before_a_refused_plan_leaves_the_refusal_as_the_failure():
+    output = ["warning: bundled_android_only: P is bundled on Android only", "refused_plan: config.yaml: not_supported: metrics [ALLOCATION], "
+              "this harness measures [TIME]", "FAILURE: Build failed with an exception."]
+    assert gradle_runner.failure_message(output) == ("refused_plan: config.yaml: not_supported: metrics [ALLOCATION], this harness measures [TIME]")

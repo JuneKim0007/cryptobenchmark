@@ -59,7 +59,7 @@ cryptobench/shared/device/adb.py : the adb transport of a --device run: require_
 cryptobench/shared/device/aliases.py : the user's devices.yaml: alias to device key, one alias per key; no file is no aliases
 cryptobench/shared/device/capture.py : a capture's runtime block, its schema version checked; the guide's platform name for it
 cryptobench/shared/device/clocks.py : per-core cpufreq over adb; clocks.yaml and cpuLocked
-cryptobench/shared/device/gradle_runner.py : runs one command of apps/benchmark/cli by its main class; filters its failure to the tool's own lines
+cryptobench/shared/device/gradle_runner.py : runs one command of apps/benchmark/cli by its main class; its failure is the tool's error lines (error: or a code codes.yaml calls an error), never a warning; passed-on lines logged at their own level
 cryptobench/shared/device/identity.py : device id from a capture's runtime block
 cryptobench/shared/device/instrumentation.py : Instrumented, one instrumentation step's row (test class, clears before or after, pass rule, pulls); once() runs it, Failed when it did not pass; run() waits out a lost transport and runs it again
 cryptobench/shared/device/plan.py : the device plan: pushed and AOT-compiled, prepared and skipped pulled back, the skips recorded so far, per-run outputs cleared; a run's push and the energy pre-flight's files; the androidx suppressErrors arguments and their warning

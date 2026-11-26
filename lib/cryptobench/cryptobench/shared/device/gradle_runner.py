@@ -8,7 +8,9 @@ from cryptobench.shared.device import timeouts
 from cryptobench.shared.errors.line import one_line
 from cryptobench.shared.errors.failures import CommandError
 from cryptobench.shared import paths
-from cryptobench.shared.log.stdout import ERROR
+from cryptobench.shared.log.crypto_log import coded_parts, process_log
+from cryptobench.shared.log.levels import CRYPTO_ERROR, CRYPTO_INFO, known_level
+from cryptobench.shared.log.stdout import level_in
 
 WRAPPER = paths.repo().gradlew
 CLI = paths.repo().benchmark_cli
@@ -20,11 +22,13 @@ NOISE = ("FAILURE:", "BUILD FAILED", "* Try:", "* Get more help", "* What went w
 
 
 def failure_message(output):
-    """The tool's own error lines and what follows them, else the last few lines that are not gradle's boilerplate."""
+    """The tool's error lines (an error: label, or a code codes.yaml calls an error) and what follows them, else the last few lines that are not
+    gradle's boilerplate; a warning or a skip is never the failure."""
     reported, following = [], False
     for line in output:
-        if line.startswith(("error:", "skipped:", "warning:")):
-            reported.append(line.removeprefix(ERROR))
+        level, text = level_in(line)
+        if level == CRYPTO_ERROR:
+            reported.append(text)
             following = True
         elif following and line.startswith("  "):
             reported.append(line)
@@ -88,6 +92,9 @@ def run(arguments, stacktrace, stream=False, *, main_class, properties=(), faile
 
 
 def pass_on(output):
+    """Each passed-on line at its own level; a word codes.yaml does not know (skipped:, reused:) is plain text at INFO."""
     for line in output:
         if line.startswith(PASSED_ON):
-            print(line)
+            level, text = level_in(line)
+            code, detail = coded_parts(text)
+            process_log.crypto_log(CRYPTO_INFO if level is None else level, *((code, detail) if known_level(code) else (None, text)))
