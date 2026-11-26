@@ -117,9 +117,9 @@ def write_unit(name: str, pid: str, app: AppRoot, out_dir: Path, found: Detectio
     for missing, n, absent in not_on_device_sites(found.sites, shipped_names(facts)):
         # a name no provider here registers can come only from a provider the app ships
         if absent:
-            process_log.crypto_log(None, "not_on_device_sites", f"{missing} ({n} sites); {NOT_ON_DEVICE_ABSENT}")
+            process_log.crypto_log(None, "sites_not_on_device", f"{missing} ({n} sites); {NOT_ON_DEVICE_ABSENT}")
             continue
-        process_log.crypto_log(None, "not_on_device_sites", f"{missing} ({n} sites); {NOT_ON_DEVICE_STEP}")
+        process_log.crypto_log(None, "sites_not_on_device", f"{missing} ({n} sites); {NOT_ON_DEVICE_STEP}")
         terminate("not_on_device", f"{n} sites", stage="app", step="detect", app=name, item=missing, data={"sites": n})
 
 

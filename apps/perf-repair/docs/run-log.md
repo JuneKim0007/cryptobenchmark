@@ -16,7 +16,7 @@ flowchart LR
 
 ## Files
 
-Every command appends to `<device>/log/`, `crypto.log` among them (one text line per log record, with each `pipeline.py` call's records, [log.md](../../../docs/log.md)), except `details/primitives_missing.yaml` and `details/benchmark_coverage.yaml`, rewritten whole; nothing in it is read back by a stage.
+Every command appends to `<device>/log/`, `crypto.log` among them (one text line per log record, with the records of each `pipeline.py` call, whatever folder that call binds, [log.md](../../../docs/log.md)), except `details/primitives_missing.yaml` and `details/benchmark_coverage.yaml`, rewritten whole; nothing in it is read back by a stage.
 
 | file | holds |
 |---|---|
@@ -46,7 +46,7 @@ Each line starts with a code word, then what it is about, then `: <detail>`; `lo
 
 | code | emitted by | item, detail |
 |---|---|---|
-| `not_on_device` | `perfrepair.app`, after its files are written | the provider; its sites |
+| `not_on_device` | `perfrepair.app`, after its files are written | the provider; its sites; the terminal's line is `warning: sites_not_on_device: <name> (<n> sites); <next>` |
 | `energy_invalid` | `device/energy.py`, after each device run | the case id; its reasons across process files (`short_window`, `window_uncovered`, ...); ref: the `energy.json` |
 | `energy_unreadable` | `device/energy.py` | the manifest; the run stands |
 | `pipeline_failed` | `benchmark_runner.py` | the stage; exit and last error line; ref: `pipeline/<run id>.log:<line>` of the call; the device step, the guide step and the app's target add no line |

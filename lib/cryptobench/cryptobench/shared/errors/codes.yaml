@@ -1130,13 +1130,13 @@ codes:
   keystore_unsupported: {kind: outcome}
   miscalibrated: {kind: notice}
   no_data: {kind: notice}
-  not_on_device_sites: {kind: warning}
   parallel_unavailable: {kind: notice}
   result_mismatch: {kind: notice}
   sample_count: {kind: notice}
   session_incomplete: {kind: error}
   setup_rerun: {kind: notice}
   setup_unchecked: {kind: notice}
+  sites_not_on_device: {kind: warning}
   suppress_errors_by_kind: {kind: notice}
   target_conflict: {kind: error}
   target_root_skipped: {kind: warning}
