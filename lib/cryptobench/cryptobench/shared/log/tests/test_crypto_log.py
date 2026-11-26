@@ -184,3 +184,20 @@ def test_a_plain_record_under_the_library_root_reaches_the_tty_once(capsys):
     finally:
         log_attach.SINK.close()
     assert capsys.readouterr().out == "warning: plain\na line\n"
+
+
+def test_an_unwritable_folder_bound_after_dropped_records_is_one_line_and_the_run_goes_on(tmp_path, monkeypatch, capsys):
+    from cryptobench.shared.log import sink as sink_module
+    monkeypatch.setattr(sink_module, "BUFFER_LIMIT", 2)
+    attach(ROOT, ())
+    with command_run():
+        for n in range(5):
+            process_log.crypto_log(CRYPTO_DEBUG, None, f"before {n}")
+        tmp_path.chmod(0o500)
+        try:
+            attach(ROOT, (), tmp_path)
+            process_log.crypto_log(CRYPTO_INFO, None, "after")
+        finally:
+            tmp_path.chmod(0o700)
+    out, err = capsys.readouterr()
+    assert out == "after\n" and len(err.splitlines()) == 1 and err.startswith("error: log_unwritable: ")

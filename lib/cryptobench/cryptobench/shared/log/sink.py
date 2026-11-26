@@ -64,8 +64,7 @@ class EventSink(logging.Handler):
         self.folder = folder
         pending, self.buffer = self.buffer, []
         for event in pending:
-            if not self.failed:
-                self._write(event)
+            self._write(event)
         if self.dropped:
             self._notice("log_dropped", f"{self.dropped} records logged before the device folder was known were "
                                         f"dropped past the first {BUFFER_LIMIT}", {"dropped": self.dropped})
@@ -109,6 +108,9 @@ class EventSink(logging.Handler):
             return False
 
     def _write(self, event: Event) -> None:
+        # a target the run dropped, or one not bound yet, writes nothing; every write comes through here
+        if self.failed or self.folder is None:
+            return
         data = event.data if isinstance(event.data, dict) else {"data": event.data}
         if isinstance(data.get("files"), dict):
             data = {**data, "files": {self._relative(p): d for p, d in data["files"].items()}}
