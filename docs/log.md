@@ -17,13 +17,14 @@ flowchart LR
 | `CRYPTO_DEBUG` | `debug` | `debug: ` | none |
 | `CRYPTO_INFO` | `info` | none | `outcome` |
 | `CRYPTO_NOTICE` | `notice` | `notice: ` | `notice` |
-| `CRYPTO_WARN` | `warn` | `warning: ` | none |
+| `CRYPTO_WARN` | `warn` | `warning: ` | `warning` |
 | `CRYPTO_ERROR` | `error` | `error: ` | `error` |
 
 - `crypto_log(level, code, detail, *, problems=None)` (`lib/cryptobench/cryptobench/shared/log/crypto_log.py`) tests the level before it builds the record; `level` None takes the code's kind; a code `codes.yaml` lacks has no level.
 - `problems` gets the line whatever the thresholds.
 - A log object carries context (`target`, `suite`, `pass`, `process`); `derive()` adds to it; the context is the record's subject.
-- `warn(line, problems)` is `crypto_log` at `CRYPTO_WARN` of a `code: detail` line.
+- A coded line's level is its code's kind; a code used both to stop and to go on is two codes (`invalid` and `invalid_ignored`, `setup_mismatch` and `setup_rerun`, `bundled_missing` and `bundled_still_missing`).
+- A failure line (`failure.fail`, perf-repair's `error_line` and bug line) is `CRYPTO_ERROR` whatever its code; `warn(line, problems)` is `crypto_log` at `CRYPTO_WARN` of a `code: detail` line, the runner code's warning call.
 - A plain `logging` record under a command's root reaches the same targets, the tty once; no module logs that way.
 - `--log-level` takes the names above; `warning` is refused with the list.
 

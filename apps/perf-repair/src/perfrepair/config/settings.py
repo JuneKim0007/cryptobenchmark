@@ -10,7 +10,6 @@ from ..inputs.resolve import OnInvalid, unknown_key
 from cryptobench.shared.errors.input_error import InputError
 from ..inputs.table import known_tree
 from cryptobench.shared.log.crypto_log import process_log
-from cryptobench.shared.log.levels import CRYPTO_WARN
 
 SECRET_KEY = re.compile(r"api[_-]?key|token|secret|password", re.I)
 SECRET_VALUE = re.compile(r"^sk-ant-")
@@ -80,7 +79,7 @@ def _not_a_section(raw: Any, node: Mapping, path: str, origin: str) -> None:
     where = path or "<root>"
     if _holds_error_row(node):
         raise ConfigError(f"invalid: {where} {raw}, a mapping")
-    process_log.crypto_log(CRYPTO_WARN, "invalid", f"{where} {raw}, a mapping; ignored ({origin})")
+    process_log.crypto_log(None, "invalid_ignored", f"{where} {raw}, a mapping; ignored ({origin})")
 
 
 def _read_section(raw: Any, node: Mapping, path: str, origin: str, on_unknown: Callable = unknown_key) -> None:

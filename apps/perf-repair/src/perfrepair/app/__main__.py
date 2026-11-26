@@ -11,12 +11,11 @@ from cryptobench.shared.paths import APP, SCOPES, UNITS
 from cryptobench.shared.catalogue.names import Names, NamesError
 from ..config.args import add_config_arg, load_settings
 from ..dto.shipped import shipped_names
-from ..dto.dossier import NOT_ON_DEVICE, NOT_ON_DEVICE_ABSENT, NOT_ON_DEVICE_STEP, not_on_device_sites
+from ..dto.dossier import NOT_ON_DEVICE_ABSENT, NOT_ON_DEVICE_STEP, not_on_device_sites
 from ..dto.site import SITES_SCHEMA_VERSION
 from ..config.device_results import add_device_results_arg, fill_device_results
 from ..failure import error_line, reported
 from cryptobench.shared.log.crypto_log import INFO_LINE, process_log
-from cryptobench.shared.log.levels import CRYPTO_WARN
 from cryptobench.shared.document.json_dump import write_json
 from ..log import attach
 from cryptobench.shared.log.emit import step
@@ -118,9 +117,9 @@ def write_unit(name: str, pid: str, app: AppRoot, out_dir: Path, found: Detectio
     for missing, n, absent in not_on_device_sites(found.sites, shipped_names(facts)):
         # a name no provider here registers can come only from a provider the app ships
         if absent:
-            process_log.crypto_log(CRYPTO_WARN, NOT_ON_DEVICE, f"{missing} ({n} sites); {NOT_ON_DEVICE_ABSENT}")
+            process_log.crypto_log(None, "not_on_device_sites", f"{missing} ({n} sites); {NOT_ON_DEVICE_ABSENT}")
             continue
-        process_log.crypto_log(CRYPTO_WARN, NOT_ON_DEVICE, f"{missing} ({n} sites); {NOT_ON_DEVICE_STEP}")
+        process_log.crypto_log(None, "not_on_device_sites", f"{missing} ({n} sites); {NOT_ON_DEVICE_STEP}")
         terminate("not_on_device", f"{n} sites", stage="app", step="detect", app=name, item=missing, data={"sites": n})
 
 

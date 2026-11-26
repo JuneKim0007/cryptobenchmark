@@ -71,5 +71,5 @@ def check_bundled(folder: Path, apps: list[str], base: Path, policy: BundledPoli
     if left:
         detail = "; ".join(m.text() for m in left)
         action = terminate("bundled_missing", detail, stage="device", step="bundled", data={"items": [m.provider for m in left]})
-        process_log.derive(process="device").crypto_log(None, "bundled_missing", f"{action}: {detail}; {CODES['bundled_missing'].next}")
+        process_log.derive(process="device").crypto_log(None, "bundled_still_missing", f"{action}: {detail}; {CODES['bundled_missing'].next}")
     return [a.entry for a in found.applied]

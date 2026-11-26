@@ -380,7 +380,7 @@ def test_a_bad_bundled_value_warns_and_takes_the_default(scoped, caplog, value):
         run_targets(scoped, scoped.sha)
     assert scoped.found("bundled_missing") == [("bundled", "warn", ["BC"])] and scoped.device_runs() == 2
     assert not (RunTree(scoped.device).bundled_suggestions).exists()
-    assert {m.split(" ")[1] for m in caplog.messages if m.startswith("invalid: device.bundled.")} == {"device.bundled.fromApps"}
+    assert {m.split(" ")[1] for m in caplog.messages if m.startswith("invalid_ignored: device.bundled.")} == {"device.bundled.fromApps"}
 
 
 def _stage(flow, *flags):

@@ -38,7 +38,7 @@ apps:
 
 - Entries in order; a root's candidates in path order.
 - A target whose resolved path, then whose `applicationId`, an earlier target has is skipped `duplicate_of: <that path>`; the earlier entry's `perfMode` stays.
-- A root that finds no app is one `warning: apps.targets root <path> holds no app (...)` line.
+- A root that finds no app is one `warning: guide targets: target_root_skipped: apps.targets root <path> holds no app (...)` line.
 - Every skipped candidate is one `guide targets: skip <path> <kind>: <reason>` line before the device stage.
 - No target at all is the stop `no_targets` before any device or model step.
 

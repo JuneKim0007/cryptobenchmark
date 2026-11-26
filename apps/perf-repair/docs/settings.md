@@ -80,7 +80,7 @@
 | the file, the environment or `.env` | `OnInvalid.USE_DEFAULT` | one warning, then the default; the command proceeds |
 | the file, the environment or `.env` | `OnInvalid.ERROR` | error |
 
-- The warning: `invalid: <key> <value>, <expected>; using the default <default> (<source>)`, or `; ignored (<source>)` when the row has no default.
+- The warning: `invalid_ignored: <key> <value>, <expected>; using the default <default> (<source>)`, or `; ignored (<source>)` when the row has no default.
 - The default is the row's: the role's code default, then the general one; lower layers are skipped.
 - One exception: a bad value in a gateway's block counts as unset at that layer, and a valid `.env` value below it applies.
 - A check runs when a command reads the row. A command that reads no row of a section says nothing about its values; a role's values and a gateway's block are read only by a model-calling command.

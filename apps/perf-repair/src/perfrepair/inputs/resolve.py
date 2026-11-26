@@ -7,7 +7,7 @@ from typing import Any, Callable, Iterable
 
 from cryptobench.shared.errors.input_error import InputError as CodedInputError
 from cryptobench.shared.log.crypto_log import process_log
-from cryptobench.shared.log.levels import CRYPTO_INFO, CRYPTO_WARN
+from cryptobench.shared.log.levels import CRYPTO_INFO
 from .check import Invalid
 
 CLI = "cli"
@@ -51,7 +51,7 @@ def _log(name: str, code: str, source: str, text: str) -> None:
 
 
 def unknown_key(where: str, known: Iterable[Any], origin: str) -> None:
-    process_log.crypto_log(CRYPTO_WARN, "unknown_key", f"{where}, known {list(known)} ({origin})", data={"input": where, "source": origin})
+    process_log.crypto_log(None, "unknown_key", f"{where}, known {list(known)} ({origin})", data={"input": where, "source": origin})
 
 
 def _bad_value(name: str, c: Candidate, expected: str, candidates: list[Candidate], on_invalid: OnInvalid) -> Candidate | None:
@@ -59,7 +59,7 @@ def _bad_value(name: str, c: Candidate, expected: str, candidates: list[Candidat
         raise InputError("invalid", f"{name} {c.value}, {expected} ({c.source})") from None
     default = next((d for d in candidates if not d.explicit and d.value is not None), None)
     using = f"using the default {default.value}" if default else "ignored"
-    process_log.crypto_log(CRYPTO_WARN, "invalid", f"{name} {c.value}, {expected}; {using} ({c.source})", data={"input": name, "source": c.source})
+    process_log.crypto_log(None, "invalid_ignored", f"{name} {c.value}, {expected}; {using} ({c.source})", data={"input": name, "source": c.source})
     return default
 
 

@@ -130,7 +130,7 @@ def test_a_fixed_code_ignores_the_setting_with_one_warning(tmp_path, caplog):
 def test_a_malformed_value_warns_and_takes_the_default(tmp_path, caplog):
     settings(tmp_path, "stops: {not_on_device: maybe}\n")
     assert fire("not_on_device") == "warn"
-    assert any(r.getMessage().startswith("invalid: stops.not_on_device") for r in caplog.records)
+    assert any(r.getMessage().startswith("invalid_ignored: stops.not_on_device") for r in caplog.records)
 
 
 def test_an_action_the_code_does_not_allow_is_malformed(tmp_path):

@@ -340,7 +340,7 @@ def test_a_delta_with_no_anchor_is_unchecked_and_says_why(device, monkeypatch):
     monkeypatch.setenv("FAKE_HEAL", "1")
     monkeypatch.setenv("FAKE_SELECT", "1")
     (_, merged), lines = gate(device, SHA_LOST)
-    assert merged and any(line.startswith("device gate: unchecked:") and "no anchor" in line for line in lines)
+    assert merged and any(line.startswith("device gate: setup_unchecked:") and "no anchor" in line for line in lines)
     assert read_yaml(RunTree(device).manifest)["deltas"][0]["comparison"] == "unchecked"
     assert read_yaml(RunTree(device).log.benchmark_coverage)["deltas"][0]["comparison"] == "unchecked"
     assert any("unchecked" in line and "drifted, unchecked" in line for line in lines)
@@ -353,7 +353,7 @@ def test_anchors_whose_cases_the_overrides_changed_leave_the_delta_unchecked(dev
     monkeypatch.setenv("FAKE_HEAL", "1")
     monkeypatch.setenv("FAKE_RENAME_CASES", "1")
     (_, merged), lines = gate(device, SHA, SHA_LOST)
-    assert merged and any(line.startswith("device gate: unchecked:") and "overrides" in line for line in lines)
+    assert merged and any(line.startswith("device gate: setup_unchecked:") and "overrides" in line for line in lines)
     assert read_yaml(RunTree(device).manifest)["deltas"][0]["comparison"] == "unchecked"
 
 

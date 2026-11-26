@@ -1,4 +1,4 @@
-# Every code once. kind: error | notice | outcome (a stored verdict or reason); default: the action today, where a reader resolves it.
+# Every code once. kind: error | warning (the run goes on, a person should act) | notice | outcome (a stored verdict or reason); default: the action today, where a reader resolves it.
 # stops: perf-repair's stops.<code> entry, in its table's order: the actions it may choose, exit, next step, why.
 schemaVersion: 1
 codes:
@@ -942,7 +942,7 @@ codes:
       why: "the input is unusable"
   # E11: perf-repair settings: warn; facade index: exit 1 (facade/index.py); Kotlin: a key class the peer cannot map (PeerKey.kt)
   unknown_key:
-    kind: notice
+    kind: warning
     default: warn
     stops:
       settable: []
@@ -982,7 +982,7 @@ codes:
       next: "name the device folder earlier in the command"
       why: "a notice; nothing to choose"
   stop_fixed:
-    kind: notice
+    kind: warning
     default: warn
     stops:
       settable: []
@@ -1022,6 +1022,7 @@ codes:
   bundled_name_taken: {kind: error}
   bundled_not_a_provider: {kind: error}
   bundled_not_installed: {kind: error}
+  bundled_still_missing: {kind: warning}
   call_failed: {kind: outcome}
   call_moved: {kind: outcome}
   case_extra: {kind: notice}
@@ -1033,6 +1034,7 @@ codes:
   android_serial_ignored: {kind: notice}
   check_failed: {kind: outcome}
   check_ok: {kind: outcome}
+  check_problem: {kind: error}
   cipher_needs_a_key: {kind: error}
   config_invalid: {kind: error}
   constant_iv: {kind: outcome}
@@ -1076,7 +1078,7 @@ codes:
   energy_kinds_differ: {kind: error}
   energy_not_joined: {kind: notice}
   energy_sources_differ: {kind: error}
-  errors_suppressed: {kind: notice}
+  errors_suppressed: {kind: warning}
   exclude_matches_nothing: {kind: notice}
   extension_function: {kind: outcome}
   facade_failed: {kind: error}
@@ -1112,6 +1114,7 @@ codes:
   invalid_artifact: {kind: error}
   invalid_create: {kind: error}
   invalid_group: {kind: error}
+  invalid_ignored: {kind: warning}
   invalid_input_sizes: {kind: error}
   invalid_keys: {kind: error}
   invalid_order: {kind: error}
@@ -1127,14 +1130,17 @@ codes:
   keystore_unsupported: {kind: outcome}
   miscalibrated: {kind: notice}
   no_data: {kind: notice}
+  not_on_device_sites: {kind: warning}
   parallel_unavailable: {kind: notice}
   result_mismatch: {kind: notice}
   sample_count: {kind: notice}
   session_incomplete: {kind: error}
+  setup_rerun: {kind: notice}
+  setup_unchecked: {kind: notice}
   suppress_errors_by_kind: {kind: notice}
   target_conflict: {kind: error}
+  target_root_skipped: {kind: warning}
   temperature_discarded: {kind: notice}
-  unchecked: {kind: notice}
   unstable_id: {kind: notice}
   library_outside_checkout: {kind: error, default: stop}
   log_level_invalid: {kind: error}

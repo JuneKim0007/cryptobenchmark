@@ -28,7 +28,7 @@ def test_an_unknown_key_is_one_warning_naming_the_known_keys(document, key, capl
 
 def test_a_section_that_is_not_a_mapping_warns_when_nothing_unsafe_sits_in_it(caplog):
     assert parse({"paths": 3}, "c.yaml").get("paths.prompts") is None
-    assert [w.split(" ")[:2] for w in warnings(caplog)] == [["invalid:", "paths"]]
+    assert [w.split(" ")[:2] for w in warnings(caplog)] == [["invalid_ignored:", "paths"]]
 
 
 @pytest.mark.parametrize("document, key", [

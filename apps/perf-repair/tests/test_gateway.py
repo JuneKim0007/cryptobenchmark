@@ -112,10 +112,10 @@ def test_every_settings_error_at_spawn_is_one_coded_line(tmp_path, monkeypatch, 
 @pytest.mark.parametrize("text, environ, prefix, effort", [
     ("aiGateway: {claude: {effrt: low}}\n", {}, "unknown_key: aiGateway.claude.effrt", "low"),
     ("aiGateway: {dry-run: {model: m}}\n", {}, "unknown_key: aiGateway.dry-run.model", "low"),
-    ("aiGateway: {use: dry-run, claude: {effort: hgh}}\n", {}, "invalid: aiGateway.claude.effort", None),
-    ("aiGateway: {claude: {binary: 3}}\n", {}, "invalid: aiGateway.claude.binary", "low"),
-    ("device: {grouping: {assign: {effort: hgh}}}\n", {}, "invalid: device.grouping.assign.effort", "low"),
-    ("", {"PERFREPAIR_EFFORT": "hgh"}, "invalid: device.grouping.assign.effort", "low"),
+    ("aiGateway: {use: dry-run, claude: {effort: hgh}}\n", {}, "invalid_ignored: aiGateway.claude.effort", None),
+    ("aiGateway: {claude: {binary: 3}}\n", {}, "invalid_ignored: aiGateway.claude.binary", "low"),
+    ("device: {grouping: {assign: {effort: hgh}}}\n", {}, "invalid_ignored: device.grouping.assign.effort", "low"),
+    ("", {"PERFREPAIR_EFFORT": "hgh"}, "invalid_ignored: device.grouping.assign.effort", "low"),
 ])
 def test_a_bad_gateway_key_from_the_file_or_env_warns_once_and_spawns(tmp_path, monkeypatch, caplog, text, environ, prefix, effort):
     for key, value in environ.items():

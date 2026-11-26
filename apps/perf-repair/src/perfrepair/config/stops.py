@@ -10,7 +10,6 @@ from cryptobench.shared.errors.glossary import Code
 from . import current
 from .load import Loaded
 from cryptobench.shared.log.crypto_log import process_log
-from cryptobench.shared.log.levels import CRYPTO_WARN
 
 
 
@@ -31,7 +30,7 @@ def _fixed(loaded: Loaded, code: Code) -> None:
     if value is None or (key, "fixed") in loaded.chosen:
         return
     loaded.chosen[key, "fixed"] = value
-    process_log.crypto_log(CRYPTO_WARN, "stop_fixed", f"{key} {value}, {code.code} is fixed ({code.why}); ignored (file {loaded.file})",
+    process_log.crypto_log(None, "stop_fixed", f"{key} {value}, {code.code} is fixed ({code.why}); ignored (file {loaded.file})",
                            data={"input": key, "source": f"file {loaded.file}"})
 
 

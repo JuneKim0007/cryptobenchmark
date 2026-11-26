@@ -35,9 +35,9 @@ from ..log import attach
 from ..result.modes import Mode, mode_of
 from ..run_dir.run_record import ON_EXISTING, OVERWRITE
 from cryptobench.shared import paths
-from cryptobench.shared.log.crypto_log import INFO_LINE, coded_parts, process_log
+from cryptobench.shared.log.crypto_log import INFO_LINE, process_log
 from cryptobench.shared.log.flags import LogParser
-from cryptobench.shared.log.levels import CRYPTO_INFO, CRYPTO_WARN
+from cryptobench.shared.log.levels import CRYPTO_INFO
 from cryptobench.shared.stop.terminate import terminate
 from .outcome import write_outcome
 from .state import Guide
@@ -122,7 +122,7 @@ def _targets(ap: argparse.ArgumentParser, a: argparse.Namespace, settings: Loade
     found = resolve_targets(listed, settings.file)
     targets = process_log.derive(process="guide targets")
     for warning in found.warnings:
-        targets.crypto_log(CRYPTO_WARN, *coded_parts(warning))
+        targets.crypto_log(None, "target_root_skipped", warning)
     for s in found.skipped:
         targets.crypto_log(CRYPTO_INFO, None, f"skip {s.path} {s.kind}: {s.reason}")
     if not found.apps:

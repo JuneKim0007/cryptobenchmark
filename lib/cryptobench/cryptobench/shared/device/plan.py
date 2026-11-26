@@ -3,7 +3,7 @@ the energy settle's files; the androidx suppressErrors arguments and their warni
 from cryptobench.shared import paths
 from cryptobench.shared.device.adb import PACKAGE, DeviceError
 from cryptobench.shared.document.document import read_yaml
-from cryptobench.shared.log.warn import warn
+from cryptobench.shared.log.crypto_log import process_log
 
 
 def push_plan(device, *files):
@@ -51,7 +51,7 @@ def suppress_arguments(suppress):
 def warn_suppressed(options):
     """Once per run, before its push and the push's retries."""
     if options.suppress_errors:
-        warn(f"errors_suppressed: suppressErrors {options.suppress_errors}: these numbers are not comparable to an unsuppressed run")
+        process_log.crypto_log(None, "errors_suppressed", f"suppressErrors {options.suppress_errors}: these numbers are not comparable to an unsuppressed run")
 
 
 def push(device, plan, energy=None):

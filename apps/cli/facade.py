@@ -15,8 +15,14 @@ from facade.tree import CATALOG
 from cryptobench.shared.errors.line import one_line
 from cryptobench.shared.log.crypto_log import coded_parts, process_log
 from cryptobench.shared.log.flags import LogParser
-from cryptobench.shared.log.levels import CRYPTO_ERROR
+from cryptobench.shared.log.levels import known_level
 from cryptobench.shared.stop.child import stop_like_ctrl_c
+
+
+def problem_parts(problem):
+    """A check problem as (code, detail): its own code when codes.yaml knows it, else check_problem with the whole line."""
+    code, detail = coded_parts(one_line(problem))
+    return (code, detail) if known_level(code) is not None else ("check_problem", one_line(problem))
 
 
 def _report(checked):
@@ -28,10 +34,10 @@ def _report(checked):
         said("check", "check_ok", f"{files} nodes, {catalogs} catalogs")
         return 0
     for problem in checked.problems[1:]:
-        process_log.derive(process="check").crypto_log(CRYPTO_ERROR, *coded_parts(one_line(problem)))
+        process_log.derive(process="check").crypto_log(None, *problem_parts(problem))
     more = f" (and {len(checked.problems) - 1} more above)" if len(checked.problems) > 1 else ""
-    code, detail = coded_parts(one_line(checked.problems[0]))
-    said("check", code, f"{detail}{more}", CRYPTO_ERROR)
+    code, detail = problem_parts(checked.problems[0])
+    said("check", code, f"{detail}{more}")
     return 1
 
 

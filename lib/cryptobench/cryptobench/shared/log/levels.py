@@ -10,7 +10,7 @@ CRYPTO_DEBUG, CRYPTO_INFO, CRYPTO_NOTICE, CRYPTO_WARN, CRYPTO_ERROR = logging.DE
 logging.addLevelName(CRYPTO_NOTICE, "NOTICE")
 NAMES = {CRYPTO_DEBUG: "debug", CRYPTO_INFO: "info", CRYPTO_NOTICE: "notice", CRYPTO_WARN: "warn", CRYPTO_ERROR: "error"}
 BY_NAME = {name: level for level, name in NAMES.items()}
-KIND_LEVELS = {"error": CRYPTO_ERROR, "notice": CRYPTO_NOTICE, "outcome": CRYPTO_INFO}
+KIND_LEVELS = {"error": CRYPTO_ERROR, "warning": CRYPTO_WARN, "notice": CRYPTO_NOTICE, "outcome": CRYPTO_INFO}
 
 
 def name_of(level: int) -> str:

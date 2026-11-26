@@ -332,7 +332,7 @@ def test_a_target_entry_reads_its_own_perf_mode(entry, want):
 def test_a_bad_target_perf_mode_warns_like_any_bad_targets(tmp_path, capsys):
     with pytest.raises(SystemExit):
         guide_main(command(tmp_path, settings(tmp_path, targets=[{"path": "x", "perfMode": "fast"}])))
-    assert "invalid: apps.targets" in capsys.readouterr().err
+    assert "invalid_ignored: apps.targets" in capsys.readouterr().err
 
 
 def test_no_entry_that_is_an_app_stops_before_any_device_step(tmp_path, capsys, monkeypatch):
