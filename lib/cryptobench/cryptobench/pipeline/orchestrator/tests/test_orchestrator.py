@@ -57,9 +57,9 @@ LOG_ROOT = log_attach.LIBRARY_ROOT
 
 
 def logged(folder, word):
-    """The session's run.log records whose text starts with word, as `<word> <target suite>: <rest>`; a notice is `notice: <its line>`."""
+    """The session's crypto.log records whose text starts with word, as `<word> <target suite>: <rest>`; a notice is `notice: <its line>`."""
     found = []
-    for text in lines(folder / "run.log"):
+    for text in lines(folder / "crypto.log"):
         level, rest = re.match(r"\S+ \[(\w+)\] (.*)", text).groups()
         if word == "notice:":
             found += [f"notice: {rest}"] if level == "notice" else []

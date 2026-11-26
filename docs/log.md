@@ -7,7 +7,7 @@ flowchart LR
     C[crypto_log level code detail] -- level test --> R[one record]
     P[a plain logging record] --> R
     R --> T[tty: threshold from --log-level or -q]
-    R --> F[run.log: every level, a line per record]
+    R --> F[crypto.log: every level, a line per record]
     R --> E[log/events.jsonl: the structured record]
 ```
 
@@ -29,14 +29,14 @@ flowchart LR
 | target | threshold | line |
 |---|---|---|
 | tty | `--log-level debug\|info\|notice\|warn\|error`, `-q` (error); else `CRYPTOBENCH_LOG_LEVEL`; else `info` | `<label><subject>: <code>: <detail>`; errors on stderr, the rest on stdout (perf-repair commands: stderr) |
-| `run.log` beside a run's `manifest.yaml` (perf-repair: the device folder) | every level | `<UTC time> [<level>] <code>: <subject>: <detail>`, appended and flushed per line |
+| `crypto.log` beside a run's `manifest.yaml` (perf-repair: the device folder) | every level | `<UTC time> [<level>] <code>: <subject>: <detail>`, appended and flushed per line |
 | `log/events.jsonl` | every level | one Event, schema 1 ([run-log.md](../apps/perf-repair/docs/run-log.md)) |
 
 - The flags are parsed in `lib/cryptobench/cryptobench/shared/log/flags.py` for `pipeline.py`, `apps/cli/facade.py` and `perfrepair guide`; each sets `CRYPTOBENCH_LOG_LEVEL`, which every child inherits.
 - An invalid `CRYPTOBENCH_LOG_LEVEL` is `log_level_invalid: CRYPTOBENCH_LOG_LEVEL: <value> ...`, the entry point's one refusal line.
 - A file the log cannot write is one `error: log_unwritable: <file>: <reason>; the run goes on without its log files` line on stderr; the run goes on and its files take no more records.
 - Records before the folder is known are kept in order; a run that never names a folder writes neither file.
-- `run.log` and `log/events.jsonl` are appended by each run of a folder and never move aside with a unit ([results.md](results.md#device-folder)).
+- `crypto.log` holds one run: a `run <id> started: <command>` line, its records, a `run <id> ended: <outcome> in <s>s` line; a child that joins a run writes neither; the next run of the unit moves it aside with the manifest ([results.md](results.md#device-folder)); `log/events.jsonl` stays and gains each run.
 - `pipeline.py` binds the folder a unit is published to (`results:`), a harness run's `checked/` and a session's folder.
 - A child whose `CRYPTOBENCH_LOG_RUN` names a run joins it: no `run_start` or `run_end` of its own; perf-repair sets it for each `pipeline.py` it starts.
 - `results:`, `wrote:`, `identity:` and `took:` lines are data lines on stdout; no threshold hides them.

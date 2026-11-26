@@ -43,8 +43,8 @@ UPGRADE, UPGRADES, CHECKED = "upgrade", "upgrades.json", "checked"
 APP_REPORT, APP_REPORT_MD, FINISHED = "report.json", "report.md", "finished.json"
 LOCK, RUNS, GROUPING, REVIEW = ".lock", "runs", "grouping", "review"
 LOG, EVENTS, STATUS_LOG, BUG_LOG = "log", "log/events.jsonl", "log/status.log", "log/bug.log"
-# the text run log beside a run's manifest: one line per log record, every level
-TEXT_LOG = "run.log"
+# the text log beside a run's manifest: one line per log record, every level, one run's start to its end
+CRYPTO_LOG = "crypto.log"
 PRIMITIVES_MISSING, BENCHMARK_COVERAGE = "log/details/primitives_missing.yaml", "log/details/benchmark_coverage.yaml"
 PIPELINE_LOGS, AI_LOGS = "log/pipeline", "log/ai"
 SCOPED_PLAN = f"{SCOPED}/{SCOPED_PLAN_NAME}"

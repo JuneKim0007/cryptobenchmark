@@ -54,7 +54,7 @@ targets:                     # keys: a device key, an alias, a transport serial,
 | `host_benchmark_not_set: host.benchmark is false` | `host.benchmark` false |
 | `parallel_unavailable: order <n> has <k> targets; ...` | a group of several targets: they run one after another |
 | `host_shares_group: order <n> has the host and <targets>; ...` | the host target in a group with device targets; they run one after another, the host last in the group |
-| `suppress_errors_by_kind: <target>: ...` | a device target's kind changes the session's `--suppress-errors` (`ANDROID_SERIAL` row below); once per target, in the session's run.log and `<target>/target.log` |
+| `suppress_errors_by_kind: <target>: ...` | a device target's kind changes the session's `--suppress-errors` (`ANDROID_SERIAL` row below); once per target, in the session's crypto.log and `<target>/target.log` |
 
 No target left: `nothing_to_measure: no device target is ready or resolved[; host.benchmark is false]`, exit 1.
 
@@ -83,7 +83,7 @@ Prints the device listing, one `order <n>:   <target> (<key>, adb <serial>, <for
 
 | file | holds |
 |---|---|
-| `run.log`, `log/events.jsonl` | the session's records ([log.md](log.md)), a target's with `<target> <suite>` as its subject: `session <name>: <path>`, each notice, `skipped: <line>`, `start: <argv>`, `finished:`, `all_skipped: <the manifest's all_cases_skipped line>`, `failed: <worker's error line>`, `stopped:`, `summary:`, `index:`; the session's own lines at `debug`, a skip at `info`, a notice at its code's level |
+| `crypto.log`, `log/events.jsonl` | the session's records ([log.md](log.md)), a target's with `<target> <suite>` as its subject: `session <name>: <path>`, each notice, `skipped: <line>`, `start: <argv>`, `finished:`, `all_skipped: <the manifest's all_cases_skipped line>`, `failed: <worker's error line>`, `stopped:`, `summary:`, `index:`; the session's own lines at `debug`, a skip at `info`, a notice at its code's level |
 | `<target>/<suite>.log` | the worker's stdout and stderr, then `session: <line>` for each session line about it; `<target>` with characters other than letters, digits, `.`, `_`, `-` as `-` |
 | `<target>/target.log` | a skipped target's line |
 | `<target>/<suite>.global.yaml` | the suite config |

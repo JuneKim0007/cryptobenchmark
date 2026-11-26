@@ -191,9 +191,11 @@
   "end RUN: error (Ns)"
  ],
  "runLog": [
+  "[info] run RUN started: app --app a",
   "[debug] setting a: 1 (default)",
   "[info] missing_input: an input line",
-  "[error] missing_file: x"
+  "[error] missing_file: x",
+  "[info] run RUN ended: error in Ns"
  ],
  "stderr": "an input line\nerror: missing_file: x\n"
 }

@@ -8,7 +8,7 @@ docs/energy-manafa.md : the manafa energy source: dependency, session, pre-fligh
 docs/energy.md : energy capture modes, config keys, sources, rail pre-flight, apps/benchmark-runner/energy, joules output
 docs/facade.md : apps/cli/facade.py: the settings index, the direction rule, the check, the phases
 docs/index.md : this map
-docs/log.md : log levels, crypto_log, the tty, run.log and events.jsonl targets, --log-level and -q, the inherited level
+docs/log.md : log levels, crypto_log, the tty, crypto.log and events.jsonl targets, --log-level and -q, the inherited level
 docs/results.md : results/<device_id>/ layout, manifest.yaml, clocks.yaml and facts.yaml fields
 docs/run.md : prerequisites, apps/benchmark-runner/pipeline.py flags, probe store, device run
 docs/sessions.md : session.yaml, target resolution and its codes, --check-session, --session: workers, status lines, the session folder, summary and index.yaml

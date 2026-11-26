@@ -1,6 +1,7 @@
-"""pipeline.py's log: a run's records reach run.log and events.jsonl beside its manifest, its failure line among them; the tty level is a flag."""
+"""pipeline.py's log: a run's records reach crypto.log and events.jsonl beside its manifest, its failure line among them; the tty level is a flag."""
 import json
 import logging
+import re
 import os
 import subprocess
 import sys
@@ -15,7 +16,7 @@ from cryptobench.shared.log.emit import LOGGER
 from cryptobench.shared.log.flags import LEVEL_ENV
 from cryptobench.shared.log.tty import TTY
 from cryptobench.shared.log.warn import warn
-from cryptobench.shared.paths import TEXT_LOG, RunTree
+from cryptobench.shared.paths import CRYPTO_LOG, RunTree
 from cryptobench.shared.results import layout
 
 PIPELINE = Path(pipeline.__file__)
@@ -43,8 +44,10 @@ def test_a_failed_run_logs_its_warning_and_its_error_line_beside_its_folder(tmp_
     with pytest.raises(SystemExit):
         pipeline.logged()
     assert capsys.readouterr() == (f"warning: plan_not_pulled: adb lost\nresults:   {tmp_path}\n", "error: refused_plan: metrics [ALLOCATION]\n")
-    lines = [line.split(" ", 1)[1] for line in (tmp_path / TEXT_LOG).read_text().splitlines()]
-    assert lines == ["[warn] plan_not_pulled: adb lost", "[error] refused_plan: metrics [ALLOCATION]"]
+    lines = [line.split(" ", 1)[1] for line in (tmp_path / CRYPTO_LOG).read_text().splitlines()]
+    assert re.fullmatch(r"\[info\] run \S+ started: .+", lines[0]) and lines[1:3] == ["[warn] plan_not_pulled: adb lost",
+                                                                                            "[error] refused_plan: metrics [ALLOCATION]"]
+    assert re.fullmatch(r"\[info\] run \S+ ended: failed in \d+\.\ds", lines[3]) and len(lines) == 4
     events = [json.loads(line) for line in RunTree(tmp_path).log.events.read_text().splitlines()]
     assert [e["event"] for e in events] == ["run_start", "log", "log", "run_end"] and events[-1]["outcome"] == "failed"
 
@@ -83,5 +86,15 @@ def test_a_session_s_debug_lines_reach_its_run_log(tmp_path, monkeypatch, restor
 
     monkeypatch.setattr(pipeline, "main", main)
     pipeline.logged()
-    lines = [line.split(" ", 1)[1] for line in (tmp_path / TEXT_LOG).read_text().splitlines()]
+    lines = [line.split(" ", 1)[1] for line in (tmp_path / CRYPTO_LOG).read_text().splitlines()]
     assert "[debug] host tier1: start: pipeline.py --bench" in lines and "[debug] host tier1: finished: results/dev-host/tier1" in lines
+
+
+def test_a_rerun_moves_the_earlier_crypto_log_aside_with_its_unit(tmp_path, restored):
+    (tmp_path / "manifest.yaml").write_text("schemaVersion: 1\n")
+    (tmp_path / CRYPTO_LOG).write_text("earlier run\n")
+    stage = tmp_path.parent / f"{tmp_path.name}-stage"
+    (stage / "configuration").mkdir(parents=True)
+    layout.publish(stage, tmp_path, "overwrite")
+    [aside] = (tmp_path / "superseded").iterdir()
+    assert (aside / CRYPTO_LOG).read_text() == "earlier run\n" and not (tmp_path / CRYPTO_LOG).exists()

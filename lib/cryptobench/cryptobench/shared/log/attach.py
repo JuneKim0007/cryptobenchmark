@@ -1,4 +1,4 @@
-"""attach(): the targets a command installs under its root logger, the tty and the event sink with run.log; command_run(): one command's run events."""
+"""attach(): the targets a command installs under its root logger, the tty and the event sink with crypto.log; command_run(): one command's run events."""
 from __future__ import annotations
 
 import logging
@@ -41,7 +41,7 @@ def _sink(root: str, views: Views) -> None:
 
 def attach(root: str, views: Views, device_results: Path | None = None) -> None:
     """At a command's start with no folder: the targets on the root logger, a new run (or the parent's, RUN_ENV); again once the folder is known:
-    events.jsonl and run.log."""
+    events.jsonl and crypto.log."""
     _sink(root, views)
     logger = logging.getLogger(root)
     under = LOGGER.name.startswith(f"{root}.")

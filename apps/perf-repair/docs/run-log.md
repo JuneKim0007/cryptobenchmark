@@ -16,7 +16,7 @@ flowchart LR
 
 ## Files
 
-Every command appends to `<device>/run.log` (one text line per log record, [log.md](../../../docs/log.md)) and `<device>/log/`, except `details/primitives_missing.yaml` and `details/benchmark_coverage.yaml`, rewritten whole; nothing in it is read back by a stage.
+Every command appends to `<device>/crypto.log` (one text line per log record, [log.md](../../../docs/log.md)) and `<device>/log/`, except `details/primitives_missing.yaml` and `details/benchmark_coverage.yaml`, rewritten whole; nothing in it is read back by a stage.
 
 | file | holds |
 |---|---|
@@ -110,7 +110,7 @@ Each line starts with a code word, then what it is about, then `: <detail>`; `lo
 - Each line is one append of a whole line; an append to a file a crash left mid-line writes a newline first and the sink adds one `append_repaired` finding.
 - Every reader of a JSON-lines file goes through `files.read_jsonl`: whole lines only; a line that is a prefix of JSON, cut by a crash, is skipped; any other line that does not parse is refused; the validator reports a partial last line.
 - Records past the 10000 kept before the device folder is known are counted, one `log_dropped` finding when the folder is bound; a `data` value of a shape JSON cannot write is written as text.
-- A command's log lines go to stderr through the tty target, at the threshold `perfrepair guide --log-level` or `-q` sets, else `CRYPTOBENCH_LOG_LEVEL`, else `info` ([log.md](../../../docs/log.md)); event records stay off it; lines at DEBUG, the three silenced steps' lines among them, reach only `events.jsonl` and `run.log`.
+- A command's log lines go to stderr through the tty target, at the threshold `perfrepair guide --log-level` or `-q` sets, else `CRYPTOBENCH_LOG_LEVEL`, else `info` ([log.md](../../../docs/log.md)); event records stay off it; lines at DEBUG, the three silenced steps' lines among them, reach only `events.jsonl` and `crypto.log`.
 - A `Halt` is its `terminate` finding and a `log` record at `error`, `error: <code>: ...` on stderr; another coded error is one `error` event with `data.code` and the same stderr line, a `log` record when its command runs inside another; any other exception is a `bug` event, `error: bug: <type>: <message>; traceback in <device>/log/bug.log`, exit 1; before the folder is known the traceback goes to stderr.
 - `watch` prints one line per finished step, a finding's status line, and a counter per model step, `grouping assign 37/176 · 2 rejected · $0.0040 · 41s`, rewritten in place on a terminal with each turn, one line per decision elsewhere; it exits 0 when the last line it read is a `run_end`, 130 on Ctrl-C; without `--from-start` it starts at the file's end; with it, every run in the file replays, each `run_start` resetting the counters.
 - `log summary` takes every run of the folder unless `--run` names one or `--last` asks for the newest: a line per run (a run with no end is `running` if newest, else `unfinished`), the total, then per stage and per app folder its time (the sum of its step ends, plus the turns of a model step a killed run left open; an app folder leaves out the guide's steps), each static step's runs and time, items and decisions, model calls, rejections and their top problems, the slowest items, tokens and cost; last `status:`, the status lines of the runs shown (`status` in `--json`).

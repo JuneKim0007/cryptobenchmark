@@ -1,4 +1,4 @@
-"""EventSink: every log record under a command's root logger as one Event line in events.jsonl, then the line run.log and each view render."""
+"""EventSink: every log record under a command's root logger as one Event line in events.jsonl, then the line crypto.log and each view render."""
 from __future__ import annotations
 
 import dataclasses
@@ -15,7 +15,7 @@ from cryptobench.shared.paths import EVENTS, RunTree
 from .emit import EVENT_ATTR
 from .event import FINDING, LOG, Event
 from .levels import CRYPTO_ERROR, name_of
-from .run_log import RUN_VIEW
+from .text_log import TEXT_VIEW
 from .stdout import tty_line
 
 # records logged before the device folder is known; a command that never names one drops them
@@ -115,7 +115,7 @@ class EventSink(logging.Handler):
         event = dataclasses.replace(event, ref=self._relative(event.ref), data=data)
         # default=str: a value of a shape no writer planned is written as text, never lost with its event
         cut = [EVENTS] if self._append(RunTree(self.folder).log.events, json.dumps(event.to_json(), default=str)) else []
-        for name, view in (RUN_VIEW, *self.views):
+        for name, view in (TEXT_VIEW, *self.views):
             line = None if self.failed else view(event)
             if line is not None and self._append(self.folder / name, line):
                 cut.append(name)

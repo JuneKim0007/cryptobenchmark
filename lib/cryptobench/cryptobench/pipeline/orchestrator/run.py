@@ -1,5 +1,5 @@
 """pipeline.py --session: the plan, then order groups in ascending order, one worker per target and suite (sequential until parallel lands); a
-skip or failure ends only its own run and is logged in the session's run.log, the target log and the summary; a stop reaches the running worker."""
+skip or failure ends only its own run and is logged in the session's crypto.log, the target log and the summary; a stop reaches the running worker."""
 from __future__ import annotations
 
 import datetime
@@ -51,7 +51,7 @@ def session_options(session) -> list[str]:
 
 
 class Session:
-    """The session's records, in its folder's run.log with the target and suite as their context; a target's line also joins its target log."""
+    """The session's records, in its folder's crypto.log with the target and suite as their context; a target's line also joins its target log."""
 
     def __init__(self, folder: Path, name: str):
         self.folder, self.name = folder, name

@@ -13,7 +13,7 @@ LEVEL_ENV = "CRYPTOBENCH_LOG_LEVEL"
 def add_log_flags(parser: argparse.ArgumentParser) -> None:
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--log-level", choices=tuple(BY_NAME), help=f"the lowest level the terminal shows (default: {LEVEL_ENV}, else info); "
-                                                                   "run.log keeps every level")
+                                                                   "crypto.log keeps every level")
     group.add_argument("-q", "--quiet", action="store_true", help="the terminal shows errors only: --log-level error")
 
 

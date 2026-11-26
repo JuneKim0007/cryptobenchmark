@@ -1,5 +1,5 @@
 """CryptoLog: crypto_log(), the one call that logs a line, on a log object that carries its context (target, suite, pass, process); a derived log adds
-context. One record: the tty, run.log and events.jsonl each render it."""
+context. One record: the tty, crypto.log and events.jsonl each render it."""
 from __future__ import annotations
 
 from typing import Callable
@@ -69,5 +69,5 @@ class CryptoLog:
 
 
 process_log = CryptoLog()
-# the line printers a step takes as its echo argument: shown by default, or kept for run.log alone
+# the line printers a step takes as its echo argument: shown by default, or kept for crypto.log alone
 INFO_LINE, DEBUG_LINE = process_log.echo(CRYPTO_INFO), process_log.echo(CRYPTO_DEBUG)
