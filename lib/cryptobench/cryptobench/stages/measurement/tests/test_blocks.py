@@ -32,7 +32,7 @@ def test_every_guide_file_the_apk_carries_is_timed_code():
 
 
 def test_a_runner_edit_changes_only_code_runner_and_bytecode_is_not_code(tmp_path):
-    repo = types.SimpleNamespace(root=tmp_path, timed_code=("timed/*",), runner_code=("runner/**/*.py",))
+    repo = types.SimpleNamespace(root=tmp_path, library=tmp_path / "lib", timed_code=("timed/*",), runner_code=("runner/**/*.py",))
     written(tmp_path / "timed/Bench.kt"), written(tmp_path / "runner/session/launch.py")
     before = identity.code(repo)
     written(tmp_path / "runner/session/__pycache__/launch.cpython-314.pyc", "compiled")

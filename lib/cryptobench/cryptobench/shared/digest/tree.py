@@ -34,9 +34,10 @@ def globbed(root: Path, patterns) -> tuple[list[Path], list[str]]:
     return files, empty
 
 
-def digest_of(root: Path, patterns, refused) -> str:
-    """A pattern that matches nothing is refused(`missing_file: ...`): after a move the digest would stop seeing those files."""
+def digest_of(root: Path, patterns, refused, reached=lambda _files: []) -> str:
+    """A pattern that matches nothing is refused(`missing_file: ...`): after a move the digest would stop seeing those files. reached(files):
+    the further files the digest holds after them."""
     files, empty = globbed(root, patterns)
     if empty:
         raise refused(f"missing_file: {empty[0]} matches nothing under {root}")
-    return tree_digest(root, files)
+    return tree_digest(root, files + reached(files))

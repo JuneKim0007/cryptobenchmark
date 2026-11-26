@@ -2,6 +2,7 @@
 device build with its security patch and APEX versions, the case order and the suppressed androidx.benchmark errors."""
 from cryptobench.shared import paths
 from cryptobench.shared.device import capture as captured
+from cryptobench.shared.digest.imports import closure
 from cryptobench.shared.digest.tree import digest_of
 from cryptobench.shared.document.document import read_yaml
 from cryptobench.shared.errors.failures import CommandError
@@ -21,9 +22,10 @@ def timed_code(repo=None):
 
 
 def code(repo=None):
-    """timed: the measuring code's digest; runner: the digest of the host code around it."""
+    """timed: the measuring code's digest; runner: the digest of the host code around it, the cryptobench modules it imports included."""
     repo = repo or paths.repo()
-    return {"timed": timed_code(repo), "runner": digest_of(repo.root, repo.runner_code, CommandError)}
+    imported = lambda files: closure(repo.library, [f for f in files if f.suffix == ".py"])
+    return {"timed": timed_code(repo), "runner": digest_of(repo.root, repo.runner_code, CommandError, imported)}
 
 
 def of(effective, capture, order, suppress_errors):
