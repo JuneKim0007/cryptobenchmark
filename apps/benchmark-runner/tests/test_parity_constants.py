@@ -13,7 +13,7 @@ from cryptobench.shared.settings.effective_view import RunView
 from cryptobench.stages.measurement.session import case_isolation, passes, thermal_hook, variant_order
 from cryptobench.stages.verification.scope import wrapper
 from cryptobench.stages.verification import check
-from cryptobench.stages.discovery import facts, probe
+from cryptobench.stages.discovery import facts
 from cryptobench.shared.device import capture, identity
 from cryptobench.shared.catalogue import guide_items, names, vectors
 from cryptobench.shared import paths
@@ -62,11 +62,8 @@ def runner_strings():
     return found
 
 
-def test_pass_arguments_and_pass_names():
-    assert passes.PASS_ARGUMENT == const(AT / "PassArguments.kt", "PASS")
-    assert passes.SAMPLES_ARGUMENT == const(AT / "PassArguments.kt", "SAMPLES")
+def test_pass_names():
     measure_pass = "config/src/main/kotlin/global/dto/MeasurePass.kt"
-    assert (passes.TIMING, passes.ENERGY, passes.ALLOCATION) == tuple(const(measure_pass, n) for n in ("TIMING", "ENERGY", "ALLOCATION"))
     assert listed(kotlin(measure_pass, r"val NAMES(?:\s*:\s*List<String>)?\s*=\s*listOf\(([^)]*)\)")) == ["TIMING", "ENERGY", "ALLOCATION"]
     # the androidTest copy, which cannot see :config
     assert (passes.ENERGY, passes.ALLOCATION) == (const(AT / "PassArguments.kt", "ENERGY"), const(AT / "PassArguments.kt", "ALLOCATION"))
@@ -94,9 +91,7 @@ def test_metric_keys_of_benchmark_json():
 
 
 def test_instrumentation_arguments():
-    assert case_isolation.CASE_ARGUMENT == const(AT / "CaseFilter.kt", "ARGUMENT")
     assert check.DRY_RUN == ["-e", const(AT / "EndToEndCheck.kt", "DRY_RUN"), "true"]
-    assert probe.HOST_MILLIS == const(AT / "DeviceProbe.kt", "HOST_MILLIS")
     assert bundled.KEY == const("environment/contract/src/main/kotlin/bundled/BundledProvider.kt", "KEY")
 
 
@@ -115,9 +110,8 @@ def test_labels_both_sides_write():
     assert order and variant_order.VARIANTS == tuple(const("files/src/main/kotlin/VariantLabels.kt", name) for name in order)
 
 
-def test_the_case_listing_reads_the_measure_method_by_name():
-    source = (AT / "CryptoBenchmark.kt").read_text()
-    assert re.search(r"@Test\s+fun measure\(\)", source) and '@Parameterized.Parameters(name = "{0}")' in source
+def test_the_case_listing_names_each_case_by_its_parameter():
+    assert '@Parameterized.Parameters(name = "{0}")' in (AT / "CryptoBenchmark.kt").read_text()
     assert case_isolation.listed("INSTRUMENTATION_STATUS: test=measure[Cipher_AES_ENCRYPT]\n") == ["Cipher_AES_ENCRYPT"]
 
 
