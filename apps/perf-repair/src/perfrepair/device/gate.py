@@ -21,6 +21,7 @@ from ..dto.perf_mode import PerfMode
 from ..dto.used import UsedSet
 from ..files import read_json
 from cryptobench.shared.log.attach import run_id
+from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.shared.log.emit import step
 from cryptobench.shared.stop.terminate import terminate
 from .benchmark_coverage import CoverageFile
@@ -58,16 +59,19 @@ def _stop(gaps: tuple[Gap, ...], why: str, next_step: str | None = None) -> None
               data={"gaps": len(gaps)}, next_step=next_step)
 
 
-def _said(delta: Delta, had_anchors: bool, echo: Callable[[str], None]) -> None:
+GATE = process_log.derive(process="device gate")
+
+
+def _said(delta: Delta, had_anchors: bool) -> None:
     for line in delta.drift:
-        echo(f"device gate: setup_drift: {line}")
+        GATE.crypto_log(None, "setup_drift", line)
     if delta.drift:
-        echo(f"device gate: setup_drift: comparisons across session {delta.session} are not sent as estimates; a whole "
-             "rerun in one session is your choice")
+        GATE.crypto_log(None, "setup_drift", f"comparisons across session {delta.session} are not sent as estimates; a whole rerun in one "
+                                            "session is your choice")
     if delta.comparison == UNCHECKED and not delta.mismatch:
         why = "the overrides leave its anchors no case shared with the stored run" if had_anchors else "its gaps have no anchor"
-        echo(f"device gate: unchecked: delta {delta.session}: {why}, so nothing says its session agrees with the stored one; "
-             "its estimates carry cross_session")
+        GATE.crypto_log(None, "unchecked", f"delta {delta.session}: {why}, so nothing says its session agrees with the stored one; its "
+                                         "estimates carry cross_session")
 
 
 def benchmark_gate(folder: Path, point: str, used: UsedSet, perf: PerfMode, policy: GatePolicy, on_device: bool,
@@ -89,10 +93,10 @@ def benchmark_gate(folder: Path, point: str, used: UsedSet, perf: PerfMode, poli
             _stop(first.delta(), "and device.benchmark.onGap is stop")
         comparators = anchors(folder, used, first.delta())
         delta = run_delta(folder, first.delta(), comparators, f"{run_id()}-{point}", on_device, echo, benchmark)
-        _said(delta, bool(comparators), echo)
+        _said(delta, bool(comparators))
         if delta.mismatch and policy.on_mismatch == SETUP_RERUN:
-            echo(f"device gate: setup_mismatch: {delta.mismatch[0]}; device.benchmark.onSetupMismatch rerun: the whole "
-                 "benchmark is measured again")
+            GATE.crypto_log(None, "setup_mismatch", f"{delta.mismatch[0]}; device.benchmark.onSetupMismatch rerun: the whole benchmark is "
+                                                    "measured again")
             rerun_whole(folder, first.delta(), delta.session, on_device, benchmark)
         elif delta.mismatch:
             terminate("setup_mismatch", f"the delta was measured under another setup, nothing merged: {delta.mismatch[0]}"

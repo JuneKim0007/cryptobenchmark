@@ -1,15 +1,15 @@
 """One input from an ordered chain of sources: an unset value falls through; a set one that fails follows its policy."""
 from __future__ import annotations
 
-import logging
 from dataclasses import dataclass
 from enum import Enum
 from typing import Any, Callable, Iterable
 
 from cryptobench.shared.errors.input_error import InputError as CodedInputError
+from cryptobench.shared.log.crypto_log import process_log
+from cryptobench.shared.log.levels import CRYPTO_INFO, CRYPTO_WARN
 from .check import Invalid
 
-LOG = logging.getLogger("perfrepair.inputs")
 CLI = "cli"
 
 
@@ -47,12 +47,11 @@ class Resolved:
 
 
 def _log(name: str, code: str, source: str, text: str) -> None:
-    LOG.info(f"{name}: {text}", extra={"code": code, "input": name, "source": source})
+    process_log.crypto_log(CRYPTO_INFO, None, f"{name}: {text}", data={"code": code, "input": name, "source": source})
 
 
 def unknown_key(where: str, known: Iterable[Any], origin: str) -> None:
-    LOG.warning(f"unknown_key: {where}, known {list(known)} ({origin})",
-                extra={"code": "unknown_key", "input": where, "source": origin})
+    process_log.crypto_log(CRYPTO_WARN, "unknown_key", f"{where}, known {list(known)} ({origin})", data={"input": where, "source": origin})
 
 
 def _bad_value(name: str, c: Candidate, expected: str, candidates: list[Candidate], on_invalid: OnInvalid) -> Candidate | None:
@@ -60,8 +59,7 @@ def _bad_value(name: str, c: Candidate, expected: str, candidates: list[Candidat
         raise InputError("invalid", f"{name} {c.value}, {expected} ({c.source})") from None
     default = next((d for d in candidates if not d.explicit and d.value is not None), None)
     using = f"using the default {default.value}" if default else "ignored"
-    LOG.warning(f"invalid: {name} {c.value}, {expected}; {using} ({c.source})",
-                extra={"code": "invalid", "input": name, "source": c.source})
+    process_log.crypto_log(CRYPTO_WARN, "invalid", f"{name} {c.value}, {expected}; {using} ({c.source})", data={"input": name, "source": c.source})
     return default
 
 

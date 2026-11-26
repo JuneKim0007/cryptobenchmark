@@ -56,7 +56,7 @@ def test_a_retried_push_warns_of_suppressed_errors_once(tmp_path, monkeypatch, c
     harness.check_scopes(types.SimpleNamespace(harness=str(tmp_path / "harness.yaml"), suppress_errors="EMULATOR"), None, phone, tmp_path, scoped, plan, [],
                          discovered)
     assert [line for line in capsys.readouterr().out.splitlines() if "suppressErrors" in line] == [
-        "warning: suppressErrors EMULATOR: these numbers are not comparable to an unsuppressed run"]
+        "warning: errors_suppressed: suppressErrors EMULATOR: these numbers are not comparable to an unsuppressed run"]
 
 
 def test_a_failed_generate_leaves_the_plan_its_failure_line_names(tmp_path, monkeypatch):

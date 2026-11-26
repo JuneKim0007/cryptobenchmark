@@ -12,7 +12,7 @@ FACADE = textwrap.dedent("""
     phases.sys = types.SimpleNamespace(executable=str(folder / "guide"))
     index = types.SimpleNamespace(llm_config=folder / "l.yaml", crypto_config=folder / "c.yaml", harness_config=None, run_id=None,
                                   results=folder / "results", on_existing="resume")
-    phases.run_phases(index, {}, root=folder, echo=print)
+    phases.run_phases(index, {}, root=folder)
 """)
 GUIDE = "#!/bin/sh\necho $$ > \"$(dirname \"$0\")/child.pid\"\nexec sleep 60\n"
 

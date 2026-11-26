@@ -3,15 +3,15 @@ code fires, through the row's resolver (unset: the default; bad: one warning, th
 one warning, ignored."""
 from __future__ import annotations
 
-import logging
 
 from ..inputs.table import STOP_ROWS
 from cryptobench.shared.errors import policy
 from cryptobench.shared.errors.glossary import Code
 from . import current
 from .load import Loaded
+from cryptobench.shared.log.crypto_log import process_log
+from cryptobench.shared.log.levels import CRYPTO_WARN
 
-LOG = logging.getLogger(__name__)
 
 
 def read_stop(code: Code) -> str | None:
@@ -31,8 +31,8 @@ def _fixed(loaded: Loaded, code: Code) -> None:
     if value is None or (key, "fixed") in loaded.chosen:
         return
     loaded.chosen[key, "fixed"] = value
-    LOG.warning(f"stop_fixed: {key} {value}, {code.code} is fixed ({code.why}); ignored (file {loaded.file})",
-                extra={"code": "stop_fixed", "input": key, "source": f"file {loaded.file}"})
+    process_log.crypto_log(CRYPTO_WARN, "stop_fixed", f"{key} {value}, {code.code} is fixed ({code.why}); ignored (file {loaded.file})",
+                           data={"input": key, "source": f"file {loaded.file}"})
 
 
 def install_stops(loaded: Loaded) -> None:

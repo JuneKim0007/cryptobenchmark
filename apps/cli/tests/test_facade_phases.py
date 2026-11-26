@@ -1,5 +1,7 @@
 """The phases over perf-repair's fake pipeline: real guide children with the dry-run gateway, no JVM, no phone, no model."""
+import contextlib
 import json
+import logging
 import os
 import pathlib
 import subprocess
@@ -9,6 +11,7 @@ import pytest
 import yaml
 
 from cryptobench.shared import paths
+from cryptobench.shared.log.emit import LINE_ATTR, LOGGER
 from facade import phases
 
 ROOT = paths.code_root()
@@ -29,9 +32,21 @@ def index(tmp_path):
     return read_index(tmp_path / "s.yaml")
 
 
+@contextlib.contextmanager
 def lines_of():
+    """The facade's log lines as the terminal shows them, without their level label."""
     found = []
-    return found, found.append
+
+    class Lines(logging.Handler):
+        def emit(self, record):
+            if getattr(record, LINE_ATTR, False):
+                found.append(record.getMessage())
+    handler = Lines()
+    LOGGER.addHandler(handler)
+    try:
+        yield found
+    finally:
+        LOGGER.removeHandler(handler)
 
 
 def runs(index):
@@ -56,8 +71,8 @@ def test_both_phases_run_the_benchmark_once_and_the_second_on_the_first_ones_fol
     decoy.parent.mkdir(parents=True)
     decoy.write_text("schemaVersion: 1\nselection: {testSet: nope.yaml}\n")
     monkeypatch.setenv("HOME", str(decoy.parents[2]))
-    found, echo = lines_of()
-    code = phases.run_phases(index, {"tree": [{"key": "settings"}]}, root=FAKE_ROOT, echo=echo)
+    with lines_of() as found:
+        code = phases.run_phases(index, {"tree": [{"key": "settings"}]}, root=FAKE_ROOT)
     device = index.results / DEVICE
     # every pipeline call names crypto.config or a file the guide derived from it inside the device folder
     configs = [pathlib.Path(line.split()[1]) for line in runs(index)]
@@ -89,8 +104,8 @@ def test_the_first_phase_alone_calls_no_model_and_measures_once(index):
 
 def test_a_first_phase_failure_stops_the_second(index, monkeypatch):
     monkeypatch.setenv("FAKE_INTERRUPT", "1")
-    found, echo = lines_of()
-    code = phases.run_phases(index, {}, root=FAKE_ROOT, echo=echo)
+    with lines_of() as found:
+        code = phases.run_phases(index, {}, root=FAKE_ROOT)
     assert code == 1 and found[0].startswith("facade crypto: crypto_failed: ") and "exit=1" in found[0]
     assert found[1:] == ["facade guided: guided_not_run: the crypto phase failed"]
 

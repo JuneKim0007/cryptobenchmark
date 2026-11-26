@@ -1,7 +1,6 @@
 """Finds perfrepair.yaml and resolves each value by its layer (docs/settings.md), recording its source."""
 from __future__ import annotations
 
-import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Mapping
@@ -12,8 +11,9 @@ from cryptobench.shared.document.document import read_yaml
 from ..inputs.resolve import CLI, Candidate, choose
 from ..inputs.table import ROLE_KEYS, Layer, RoleRow, Row
 from .settings import ConfigError, Settings, parse
+from cryptobench.shared.log.crypto_log import process_log
+from cryptobench.shared.log.levels import CRYPTO_DEBUG, CRYPTO_INFO
 
-LOG = logging.getLogger(__name__)
 DEFAULT_FILE = paths.repo().perfrepair_settings
 CONFIG_ENV = "PERFREPAIR_CONFIG"
 GATEWAY_ENV = {"gateway": "PERFREPAIR_AGENT", "auth": "PERFREPAIR_AUTH", "model": "PERFREPAIR_MODEL", "effort": "PERFREPAIR_EFFORT"}
@@ -43,7 +43,7 @@ class Loaded:
         value, source = (picked.value, picked.source) if picked else (None, "default")
         # shown: what a file or the environment chose; the rest stays in the log
         quiet = source == CLI or source.startswith("default")
-        LOG.log(logging.DEBUG if quiet else logging.INFO, "setting %s: %s (%s)", key, value, source)
+        process_log.crypto_log(CRYPTO_DEBUG if quiet else CRYPTO_INFO, None, f"setting {key}: {value} ({source})")
         self.sources[key] = source
         self.chosen[key, cli] = value
         return value

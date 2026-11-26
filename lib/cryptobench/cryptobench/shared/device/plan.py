@@ -51,7 +51,7 @@ def suppress_arguments(suppress):
 def warn_suppressed(options):
     """Once per run, before its push and the push's retries."""
     if options.suppress_errors:
-        warn(f"suppressErrors {options.suppress_errors}: these numbers are not comparable to an unsuppressed run")
+        warn(f"errors_suppressed: suppressErrors {options.suppress_errors}: these numbers are not comparable to an unsuppressed run")
 
 
 def push(device, plan, energy=None):

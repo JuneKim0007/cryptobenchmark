@@ -19,6 +19,6 @@ def test_an_invalid_inherited_level_is_refused(tmp_path):
                                                                           "notice, warn, error")
 
 
-def test_quiet_leaves_the_check_outcome_on_stdout(tmp_path):
+def test_quiet_keeps_a_failed_check_s_outcome_on_stderr(tmp_path):
     done = facade("--settings", str(tmp_path / "absent.yaml"), "--check", "-q")
-    assert done.returncode == 1 and done.stdout.splitlines()[-1].startswith("facade check: ")
+    assert done.returncode == 1 and done.stdout == "" and done.stderr.splitlines()[-1].startswith("error: facade check: ")

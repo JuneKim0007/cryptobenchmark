@@ -131,3 +131,9 @@ def guide_ends(events):
     """Each guide step the events end: (step, outcome, code), the code a stop's."""
     return [(e.step, e.outcome, e.data.get("code") or (e.detail or "").split(":")[0] if e.outcome == "stop" else None)
             for e in events if e.stage == "guide" and e.event == "end"]
+
+
+def record_data(record) -> dict:
+    """A crypto_log record's data: its code, input and source."""
+    from cryptobench.shared.log.emit import EVENT_ATTR
+    return getattr(record, EVENT_ATTR)["data"]

@@ -19,6 +19,7 @@ from perfrepair.repair.dossier import dossier
 from perfrepair.screen.catalog import CatalogMismatch, ai_review, load_catalog, screening_catalog
 from perfrepair.validation.__main__ import main as validation_main
 from helpers import TIMING, with_results
+from helpers import record_data
 
 F = Path(__file__).parent / "fixtures" / "results" / "test-api36-00000000" / "manifest.yaml"
 DEMO = Path(__file__).parent / "fixtures" / "app_results" / "demo"
@@ -33,7 +34,7 @@ def settings(tmp_path, text):
 def test_no_perfrepair_yaml_is_the_packaged_catalog_logged_in_one_line(caplog):
     caplog.set_level(logging.INFO, "perfrepair")
     catalog = screening_catalog(None)
-    assert [r.code for r in caplog.records] == ["default"]
+    assert [record_data(r)["code"] for r in caplog.records] == ["default"]
     assert catalog.path == SCREENING and catalog.identity() == {
         "source": "packaged", "sha256": hashlib.sha256(SCREENING.read_bytes()).hexdigest()}
     assert screening_catalog(load(None, {}, {})).path == SCREENING

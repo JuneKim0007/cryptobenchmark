@@ -9,6 +9,7 @@ import tempfile
 from dataclasses import dataclass
 
 from cryptobench.shared import paths
+from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.shared.stop.child import PIPELINE_GRACE_SECONDS
 from perfrepair.child.deadline import Deadline
 from perfrepair.run_dir.run_record import RESUME
@@ -64,7 +65,12 @@ def _why(outcome):
     return f"{outcome.stop or 'no_code'} exit={outcome.code}"
 
 
-def run_phases(index, tree_document, root=None, echo=print):
+def said(phase, code, detail, level=None):
+    """A facade line, `facade <phase>: <code>: <detail>`, at its code's level unless a level is given."""
+    process_log.derive(process=f"facade {phase}").crypto_log(level, code, detail)
+
+
+def run_phases(index, tree_document, root=None):
     """The worst exit of the phases that ran."""
     root = paths.code_root() if root is None else root
     with tempfile.TemporaryDirectory(prefix="facade-") as folder:
@@ -73,10 +79,13 @@ def run_phases(index, tree_document, root=None, echo=print):
         settings_file.write_text(json.dumps(tree_document))
         crypto = _guide(index, crypto_flags(index), settings_file, folder / "crypto.json", root)
         if crypto.code != 0 or not crypto.device or not crypto.run:
-            echo(f"facade crypto: crypto_failed: {_why(crypto)}")
-            echo("facade guided: guided_not_run: the crypto phase failed")
+            said("crypto", "crypto_failed", _why(crypto))
+            said("guided", "guided_not_run", "the crypto phase failed")
             return crypto.code or 1
-        echo(f"facade crypto: crypto_ok: device {crypto.device}, run {crypto.run}")
+        said("crypto", "crypto_ok", f"device {crypto.device}, run {crypto.run}")
         guided = _guide(index, guided_flags(crypto), settings_file, folder / "guided.json", root)
-        echo("facade guided: guided_ok" if guided.code == 0 else f"facade guided: guided_stopped: {_why(guided)}")
+        if guided.code == 0:
+            said("guided", "guided_ok", "")
+        else:
+            said("guided", "guided_stopped", _why(guided))
         return guided.code

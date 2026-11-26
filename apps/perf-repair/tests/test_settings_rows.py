@@ -11,6 +11,7 @@ from perfrepair.inputs import table
 from perfrepair.inputs.check import check_positive
 from perfrepair.inputs.resolve import Candidate, InputError, OnInvalid, choose
 from perfrepair.inputs.table import ROWS, RoleRow
+from helpers import record_data
 
 
 ROLES = [r for r in ROWS if isinstance(r, RoleRow)]
@@ -41,7 +42,7 @@ def picked(on_invalid, value, source="file c.yaml"):
 def test_use_default_warns_in_one_line_and_takes_the_default(caplog):
     assert picked(OnInvalid.USE_DEFAULT, "abc").value == 3
     [record] = caplog.records
-    assert record.levelno == logging.WARNING and record.code == "invalid" and record.source == "file c.yaml"
+    assert record.levelno == logging.WARNING and record_data(record)["code"] == "invalid" and record_data(record)["source"] == "file c.yaml"
 
 
 def test_use_default_without_a_default_ignores_the_value(caplog):

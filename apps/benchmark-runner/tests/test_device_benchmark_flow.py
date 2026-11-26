@@ -443,7 +443,7 @@ def test_suppressed_errors_are_warned_once_though_the_plan_push_is_retried(tmp_p
     measured(tmp_path, monkeypatch, {}, phone=phone)
     out = capsys.readouterr().out.splitlines()
     assert lost and [line for line in steps(phone) if line.startswith("adb push")] == ["adb push effective.yaml guide.yaml probe_1.yaml trial_1.yaml"]
-    assert [line for line in out if "suppressErrors" in line] == ["warning: suppressErrors EMULATOR: these numbers are not comparable to an unsuppressed run"]
+    assert [line for line in out if "suppressErrors" in line] == ["warning: errors_suppressed: suppressErrors EMULATOR: these numbers are not comparable to an unsuppressed run"]
 
 
 def test_the_cool_down_sleeps_between_cases_never_before_the_first(tmp_path, monkeypatch):

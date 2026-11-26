@@ -7,6 +7,7 @@ from perfrepair.inputs.resolve import Candidate, InputError, Need, resolve
 from perfrepair.inputs.table import Row
 from perfrepair.log import attach
 from cryptobench.shared.log.tty import TTY
+from helpers import record_data
 
 
 def read(path):
@@ -37,7 +38,7 @@ def test_unset_values_fall_through_and_a_found_default_is_logged_once(tmp_path, 
                         Candidate(tmp_path / "b", "packaged x", explicit=False, note="(no settings)")], read, Need.DEFAULT)
     assert (got.value, got.source) == ("B", "packaged x")
     [r] = caplog.records
-    assert (r.code, r.input, r.source) == ("default", "x", "packaged x")
+    assert tuple(record_data(r)[k] for k in ("code", "input", "source")) == ("default", "x", "packaged x")
 
 
 def test_an_unset_default_that_fails_falls_through_to_the_next(tmp_path):
@@ -57,7 +58,7 @@ def test_nothing_found_for_an_optional_input_is_the_null_value_and_logged(caplog
     caplog.set_level(logging.INFO, "perfrepair")
     got = resolve("x", [Candidate(None, "cli")], read, Need.OPTIONAL)
     assert (got.value, got.source) == (None, "none")
-    assert [r.code for r in caplog.records] == ["not_found"]
+    assert [record_data(r)["code"] for r in caplog.records] == ["not_found"]
 
 
 def test_a_policy_appends_its_packaged_default(tmp_path, caplog):
@@ -65,7 +66,7 @@ def test_a_policy_appends_its_packaged_default(tmp_path, caplog):
     caplog.set_level(logging.INFO, "perfrepair")
     policy = Row("y", need=Need.DEFAULT, packaged=tmp_path / "p", label="packaged y")
     assert policy.resolve([Candidate(None, "file")], read, note="(unset)").value == "P"
-    assert [r.code for r in caplog.records] == ["default"]
+    assert [record_data(r)["code"] for r in caplog.records] == ["default"]
 
 
 def test_the_tty_is_attached_once_and_follows_a_replaced_stream(capsys):

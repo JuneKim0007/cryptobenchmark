@@ -10,10 +10,10 @@ from cryptobench.shared import paths
 from cryptobench.shared.device import timeouts
 from facade import tree
 from facade.check import check
-from facade.phases import run_phases
+from facade.phases import run_phases, said
 from facade.tree import CATALOG
 from cryptobench.shared.errors.line import one_line
-from cryptobench.shared.log.crypto_log import process_log
+from cryptobench.shared.log.crypto_log import coded_parts, process_log
 from cryptobench.shared.log.flags import LogParser
 from cryptobench.shared.log.levels import CRYPTO_ERROR
 from cryptobench.shared.stop.child import stop_like_ctrl_c
@@ -25,12 +25,13 @@ def _report(checked):
         files = sum(n.kind != CATALOG for n in checked.nodes)
         catalogs = len(checked.nodes) - files
         print("\n".join(tree.lines(checked.nodes)))
-        print(f"facade check: check_ok: {files} nodes, {catalogs} catalogs")
+        said("check", "check_ok", f"{files} nodes, {catalogs} catalogs")
         return 0
     for problem in checked.problems[1:]:
-        print(f"check: {one_line(problem)}")
+        process_log.derive(process="check").crypto_log(CRYPTO_ERROR, *coded_parts(one_line(problem)))
     more = f" (and {len(checked.problems) - 1} more above)" if len(checked.problems) > 1 else ""
-    print(f"facade check: {one_line(checked.problems[0])}{more}")
+    code, detail = coded_parts(one_line(checked.problems[0]))
+    said("check", code, f"{detail}{more}", CRYPTO_ERROR)
     return 1
 
 
@@ -48,8 +49,8 @@ def main():
     if options.check:
         return code
     if code != 0:
-        print("facade crypto: crypto_not_run: the check failed")
-        print("facade guided: guided_not_run: the check failed")
+        said("crypto", "crypto_not_run", "the check failed")
+        said("guided", "guided_not_run", "the check failed")
         return code
     return run_phases(checked.index, tree.document(checked.nodes))
 
@@ -58,5 +59,6 @@ if __name__ == "__main__":
     try:
         sys.exit(main())
     except (OSError, timeouts.StepTimeout) as error:
-        process_log.derive(process="facade").crypto_log(CRYPTO_ERROR, None, one_line(error))
+        code, detail = coded_parts(one_line(error))
+        process_log.derive(process="facade").crypto_log(None, code or "facade_failed", detail)
         sys.exit(1)

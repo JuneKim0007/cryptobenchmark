@@ -1,11 +1,14 @@
 """The benchmark gate on the recorded results and the fake pipeline: one gap class per test, the setup fingerprint, the
 delta's merge and anchors; a real device run is not exercised here."""
+import contextlib
 import json
+import logging
 from pathlib import Path
 
 import pytest
 import yaml
 from helpers import TIMING, with_results
+from cryptobench.shared.log.emit import LINE_ATTR, LOGGER
 from cryptobench.shared.paths import RunTree
 from cryptobench.shared.paths import MANIFEST
 from perfrepair import run_dir as rd
@@ -226,9 +229,25 @@ def test_an_override_reaching_a_case_differs(device):
     assert any("resolvedParameters" in line for line in differing(stored["g_fast"], case_setups(device)["g_fast"]))
 
 
+@contextlib.contextmanager
+def logged_into(lines):
+    """The gate's coded log lines, as the terminal shows them without their level label, beside its echo lines."""
+    class Lines(logging.Handler):
+        def emit(self, record):
+            if getattr(record, LINE_ATTR, False):
+                lines.append(record.getMessage())
+    handler = Lines()
+    LOGGER.addHandler(handler)
+    try:
+        yield
+    finally:
+        LOGGER.removeHandler(handler)
+
+
 def gate(folder, *items, policy=None, perf=TIMING):
     lines, policy = [], policy or GatePolicy()
-    return benchmark_gate(folder, "used", used(*items), perf, policy, True, lines.append, F / "device"), lines
+    with logged_into(lines):
+        return benchmark_gate(folder, "used", used(*items), perf, policy, True, lines.append, F / "device"), lines
 
 
 def test_a_lost_case_is_measured_once_merged_and_the_benchmark_keeps_its_rows(device, monkeypatch):

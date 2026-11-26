@@ -1,7 +1,6 @@
 """Reads perfrepair.yaml: refuses a secret anywhere, warns about keys no row knows, holds the raw values for the rows."""
 from __future__ import annotations
 
-import logging
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
@@ -10,8 +9,9 @@ from typing import Any
 from ..inputs.resolve import OnInvalid, unknown_key
 from cryptobench.shared.errors.input_error import InputError
 from ..inputs.table import known_tree
+from cryptobench.shared.log.crypto_log import process_log
+from cryptobench.shared.log.levels import CRYPTO_WARN
 
-LOG = logging.getLogger(__name__)
 SECRET_KEY = re.compile(r"api[_-]?key|token|secret|password", re.I)
 SECRET_VALUE = re.compile(r"^sk-ant-")
 USE = "use"
@@ -80,7 +80,7 @@ def _not_a_section(raw: Any, node: Mapping, path: str, origin: str) -> None:
     where = path or "<root>"
     if _holds_error_row(node):
         raise ConfigError(f"invalid: {where} {raw}, a mapping")
-    LOG.warning(f"invalid: {where} {raw}, a mapping; ignored ({origin})")
+    process_log.crypto_log(CRYPTO_WARN, "invalid", f"{where} {raw}, a mapping; ignored ({origin})")
 
 
 def _read_section(raw: Any, node: Mapping, path: str, origin: str, on_unknown: Callable = unknown_key) -> None:

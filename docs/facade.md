@@ -65,6 +65,7 @@ Runs first on every facade run; `--check` stops after it. No app build, no devic
 | guided | `guide --device-results <folder> --run-id <id> --on-existing resume` | grouping, each app; no benchmark | `facade guided: guided_ok`, `guided_stopped: <code> exit=<n>`, `guided_not_run` |
 
 - A failed phase stops the next; the exit code is the worst.
+- Each line is a log record at its code's level ([log.md](log.md)): `crypto_failed`, `guided_stopped` and a failed check are errors on stderr, the rest on stdout; an exception the facade does not survive is `error: facade: <code or facade_failed>: <detail>`.
 - Every child gets `--perfrepair-config` and `--config`, `PERFREPAIR_CONFIG` set to `llm.config`, `CRYPTOBENCH_CONFIG` unset and `CRYPTOBENCH_ROOT` set to this repository; the home folder's `global.yaml` and the package's default `perfrepair.yaml` are not read.
 - `PERFREPAIR_AGENT` and the other gateway variables keep their layer ([settings.md](../apps/perf-repair/docs/settings.md)).
 - Lower-level commands: `apps/benchmark-runner/pipeline.py` ([run.md](run.md)), `python3 -m perfrepair guide` ([replacement.md](../apps/perf-repair/docs/replacement.md)).

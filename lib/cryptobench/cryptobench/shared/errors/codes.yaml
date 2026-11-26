@@ -1076,8 +1076,10 @@ codes:
   energy_kinds_differ: {kind: error}
   energy_not_joined: {kind: notice}
   energy_sources_differ: {kind: error}
+  errors_suppressed: {kind: notice}
   exclude_matches_nothing: {kind: notice}
   extension_function: {kind: outcome}
+  facade_failed: {kind: error}
   facts_unknown: {kind: error}
   file_missing: {kind: outcome}
   files_differ: {kind: notice}
@@ -1132,6 +1134,7 @@ codes:
   suppress_errors_by_kind: {kind: notice}
   target_conflict: {kind: error}
   temperature_discarded: {kind: notice}
+  unchecked: {kind: notice}
   unstable_id: {kind: notice}
   library_outside_checkout: {kind: error, default: stop}
   log_level_invalid: {kind: error}
@@ -1293,6 +1296,7 @@ codes:
   same_output: {kind: outcome}
   scopes_conflict: {kind: error}
   secure_path_unavailable: {kind: notice}
+  setup_drift: {kind: notice}
   setup_refused: {kind: outcome}
   shadowed_setting: {kind: notice}
   short_window: {kind: notice}
