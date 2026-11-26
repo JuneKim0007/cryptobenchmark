@@ -940,8 +940,8 @@ codes:
       exit: 1
       next: "name a run log summary lists"
       why: "the input is unusable"
-  # E11: perf-repair settings: warn; facade index: exit 1 (facade/index.py); Kotlin: a key class the peer cannot map (PeerKey.kt)
-  unknown_key:
+  # E11: perf-repair settings: the key is ignored and the run goes on (inputs/resolve.py)
+  unknown_key_ignored:
     kind: warning
     default: warn
     stops:
@@ -1333,6 +1333,8 @@ codes:
   uncovered: {kind: error}
   unequal_samples: {kind: error}
   unknown_compare: {kind: outcome}
+  # facade index: exit 1 (facade/index.py); perf-repair settings tree; Kotlin: a key class the peer cannot map (PeerKey.kt)
+  unknown_key: {kind: error}
   unknown_key_material: {kind: outcome}
   unknown_keys: {kind: error}
   unknown_parameters: {kind: outcome}

@@ -136,7 +136,7 @@ Exit: what `failure.py` returns for the code; argparse refusals exit 2 before an
 | `review_verdict` | `stop` | fixed: the input is unusable | 1 | fill the verdict column with one of the listed values |
 | `run_context` | `stop` | fixed: the input is unusable | 1 | report it |
 | `run_unknown` | `stop` | fixed: the input is unusable | 1 | name a run log summary lists |
-| `unknown_key` | `warn` | fixed: a notice; nothing to choose | 1 | remove the key, or fix its spelling |
+| `unknown_key_ignored` | `warn` | fixed: a notice; nothing to choose | 1 | remove the key, or fix its spelling |
 | `alias_conflict` | `warn` | fixed: a notice; nothing to choose | 1 | nothing; a catalogued name keeps the catalog's function, any other is asked; settle the alias in name-index.yaml |
 | `perf_mode_extra` | `warn` | fixed: a notice; nothing to choose | 1 | drop the measurement from the run config to save device time |
 | `append_repaired` | `warn` | fixed: a notice; nothing to choose | 1 | nothing; the partial line stays and readers skip it |

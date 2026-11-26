@@ -15,7 +15,7 @@ from facade.tree import CATALOG
 from cryptobench.shared.errors.line import one_line
 from cryptobench.shared.log.crypto_log import coded_parts, process_log
 from cryptobench.shared.log.flags import LogParser
-from cryptobench.shared.log.levels import known_level
+from cryptobench.shared.log.levels import CRYPTO_ERROR, known_level
 from cryptobench.shared.stop.child import stop_like_ctrl_c
 
 
@@ -34,10 +34,11 @@ def _report(checked):
         said("check", "check_ok", f"{files} nodes, {catalogs} catalogs")
         return 0
     for problem in checked.problems[1:]:
-        process_log.derive(process="check").crypto_log(None, *problem_parts(problem))
+        process_log.derive(process="check").crypto_log(CRYPTO_ERROR, *problem_parts(problem))
     more = f" (and {len(checked.problems) - 1} more above)" if len(checked.problems) > 1 else ""
     code, detail = problem_parts(checked.problems[0])
-    said("check", code, f"{detail}{more}")
+    # a failed check is a failure line whatever its code
+    said("check", code, f"{detail}{more}", CRYPTO_ERROR)
     return 1
 
 

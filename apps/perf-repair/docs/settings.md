@@ -100,7 +100,7 @@
 | `several_device_results`, `device_not_in_results`, `no_device_results`, `not_device_results` | `--results-root` does not name one device: [artifacts.md](artifacts.md#folders) |
 | `placement: <key> is no perfrepair.yaml key; set <place>` | `paths.results`, `device.benchmark.config`, `apps.benchmarkConfig`, `run.id` or `run.onExisting` has a value: exit 2 on every command |
 
-- A key no row knows is one warning, `unknown_key: <key>, known [...] (<file>)`; a block's key is checked at spawn.
+- A key no row knows is one warning, `unknown_key_ignored: <key>, known [...] (<file>)`; a block's key is checked at spawn.
 - `secret_key`, `invalid_yaml` and a named file that is missing exit 2 through the command's argument parser, the first two ending with ` (<file>)`.
 - A gateway's block is checked at spawn, against that gateway's settings class, every block on each spawn; errors at spawn print one `error: ...` line and exit 1 before the command does any work.
 - Each error and warning from a resolved value names the role's key and ends with the value's source: `invalid: device.grouping.assign.effort hgh, one of [...]; using the default low (env PERFREPAIR_EFFORT)`.

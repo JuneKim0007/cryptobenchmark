@@ -51,7 +51,7 @@ def _log(name: str, code: str, source: str, text: str) -> None:
 
 
 def unknown_key(where: str, known: Iterable[Any], origin: str) -> None:
-    process_log.crypto_log(None, "unknown_key", f"{where}, known {list(known)} ({origin})", data={"input": where, "source": origin})
+    process_log.crypto_log(None, "unknown_key_ignored", f"{where}, known {list(known)} ({origin})", data={"input": where, "source": origin})
 
 
 def _bad_value(name: str, c: Candidate, expected: str, candidates: list[Candidate], on_invalid: OnInvalid) -> Candidate | None:

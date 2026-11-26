@@ -23,7 +23,7 @@ def test_empty_file_and_null_values_are_unset():
 def test_an_unknown_key_is_one_warning_naming_the_known_keys(document, key, caplog):
     parse(document, "c.yaml")
     [line] = warnings(caplog)
-    assert line.startswith(f"unknown_key: {key}, known ")
+    assert line.startswith(f"unknown_key_ignored: {key}, known ")
 
 
 def test_a_section_that_is_not_a_mapping_warns_when_nothing_unsafe_sits_in_it(caplog):
@@ -73,7 +73,7 @@ def test_a_moved_key_with_a_value_names_its_new_place(document, key, place):
 
 def test_a_moved_key_left_empty_sets_nothing_and_is_one_warning(caplog):
     parse({"paths": {"results": None}}, "c.yaml")
-    assert [w.split(",")[0] for w in warnings(caplog)] == ["unknown_key: paths.results"]
+    assert [w.split(",")[0] for w in warnings(caplog)] == ["unknown_key_ignored: paths.results"]
 
 
 def test_unknown_keys_lists_what_parse_warns_about():
