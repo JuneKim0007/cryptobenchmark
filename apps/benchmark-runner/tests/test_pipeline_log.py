@@ -1,5 +1,6 @@
 """pipeline.py's log: a run's records reach crypto.log and events.jsonl beside its manifest, its failure line among them; the tty level is a flag."""
 import json
+import pathlib
 import logging
 import re
 import os
@@ -16,7 +17,7 @@ from cryptobench.shared.log.emit import LOGGER
 from cryptobench.shared.log.flags import LEVEL_ENV
 from cryptobench.shared.log.tty import TTY
 from cryptobench.shared.log.warn import warn
-from cryptobench.shared.paths import CRYPTO_LOG, LOG_CRYPTO, RunTree
+from cryptobench.shared.paths import UNIT_CRYPTO_LOG, KEPT_CRYPTO_LOG, RunTree
 from cryptobench.shared.results import layout
 
 PIPELINE = Path(pipeline.__file__)
@@ -44,7 +45,7 @@ def test_a_failed_run_logs_its_warning_and_its_error_line_beside_its_folder(tmp_
     with pytest.raises(SystemExit):
         pipeline.logged()
     assert capsys.readouterr() == (f"warning: plan_not_pulled: adb lost\nresults:   {tmp_path}\n", "error: refused_plan: metrics [ALLOCATION]\n")
-    lines = [line.split(" ", 1)[1] for line in (tmp_path / CRYPTO_LOG).read_text().splitlines()]
+    lines = [line.split(" ", 1)[1] for line in (tmp_path / UNIT_CRYPTO_LOG).read_text().splitlines()]
     assert re.fullmatch(r"\[info\] run \S+ started: .+", lines[0]) and lines[1:3] == ["[warn] plan_not_pulled: adb lost",
                                                                                             "[error] refused_plan: metrics [ALLOCATION]"]
     assert re.fullmatch(r"\[info\] run \S+ ended: failed in \d+\.\ds", lines[3]) and len(lines) == 4
@@ -53,7 +54,7 @@ def test_a_failed_run_logs_its_warning_and_its_error_line_beside_its_folder(tmp_
 
 
 def test_a_run_whose_parent_names_its_run_joins_it(tmp_path, monkeypatch, restored):
-    monkeypatch.setenv(log_attach.RUN_ENV, "20260101T000000Z-abcdef")
+    monkeypatch.setenv(log_attach.RUN_ENV, f"20260101T000000Z-abcdef {os.getppid()} ")
     monkeypatch.setattr(pipeline, "main", lambda: layout.announce(tmp_path) or warn("plan_not_pulled: adb lost"))
     pipeline.logged()
     events = [json.loads(line) for line in RunTree(tmp_path).log.events.read_text().splitlines()]
@@ -86,30 +87,44 @@ def test_a_session_s_debug_lines_reach_its_run_log(tmp_path, monkeypatch, restor
 
     monkeypatch.setattr(pipeline, "main", main)
     pipeline.logged()
-    lines = [line.split(" ", 1)[1] for line in (tmp_path / CRYPTO_LOG).read_text().splitlines()]
+    lines = [line.split(" ", 1)[1] for line in (tmp_path / UNIT_CRYPTO_LOG).read_text().splitlines()]
     assert "[debug] host tier1: start: pipeline.py --bench" in lines and "[debug] host tier1: finished: results/dev-host/tier1" in lines
 
 
 def test_a_rerun_moves_the_earlier_crypto_log_aside_with_its_unit(tmp_path, restored):
     (tmp_path / "manifest.yaml").write_text("schemaVersion: 1\n")
-    (tmp_path / CRYPTO_LOG).write_text("earlier run\n")
+    (tmp_path / UNIT_CRYPTO_LOG).write_text("earlier run\n")
     stage = tmp_path.parent / f"{tmp_path.name}-stage"
     (stage / "configuration").mkdir(parents=True)
     layout.publish(stage, tmp_path, "overwrite")
     [aside] = (tmp_path / "superseded").iterdir()
-    assert (aside / CRYPTO_LOG).read_text() == "earlier run\n" and not (tmp_path / CRYPTO_LOG).exists()
+    assert (aside / UNIT_CRYPTO_LOG).read_text() == "earlier run\n" and not (tmp_path / UNIT_CRYPTO_LOG).exists()
 
 
-def test_a_joined_child_writes_the_kept_log_and_a_standalone_run_the_unit_s(tmp_path, monkeypatch, restored):
-    joined, alone = tmp_path / "device", tmp_path / "unit"
-    for folder in (joined, alone):
-        folder.mkdir()
-    monkeypatch.setattr(pipeline, "main", lambda: layout.announce(joined) or warn("plan_not_pulled: adb lost"))
-    monkeypatch.setenv(log_attach.RUN_ENV, "20261126T100000Z-bbbbbb")
-    pipeline.logged()
-    assert not (joined / CRYPTO_LOG).exists()
-    assert (joined / LOG_CRYPTO).read_text().splitlines()[-1].endswith("[warn] plan_not_pulled: adb lost")
-    monkeypatch.delenv(log_attach.RUN_ENV)
-    monkeypatch.setattr(pipeline, "main", lambda: layout.announce(alone) or warn("plan_not_pulled: adb lost"))
-    pipeline.logged()
-    assert not (alone / LOG_CRYPTO).exists() and " started: " in (alone / CRYPTO_LOG).read_text().splitlines()[0]
+CHILD = ("import sys, pathlib; from cryptobench.shared.log.attach import LIBRARY_ROOT, attach, bind, command_run; "
+         "from cryptobench.shared.log.warn import warn; folder = pathlib.Path(sys.argv[1]); folder.mkdir(parents=True, exist_ok=True); "
+         "attach(LIBRARY_ROOT, ())\nwith command_run():\n    bind(folder); warn('plan_not_pulled: ' + folder.name)")
+
+
+def child(folder, env):
+    subprocess.run([sys.executable, "-c", CHILD, str(folder)], env={**os.environ, **env}, check=True, capture_output=True, text=True)
+
+
+@pytest.mark.parametrize("bound", ["delta/results/dev-x", "app/checked"])
+def test_a_joined_child_appends_to_its_parent_s_log_whatever_folder_it_binds(bound, tmp_path, restored):
+    device = tmp_path / "device"
+    device.mkdir()
+    log_attach.attach(log_attach.LIBRARY_ROOT, (), kept=True)
+    with log_attach.command_run():
+        log_attach.bind(device)
+        child(device / bound, log_attach.joining_env())
+    lines = (device / KEPT_CRYPTO_LOG).read_text().splitlines()
+    assert " started: " in lines[0] and lines[1].endswith(f"[warn] plan_not_pulled: {pathlib.Path(bound).name}") and " ended: " in lines[2]
+    assert not list((device / pathlib.Path(bound).parts[0]).rglob("crypto.log"))
+
+
+def test_a_stale_run_variable_is_ignored_and_the_child_writes_its_own_unit_log(tmp_path, restored):
+    child(tmp_path / "unit", {log_attach.RUN_ENV: f"20261126T100000Z-bbbbbb 1 {tmp_path / 'parent.log'}"})
+    lines = [line.split(" ", 1)[1] for line in (tmp_path / "unit" / UNIT_CRYPTO_LOG).read_text().splitlines()]
+    assert lines[0].startswith("[info] run ") and lines[1].startswith(f"[debug] {log_attach.RUN_ENV} '20261126T100000Z-bbbbbb 1 ")
+    assert lines[2] == "[warn] plan_not_pulled: unit" and not (tmp_path / "parent.log").exists()

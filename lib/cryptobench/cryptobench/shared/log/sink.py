@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Callable
 
 from cryptobench.shared.document.append import append_line
-from cryptobench.shared.paths import CRYPTO_LOG, EVENTS, RunTree
+from cryptobench.shared.paths import UNIT_CRYPTO_LOG, EVENTS, RunTree
 from .emit import EVENT_ATTR
 from .event import FINDING, LOG, Event
 from .levels import CRYPTO_ERROR, name_of
@@ -49,8 +49,8 @@ class EventSink(logging.Handler):
         self.run: str | None = None
         self.buffer: list[Event] = []
         self.dropped, self.failed = 0, False
-        # where the text log goes: crypto.log beside a unit's manifest, or log/crypto.log (attach decides per run)
-        self.text = CRYPTO_LOG
+        # the text log's file, relative to the folder or a joined parent's absolute path; None: none (attach decides per run)
+        self.text = UNIT_CRYPTO_LOG
 
     def open(self, run: str) -> None:
         self.folder, self.run, self.buffer, self.dropped, self.failed = None, run, [], 0, False
@@ -119,7 +119,7 @@ class EventSink(logging.Handler):
         event = dataclasses.replace(event, ref=self._relative(event.ref), data=data)
         # default=str: a value of a shape no writer planned is written as text, never lost with its event
         cut = [EVENTS] if self._append(RunTree(self.folder).log.events, json.dumps(event.to_json(), default=str)) else []
-        for name, view in ((self.text, text_line), *self.views):
+        for name, view in (((self.text, text_line),) if self.text else ()) + tuple(self.views):
             line = None if self.failed else view(event)
             if line is not None and self._append(self.folder / name, line):
                 cut.append(name)

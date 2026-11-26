@@ -14,7 +14,7 @@ from ...config.timeouts import pipeline_seconds
 from cryptobench.shared import paths
 from cryptobench.shared.errors.failures import BenchmarkRunError
 from cryptobench.shared.errors.input_error import InputError
-from cryptobench.shared.log.attach import RUN_ENV, run_id
+from cryptobench.shared.log.attach import joining_env, run_id
 from cryptobench.shared.log.flags import captured
 from cryptobench.shared.log.tty import relay
 from cryptobench.shared.log import stdout
@@ -131,7 +131,7 @@ def run_pipeline(config: Path | None, results: Path | None, stage: str = "config
     # line-buffered: each line is on disk as the child prints it, so a killed run keeps its transcript
     with open(log_path, "a", buffering=1) as log, subprocess.Popen(
             command, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1,
-            env=captured(child_env(PYTHONUNBUFFERED="1", **{RUN_ENV: run_id()})), start_new_session=True) as process, \
+            env=captured(child_env(PYTHONUNBUFFERED="1", **joining_env())), start_new_session=True) as process, \
             Deadline(process, seconds, PIPELINE_GRACE_SECONDS) as deadline:
         log.write(f"# {stage}" + (f" app {app}" if app else "") + "\n$ " + " ".join(command) + "\n")
         manifest = _stream(process, log, last, echo)

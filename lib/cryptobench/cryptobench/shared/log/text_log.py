@@ -2,7 +2,6 @@
 and end lines."""
 from __future__ import annotations
 
-from cryptobench.shared.paths import CRYPTO_LOG
 from .crypto_log import file_text, said_code
 from .event import BUG, ERROR, LOG, RUN_END, RUN_START, Event
 
@@ -19,6 +18,3 @@ def text_line(e: Event) -> str | None:
     if e.event not in (LOG, ERROR, BUG):
         return None
     return f"{e.ts} [{e.outcome}] {file_text(said_code(e.data.get('code'), e.detail), e.item, e.detail)}"
-
-
-

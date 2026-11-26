@@ -12,11 +12,18 @@ from .tty import set_tty_level
 LEVEL_ENV = "CRYPTOBENCH_LOG_LEVEL"
 
 
+class _Level(argparse.Action):
+    """--log-level or -q, each clearing the other: across a parser and its subcommand the last one given wins."""
+
+    def __call__(self, parser, namespace, value, option=None):
+        namespace.log_level, namespace.quiet = (None, True) if self.dest == "quiet" else (value, False)
+
+
 def add_log_flags(parser: argparse.ArgumentParser, unset=None) -> None:
     group = parser.add_mutually_exclusive_group()
-    group.add_argument("--log-level", choices=tuple(BY_NAME), default=unset,
+    group.add_argument("--log-level", choices=tuple(BY_NAME), default=unset, action=_Level,
                        help=f"the lowest level the terminal shows (default: {LEVEL_ENV}, else info); crypto.log keeps every level")
-    group.add_argument("-q", "--quiet", action="store_true", default=False if unset is None else unset,
+    group.add_argument("-q", "--quiet", nargs=0, default=False if unset is None else unset, action=_Level,
                        help="the terminal shows errors only: --log-level error")
 
 

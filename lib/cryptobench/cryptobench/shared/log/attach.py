@@ -10,15 +10,17 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-from cryptobench.shared.paths import BUG_LOG, CRYPTO_LOG, LOG_CRYPTO
+from cryptobench.shared.paths import BUG_LOG, UNIT_CRYPTO_LOG, KEPT_CRYPTO_LOG
 from .emit import LOGGER, elapsed_ms, emit
+from .crypto_log import process_log
 from .event import RUN_END, RUN_START
+from .levels import CRYPTO_DEBUG
 from .sink import EventSink, Views
 from .tty import TTY
 
 # the root a runner process attaches: the library's logger is below it
 LIBRARY_ROOT = "cryptobench"
-# a child that names this joins its parent's run: the parent's device folder may be the child's run folder
+# `<run id> <parent pid> <parent's text log>`: a child of that live parent joins its run and appends to its text log
 RUN_ENV = "CRYPTOBENCH_LOG_RUN"
 SINK = EventSink(())
 _root: str | None = None
@@ -57,16 +59,37 @@ def attach(root: str, views: Views, device_results: Path | None = None, *, kept:
     # a command another command calls in-process joins the caller's run
     global _opened, _joined
     if _depth == 0 and device_results is None:
-        _opened, parent = time.monotonic(), os.environ.get(RUN_ENV)
-        _joined = bool(parent)
-        SINK.open(parent or _run_id())
-        # one writer per file: a command that keeps its folder, or a child joined to one, writes log/crypto.log
-        SINK.text = LOG_CRYPTO if kept or _joined else CRYPTO_LOG
+        _opened, value = time.monotonic(), os.environ.get(RUN_ENV)
+        parent = _parent(value)
+        _joined = parent is not None
+        SINK.open(parent[0] if parent else _run_id())
+        # one writer per file: a joined child appends to its parent's text log, a command that keeps its folder writes log/crypto.log
+        SINK.text = parent[1] if parent else KEPT_CRYPTO_LOG if kept else UNIT_CRYPTO_LOG
         command = _command()
         if not _joined:
             emit("run", command, RUN_START, detail=" ".join([command, *sys.argv[1:]]))
+        if value and not parent:
+            process_log.crypto_log(CRYPTO_DEBUG, None, f"{RUN_ENV} {value!r} names no live parent of this process; a run of its own")
     if device_results is not None:
         SINK.bind(Path(device_results))
+
+
+def _parent(value: str | None) -> tuple[str, str | None] | None:
+    """(run id, text log path or None) from RUN_ENV when it names this process's parent and that parent is alive; else None."""
+    run, pid, path = ((value or "").split(" ", 2) + ["", "", ""])[:3]
+    if not run or not pid.isdigit() or int(pid) != os.getppid():
+        return None
+    try:
+        os.kill(int(pid), 0)
+    except OSError:
+        return None
+    return run, path or None
+
+
+def joining_env() -> dict[str, str]:
+    """RUN_ENV for a child that joins this run: its id, this pid and this run's text log once a folder is bound."""
+    text = SINK.path(SINK.text) if SINK.text else None
+    return {RUN_ENV: f"{run_id()} {os.getpid()} {text or ''}"}
 
 
 def bind(folder: Path) -> None:

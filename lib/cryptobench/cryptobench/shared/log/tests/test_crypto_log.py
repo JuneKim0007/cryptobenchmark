@@ -17,7 +17,7 @@ from cryptobench.shared.log.emit import LOGGER
 from cryptobench.shared.log.flags import LEVEL_ENV, add_log_flags, apply_log_flags
 from cryptobench.shared.log.levels import CRYPTO_DEBUG, CRYPTO_ERROR, CRYPTO_INFO, CRYPTO_NOTICE, CRYPTO_WARN, KIND_LEVELS, level_of
 from cryptobench.shared.log.tty import TTY, set_tty_level
-from cryptobench.shared.paths import CRYPTO_LOG
+from cryptobench.shared.paths import UNIT_CRYPTO_LOG
 
 ROOT = log_attach.LIBRARY_ROOT
 LINE = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z \[(debug|info|notice|warn|error)\] .+")
@@ -106,9 +106,9 @@ def test_run_log_holds_every_level_one_flushed_line_each_with_the_context(tmp_pa
         attach(ROOT, (), tmp_path)
         target = process_log.derive(target="pixel").derive(suite="tiny")
         target.crypto_log(CRYPTO_WARN, "plan_not_pulled", "adb lost")
-        assert (tmp_path / CRYPTO_LOG).read_text().splitlines()[-1].endswith("[warn] plan_not_pulled: pixel tiny: adb lost")
+        assert (tmp_path / UNIT_CRYPTO_LOG).read_text().splitlines()[-1].endswith("[warn] plan_not_pulled: pixel tiny: adb lost")
         logging.getLogger(f"{ROOT}.x").info("a plain record")
-    lines = (tmp_path / CRYPTO_LOG).read_text().splitlines()
+    lines = (tmp_path / UNIT_CRYPTO_LOG).read_text().splitlines()
     assert all(LINE.fullmatch(line) for line in lines)
     assert RUN.fullmatch(lines[0]) and RUN.fullmatch(lines[-1]) and lines[0].split()[3] == lines[-1].split()[3]
     assert [line.split(" ", 1)[1] for line in lines[1:-1]] == ["[debug] before the folder", "[warn] plan_not_pulled: pixel tiny: adb lost",
@@ -151,7 +151,7 @@ def test_every_level_reaches_the_files_under_each_production_root(root, tmp_path
             process_log.crypto_log(CRYPTO_INFO, None, "an info line")
     finally:
         logging.getLogger(root).handlers[:] = [h for h in logging.getLogger(root).handlers if h is not TTY and h is not log_attach.SINK]
-    lines = [line.split(" ", 1)[1] for line in (tmp_path / CRYPTO_LOG).read_text().splitlines()]
+    lines = [line.split(" ", 1)[1] for line in (tmp_path / UNIT_CRYPTO_LOG).read_text().splitlines()]
     assert [line for line in lines if not line.startswith("[info] run ")] == ["[debug] a debug line", "[debug] t: with context", "[info] an info line"]
     assert capsys.readouterr().out == "an info line\n"
 
@@ -163,6 +163,8 @@ def test_the_flags_work_before_and_after_a_subcommand(capsys):
     assert parser.parse_args(["-q", "summary"]).quiet and TTY.level == CRYPTO_ERROR
     assert parser.parse_args(["summary", "--log-level", "debug"]).log_level == "debug" and TTY.level == CRYPTO_DEBUG
     assert not parser.parse_args(["summary"]).quiet
+    assert parser.parse_args(["-q", "summary", "--log-level", "debug"]).log_level == "debug" and TTY.level == CRYPTO_DEBUG
+    assert parser.parse_args(["--log-level", "debug", "summary", "-q"]).quiet and TTY.level == CRYPTO_ERROR
 
 
 def test_a_captured_child_logs_every_level_and_its_parent_relays_at_its_own(capsys):
