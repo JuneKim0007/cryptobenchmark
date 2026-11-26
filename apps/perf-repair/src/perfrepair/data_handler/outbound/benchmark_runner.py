@@ -15,6 +15,8 @@ from cryptobench.shared import paths
 from cryptobench.shared.errors.failures import BenchmarkRunError
 from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared.log.attach import RUN_ENV, run_id
+from cryptobench.shared.log.flags import captured
+from cryptobench.shared.log.tty import relay
 from cryptobench.shared.log import stdout
 from cryptobench.shared.stop.child import PIPELINE_GRACE_SECONDS
 from cryptobench.shared.stop.terminate import terminate
@@ -112,7 +114,7 @@ def _stream(process: subprocess.Popen, log, tail: deque[str], echo: Callable[[st
 
 def run_pipeline(config: Path | None, results: Path | None, stage: str = "configure",
                  benchmark: Path | str | None = None, harness: Path | None = None,
-                 echo: Callable[[str], None] | None = print, tail: int = 40, extra: tuple[str, ...] = (),
+                 echo: Callable[[str], None] | None = relay, tail: int = 40, extra: tuple[str, ...] = (),
                  app: str | None = None, *, device: Path) -> Path:
     """results: the root, unused with harness, where pipeline.py picks checked/ itself; device: the folder whose log/
     keeps the transcript."""
@@ -129,7 +131,7 @@ def run_pipeline(config: Path | None, results: Path | None, stage: str = "config
     # line-buffered: each line is on disk as the child prints it, so a killed run keeps its transcript
     with open(log_path, "a", buffering=1) as log, subprocess.Popen(
             command, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1,
-            env=child_env(PYTHONUNBUFFERED="1", **{RUN_ENV: run_id()}), start_new_session=True) as process, \
+            env=captured(child_env(PYTHONUNBUFFERED="1", **{RUN_ENV: run_id()})), start_new_session=True) as process, \
             Deadline(process, seconds, PIPELINE_GRACE_SECONDS) as deadline:
         log.write(f"# {stage}" + (f" app {app}" if app else "") + "\n$ " + " ".join(command) + "\n")
         manifest = _stream(process, log, last, echo)

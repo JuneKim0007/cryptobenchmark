@@ -1,7 +1,6 @@
 """python3 -m perfrepair.validation.invariants <device folder> — every grouping and scoping invariant; exit 1 on a blocking one."""
 from __future__ import annotations
 
-import argparse
 import sys
 from pathlib import Path
 
@@ -9,10 +8,11 @@ from cryptobench.shared.document.json_dump import json_text
 from cryptobench.shared.document.write import write_text
 from ..finding import BLOCKING, blocking, counts
 from . import run_invariants
+from cryptobench.shared.log.flags import LogParser
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="python3 -m perfrepair.validation.invariants", description=__doc__.strip())
+    parser = LogParser(prog="python3 -m perfrepair.validation.invariants", description=__doc__.strip())
     parser.add_argument("device", type=Path, help="a device folder: grouping/ and one folder per app")
     parser.add_argument("--apps", type=Path, help="the folder holding the app trees, when app.json's root moved")
     parser.add_argument("--against", type=Path, help="another device folder: grouping stability between the two")

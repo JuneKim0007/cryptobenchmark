@@ -204,3 +204,17 @@ def test_a_host_in_a_phone_group_is_a_logged_notice_and_still_runs(session, caps
     line = "host_shares_group: order 0 has the host and 56301AAAA00001; they run one after another, the host last in this group and before any later group"
     assert f"notice: {line}" in capsys.readouterr().out and f"notice: {line}" in logged(session.folder, "notice:")
     assert [(r.target, r.state) for r in rows] == [("56301AAAA00001", "finished"), ("host", "finished")]
+
+
+def test_a_worker_that_fails_before_its_results_leaves_every_level_in_its_target_log(tmp_path, monkeypatch):
+    from cryptobench.pipeline.orchestrator.worker import Worker
+    from cryptobench.shared.log.flags import LEVEL_ENV
+    from cryptobench.shared.session.document import HOST
+    monkeypatch.setenv(LEVEL_ENV, "error")
+    code = ("from cryptobench.shared.log.flags import LogParser; from cryptobench.shared.log.crypto_log import process_log; "
+            "LogParser().parse_args([]); process_log.crypto_log(10, None, 'probing'); process_log.crypto_log(30, 'plan_not_pulled', 'x'); "
+            "raise SystemExit(1)")
+    worker = Worker([sys.executable, "-c", code], None, HOST, tmp_path / "host/tier1.log")
+    worker.start()
+    worker.process.wait()
+    assert worker.transcript() == ["debug: probing", "warning: plan_not_pulled: x"]

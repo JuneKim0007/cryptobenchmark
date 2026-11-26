@@ -33,13 +33,14 @@ from ..ai.parse.algorithm_classify.command import Reviewer
 from ..ai.parse.grouping_assign import command as assign_cmd
 from .report.checks import report
 from cryptobench.shared.stop.child import stop_like_ctrl_c
+from cryptobench.shared.log.flags import LogParser
 
 
 BUILD_MODEL_FLAGS = ("agent", "auth", "model", "effort", "prompts")
 
 
 def _parser() -> tuple[argparse.ArgumentParser, dict[str, argparse.ArgumentParser]]:
-    ap = argparse.ArgumentParser(prog="perfrepair.grouping", description=__doc__,
+    ap = LogParser(prog="perfrepair.grouping", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="step", required=True)
     b = sub.add_parser("build")

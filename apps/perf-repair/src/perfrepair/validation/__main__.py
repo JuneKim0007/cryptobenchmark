@@ -11,11 +11,12 @@ from ..config.load import Loaded
 from ..failure import reported
 from ..log import attach
 from ..screen.catalog import Catalog, screening_catalog
+from cryptobench.shared.log.flags import LogParser
 
 
 def main(argv: list[str] | None = None) -> int:
     attach()
-    parser = argparse.ArgumentParser(prog="python3 -m perfrepair.validation", description=__doc__.strip())
+    parser = LogParser(prog="python3 -m perfrepair.validation", description=__doc__.strip())
     add_device_results_arg(parser)
     add_config_arg(parser)
     args = parser.parse_args(argv)

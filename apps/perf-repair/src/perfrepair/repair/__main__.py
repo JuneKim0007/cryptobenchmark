@@ -30,11 +30,12 @@ from .edit import edit_app, load_specs
 from .harness import harness
 from .inputs import read_effective
 from cryptobench.shared.document.dump import dump_yaml
+from cryptobench.shared.log.flags import LogParser
 
 
 def main(argv: list[str] | None = None) -> int:
     attach()
-    ap = argparse.ArgumentParser(prog="perfrepair.repair")
+    ap = LogParser(prog="perfrepair.repair")
     sub = ap.add_subparsers(dest="command", required=True)
     for name in ("dossier", "edit", "harness"):
         p = sub.add_parser(name)

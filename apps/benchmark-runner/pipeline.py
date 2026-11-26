@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Runs the host pipeline in order and reports one readable failure."""
-import argparse, contextlib, json, os, pathlib, subprocess, sys, traceback
+import contextlib, json, os, pathlib, subprocess, sys, traceback
 
 import dependencies  # first: it reports a missing PyYAML, which the imports below need
 from cryptobench.shared.device import aliases, probe
@@ -9,9 +9,8 @@ from cryptobench.shared.device.identity import device_id
 from failure import fail, reported
 from cryptobench.shared.errors.line import one_line
 from cryptobench.shared.errors.coded import Coded
-from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared.log.attach import LIBRARY_ROOT, attach, command_run
-from cryptobench.shared.log.flags import add_log_flags, apply_log_flags
+from cryptobench.shared.log.flags import LogParser
 from cryptobench.shared.log.warn import warn
 from cryptobench.shared.log.stdout import IDENTITY, WROTE, say
 from cryptobench.pipeline.orchestrator import plan as session_plan
@@ -44,17 +43,13 @@ def parse_options():
     for refused, message in REFUSED:
         if refused(options):
             fail(message)
-    try:
-        apply_log_flags(options)
-    except InputError as error:
-        fail(str(error))
     options.discovery = options.discovery or "overwrite"
     return options
 
 
 def parser():
     """Every flag; shared/results/run_record.py FLAGS classifies each one (tests/test_run_contract.py)."""
-    parser = argparse.ArgumentParser(description="run the host pipeline")
+    parser = LogParser(description="run the host pipeline")
     parser.add_argument("--config", help="path to global.yaml")
     parser.add_argument("--results", help="results root; the run writes <results>/<device_id>/ (default: <repo>/results)")
     parser.add_argument("--discovery", choices=results_layout.DISCOVERY_MODES,
@@ -90,7 +85,6 @@ def parser():
                         help="with --device: how often adb get-state is asked while waiting (default in shared/device/reconnect.py)")
     parser.add_argument("--stacktrace", action="store_true", help="print the tool's full output on failure")
     parser.add_argument("--stream", action="store_true", help="show each tool's progress while it runs")
-    add_log_flags(parser)
     parser.add_argument("--harness", metavar="HARNESS_YAML",
                         help="with --device: interop-check perf-repair's scopes, original against patched, instead of the plan's cases")
     parser.add_argument("--interop", metavar="PLAN_YAML", help="with --bench or --device: check perf-repair's interop_plan.yaml pairs instead of measuring")

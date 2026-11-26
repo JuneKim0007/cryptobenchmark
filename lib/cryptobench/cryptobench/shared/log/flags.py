@@ -1,10 +1,12 @@
-"""--log-level and -q, parsed here for every entry point: the tty threshold, set for this process and, by LEVEL_ENV, for each child it starts."""
+"""--log-level and -q for every entry point (LogParser): the tty threshold, set for this process and, by LEVEL_ENV, for each child that shares
+the terminal; a child whose output its parent captures logs every level, and the parent's own threshold filters what it relays."""
 from __future__ import annotations
 
 import argparse
 import os
 
-from .levels import BY_NAME, CRYPTO_ERROR, CRYPTO_INFO, NAMES, named
+from cryptobench.shared.errors.input_error import InputError
+from .levels import BY_NAME, CRYPTO_DEBUG, CRYPTO_ERROR, CRYPTO_INFO, NAMES, named
 from .tty import set_tty_level
 
 LEVEL_ENV = "CRYPTOBENCH_LOG_LEVEL"
@@ -30,3 +32,29 @@ def apply_log_flags(options: argparse.Namespace) -> int:
     set_tty_level(level)
     os.environ[LEVEL_ENV] = NAMES[level]
     return level
+
+
+class LogParser(argparse.ArgumentParser):
+    """An entry point's parser: the log flags registered, and applied once the arguments are parsed; a refusal is the parser's own error."""
+
+    def __init__(self, *arguments, **options):
+        super().__init__(*arguments, **options)
+        add_log_flags(self)
+
+    def add_subparsers(self, **options):
+        # a subcommand parser registering the flags again would reset them to its defaults
+        options.setdefault("parser_class", argparse.ArgumentParser)
+        return super().add_subparsers(**options)
+
+    def parse_args(self, args=None, namespace=None):
+        options = super().parse_args(args, namespace)
+        try:
+            apply_log_flags(options)
+        except InputError as error:
+            self.error(str(error))
+        return options
+
+
+def captured(env: dict[str, str]) -> dict[str, str]:
+    """A child's environment when its parent captures its output (a file, a pipe): it logs every level."""
+    return {**env, LEVEL_ENV: NAMES[CRYPTO_DEBUG]}

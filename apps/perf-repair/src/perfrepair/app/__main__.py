@@ -36,12 +36,13 @@ from .facts.gate import AppRoot, open_apps
 from .facts.path_id import path_id, unit_id
 from .facts.sdk import sdk_levels
 from .find.sources import build_files
+from cryptobench.shared.log.flags import LogParser
 
 
 
 def main(argv: list[str] | None = None) -> int:
     attach()
-    ap = argparse.ArgumentParser(prog="perfrepair.app", description=__doc__)
+    ap = LogParser(prog="perfrepair.app", description=__doc__)
     add_device_results_arg(ap)
     add_config_arg(ap)
     ap.add_argument("--app", type=Path, required=True, help="the app's source folder; read only; its path gives the app's id "

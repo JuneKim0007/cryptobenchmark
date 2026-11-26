@@ -20,6 +20,7 @@ from ..files import read_json
 from cryptobench.shared.document.write import write_text
 from ..log import attach
 from ..log.read import read_events
+from cryptobench.shared.log.flags import LogParser
 
 # the step an app reached: the last of an unbroken run of files in guide order, each no older than the one before
 STAGES = (("app", SCOPES), ("dossier", DOSSIERS), ("replace", REPLACEMENTS), ("edit", EDITS),
@@ -107,7 +108,7 @@ def write_index(device: Path) -> Path:
 
 def main(argv: list[str] | None = None) -> int:
     attach()
-    ap = argparse.ArgumentParser(prog="perfrepair.guide.index", description=__doc__)
+    ap = LogParser(prog="perfrepair.guide.index", description=__doc__)
     add_device_results_arg(ap)
     a = ap.parse_args(argv)
     return reported(lambda: _index(ap, a))

@@ -35,9 +35,8 @@ from ..log import attach
 from ..result.modes import Mode, mode_of
 from ..run_dir.run_record import ON_EXISTING, OVERWRITE
 from cryptobench.shared import paths
-from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared.log.crypto_log import INFO_LINE, coded_parts, process_log
-from cryptobench.shared.log.flags import add_log_flags, apply_log_flags
+from cryptobench.shared.log.flags import LogParser
 from cryptobench.shared.log.levels import CRYPTO_INFO, CRYPTO_WARN
 from cryptobench.shared.stop.terminate import terminate
 from .outcome import write_outcome
@@ -47,7 +46,7 @@ from cryptobench.shared.stop.child import stop_like_ctrl_c
 
 
 def parser() -> argparse.ArgumentParser:
-    ap = argparse.ArgumentParser(prog="perfrepair guide", description=__doc__,
+    ap = LogParser(prog="perfrepair guide", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--app", type=Path, help="run this one app, its source root; only read; its path gives the app's id; "
                                              "default: every apps.targets entry")
@@ -80,7 +79,6 @@ def parser() -> argparse.ArgumentParser:
                          "unit whose dossier changed again either way")
     add_agent_args(ap, role=select_cmd.ROLE)
     add_prompt_args(ap)
-    add_log_flags(ap)
     return ap
 
 
@@ -89,10 +87,6 @@ def main(argv: list[str] | None = None) -> int:
     attach()
     ap = parser()
     a = ap.parse_args(argv)
-    try:
-        apply_log_flags(a)
-    except InputError as error:
-        ap.error(str(error))
     settings = load_settings(ap, a)
     # a flag outranks an entry's own perfMode as it outranks apps.perfMode
     a.perf_mode_named = a.perf_mode is not None

@@ -9,6 +9,7 @@ from pathlib import Path
 from ..failure import reported
 from .score import score
 from .sheet import write_sheet
+from cryptobench.shared.log.flags import LogParser
 
 
 def _sheet(ap: argparse.ArgumentParser, a: argparse.Namespace) -> None:
@@ -24,7 +25,7 @@ COMMANDS = {"sheet": _sheet, "score": _score}
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="perfrepair.review", description=__doc__)
+    ap = LogParser(prog="perfrepair.review", description=__doc__)
     sub = ap.add_subparsers(dest="command", required=True)
     for name in sorted(COMMANDS):
         sub.add_parser(name).add_argument("device", type=Path, help="the device folder")

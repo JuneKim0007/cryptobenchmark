@@ -2,17 +2,17 @@
 finished step, a running counter per model step; exits when a run ends, or on Ctrl-C."""
 from __future__ import annotations
 
-import argparse
 import sys
 from pathlib import Path
 
 from cryptobench.shared.paths import RunTree
 from ..log.watch import watch
 from ..failure import error_line
+from cryptobench.shared.log.flags import LogParser
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="perfrepair.watch", description=__doc__)
+    ap = LogParser(prog="perfrepair.watch", description=__doc__)
     ap.add_argument("device_results", type=Path, help="the device's results folder, <results root>/<device id>")
     ap.add_argument("--from-start", action="store_true", help="print the events already written first")
     ap.add_argument("--interval", type=float, default=0.5, help="seconds between polls; default 0.5")

@@ -7,7 +7,7 @@ import sys
 
 from .emit import EVENT_ATTR, LINE_ATTR, LOGGER
 from .levels import CRYPTO_DEBUG, CRYPTO_ERROR, CRYPTO_INFO
-from .stdout import tty_line
+from .stdout import level_in, tty_line
 
 
 class Tty(logging.Handler):
@@ -45,3 +45,14 @@ def wanted(level: int) -> bool:
             return True
         logger = logger.parent if logger.propagate else None
     return False
+
+
+def relay(line: str) -> None:
+    """A captured child's line as it printed it, at this process's threshold (its label's or code's level, else INFO), on the tty's stream."""
+    level, _ = level_in(line)
+    level = CRYPTO_INFO if level is None else level
+    if level < TTY.level:
+        return
+    stream = getattr(sys, "stderr" if level >= CRYPTO_ERROR else TTY.info_stream)
+    stream.write(line + "\n")
+    stream.flush()

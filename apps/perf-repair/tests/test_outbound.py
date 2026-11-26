@@ -112,3 +112,22 @@ def test_a_hung_pipeline_is_killed_with_its_children_as_one_coded_stop(bench_roo
     assert time.monotonic() - started < 20 and e.value.code == "pipeline_timeout"
     [event] = [ev for ev in events if ev.data.get("code") == "pipeline_timeout"]
     assert event.item == "device" and event.data["seconds"] == 1 and "ran past 1s" in event.detail
+
+
+def test_the_relayed_lines_take_the_tty_stream_and_threshold(bench_root, tmp_path, capsys):
+    from cryptobench.shared.log.levels import CRYPTO_ERROR
+    from cryptobench.shared.log.tty import TTY, set_tty_level
+    TTY.info_stream = "stderr"
+    run_pipeline(tmp_path / "c.yaml", tmp_path / "benchmark", "configure", bench_root, device=tmp_path / "d")
+    out, err = capsys.readouterr()
+    assert out == "" and "line 0" in err.splitlines()
+    set_tty_level(CRYPTO_ERROR)
+    run_pipeline(tmp_path / "c.yaml", tmp_path / "benchmark", "configure", bench_root, device=tmp_path / "d")
+    assert capsys.readouterr() == ("", "")
+
+
+def test_every_command_takes_the_log_flags():
+    from cryptobench.shared.log.levels import CRYPTO_ERROR
+    from cryptobench.shared.log.tty import TTY
+    from perfrepair.log.__main__ import main as log_summary
+    assert log_summary(["-q", "summary", "/no/such/device"]) == 1 and TTY.level == CRYPTO_ERROR

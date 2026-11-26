@@ -67,8 +67,8 @@ def run(tmp_path, *flags, env=None):
 
 def test_an_invalid_inherited_level_is_one_coded_refusal(tmp_path):
     done = run(tmp_path, env={LEVEL_ENV: "loud"})
-    assert done.returncode == 1 and done.stderr == (f"error: log_level_invalid: {LEVEL_ENV}: 'loud' is not one of debug, info, notice, warn, "
-                                                    "error\n")
+    assert done.returncode == 2 and done.stderr.splitlines()[-1].endswith(
+        f"error: log_level_invalid: {LEVEL_ENV}: 'loud' is not one of debug, info, notice, warn, error")
 
 
 def test_quiet_and_a_level_are_one_choice(tmp_path):

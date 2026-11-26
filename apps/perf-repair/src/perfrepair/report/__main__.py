@@ -14,11 +14,12 @@ from ..log import attach
 from ..result.modes import mode_of
 from ..failure import reported
 from .command import app_report, device_summary
+from cryptobench.shared.log.flags import LogParser
 
 
 def main(argv: list[str] | None = None) -> int:
     attach()
-    ap = argparse.ArgumentParser(prog="perfrepair.report", description=__doc__)
+    ap = LogParser(prog="perfrepair.report", description=__doc__)
     sub = ap.add_subparsers(dest="step", required=True)
     p = sub.add_parser("app")
     p.add_argument("--app", type=Path, required=True, help="the app's source folder; its path gives the app's id")

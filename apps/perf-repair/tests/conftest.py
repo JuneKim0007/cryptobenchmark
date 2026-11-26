@@ -76,3 +76,14 @@ def no_group_catalog(monkeypatch):
 def asked_by_model(monkeypatch, no_group_catalog):
     """No interchange rule and no catalog, so every item not screened out is asked: for tests of asking, whatever the fixture's names."""
     monkeypatch.setattr(signature, "interchange", lambda: Interchange({}, frozenset()))
+
+
+@pytest.fixture(autouse=True)
+def log_level_restored(monkeypatch):
+    """A command's --log-level sets the tty and CRYPTOBENCH_LOG_LEVEL for the process; each test starts from neither."""
+    from cryptobench.shared.log.flags import LEVEL_ENV
+    from cryptobench.shared.log.tty import TTY
+    monkeypatch.delenv(LEVEL_ENV, raising=False)
+    level, stream = TTY.level, TTY.info_stream
+    yield
+    TTY.level, TTY.info_stream = level, stream

@@ -14,10 +14,11 @@ from .read import read_events
 from .summary import summarize
 from .summary_text import summary_lines
 from ..failure import error_line
+from cryptobench.shared.log.flags import LogParser
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="perfrepair.log", description=__doc__,
+    ap = LogParser(prog="perfrepair.log", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="command", required=True)
     s = sub.add_parser("summary")

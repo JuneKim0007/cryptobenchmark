@@ -1,12 +1,13 @@
 """The terminal rendering: a label padded to one column, the level labels, and the labelled lines other programs read from a run's output."""
 from __future__ import annotations
 
-from .levels import CRYPTO_ERROR, CRYPTO_NOTICE, CRYPTO_WARN, known_level
+from .levels import CRYPTO_DEBUG, CRYPTO_ERROR, CRYPTO_NOTICE, CRYPTO_WARN, known_level
 from cryptobench.shared.errors.coded import code_in
 
 WIDTH = 11
-ERROR, WARNING, NOTICE = "error: ", "warning: ", "notice: "
-LEVEL_LABELS = {CRYPTO_ERROR: ERROR, CRYPTO_WARN: WARNING, CRYPTO_NOTICE: NOTICE}
+# a debug line is labelled, so a parent that relays a child's lines tells it from info
+ERROR, WARNING, NOTICE, DEBUG = "error: ", "warning: ", "notice: ", "debug: "
+LEVEL_LABELS = {CRYPTO_ERROR: ERROR, CRYPTO_WARN: WARNING, CRYPTO_NOTICE: NOTICE, CRYPTO_DEBUG: DEBUG}
 
 
 def label(name: str) -> str:

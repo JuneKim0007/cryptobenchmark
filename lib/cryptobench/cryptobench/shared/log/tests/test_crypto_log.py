@@ -61,7 +61,7 @@ def test_a_coded_line_without_a_level_takes_its_kind(capsys):
 
 @pytest.mark.parametrize("argv, shown", [
     ((), ["at 20", "notice: at 25", "warning: at 30", "error: at 40"]),
-    (("--log-level", "debug"), ["at 10", "at 20", "notice: at 25", "warning: at 30", "error: at 40"]),
+    (("--log-level", "debug"), ["debug: at 10", "at 20", "notice: at 25", "warning: at 30", "error: at 40"]),
     (("--log-level", "notice"), ["notice: at 25", "warning: at 30", "error: at 40"]),
     (("--log-level", "warn"), ["warning: at 30", "error: at 40"]),
     (("--log-level", "error"), ["error: at 40"]),
@@ -154,3 +154,23 @@ def test_every_level_reaches_the_files_under_each_production_root(root, tmp_path
     lines = [line.split(" ", 1)[1] for line in (tmp_path / CRYPTO_LOG).read_text().splitlines()]
     assert [line for line in lines if not line.startswith("[info] run ")] == ["[debug] a debug line", "[debug] t: with context", "[info] an info line"]
     assert capsys.readouterr().out == "an info line\n"
+
+
+def test_a_subcommand_keeps_the_flag_given_before_it(capsys):
+    from cryptobench.shared.log.flags import LogParser
+    parser = LogParser()
+    parser.add_subparsers(dest="command").add_parser("summary")
+    assert parser.parse_args(["-q", "summary"]).quiet and TTY.level == CRYPTO_ERROR
+
+
+def test_a_captured_child_logs_every_level_and_its_parent_relays_at_its_own(capsys):
+    from cryptobench.shared.log.flags import captured
+    from cryptobench.shared.log.tty import relay
+    child = subprocess.run([sys.executable, "-c", "from cryptobench.shared.log.flags import LogParser; from cryptobench.shared.log.crypto_log "
+                            "import process_log; LogParser().parse_args([]); [process_log.crypto_log(l, None, f'at {l}') for l in (10, 20, 30)]"],
+                           capture_output=True, text=True, env=captured({**os.environ, LEVEL_ENV: "error"}), check=True)
+    assert child.stdout.splitlines() == ["debug: at 10", "at 20", "warning: at 30"]
+    set_tty_level(CRYPTO_INFO)
+    for line in child.stdout.splitlines() + ["error: x: y"]:
+        relay(line)
+    assert capsys.readouterr() == ("at 20\nwarning: at 30\n", "error: x: y\n")

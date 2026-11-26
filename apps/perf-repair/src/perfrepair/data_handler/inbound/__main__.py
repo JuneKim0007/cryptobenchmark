@@ -9,11 +9,12 @@ from ...config.device_results import add_device_results_arg, fill_device_results
 from ...device.inbound import write_inbound
 from ...failure import reported
 from ...log import attach
+from cryptobench.shared.log.flags import LogParser
 
 
 def main(argv: list[str] | None = None) -> int:
     attach()
-    ap = argparse.ArgumentParser(prog="perfrepair.data_handler.inbound", description=__doc__)
+    ap = LogParser(prog="perfrepair.data_handler.inbound", description=__doc__)
     add_device_results_arg(ap)
     add_config_arg(ap)
     a = ap.parse_args(argv)

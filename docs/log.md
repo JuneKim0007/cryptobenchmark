@@ -14,7 +14,7 @@ flowchart LR
 ## Levels
 | level | name | tty label | a code's kind in `codes.yaml` that takes it |
 |---|---|---|---|
-| `CRYPTO_DEBUG` | `debug` | none | none |
+| `CRYPTO_DEBUG` | `debug` | `debug: ` | none |
 | `CRYPTO_INFO` | `info` | none | `outcome` |
 | `CRYPTO_NOTICE` | `notice` | `notice: ` | `notice` |
 | `CRYPTO_WARN` | `warn` | `warning: ` | none |
@@ -32,12 +32,13 @@ flowchart LR
 | `crypto.log` beside a run's `manifest.yaml` (perf-repair: the device folder) | every level | `<UTC time> [<level>] <code>: <subject>: <detail>`, appended and flushed per line |
 | `log/events.jsonl` | every level | one Event, schema 1 ([run-log.md](../apps/perf-repair/docs/run-log.md)) |
 
-- The flags are parsed in `lib/cryptobench/cryptobench/shared/log/flags.py` for `pipeline.py`, `apps/cli/facade.py` and `perfrepair guide`; each sets `CRYPTOBENCH_LOG_LEVEL`, which every child inherits.
-- An invalid `CRYPTOBENCH_LOG_LEVEL` is `log_level_invalid: CRYPTOBENCH_LOG_LEVEL: <value> ...`, the entry point's one refusal line.
+- Every entry point's parser is `LogParser` (`lib/cryptobench/cryptobench/shared/log/flags.py`): `pipeline.py`, `apps/cli/facade.py` and every `perfrepair` command; each sets `CRYPTOBENCH_LOG_LEVEL`, which a child sharing the terminal inherits.
+- A child whose output its parent captures (a session worker into its target log, `pipeline.py` under perf-repair) logs every level; the parent relays its lines at the parent's own threshold, on the parent's tty streams, flushed per line.
+- An invalid `CRYPTOBENCH_LOG_LEVEL` is `log_level_invalid: CRYPTOBENCH_LOG_LEVEL: <value> is not one of debug, info, notice, warn, error`, the parser's refusal, exit 2.
 - A file the log cannot write is one `error: log_unwritable: <file>: <reason>; the run goes on without its log files` line on stderr; the run goes on and its files take no more records.
 - Records before the folder is known are kept in order; a run that never names a folder writes neither file.
 - `crypto.log` holds one run: a `run <id> started: <command>` line, its records, a `run <id> ended: <outcome> in <s>s` line; a child that joins a run writes neither; the next run of the unit moves it aside with the manifest ([results.md](results.md#device-folder)); `log/events.jsonl` stays and gains each run.
 - `pipeline.py` binds the folder a unit is published to (`results:`), a harness run's `checked/` and a session's folder.
 - A child whose `CRYPTOBENCH_LOG_RUN` names a run joins it: no `run_start` or `run_end` of its own; perf-repair sets it for each `pipeline.py` it starts.
 - `results:`, `wrote:`, `identity:` and `took:` lines are data lines on stdout; no threshold hides them.
-- A child's output relayed by its parent (the gradle tool's passed-on lines aside) is printed as the child wrote it.
+- A relayed line is printed as the child wrote it; the gradle tool's passed-on lines are logged at their own level instead.
