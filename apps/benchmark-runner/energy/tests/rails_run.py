@@ -28,8 +28,8 @@ class FakeTrace:
         return Rails(*({name: [(t, v * 3 if self.loaded else v) for t, v in samples] for name, samples in group.items()}
                        for group in (RAILS, SUPPLY)), SUBSYSTEMS)
 
-    def packets_skipped(self):
-        return 0
+    def rails_loss(self):
+        return {"railsPacketsSkipped": 0, "railsChunksDiscarded": 0}
 
     def close(self):
         pass

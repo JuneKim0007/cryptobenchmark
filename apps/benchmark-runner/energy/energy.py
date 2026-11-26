@@ -9,6 +9,7 @@ from rails import counters, selection  # noqa: E402
 
 # rails_gap: a lost stretch of polls at a window edge widens its interpolation; inside it, only resolution is lost
 EDGE_GAP_POLLS, INSIDE_GAP_NS = 3, 1_000_000_000
+LOSS_FIELDS = ("railsPacketsSkipped", "railsChunksDiscarded")
 # Excluded rails above this share of the summed load: the supply side carries the load, e.g. a USB-limited charger.
 EXCLUDED_HIGH = 0.05
 # 2: source and kind
@@ -111,28 +112,36 @@ def measured_cases(data_path, prepared_path, traces, rails_path, idle, open_trac
     """Each case's window from its own Jetpack trace, its rails from the process's rails trace (rails_source.py's session)."""
     data = json.loads(pathlib.Path(data_path).read_text())
     wanted = {case for case, capture in captures(prepared_path).items() if capture == "measured"}
-    rails, skipped = rails_of(rails_path, open_trace) if wanted else (None, None)
+    rails, loss = rails_of(rails_path, open_trace) if wanted else (None, {})
     out = {}
     for benchmark in data["benchmarks"]:
         name = benchmark["name"]
         case_id = name[name.index("[") + 1:-1] if "[" in name and name.endswith("]") else name
         if case_id in wanted:
-            out[case_id] = measured_case(benchmark, traces, rails, idle, open_trace, measure) | {"railsPacketsSkipped": skipped}
+            out[case_id] = sealed(measured_case(benchmark, traces, rails, idle, open_trace, measure) | loss)
     return out
 
 
 def rails_of(path, open_trace):
-    """(rails, packets the trace reader skipped), or (NotMeasured, None) for every case when the trace is missing or unreadable."""
+    """(rails, Trace.rails_loss), or (NotMeasured, no loss) for every case when the trace is missing or unreadable."""
+    unread = dict.fromkeys(LOSS_FIELDS)
     if path is None or not pathlib.Path(path).is_file():
-        return NotMeasured("trace_not_pulled"), None
+        return NotMeasured("trace_not_pulled"), unread
     try:
         trace = open_trace(path)
         try:
-            return trace.rails(), trace.packets_skipped()
+            return trace.rails(), trace.rails_loss()
         finally:
             trace.close()
     except Exception as error:  # a truncated trace fails inside trace_processor
-        return NotMeasured(f"trace_unreadable: {one_line(error)}"), None
+        return NotMeasured(f"trace_unreadable: {one_line(error)}"), unread
+
+
+def sealed(record):
+    """A rails buffer that discarded once takes no more rails: a window past them is rails_buffer_full, not window_uncovered."""
+    if record.get("railsChunksDiscarded") and record.get("notMeasured") == "window_uncovered":
+        record["notMeasured"] = "rails_buffer_full"
+    return record
 
 
 def measured_case(benchmark, traces, rails, idle, open_trace, measure):
@@ -186,7 +195,7 @@ def dry_cases(trace_path, calls_path, idle, open_trace, measure=window):
     calls = yaml.safe_load(pathlib.Path(calls_path).read_text()) or {}
     trace = open_trace(trace_path)
     try:
-        markers, rail_samples, skipped = trace.markers(), trace.rails(), trace.packets_skipped()
+        markers, rail_samples, loss = trace.markers(), trace.rails(), trace.rails_loss()
     finally:
         trace.close()
     out = {}
@@ -198,7 +207,7 @@ def dry_cases(trace_path, calls_path, idle, open_trace, measure=window):
         except NotMeasured as reason:
             result = not_measured(str(reason), calls.get(case_id))
         # Markers and rails are both atrace/BOOTTIME in one session: no second clock to disagree with.
-        out[case_id] = result | {"capture": "dry", "clockOffsetNs": 0, "railsPacketsSkipped": skipped}
+        out[case_id] = sealed(result | {"capture": "dry", "clockOffsetNs": 0} | loss)
     return out
 
 
@@ -235,10 +244,13 @@ def report_cases(cases):
     for c in (c for c, r in cases.items() if r.get("excludedHigh")):
         print(f"flagged:   {c}: excluded rails {cases[c]['excludedShare']:.0%} of the summed load; the supply side carried load")
     for capture in ("measured", "dry"):
-        skipped = max((r.get("railsPacketsSkipped") or 0 for r in cases.values() if r["capture"] == capture), default=0)
-        if skipped:
-            print(f"rails_packets_skipped: {capture}: the trace reader skipped {skipped} rail packets after a dropped packet; "
+        lost = lambda field: max((r.get(field) or 0 for r in cases.values() if r["capture"] == capture), default=0)
+        if lost("railsPacketsSkipped"):
+            print(f"rails_packets_skipped: {capture}: the trace reader skipped {lost('railsPacketsSkipped')} rail packets after a dropped packet; "
                   "a window across the loss is rails_gap")
+        if lost("railsChunksDiscarded"):
+            print(f"rails_buffer_full: {capture}: the rails buffer discarded {lost('railsChunksDiscarded')} chunks and took no more rails; "
+                  "every window after that is rails_buffer_full")
 
 
 def main(argv=None):

@@ -7,8 +7,9 @@ MARKER_PREFIX = "energy:"
 JETPACK_TIMED = "Benchmark Time"
 JETPACK_THERMAL_SLEEP = "Sleep due to Thermal Throttle"
 JETPACK_RUN = "measurement "
-# packets trace_processor drops when their sequence lost its descriptors; rail packets need them, battery packets do not
-SKIPPED_STAT = "packet_skipped_seq_needs_incremental_state_invalid"
+# skipped: rail packets whose sequence lost its descriptors; discarded: only a DISCARD buffer discards (the rails' own in both configs),
+# and one discard seals it for the rest of the session
+LOSS = {"packet_skipped_seq_needs_incremental_state_invalid": "railsPacketsSkipped", "traced_buf_chunks_discarded": "railsChunksDiscarded"}
 
 
 class Trace:
@@ -31,9 +32,10 @@ class Trace:
             tracks.setdefault((r.name, r.raw, r.subsystem), []).append((r.ts, r.value))
         return selection.split(tracks, selection.excluded_subsystems())
 
-    def packets_skipped(self):
-        rows = list(self.processor.query(f"select sum(value) as skipped from stats where name = '{SKIPPED_STAT}'"))
-        return int(rows[0].skipped or 0) if rows else 0
+    def rails_loss(self):
+        names = ", ".join(f"'{name}'" for name in LOSS)
+        found = {r.name: int(r.value or 0) for r in self.processor.query(f"select name, sum(value) as value from stats where name in ({names}) group by name")}
+        return {field: found.get(name, 0) for name, field in LOSS.items()}
 
     def markers(self):
         rows = self.processor.query(

@@ -161,8 +161,8 @@ class SuspendedDeviceTrace:
     def rails(self):
         return Rails({"r": [(t, float(t)) for t in range(1000, 1300, 10)]}, {}, {})
 
-    def packets_skipped(self):
-        return 0
+    def rails_loss(self):
+        return {"railsPacketsSkipped": 0, "railsChunksDiscarded": 0}
 
     def close(self):
         pass
@@ -324,8 +324,8 @@ class RailsOnly(SuspendedDeviceTrace):
             raise RuntimeError("truncated rails trace")
         return super().rails() if self.rail_samples is None else self.rail_samples
 
-    def packets_skipped(self):
-        return 3
+    def rails_loss(self):
+        return {"railsPacketsSkipped": 3, "railsChunksDiscarded": 0}
 
 
 def two_traces(tmp_path, rails_trace, pulled=True):
@@ -358,6 +358,7 @@ def test_a_rails_trace_without_rails_is_every_cases_reason_never_a_failed_run(tm
 
 def test_skipped_rail_packets_are_one_coded_line_per_capture(capsys):
     case = lambda capture, skipped: {"capture": capture, "railsPacketsSkipped": skipped, "valid": True}
-    energy.report_cases({"m1": case("measured", 5), "m2": case("measured", 5), "d1": case("dry", 0)})
-    lines = [line for line in capsys.readouterr().out.splitlines() if line.startswith("rails_packets_skipped")]
-    assert lines == ["rails_packets_skipped: measured: the trace reader skipped 5 rail packets after a dropped packet; a window across the loss is rails_gap"]
+    energy.report_cases({"m1": case("measured", 5), "m2": case("measured", 5), "d1": case("dry", 0) | {"railsChunksDiscarded": 2}})
+    lines = [line for line in capsys.readouterr().out.splitlines() if line.startswith("rails_")]
+    assert lines == ["rails_packets_skipped: measured: the trace reader skipped 5 rail packets after a dropped packet; a window across the loss is rails_gap",
+                     "rails_buffer_full: dry: the rails buffer discarded 2 chunks and took no more rails; every window after that is rails_buffer_full"]

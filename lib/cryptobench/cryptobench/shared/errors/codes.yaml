@@ -1285,6 +1285,7 @@ codes:
   producer_failed: {kind: outcome}
   provider_not_installed: {kind: error}
   rail_unidentified: {kind: error}
+  rails_buffer_full: {kind: outcome}
   rails_catalog: {kind: error}
   rails_gap: {kind: outcome}
   rails_packets_skipped: {kind: warning}

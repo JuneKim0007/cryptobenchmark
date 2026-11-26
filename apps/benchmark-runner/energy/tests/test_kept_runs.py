@@ -27,8 +27,8 @@ class RealShape:
         first, last, _count = SHAPE["rails"]
         return Rails({"a": [(t, t / 1e6) for t in range(first, last, 100_000_000)]}, {}, {})
 
-    def packets_skipped(self):
-        return 0
+    def rails_loss(self):
+        return {"railsPacketsSkipped": 0, "railsChunksDiscarded": 0}
 
     def close(self):
         pass
