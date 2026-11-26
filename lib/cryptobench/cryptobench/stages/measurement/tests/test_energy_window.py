@@ -3,6 +3,7 @@ import contextlib
 
 from cryptobench.stages.measurement.energy import steps as energy_stage
 from cryptobench.stages.measurement.energy.session import EnergySession
+from cryptobench.stages.measurement.energy.sources.rails_source import RailsSource
 from cryptobench.shared.errors.failures import EnergyError  # noqa: E402
 from cryptobench.stages.measurement.session import measure as measure_session  # noqa: E402
 from cryptobench.stages.measurement.session import energy_hook  # noqa: E402
@@ -63,22 +64,31 @@ def test_a_failed_energy_step_is_one_recorded_line(tmp_path):
 
 
 class Shell:
-    """perfetto pids as pidof prints them; every shell and push recorded."""
+    """perfetto pids as pidof prints them, the pids a kill leaves running; every shell, push and pull recorded."""
 
-    def __init__(self, pids):
-        self.pids, self.calls = pids, []
+    def __init__(self, pids, kept=""):
+        self.pids, self.kept, self.calls = pids, kept, []
 
     def shell(self, command):
         self.calls.append(command)
         if command.startswith("pidof"):
             return self.pids
+        if command.startswith("[ -d /proc"):
+            return self.kept
         return "  1234\n" if "--background-wait" in command else ""
 
     def run(self, *arguments):
         self.calls.append(" ".join(map(str, arguments)))
 
+    def pull(self, remote, _local):
+        self.calls.append(f"pull {remote}")
 
-def test_stale_perfetto_sessions_are_stopped_and_the_running_rails_session_kept(tmp_path):
+
+def kills(device):
+    return [c for c in device.calls if c.startswith("kill")]
+
+
+def test_stale_perfetto_sessions_are_stopped_and_every_running_host_session_kept(tmp_path):
     device = Shell("77 1234 88\n")
     session = EnergySession(device)
     config = tmp_path / "rails.pbtx"
@@ -86,9 +96,33 @@ def test_stale_perfetto_sessions_are_stopped_and_the_running_rails_session_kept(
     with session.traced(config, "/remote"):
         device.calls.clear()
         session.cleared()
-    stops = [c for c in device.calls if c.startswith("kill")]
-    assert stops[0].startswith("kill 77 88;") and "while kill -0 88" in stops[0]
-    assert stops[1] == "kill 1234; while kill -0 1234 2>/dev/null; do sleep 0.2; done"
+    assert kills(device)[0].startswith("kill 77 88;") and "while kill -0 88" in kills(device)[0]
+    assert kills(device)[1] == "kill 1234; while kill -0 1234 2>/dev/null; do sleep 0.2; done"
+
+
+def test_a_host_session_starting_stops_nothing_so_the_manafa_dry_pass_keeps_its_perfetto(tmp_path):
+    device = Shell("77\n")
+    config = tmp_path / "energy.pbtx"
+    config.write_text("")
+    with EnergySession(device).traced(config, "/remote/dry.pftrace"):
+        pass
+    assert kills(device) == ["kill 1234; while kill -0 1234 2>/dev/null; do sleep 0.2; done"]
+    assert not any(c.startswith("pidof") for c in device.calls)
+
+
+def test_the_rails_window_stops_stale_sessions_first_and_removes_its_trace_from_the_device_after_the_pull(tmp_path):
+    device = Shell("77\n")
+    with RailsSource(None, 120).window(EnergySession(device), tmp_path, {"measured"}):
+        pass
+    started = next(i for i, c in enumerate(device.calls) if "--background-wait" in c)
+    assert [c for c in device.calls[:started] if c.startswith("kill")] == ["kill 77; while kill -0 77 2>/dev/null; do sleep 0.2; done"]
+    assert device.calls[-2:] == ["pull /data/misc/perfetto-traces/rails.pftrace", "rm -f /data/misc/perfetto-traces/rails.pftrace"]
+
+
+def test_a_stale_session_another_user_runs_is_one_notice_and_the_case_goes_on(tmp_path, capsys):
+    device = Shell("77 91\n", kept="91\n")
+    EnergySession(device).cleared()
+    assert "stale_session_kept: perfetto 91" in capsys.readouterr().out
 
 
 def test_no_perfetto_running_stops_nothing():

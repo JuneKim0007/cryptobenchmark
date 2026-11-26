@@ -55,9 +55,11 @@ class RailsSource:
         at.traces.mkdir(parents=True, exist_ok=True)
         at.rails_config.write_text(RAILS_CONFIG.replace("{millis}", str(WINDOW_SECONDS * 1000)))
         remote = f"{paths.DeviceDirs.TRACES}/{paths.RAILS_TRACE}"
+        session.cleared()
         with session.traced(at.rails_config, remote):
             yield
         session.device.pull(remote, at.rails_trace)
+        session.device.shell(f"rm -f {remote}")
 
     def joules(self, *case_paths):
         self.host.tool("energy.py", *case_arguments(*case_paths))

@@ -14,25 +14,25 @@ class EnergyCapture(Hooks):
     def __init__(self, source, session, captures, discovery, preparation, problems, dry_pass, timed):
         self.source, self.session, self.captures = source, session, captures
         self.discovery, self.preparation, self.problems = discovery, preparation, problems
-        self.dry_pass, self.timed, self.stack, self.opened = dry_pass, timed, None, False
+        self.dry_pass, self.timed, self.stack, self.energy_on = dry_pass, timed, None, False
 
     def before_process(self, process):
         paths.Measurement(process.into).energy.unlink(missing_ok=True)
         paths.Measurement(process.into).rails_trace.unlink(missing_ok=True)
         for stale in paths.Measurement(process.into).traces.glob("*.perfetto-trace"):
             stale.unlink()
-        self.stack, self.opened = contextlib.ExitStack(), False
+        self.stack, self.energy_on = contextlib.ExitStack(), False
         step = lambda: self.open(process.into)
         energy_stage.guarded(self.problems, step) if self.timed else step()
 
     def open(self, into):
         # a measured window that does not start still pulls each case's trace: each case is then not_measured
-        self.opened = "measured" in self.captures
+        self.energy_on = "measured" in self.captures
         self.stack.enter_context(self.source.window(self.session, into, self.captures))
-        self.opened = True
+        self.energy_on = True
 
     def before_case(self, _process, _case):
-        if self.opened and "measured" in self.captures and self.timed:
+        if self.energy_on and "measured" in self.captures and self.timed:
             energy_stage.guarded(self.problems, self.session.cleared)
 
     def abandon(self, _process):
@@ -43,7 +43,7 @@ class EnergyCapture(Hooks):
 
     def after_case(self, process, case, _failure):
         """A case's own process may remove the earlier cases' traces on the device, so each case's trace is pulled at once."""
-        if self.opened and "measured" in self.captures and self.timed:
+        if self.energy_on and "measured" in self.captures and self.timed:
             expected = process.cases.index(case) + 1
             pulled = []
             energy_stage.guarded(self.problems, lambda: pulled.append(self.session.pull_traces(paths.Measurement(process.into).traces, fresh=False)))
@@ -51,7 +51,7 @@ class EnergyCapture(Hooks):
             print(f"traces:    {case}: {count} pulled" + ("" if count >= expected else f", {expected} expected"))
 
     def after_process(self, process):
-        if not self.opened:
+        if not self.energy_on:
             return
         step = lambda: self.closed(process)
         energy_stage.guarded(self.problems, step) if self.timed else step()

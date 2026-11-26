@@ -158,6 +158,9 @@ class Traced:
     def __init__(self, failing=()):
         self.calls, self.failing, self.device = [], failing, self
 
+    def cleared(self):
+        self.calls.append("cleared")
+
     @contextlib.contextmanager
     def traced(self, config, remote):
         self.calls.append(("traced", config.read_text(), remote))
@@ -168,6 +171,9 @@ class Traced:
         self.calls.append(("pull", remote, local))
         if "pull" in self.failing:
             raise DeviceError(f"adb pull {remote}: device offline")
+
+    def shell(self, command):
+        self.calls.append(command)
 
 
 def parsed(text):
@@ -189,9 +195,9 @@ def test_a_measured_process_records_its_rails_in_a_session_of_their_own_and_pull
     session = Traced()
     with RailsSource(Host("py"), 120).window(session, tmp_path, {"measured"}):
         session.calls.append("cases")
-    (name, text, remote), *rest = session.calls
-    assert (name, remote) == ("traced", "/data/misc/perfetto-traces/rails.pftrace")
-    assert rest == ["cases", "stopped", ("pull", remote, tmp_path / "traces/rails.pftrace")]
+    cleared, (name, text, remote), *rest = session.calls
+    assert (cleared, name, remote) == ("cleared", "traced", "/data/misc/perfetto-traces/rails.pftrace")
+    assert rest == ["cases", "stopped", ("pull", remote, tmp_path / "traces/rails.pftrace"), f"rm -f {remote}"]
     config = parsed(text)
     assert [source.config.name for source in config.data_sources] == ["android.power"]
     power, buffer = power_alone(config)
@@ -217,7 +223,7 @@ def test_the_preflight_readings_use_the_window_config_but_their_own_length(tmp_p
     with source.window(session, tmp_path, {"measured"}):
         pass
     source.preflight(Readings(), tmp_path, False, lambda record: record())
-    window, idle = parsed(session.calls[0][1]), parsed((tmp_path / "energy-preflight/idle.pbtx").read_text())
+    window, idle = parsed(session.calls[1][1]), parsed((tmp_path / "energy-preflight/idle.pbtx").read_text())
     assert idle.duration_ms == 120_000 and window.duration_ms > idle.duration_ms
     idle.duration_ms = window.duration_ms
     assert idle == window
@@ -235,7 +241,7 @@ def test_a_rails_pull_that_fails_raises_after_the_session_stopped(tmp_path):
     with pytest.raises(DeviceError, match="adb pull"):
         with RailsSource(Host("py"), 120).window(session, tmp_path, {"measured"}):
             pass
-    assert session.calls[1] == "stopped"
+    assert session.calls[2] == "stopped" and not any(str(c).startswith("rm") for c in session.calls)
 
 
 def test_the_dry_pass_config_gives_the_rails_their_own_discard_buffer_and_clears_their_state():

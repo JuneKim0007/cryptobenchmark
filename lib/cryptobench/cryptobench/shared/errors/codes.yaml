@@ -1312,6 +1312,7 @@ codes:
   signature_changed: {kind: outcome}
   signature_needs_a_key_pair: {kind: error}
   single_process: {kind: outcome}
+  stale_session_kept: {kind: notice}
   stopped_on_failure: {kind: error}
   strongbox_unavailable: {kind: outcome}
   subprocess_failed: {kind: error}
