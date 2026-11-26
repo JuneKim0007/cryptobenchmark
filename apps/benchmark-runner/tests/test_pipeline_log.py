@@ -15,7 +15,7 @@ from cryptobench.shared.log.emit import LOGGER
 from cryptobench.shared.log.flags import LEVEL_ENV
 from cryptobench.shared.log.tty import TTY
 from cryptobench.shared.log.warn import warn
-from cryptobench.shared.paths import RunTree
+from cryptobench.shared.paths import TEXT_LOG, RunTree
 from cryptobench.shared.results import layout
 
 PIPELINE = Path(pipeline.__file__)
@@ -43,7 +43,7 @@ def test_a_failed_run_logs_its_warning_and_its_error_line_beside_its_folder(tmp_
     with pytest.raises(SystemExit):
         pipeline.logged()
     assert capsys.readouterr() == (f"warning: plan_not_pulled: adb lost\nresults:   {tmp_path}\n", "error: refused_plan: metrics [ALLOCATION]\n")
-    lines = [line.split(" ", 1)[1] for line in RunTree(tmp_path).text_log.read_text().splitlines()]
+    lines = [line.split(" ", 1)[1] for line in (tmp_path / TEXT_LOG).read_text().splitlines()]
     assert lines == ["[warn] plan_not_pulled: adb lost", "[error] refused_plan: metrics [ALLOCATION]"]
     events = [json.loads(line) for line in RunTree(tmp_path).log.events.read_text().splitlines()]
     assert [e["event"] for e in events] == ["run_start", "log", "log", "run_end"] and events[-1]["outcome"] == "failed"

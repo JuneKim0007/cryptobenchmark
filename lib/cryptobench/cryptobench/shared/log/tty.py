@@ -36,7 +36,3 @@ def set_tty_level(level: int) -> None:
     """The library logger is lowered to the lowest threshold any target asked for; crypto_log tests it before formatting."""
     TTY.setLevel(level)
     LOGGER.setLevel(min(level, LOGGER.level))
-
-
-def tty_level() -> int:
-    return TTY.level

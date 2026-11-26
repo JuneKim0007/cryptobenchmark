@@ -18,7 +18,7 @@ from cryptobench.shared.log.emit import LOGGER
 from cryptobench.shared.log.flags import LEVEL_ENV, add_log_flags, apply_log_flags
 from cryptobench.shared.log.levels import CRYPTO_DEBUG, CRYPTO_ERROR, CRYPTO_INFO, CRYPTO_NOTICE, CRYPTO_WARN, KIND_LEVELS, level_of
 from cryptobench.shared.log.tty import TTY, set_tty_level
-from cryptobench.shared.paths import RunTree
+from cryptobench.shared.paths import TEXT_LOG
 
 ROOT = "cryptologtest"
 LINE = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z \[(debug|info|notice|warn|error)\] .+")
@@ -106,9 +106,9 @@ def test_run_log_holds_every_level_one_flushed_line_each_with_the_context(tmp_pa
         attach(ROOT, (), tmp_path)
         target = process_log.derive(target="pixel").derive(suite="tiny")
         target.crypto_log(CRYPTO_WARN, "plan_not_pulled", "adb lost")
-        assert RunTree(tmp_path).text_log.read_text().splitlines()[-1].endswith("[warn] plan_not_pulled: pixel tiny: adb lost")
+        assert (tmp_path / TEXT_LOG).read_text().splitlines()[-1].endswith("[warn] plan_not_pulled: pixel tiny: adb lost")
         logging.getLogger(f"{ROOT}.x").info("a plain record")
-    lines = RunTree(tmp_path).text_log.read_text().splitlines()
+    lines = (tmp_path / TEXT_LOG).read_text().splitlines()
     assert all(LINE.fullmatch(line) for line in lines)
     assert [line.split(" ", 1)[1] for line in lines] == ["[debug] before the folder", "[warn] plan_not_pulled: pixel tiny: adb lost",
                                                          "[info] a plain record"]

@@ -10,7 +10,7 @@ import pytest
 from cryptobench.shared.log import attach as log_attach
 from cryptobench.shared.log.emit import emit, step
 from cryptobench.shared.log.event import DECISION
-from cryptobench.shared.paths import RunTree
+from cryptobench.shared.paths import TEXT_LOG, RunTree
 from cryptobench.shared.stop.terminate import terminate
 from perfrepair import failure
 from perfrepair.log import attach
@@ -61,7 +61,7 @@ def snapshot(folder: Path, err: str) -> dict:
         e["ts"], e["run"] = "TS", "RUN"
         if e["event"] in TIMED:
             e["durationMs"] = "MS"
-    run_log = [line.split(" ", 1)[1] for line in RunTree(folder).text_log.read_text().splitlines()]
+    run_log = [line.split(" ", 1)[1] for line in (folder / TEXT_LOG).read_text().splitlines()]
     return {"events": events, "status": plain(tree.status.read_text()).splitlines(), "runLog": run_log, "stderr": err}
 
 

@@ -263,7 +263,6 @@ class RunTree:
     runs = property(lambda self: self.root / n.RUNS)
     lock = property(lambda self: self.root / n.LOCK)
     log = property(lambda self: Logs(self.root / n.LOG))
-    text_log = property(lambda self: self.root / n.TEXT_LOG)
     grouping = property(lambda self: GroupingTree(self.root))
     review = property(lambda self: Review(self.root / n.REVIEW))
 
