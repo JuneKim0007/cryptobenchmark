@@ -1,11 +1,11 @@
 """Print the settings a run resolved to, and where each came from: effective.yaml's generatedFrom.settings, which :config writes."""
-import argparse
 import sys
 
 
 from cryptobench.shared.settings import effective_view
 from cryptobench.shared import paths
 from cryptobench.shared.results import select
+from cryptobench.shared.log.flags import LogParser
 from cryptobench.shared.log.stdout import label, line
 from failure import reported
 from cryptobench.shared.document.document import read_yaml
@@ -34,7 +34,7 @@ def explain(effective_file):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="show each resolved setting and where it came from")
+    parser = LogParser(description="show each resolved setting and where it came from")
     parser.add_argument("--results", default=str(paths.repo().default_results), help="results root (default: results/)")
     parser.add_argument("--device-id", help="the folder under the results root; needed when it holds several")
     options = parser.parse_args()
