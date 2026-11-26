@@ -1,8 +1,11 @@
 # Dry-pass host session (lib/cryptobench/cryptobench/stages/measurement/energy/session.py): fastest rail poll plus this app's atrace energy markers.
+# The rails write into a buffer of their own; clear_period_ms brings back the descriptors a dropped rail packet loses.
 buffers { size_kb: 16384 fill_policy: RING_BUFFER }
-data_sources { config { name: "android.power" android_power_config { battery_poll_ms: 100 collect_power_rails: true } } }
-data_sources { config { name: "linux.ftrace" ftrace_config { atrace_apps: "io.github.junekim0007.cryptobench" } } }
-data_sources { config { name: "linux.process_stats" process_stats_config { scan_all_processes_on_start: true } } }
+buffers { size_kb: 1024 fill_policy: DISCARD }
+data_sources { config { name: "android.power" target_buffer: 1 android_power_config { battery_poll_ms: 100 collect_power_rails: true } } }
+data_sources { config { name: "linux.ftrace" target_buffer: 0 ftrace_config { atrace_apps: "io.github.junekim0007.cryptobench" } } }
+data_sources { config { name: "linux.process_stats" target_buffer: 0 process_stats_config { scan_all_processes_on_start: true } } }
+incremental_state_config { clear_period_ms: 250 }
 write_into_file: true
 file_write_period_ms: 2500
 flush_period_ms: 5000

@@ -236,3 +236,10 @@ def test_a_rails_pull_that_fails_raises_after_the_session_stopped(tmp_path):
         with RailsSource(Host("py"), 120).window(session, tmp_path, {"measured"}):
             pass
     assert session.calls[1] == "stopped"
+
+
+def test_the_dry_pass_config_gives_the_rails_their_own_discard_buffer_and_clears_their_state():
+    config = parsed(paths.repo().energy_trace_config.read_text())
+    power, buffer = power_alone(config)
+    assert power.android_power_config.battery_poll_ms == 100 and pb_name(buffer) == "DISCARD"
+    assert config.incremental_state_config.clear_period_ms == 250 and config.write_into_file
