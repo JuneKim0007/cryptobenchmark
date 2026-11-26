@@ -44,8 +44,7 @@ def _measure(r: Run, steps: dict) -> None:
     # on a host, a kept probe is reused by the benchmark run itself, so the capture is the one the plan judged
     fresh = steps["probe"] and not r.probed
     reuse = () if r.on_device or fresh else ("--discovery", "reuse")
-    manifest = run_pipeline(r.config, r.root, "device" if r.on_device else "bench", benchmark=r.benchmark, echo=r.echo,
-                            extra=reuse, device=r.folder)
+    manifest = run_pipeline(r.config, r.root, "device" if r.on_device else "bench", benchmark=r.benchmark, extra=reuse, device=r.folder)
     _same_folder(manifest, r.folder)
     report_invalid(manifest)
 
@@ -83,5 +82,5 @@ def run_probe(r: Run, steps: dict) -> None:
     if steps["probe"]:
         with _ran("probe", steps["probe"]):
             _same_folder(run_pipeline(r.config, r.root, "device" if r.on_device else "configure", benchmark=r.benchmark,
-                                      echo=r.echo, extra=("--probe",), device=r.folder), r.folder)
+                                      extra=("--probe",), device=r.folder), r.folder)
     _screen(r, steps)

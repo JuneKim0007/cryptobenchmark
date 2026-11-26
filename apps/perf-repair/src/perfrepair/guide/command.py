@@ -5,7 +5,6 @@ or PYTHONPATH=apps/perf-repair/src. Unset flags come from perfrepair.yaml (--per
 from __future__ import annotations
 
 import argparse
-import logging
 import sys
 from pathlib import Path
 
@@ -37,14 +36,14 @@ from ..result.modes import Mode, mode_of
 from ..run_dir.run_record import ON_EXISTING, OVERWRITE
 from cryptobench.shared import paths
 from cryptobench.shared.errors.input_error import InputError
+from cryptobench.shared.log.crypto_log import INFO_LINE, coded_parts, process_log
 from cryptobench.shared.log.flags import add_log_flags, apply_log_flags
+from cryptobench.shared.log.levels import CRYPTO_INFO, CRYPTO_WARN
 from cryptobench.shared.stop.terminate import terminate
 from .outcome import write_outcome
 from .state import Guide
 from .targets import run_targets
 from cryptobench.shared.stop.child import stop_like_ctrl_c
-
-LOG = logging.getLogger(__name__)
 
 
 def parser() -> argparse.ArgumentParser:
@@ -107,7 +106,7 @@ def main(argv: list[str] | None = None) -> int:
         return code
     finally:
         # last of all the guide prints: after the summary, and after a stop's own error line
-        missing.announce(print)
+        missing.announce(INFO_LINE)
 
 
 def _grouping_args(a: argparse.Namespace) -> tuple[str, ...]:
@@ -127,10 +126,11 @@ def _targets(ap: argparse.ArgumentParser, a: argparse.Namespace, settings: Loade
     if not listed:
         ap.error(f"the following arguments are required: --app (or {APPS_TARGETS.key} in perfrepair.yaml)")
     found = resolve_targets(listed, settings.file)
+    targets = process_log.derive(process="guide targets")
     for warning in found.warnings:
-        LOG.warning(f"warning: {warning}")
+        targets.crypto_log(CRYPTO_WARN, *coded_parts(warning))
     for s in found.skipped:
-        print(f"guide targets: skip {s.path} {s.kind}: {s.reason}")
+        targets.crypto_log(CRYPTO_INFO, None, f"skip {s.path} {s.kind}: {s.reason}")
     if not found.apps:
         terminate("no_targets", f"{len(found.skipped)} candidates skipped, none an app", stage="guide", step="targets")
     return found

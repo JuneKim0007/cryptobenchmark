@@ -19,6 +19,7 @@ from .ask import Asked, Limits, ask
 from .events import cost, tokens
 from .kind import DecisionKind, admit_problems, evidence_of, narrower_of, project
 from .outbox import Outbox, activate
+from cryptobench.shared.log.crypto_log import INFO_LINE
 
 NO_TIER = Tier("none")
 
@@ -52,7 +53,7 @@ def _logged(log: AttemptLog, kind: DecisionKind, item, asked: Asked, record: Out
 
 
 def decide(kind: DecisionKind, charter: Charter, conversations: Conversations, root: Path, limits: Limits = Limits(),
-           limit: int | None = None, echo=print, where: Where | None = None, device: Path | None = None):
+           limit: int | None = None, echo=INFO_LINE, where: Where | None = None, device: Path | None = None):
     """device: where log/ai/<kind>.yaml lives; the kind's own folder when none is given."""
     root, where = Path(root), where or Where(kind.name, "decide")
     tier = getattr(conversations, "tier", NO_TIER)

@@ -7,7 +7,7 @@ from typing import Callable
 from cryptobench.shared.errors.coded import code_in
 from .emit import LOGGER, emit
 from .event import LOG
-from .levels import CRYPTO_INFO, level_of, name_of
+from .levels import CRYPTO_DEBUG, CRYPTO_INFO, level_of, name_of
 from . import tty  # noqa: F401  the tty target, installed on import
 
 CONTEXT = ("target", "suite", "pass", "process")
@@ -56,7 +56,7 @@ class CryptoLog:
             return
         name = name_of(level)
         emit(stage, step or name, event, item=self.subject, outcome=name, detail=detail, level=level,
-             data={**(data or {}), "code": code or code_in(detail)}, line=tty_text(code, self.subject, detail))
+             data={"code": code or code_in(detail), **(data or {})}, line=tty_text(code, self.subject, detail))
 
     def echo(self, level: int = CRYPTO_INFO) -> Callable[[str], None]:
         """crypto_log bound to a level, for a step that takes its line printer as an argument."""
@@ -64,3 +64,5 @@ class CryptoLog:
 
 
 process_log = CryptoLog()
+# the line printers a step takes as its echo argument: shown by default, or kept for run.log alone
+INFO_LINE, DEBUG_LINE = process_log.echo(CRYPTO_INFO), process_log.echo(CRYPTO_DEBUG)

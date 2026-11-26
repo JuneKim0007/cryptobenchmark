@@ -3,19 +3,16 @@ from __future__ import annotations
 
 import argparse
 import functools
-import logging
 from pathlib import Path
 
 from cryptobench.shared.paths import Results, finished
 from cryptobench.shared.paths import DEVICE, MANIFEST, MEASUREMENTS, PRIMITIVES, ROWS, RUN_LOG
-from cryptobench.shared import paths
 from .. import run_dir as rd
 from ..inputs.table import DEVICE_ID
 from cryptobench.shared.errors.input_error import InputError
+from cryptobench.shared.results.layout import warn_if_temp
 from .args import load_settings
 from .load import Loaded
-
-LOG = logging.getLogger(__name__)
 HELP = "the device's results folder, <results root>/<device id>; default: --results-root, with device.id when it holds several"
 
 
@@ -38,8 +35,7 @@ def select_device(root: Path, wanted: str | None) -> Path:
 # cached: a guide calling other commands in-process still warns once
 @functools.lru_cache(maxsize=None)
 def _warn_if_temp(folder: Path) -> None:
-    if paths.in_temp(folder):
-        LOG.warning("results_in_temp: %s is under a temporary folder the system may wipe; keep results elsewhere", folder)
+    warn_if_temp(folder)
 
 
 def _results_root(parser: argparse.ArgumentParser, args: argparse.Namespace) -> Path:

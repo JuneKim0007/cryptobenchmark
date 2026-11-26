@@ -63,7 +63,7 @@ def test_a_pair_the_plan_holds_back_counts_among_the_pairs_and_reads_not_checkab
     flow.run()
     held = frozenset(next(g for g in read_json(flow.paths.groups)["groups"] if len(g["runnable"]) > 1)["runnable"][:2])
     monkeypatch.setattr(interop_plan, "_across", lambda _, a, b: {a, b} == held)
-    done = check_pairs(flow.device, None, True, print)
+    done = check_pairs(flow.device, None, True)
     assert done.planned == len(done.results) and sum(r.result == "not_checkable" for r in done.results) == 1
 
 
@@ -87,7 +87,7 @@ def test_verdicts_of_another_setup_do_not_stay_when_the_check_cannot_run(flow):
     flow.run()
     doc = yaml.safe_load(flow.paths.interop.read_text())
     flow.paths.interop.write_text(yaml.safe_dump({**doc, "setup": {"deviceId": "another"}}, sort_keys=False))
-    done = check_pairs(flow.device, None, False, print)
+    done = check_pairs(flow.device, None, False)
     assert done.pending == done.planned > 0 and oracle_runs(flow) == [done.planned]
     assert read_json(flow.paths.groups)["interop"]["status"] == "not_run"
 

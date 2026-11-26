@@ -1,7 +1,6 @@
 """The failures every command reports as one `error: ...` line and its code's exit, instead of a traceback."""
 from __future__ import annotations
 
-import logging
 import sys
 import traceback
 from dataclasses import dataclass
@@ -11,10 +10,10 @@ from cryptobench.shared.errors.coded import code_of
 from cryptobench.shared.errors.failures import AgentFailed, BenchmarkRunError, GateError
 from cryptobench.shared.errors.halt import Halt
 from cryptobench.shared.errors.validation import ValidationFailed
-from cryptobench.shared.log.event import BUG, ERROR
+from cryptobench.shared.log.event import BUG, ERROR, LOG
 from cryptobench.shared.log.attach import bug_log, command_run, nested
-from cryptobench.shared.log.emit import emit
-from cryptobench.shared.log import stdout
+from cryptobench.shared.log.crypto_log import coded_parts, process_log
+from cryptobench.shared.log.levels import CRYPTO_ERROR
 from cryptobench.shared.stop.codes import CODES
 
 # ValueError covers JSON and YAML parse errors and every coded error (InputError, CatalogMismatch, ...)
@@ -38,13 +37,21 @@ def last_failure() -> Failed | None:
     return found
 
 
+def error_line(e: BaseException, event: str = LOG) -> None:
+    """A failure as its one `error:` line, through crypto_log; a code the failure carries apart from its words is the record's."""
+    code, detail = coded_parts(str(e))
+    own = code_of(e)
+    if own and own != code:
+        code, detail = None, str(e)
+    process_log.crypto_log(CRYPTO_ERROR, code, detail, event=event, stage="run", step="error", data={"code": own} if own else None)
+
+
 def record_bug(e: Exception) -> None:
     """Anything not coded is a bug: its traceback goes to bug.log, or to stderr before the device folder is known."""
     trace = traceback.format_exc()
-    emit("run", "bug", BUG, outcome="bug", detail=f"{type(e).__name__}: {e}", data={"traceback": trace},
-         level=logging.ERROR)
     where = bug_log()
-    stdout.say(stdout.ERROR, f"bug: {type(e).__name__}: {e}" + (f"; traceback in {where}" if where else ""), file=sys.stderr)
+    process_log.crypto_log(CRYPTO_ERROR, "bug", f"{type(e).__name__}: {e}" + (f"; traceback in {where}" if where else ""), event=BUG,
+                           stage="run", step="bug", data={"traceback": trace})
     if where is None:
         print(trace, file=sys.stderr, end="")
 
@@ -53,9 +60,8 @@ def _failed(e: Exception) -> int:
     """A Halt's event is written; another coded failure is one error event, left to the caller when it runs in-process."""
     global _last
     code = code_of(e)
-    if not isinstance(e, Halt) and not nested():
-        emit("run", "error", ERROR, outcome="error", detail=str(e), data={"code": code} if code else {})
-    stdout.say(stdout.ERROR, e, file=sys.stderr)
+    # a Halt's finding is its record already; a nested command's caller records its failure
+    error_line(e, LOG if isinstance(e, Halt) or nested() else ERROR)
     _last = Failed(code, e.detail, e) if isinstance(e, Halt) else Failed(code, str(e))
     return e.exit if isinstance(e, Halt) else CODES[code].exit if code in CODES else 1
 

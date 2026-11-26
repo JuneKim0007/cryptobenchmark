@@ -50,6 +50,14 @@ def test_a_run_keeps_every_pipeline_call_in_its_own_transcript(bench_root, tmp_p
     assert (tmp_path / "d" / PIPELINE_LOGS / "r1.log").read_text().splitlines()[first] == "# bench"
 
 
+def test_each_transcript_line_is_on_disk_when_the_child_prints_it(bench_root, tmp_path, monkeypatch):
+    monkeypatch.setattr(benchmark_runner, "run_id", lambda: "r1")
+    log, on_disk = tmp_path / "d" / PIPELINE_LOGS / "r1.log", []
+    run_pipeline(tmp_path / "c.yaml", tmp_path / "benchmark", "configure", bench_root, device=tmp_path / "d",
+                 echo=lambda line: on_disk.append(line in log.read_text().splitlines()))
+    assert on_disk and all(on_disk)
+
+
 def test_runner_failure_carries_the_tail(bench_root, tmp_path, monkeypatch):
     monkeypatch.setenv("FAKE_EXIT", "3")
     with pytest.raises(Halt) as e:

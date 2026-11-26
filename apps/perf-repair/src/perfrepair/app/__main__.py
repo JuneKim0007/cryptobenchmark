@@ -14,11 +14,12 @@ from ..dto.shipped import shipped_names
 from ..dto.dossier import NOT_ON_DEVICE, NOT_ON_DEVICE_ABSENT, NOT_ON_DEVICE_STEP, not_on_device_sites
 from ..dto.site import SITES_SCHEMA_VERSION
 from ..config.device_results import add_device_results_arg, fill_device_results
-from ..failure import reported
+from ..failure import error_line, reported
+from cryptobench.shared.log.crypto_log import INFO_LINE, process_log
+from cryptobench.shared.log.levels import CRYPTO_WARN
 from cryptobench.shared.document.json_dump import write_json
 from ..log import attach
 from cryptobench.shared.log.emit import step
-from cryptobench.shared.log import stdout
 from ..scope.build import Scoping, build_scopes
 from cryptobench.shared.stop.terminate import terminate
 from ..scope.units.build import build_units, unit_counts, units_document
@@ -58,7 +59,7 @@ def _app(ap: argparse.ArgumentParser, a: argparse.Namespace) -> int:
     try:
         apps = open_apps(a.app)
     except GateError as e:
-        stdout.say(stdout.ERROR, e, file=sys.stderr)
+        error_line(e)
         return 2
     pid = path_id(a.app)
     units = {pid: apps[0]} if len(apps) == 1 else {unit_id(pid, app.projectRoot): app for app in apps}
@@ -73,7 +74,7 @@ def _app(ap: argparse.ArgumentParser, a: argparse.Namespace) -> int:
         engine_types = Names.load().engine_types
         found = {name: _detected(name, app, engine_types, primitives) for name, app in units.items()}
     except NamesError as e:
-        stdout.say(stdout.ERROR, e, file=sys.stderr)
+        error_line(e)
         return 2
     for name, app in units.items():
         write_unit(name, pid, app, dirs[name], found[name])
@@ -110,15 +111,15 @@ def write_unit(name: str, pid: str, app: AppRoot, out_dir: Path, found: Detectio
           f"{len(scoping.scopes)} scopes, {len(scoping.unscoped)} without a function; lifecycle "
           + (", ".join(f"{k} {n}" for k, n in scoping.statuses().items()) or "none"))
     if any(s.lifecycle is not None and "parser_missing" in s.lifecycle.reasons for s in scoping.scopes):
-        print("lifecycle unsupported: parser_missing; install the scope extra: pip install -e 'apps/perf-repair[scope]'")
+        INFO_LINE("lifecycle unsupported: parser_missing; install the scope extra: pip install -e 'apps/perf-repair[scope]'")
     _write_units(name, app, out_dir, scoping)
     # after every file is written, so a stop leaves a whole app folder
     for missing, n, absent in not_on_device_sites(found.sites, shipped_names(facts)):
         # a name no provider here registers can come only from a provider the app ships
         if absent:
-            print(f"{NOT_ON_DEVICE}: {missing} ({n} sites); {NOT_ON_DEVICE_ABSENT}")
+            process_log.crypto_log(CRYPTO_WARN, NOT_ON_DEVICE, f"{missing} ({n} sites); {NOT_ON_DEVICE_ABSENT}")
             continue
-        print(f"{NOT_ON_DEVICE}: {missing} ({n} sites); {NOT_ON_DEVICE_STEP}")
+        process_log.crypto_log(CRYPTO_WARN, NOT_ON_DEVICE, f"{missing} ({n} sites); {NOT_ON_DEVICE_STEP}")
         terminate("not_on_device", f"{n} sites", stage="app", step="detect", app=name, item=missing, data={"sites": n})
 
 

@@ -407,7 +407,7 @@ def test_a_name_no_provider_registers_in_an_app_shipping_none_is_absent_not_a_bu
     build = root / "build.gradle"
     build.write_text("\n".join(l for l in build.read_text().splitlines() if "bcprov" not in l) + "\n")
     assert main(["--device-results", str(with_results(tmp_path)), "--app", str(root)]) == 0
-    [line] = [l for l in capsys.readouterr().out.splitlines() if l.startswith("not_on_device: KeyStore")]
+    [line] = [l for l in capsys.readouterr().err.splitlines() if l.startswith("warning: not_on_device: KeyStore")]
     assert "absent on this device" in line and "providers.bundled" not in line
 
 

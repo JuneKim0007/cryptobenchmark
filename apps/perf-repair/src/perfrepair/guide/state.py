@@ -21,6 +21,7 @@ from ..result.modes import Mode
 from ..run_dir.run_record import OVERWRITE, RunRecord
 from ..screen.catalog import Catalog
 from cryptobench.shared.stop.terminate import terminate
+from cryptobench.shared.log.crypto_log import INFO_LINE
 
 
 @dataclass
@@ -40,7 +41,7 @@ class Guide:
     # the global.yaml probe_device resolved when config is unset, for the per-app device step
     base_config: Path | None = None
     settings: Loaded | None = None
-    echo: Callable[[str], None] = print
+    echo: Callable[[str], None] = INFO_LINE
     catalog: Catalog | None = None
     root: Path | None = None
     on_device: bool = False

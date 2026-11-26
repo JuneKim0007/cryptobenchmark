@@ -23,6 +23,7 @@ from .replacements import Replacements
 from .units import UnitSource
 from .upgrade_state import UpgradeState
 from .upgrades import UpgradeSource
+from cryptobench.shared.log.crypto_log import INFO_LINE
 
 ROLE = APPS_REPLACE
 FIRST_ALIAS = re.compile(r"^  ([A-Z]\d+) = ", re.M)
@@ -56,12 +57,12 @@ def _run(source, run_path: Path, app: str, spawned: Spawned, library: PromptLibr
 
 
 def select_upgrades(run_path: Path, app: str, spawned: Spawned, library: PromptLibrary, limits: Limits = Limits(),
-                    limit: int | None = None, echo=print, review: bool = False) -> UpgradeState:
+                    limit: int | None = None, echo=INFO_LINE, review: bool = False) -> UpgradeState:
     return _run(UpgradeSource(run_path, app), run_path, app, spawned, library, limits, limit, echo, review)
 
 
 def select_units(run_path: Path, app: str, spawned: Spawned, library: PromptLibrary, limits: Limits = Limits(),
-                 limit: int | None = None, echo=print, review: bool = False) -> Replacements:
+                 limit: int | None = None, echo=INFO_LINE, review: bool = False) -> Replacements:
     """review: a reviewer one tier up reads each answer; a refusal is the next repass's reason."""
     source = UnitSource(run_path, app)
     state = _run(source, run_path, app, spawned, library, limits, limit, echo, review)

@@ -23,13 +23,14 @@ from cryptobench.shared.errors.validation import require
 from ...validation import validate_screen
 from ...validation.grouping.items import validate_items
 from .items import build
+from cryptobench.shared.log.crypto_log import INFO_LINE
 
 INPUTS = ("probe", "trial")
 OPTIONAL = ("inventory", "prepared", "benchmark")
 
 
 def build_stage(manifest_path: Path, run: Path, catalog: Catalog, reviewer: Reviewer | None = None,
-                families: Families | None = None, echo=print) -> GroupingTree:
+                families: Families | None = None, echo=INFO_LINE) -> GroupingTree:
     """reviewer: given only with device.screening.aiReview; it classifies the unknown items before screen.json is written."""
     with step("grouping", "build") as s:
         paths, items, verdicts, names = _build(manifest_path, run, catalog, reviewer, families, echo)

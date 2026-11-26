@@ -23,6 +23,7 @@ from .bundled_suggest import suggest
 from .missing_rows import ONLY_DEVICE_BUILDS, bundled_rows
 from .primitives_missing import MissingList
 from cryptobench.shared.document.dump import dump_yaml
+from cryptobench.shared.log.crypto_log import INFO_LINE
 
 CATALOG = f"catalog/{BUNDLED_PROVIDERS.name}"
 
@@ -48,7 +49,7 @@ def _events(found: Suggestions, from_apps: str) -> None:
 
 
 def check_bundled(folder: Path, apps: list[str], base: Path, policy: BundledPolicy,
-                  on_device: bool, echo: Callable[[str], None] = print, missing: MissingList | None = None) -> list[dict]:
+                  on_device: bool, echo: Callable[[str], None] = INFO_LINE, missing: MissingList | None = None) -> list[dict]:
     """on_device: a host builds nothing, so what its base configures or a row matches stays missing and none is applied."""
     missing = missing or MissingList()
     in_base = configured(base)

@@ -17,9 +17,10 @@ from ..validation.summary import validate_summary
 from .app_report import build_report
 from .markdown import report_markdown, summary_markdown
 from .summary import build_summary
+from cryptobench.shared.log.crypto_log import INFO_LINE
 
 
-def app_report(device: Path, app: str, mode: Mode, echo=print) -> dict:
+def app_report(device: Path, app: str, mode: Mode, echo=INFO_LINE) -> dict:
     paths = AppTree(device, app)
     with step("report", "app", app=app) as s:
         doc = build_report(paths, mode)
@@ -34,7 +35,7 @@ def app_report(device: Path, app: str, mode: Mode, echo=print) -> dict:
     return doc
 
 
-def device_summary(device: Path, echo=print) -> dict:
+def device_summary(device: Path, echo=INFO_LINE) -> dict:
     reports = [read_json(AppTree.at(d).report) for d in RunTree(device).apps() if (AppTree.at(d).report).is_file()]
     device = Path(device)
     with step("report", "summary") as s:

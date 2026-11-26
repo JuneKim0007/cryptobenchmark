@@ -18,6 +18,7 @@ from ...runtime.prompt import PromptLibrary
 from .kind import ClassifyKind, charter
 from .state import candidates, reviewed
 from cryptobench.shared.document.dump import dump_yaml
+from cryptobench.shared.log.crypto_log import INFO_LINE
 
 
 def _dry_run(task: TaskPrompt, *_):
@@ -38,7 +39,7 @@ class Reviewer:
 
 
 def classify(paths: GroupingTree, batches: list[Batch], verdicts: dict[int, Verdict], reviewer: Reviewer,
-             echo=print) -> tuple[dict[int, Verdict], str]:
+             echo=INFO_LINE) -> tuple[dict[int, Verdict], str]:
     """The verdicts with the model's answers applied, and the outbox fingerprint they are sourced by."""
     paths.classify.mkdir(parents=True, exist_ok=True)
     write_json(paths.classify_batches, batches_document(batches))

@@ -31,6 +31,7 @@ from .selection import section
 from .stage_pass import Pass, drop_record, scoped_pass, whole_pass, with_device_probe
 from .stage_run import Run, run_stages
 from .used import write_used
+from cryptobench.shared.log.crypto_log import INFO_LINE
 
 REUSED = "its inputs match device.yaml"
 
@@ -66,7 +67,7 @@ def _record(folder: Path, identity: dict, current: dict, done: Pass) -> None:
 
 
 def probe_device(root: Path, catalog: Catalog, config: Path | None = None, on_device: bool = False,
-                 echo: Callable[[str], None] = print, benchmark: Path | str | None = None,
+                 echo: Callable[[str], None] = INFO_LINE, benchmark: Path | str | None = None,
                  refresh: bool = False, detect: Callable[[Path], list[str]] | None = None,
                  perf: PerfMode = GENERIC_MODE, bundled: BundledPolicy = BundledPolicy(),
                  named: Callable[[Path], None] = lambda _: None, required: tuple[Metric, ...] | None = None,

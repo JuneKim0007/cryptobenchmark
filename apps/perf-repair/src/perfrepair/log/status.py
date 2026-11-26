@@ -5,7 +5,6 @@ from __future__ import annotations
 import re
 from typing import Callable
 
-from cryptobench.shared.paths import BUG_LOG
 from cryptobench.shared.errors.coded import code_in
 from cryptobench.shared.log.event import BUG, END, ERROR, FINDING, RUN_END, RUN_START, Event
 
@@ -108,7 +107,8 @@ def _error(e: Event) -> str:
 
 
 def _bug(e: Event) -> str:
-    return line("bug", f"{e.stage} {e.step}", f"{first_line(e.detail)}; traceback in {BUG_LOG}")
+    # the detail names bug.log itself once the folder was known when the bug happened
+    return line("bug", f"{e.stage} {e.step}", first_line(e.detail))
 
 
 def _kind(e: Event) -> Callable[[Event], str] | None:

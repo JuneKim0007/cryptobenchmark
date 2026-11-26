@@ -1,4 +1,4 @@
-"""One fake command run's events.jsonl, status.log and stderr against fixtures/log/golden_run.json; ts, run id and durations vary."""
+"""One fake command run's events.jsonl, status.log, run.log and stderr against fixtures/log/golden_run.json; ts, run id and durations vary."""
 import json
 import logging
 import re
@@ -61,7 +61,8 @@ def snapshot(folder: Path, err: str) -> dict:
         e["ts"], e["run"] = "TS", "RUN"
         if e["event"] in TIMED:
             e["durationMs"] = "MS"
-    return {"events": events, "status": plain(tree.status.read_text()).splitlines(), "stderr": err}
+    run_log = [line.split(" ", 1)[1] for line in RunTree(folder).text_log.read_text().splitlines()]
+    return {"events": events, "status": plain(tree.status.read_text()).splitlines(), "runLog": run_log, "stderr": err}
 
 
 def test_a_fake_run_writes_the_golden_events_status_and_stderr(tmp_path, logger, capsys, monkeypatch):

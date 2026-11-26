@@ -133,12 +133,12 @@ def run_delta(folder: Path, gaps: tuple[Gap, ...], anchors: frozenset[str], sess
     stage = "device" if on_device else "bench"
     staged = root / folder.name
     # a setup that differs is refused before the session, not after hours of it
-    run_pipeline(config, root, "device" if on_device else "configure", benchmark=benchmark, echo=echo, device=folder,
+    run_pipeline(config, root, "device" if on_device else "configure", benchmark=benchmark, device=folder,
                  extra=("--probe",))
     early = tuple(before_measuring(*alike(fingerprint(folder), fingerprint(staged))) + run_changes(folder, staged, run is not None))
     if early:
         return Delta(session, mismatch=early, lines=[line])
-    run_pipeline(config, root, stage, benchmark=benchmark, echo=echo, device=folder,
+    run_pipeline(config, root, stage, benchmark=benchmark, device=folder,
                  extra=() if on_device else ("--discovery", "reuse"))
     stored_cases = {c["id"] for c in read_json(folder / manifest.files["benchmark"]).get("cases") or []}
     staged_doc = read_json(staged / read_manifest(RunTree(staged).manifest)[0].files["benchmark"])
@@ -155,13 +155,13 @@ def run_delta(folder: Path, gaps: tuple[Gap, ...], anchors: frozenset[str], sess
     return done
 
 
-def rerun_whole(folder: Path, gaps: tuple[Gap, ...], session: str, on_device: bool, echo: Callable[[str], None],
+def rerun_whole(folder: Path, gaps: tuple[Gap, ...], session: str, on_device: bool,
                 benchmark: Path | str | None = None) -> None:
     """Only with device.benchmark.onSetupMismatch rerun: the stored config, the gaps added, measured whole into the folder;
     listed among the deltas, since every dossier may have changed."""
     folder = Path(folder)
     manifest, _ = read_manifest(RunTree(folder).manifest)
     config = write_rerun_config(Path(manifest.config), folder, {g.item for g in gaps})
-    run_pipeline(config, folder.parent, "device" if on_device else "bench", benchmark=benchmark, echo=echo, device=folder)
+    run_pipeline(config, folder.parent, "device" if on_device else "bench", benchmark=benchmark, device=folder)
     measured = read_manifest(RunTree(folder).manifest)[0]
     write_manifest(folder, replace(measured, retried=tuple(_retried(gaps)), deltas=({"session": session, "cases": [], "rerun": True},)).to_json())

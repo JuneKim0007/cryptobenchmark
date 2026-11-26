@@ -7,8 +7,8 @@ import sys
 from pathlib import Path
 
 from cryptobench.shared.paths import RunTree
-from cryptobench.shared.log import stdout
 from ..log.watch import watch
+from ..failure import error_line
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -23,7 +23,7 @@ def main(argv: list[str] | None = None) -> int:
         print(file=sys.stdout)
         return 130
     except ValueError as e:
-        stdout.say(stdout.ERROR, e, file=sys.stderr)
+        error_line(e)
         return 1
 
 

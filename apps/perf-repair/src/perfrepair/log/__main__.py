@@ -10,10 +10,10 @@ from pathlib import Path
 
 from cryptobench.shared.paths import RunTree
 from cryptobench.shared.errors.input_error import InputError
-from cryptobench.shared.log import stdout
 from .read import read_events
 from .summary import summarize
 from .summary_text import summary_lines
+from ..failure import error_line
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -33,7 +33,7 @@ def main(argv: list[str] | None = None) -> int:
             raise InputError(f"missing_file: {path}; no command has run on this device folder")
         doc = summarize(read_events(path), a.run, a.last)
     except ValueError as e:
-        stdout.say(stdout.ERROR, e, file=sys.stderr)
+        error_line(e)
         return 1
     print(json.dumps(doc, indent=1) if a.json else "\n".join(summary_lines(doc)))
     return 0

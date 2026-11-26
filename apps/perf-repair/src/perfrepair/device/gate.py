@@ -93,7 +93,7 @@ def benchmark_gate(folder: Path, point: str, used: UsedSet, perf: PerfMode, poli
         if delta.mismatch and policy.on_mismatch == SETUP_RERUN:
             echo(f"device gate: setup_mismatch: {delta.mismatch[0]}; device.benchmark.onSetupMismatch rerun: the whole "
                  "benchmark is measured again")
-            rerun_whole(folder, first.delta(), delta.session, on_device, echo, benchmark)
+            rerun_whole(folder, first.delta(), delta.session, on_device, benchmark)
         elif delta.mismatch:
             terminate("setup_mismatch", f"the delta was measured under another setup, nothing merged: {delta.mismatch[0]}"
                       + (f" (and {len(delta.mismatch) - 1} more)" if len(delta.mismatch) > 1 else ""),

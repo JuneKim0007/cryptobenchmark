@@ -7,10 +7,9 @@ from pathlib import Path
 
 from cryptobench.shared.paths import RunTree
 from cryptobench.shared.settings import authored, defaults, energy_capture
-from cryptobench.shared.log.event import LOG
 from ..dto.metrics import ENERGY, METRICS, Metric
 from ..dto.perf_mode import PerfMode
-from cryptobench.shared.log.emit import emit
+from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.shared.stop.terminate import terminate
 from .selection import generated, relocated
 
@@ -117,8 +116,8 @@ def _overridden(config: Path, doc: dict, perf: PerfMode, harness: Harness) -> No
 
 def _extra(config: Path, perf: PerfMode, harness: Harness, on: set[str]) -> None:
     if harness.captures_energy and ENERGY.run in on and ENERGY not in perf.metrics:
-        emit("device", "measures", LOG, detail=f"perf_mode_extra: {config} measures {ENERGY.name}, which perfMode {perf.name} "
-                                               "does not select; device time no decision reads")
+        process_log.crypto_log(None, "perf_mode_extra", f"{config} measures {ENERGY.name}, which perfMode {perf.name} does not select; "
+                               "device time no decision reads", stage="device", step="measures")
 
 
 def _said(perf: PerfMode, harness: Harness, on: set[str]) -> str:

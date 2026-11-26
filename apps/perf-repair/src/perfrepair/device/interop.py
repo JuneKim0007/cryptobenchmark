@@ -2,7 +2,6 @@
 pipeline.py --interop on the benchmark's own target, imported, and groups.json reported again."""
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -48,19 +47,19 @@ def unreachable(folder: Path, on_device: bool) -> str | None:
     return None if Path(manifest.config).is_file() else f"the config the benchmark ran with is gone: {manifest.config}"
 
 
-def _oracle(folder: Path, plan: Path, echo: Callable[[str], None]) -> dict[int, dict]:
+def _oracle(folder: Path, plan: Path) -> dict[int, dict]:
     """The benchmark's own config and mode, so the check sees the providers it measured."""
     manifest, _ = read_manifest(RunTree(folder).manifest)
     config, on_device = Path(manifest.config), manifest.mode == DEVICE_MODE
     require_connected(folder, config, on_device, "the pair check runs on the device the benchmark did")
-    run_pipeline(config, folder.parent, "device" if on_device else "bench", echo=echo, extra=("--interop", str(plan)),
+    run_pipeline(config, folder.parent, "device" if on_device else "bench", extra=("--interop", str(plan)),
                  device=folder)
     rd.vouch_manifest(folder)
     manifest, base = read_manifest(RunTree(folder).manifest)
     return {int(r["id"]): r for r in read_yaml(manifest_file(manifest, base, "interop")).get("pairs") or []}
 
 
-def check_pairs(folder: Path, sites: frozenset[str] | None, run: bool, echo: Callable[[str], None]) -> Checked:
+def check_pairs(folder: Path, sites: frozenset[str] | None, run: bool) -> Checked:
     """run False: no oracle runs, and pending says how many pairs still need one; an unchanged rerun writes nothing."""
     paths, setup = GroupingTree(folder), provider_setup(folder)
     kept = _kept(paths, setup)
@@ -71,7 +70,7 @@ def check_pairs(folder: Path, sites: frozenset[str] | None, run: bool, echo: Cal
     if todo and not run:
         _drop_other_setup(paths, setup)
         return Checked(len(planned) + held_back, len(planned) - len(todo), len(todo), 0)
-    fresh = _run(folder, paths, todo, echo) if todo else {}
+    fresh = _run(folder, paths, todo) if todo else {}
     # a pair the oracle left out is missing here, and write_results refuses the ids
     rows = [{**fresh[p.id], "keySize": p.keySize} if p.id in fresh else {**kept[(p.a, p.b, p.keySize)], "id": p.id, "group": p.group}
             for p in planned if p.id in fresh or (p.a, p.b, p.keySize) in kept]
@@ -95,9 +94,9 @@ def _current(paths: GroupingTree, document: dict, results: dict) -> bool:
         and read_yaml(paths.interop) == results
 
 
-def _run(folder: Path, paths: GroupingTree, todo: list[PlannedPair], echo: Callable[[str], None]) -> dict[int, dict]:
+def _run(folder: Path, paths: GroupingTree, todo: list[PlannedPair]) -> dict[int, dict]:
     write_text(paths.interop_pending, dump_yaml(plan_document(todo)))
     try:
-        return _oracle(folder, paths.interop_pending, echo)
+        return _oracle(folder, paths.interop_pending)
     finally:
         paths.interop_pending.unlink(missing_ok=True)

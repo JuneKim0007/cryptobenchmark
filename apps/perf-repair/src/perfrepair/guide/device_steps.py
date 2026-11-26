@@ -32,6 +32,7 @@ from .gate_steps import GROUPED, USED, gate
 from .index import write_index
 from .state import Guide, check_exit, halt
 from .target_file import write_targets
+from cryptobench.shared.log.crypto_log import DEBUG_LINE
 
 INBOUND = "python3 -m perfrepair.data_handler.inbound --device-results <device>"
 GROUPING = ("python3 -m perfrepair.grouping build --device-results <device>, then "
@@ -179,7 +180,7 @@ def interop(g: Guide) -> str:
     used = rd.load_used(g.device) if g.filter_by_apps else None
     sites = frozenset(u.item for u in used.items if u.via == SITE) if used else None
     why = unreachable(g.device, g.on_device)
-    done = check_pairs(g.device, sites, why is None, g.echo)
+    done = check_pairs(g.device, sites, why is None)
     said = f"{done.planned} pairs, {done.reused} reused, {done.ran} checked"
     if done.pending:
         terminate("interop_unverified", f"{done.pending} of {done.planned} pairs have no verdict for this setup: {why}",
@@ -198,7 +199,7 @@ def summary(g: Guide) -> str:
     write_index(g.device)
     if not any((AppTree.at(d).report).is_file() for d in RunTree(g.device).apps()):
         return "no app has a report yet"
-    doc = device_summary(g.device, echo=lambda _: None)
+    doc = device_summary(g.device, echo=DEBUG_LINE)
     return f"{RunTree(g.device).summary}: {len(doc['apps'])} apps, {doc['funnel']['interopPassed']} scopes interop passed"
 
 

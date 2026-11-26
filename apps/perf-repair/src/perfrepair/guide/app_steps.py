@@ -19,6 +19,7 @@ from ..report.command import app_report
 from ..validation.finding import UNDECIDED, blocking
 from ..validation.invariants import app_gate
 from .state import Guide, check_exit, halt
+from cryptobench.shared.log.crypto_log import DEBUG_LINE
 
 
 def app(g: Guide) -> str:
@@ -37,7 +38,7 @@ def app(g: Guide) -> str:
 
 
 def dossiers(g: Guide) -> str:
-    doc = dossier(g.device, g.app_id, g.app_root, g.catalog, g.mode.perf, echo=lambda _: None, max_change=g.max_change)
+    doc = dossier(g.device, g.app_id, g.app_root, g.catalog, g.mode.perf, echo=DEBUG_LINE, max_change=g.max_change)
     g.missing.put(f"measured {g.app_id}", measured_rows(g.device, g.app_id))
     g.missing.put(f"variants {g.app_id}", variant_rows(g.device, g.app_id, doc["noOptions"]))
     if not doc["dossiers"] and not doc["upgrades"]:
@@ -102,11 +103,11 @@ def device_config(g: Guide) -> Path | None:
 
 def device(g: Guide) -> str:
     config = device_config(g)
-    return str(run_pipeline(config, None, "device", harness=g.paths.harness, echo=g.echo, app=g.app_id, device=g.device))
+    return str(run_pipeline(config, None, "device", harness=g.paths.harness, app=g.app_id, device=g.device))
 
 
 def report(g: Guide) -> str:
-    doc = app_report(g.device, g.app_id, g.mode, echo=lambda _: None)
+    doc = app_report(g.device, g.app_id, g.mode, echo=DEBUG_LINE)
     return f"{g.paths.report}: {doc['funnel']['interopPassed']} of {doc['funnel']['scopes']} scopes interop passed"
 
 

@@ -13,6 +13,7 @@ from cryptobench.shared.log.attach import run_id
 from cryptobench.shared.log.emit import emit
 from .where import Where
 from cryptobench.shared.document.dump import dump_yaml, UNICODE
+from cryptobench.shared.log.crypto_log import INFO_LINE
 
 SCHEMA_VERSION = 1
 # a turn the gate did not take
@@ -23,7 +24,7 @@ ATTEMPTS = "attempts:"
 
 class AttemptLog:
 
-    def __init__(self, device: Path, job: str, where: Where, echo=print):
+    def __init__(self, device: Path, job: str, where: Where, echo=INFO_LINE):
         self.device, self.job, self.where, self.echo = Path(device), job, where, echo
         self.path = RunTree(device).log.ai(job)
         self.count: int | None = None

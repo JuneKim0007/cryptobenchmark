@@ -160,8 +160,10 @@
    "tokens": null,
    "costUsd": null,
    "ref": null,
-   "detail": "missing_file: x",
-   "data": {}
+   "detail": "x",
+   "data": {
+    "code": "missing_file"
+   }
   },
   {
    "schemaVersion": 1,
@@ -187,6 +189,11 @@
   "not_on_device P app a: warn: P is not on the device; next: add it to providers.bundled in global.yaml and rerun the device stage",
   "missing_file error: x",
   "end RUN: error (Ns)"
+ ],
+ "runLog": [
+  "[debug] setting a: 1 (default)",
+  "[info] missing_input: an input line",
+  "[error] missing_file: x"
  ],
  "stderr": "an input line\nerror: missing_file: x\n"
 }

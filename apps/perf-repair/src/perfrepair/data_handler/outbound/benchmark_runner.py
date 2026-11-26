@@ -126,7 +126,8 @@ def run_pipeline(config: Path | None, results: Path | None, stage: str = "config
     ref = f"{log_path}:{_lines(log_path) + 1}"
     last: deque[str] = deque(maxlen=tail)
     seconds = pipeline_seconds()
-    with open(log_path, "a") as log, subprocess.Popen(
+    # line-buffered: each line is on disk as the child prints it, so a killed run keeps its transcript
+    with open(log_path, "a", buffering=1) as log, subprocess.Popen(
             command, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1,
             env=child_env(PYTHONUNBUFFERED="1", **{RUN_ENV: run_id()}), start_new_session=True) as process, \
             Deadline(process, seconds, PIPELINE_GRACE_SECONDS) as deadline:

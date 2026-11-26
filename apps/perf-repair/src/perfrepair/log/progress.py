@@ -6,11 +6,13 @@ from datetime import datetime
 from typing import Callable
 
 from cryptobench.shared.log.event import BUG, DECISION, END, ERROR, FINDING, LOG, RUN_END, RUN_START, START, Event
-from cryptobench.shared.log import stdout
+from cryptobench.shared.log.crypto_log import tty_text
+from cryptobench.shared.log.levels import BY_NAME, CRYPTO_WARN, NAMES
+from cryptobench.shared.log.stdout import tty_line
 from .status import status_line
 from .views import counts_text, seconds
 
-SHOWN_LEVELS = ("warning", "error", "critical")
+SHOWN_LEVELS = tuple(name for level, name in NAMES.items() if level >= CRYPTO_WARN)
 
 
 @dataclass
@@ -40,14 +42,19 @@ def _end(e: Event) -> str:
     return f"{name}: {said}{took}" if said else f"{name}{took}"
 
 
+def _said(e: Event) -> str:
+    """A log record as the tty printed it."""
+    return tty_line(BY_NAME[e.outcome], tty_text(e.data.get("code"), e.item, e.detail))
+
+
 TEXTS: dict[str, Callable[[Event], str | None]] = {
     END: _end,
     RUN_START: lambda e: f"run {e.detail or e.step}: started",
     RUN_END: lambda e: f"run {e.step}: {e.outcome} ({seconds(e.durationMs)})",
-    ERROR: lambda e: stdout.line(stdout.ERROR, e.detail),
+    ERROR: lambda e: _said(e),
     BUG: lambda e: f"bug {e.detail}",
     FINDING: status_line,
-    LOG: lambda e: f"{e.outcome}: {e.detail}" if e.outcome in SHOWN_LEVELS else None,
+    LOG: lambda e: _said(e) if e.outcome in SHOWN_LEVELS else None,
 }
 
 

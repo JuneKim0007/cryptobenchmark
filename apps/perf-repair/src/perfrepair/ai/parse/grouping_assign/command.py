@@ -11,6 +11,7 @@ from ...runtime.engine.decide import decide
 from ...log.where import Where
 from ...runtime.prompt import PromptLibrary
 from .kind import GroupingKind, charter
+from cryptobench.shared.log.crypto_log import INFO_LINE
 
 
 def _dry_run(task: TaskPrompt, *_):
@@ -24,7 +25,7 @@ def dry_run() -> ScriptedConversations:
 
 
 def assign(paths: GroupingTree, conversations: Conversations, library: PromptLibrary, limits: Limits = Limits(),
-           limit: int | None = None, echo=print) -> Knowledge:
+           limit: int | None = None, echo=INFO_LINE) -> Knowledge:
     kind = GroupingKind(paths)
     knowledge = decide(kind, charter(library), conversations, paths.root, limits, limit, where=Where("grouping", "assign"), device=paths.root.parent)
     coded = sum(code_made(g) for g in knowledge.groups)

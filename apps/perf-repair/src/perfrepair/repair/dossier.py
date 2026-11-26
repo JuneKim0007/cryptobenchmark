@@ -32,6 +32,7 @@ from cryptobench.shared.errors.validation import require
 from ..validation import validate_measurements
 from ..validation.dossiers.units import validate_dossier_units
 from ..validation.dossiers.against_run import validate_dossiers
+from cryptobench.shared.log.crypto_log import INFO_LINE
 
 
 def _canonical(catalog: Catalog, engine_type: str, name: str) -> str | None:
@@ -65,7 +66,7 @@ def family(grouping: GroupingTree, catalog: Catalog, facts: dict, max_change: st
     return Family(family_of, canonical_of, types(), facts.get("minSdk"), bundled, max_change, upgrades())
 
 
-def dossier(run: Path, app: str, source: Path, catalog: Catalog, perf: PerfMode, echo=print,
+def dossier(run: Path, app: str, source: Path, catalog: Catalog, perf: PerfMode, echo=INFO_LINE,
             max_change: str = DROP_IN) -> dict:
     """max_change: apps.maxChange; the classes above it are recorded in notOffered, never offered."""
     rows, measurements = rd.load_rows(run), rd.load_measurements(run)
