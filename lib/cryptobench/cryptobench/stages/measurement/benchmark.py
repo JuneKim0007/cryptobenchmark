@@ -38,7 +38,8 @@ def measure_on_device(run, one, captures, preparation, repetitions, folder, writ
     energy = None
     if captures - {"none"}:
         dry = lambda into, guarded: gate.hold("energy dry pass") and dry_pass(run.session, into, preparation, run.problems, guarded)
-        energy = energy_hook.EnergyCapture(run.source, run.session, captures, run.discovery, preparation, run.problems, dry, bool(timed))
+        energy = energy_hook.EnergyCapture(run.source, run.session, captures, run.discovery, preparation, run.problems, dry, bool(timed),
+                                           one.min_window)
         hooks.insert(0, energy)
 
     def conversion(process, joules, into):

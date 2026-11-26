@@ -25,11 +25,17 @@ def test_refuses_a_window_outside_the_samples():
 
 
 def test_window_reports_joules_net_of_idle_and_per_operation():
-    r = energy.window(Rails({"a": SAMPLES, "b": SAMPLES}, {}, {}), 0, 200, idle=lambda a, b: 5.0 * (b - a), operations=4)
+    r = energy.window(Rails({"a": SAMPLES, "b": SAMPLES}, {}, {}), 0, 200, idle=lambda a, b: 5.0 * (b - a), operations=4, minimum=1e-6)
     assert r["joules"] == pytest.approx(6000 / 1e6)
     assert r["netJoules"] == pytest.approx((6000 - 1000) / 1e6)
     assert r["joulesPerOperation"] == pytest.approx(5000 / 1e6 / 4)
     assert r["polls"] == 3 and r["shortWindow"]
+
+
+def test_the_poll_floor_is_the_minimum_window_in_the_windows_own_poll():
+    rails = Rails({"a": [(t, float(t)) for t in range(0, 1001, 100)]}, {}, {})
+    at_minimum, under, unsized = (energy.window(rails, 0, 1000, NO_IDLE, 1, minimum) for minimum in (1e-6, 1.2e-6, None))
+    assert (at_minimum["polls"], at_minimum["shortWindow"], under["shortWindow"], unsized["shortWindow"]) == (11, False, True, False)
 
 
 def test_rails_that_do_not_respond_to_load_are_flagged():

@@ -11,11 +11,16 @@ class EmptyWindow(ValueError):
     pass
 
 
-def at(samples, ts):
+def located(samples, ts):
+    """The sample times and the index of the first sample at or after ts; Uncovered outside them."""
     times = [t for t, _ in samples]
     if not samples or ts < times[0] or ts > times[-1]:
         raise Uncovered(f"uncovered: {ts} outside the rail samples [{times[0] if times else '-'}, {times[-1] if times else '-'}]")
-    i = bisect_left(times, ts)
+    return times, bisect_left(times, ts)
+
+
+def at(samples, ts):
+    times, i = located(samples, ts)
     if times[i] == ts:
         return samples[i][1]
     (t0, v0), (t1, v1) = samples[i - 1], samples[i]
@@ -34,13 +39,12 @@ def polls_inside(samples, start, end):
 
 def spacing(samples, start, end):
     """(poll, edge, widest) over the samples that span [start, end]: their median step, the widest step around either edge, the widest step."""
-    times = [t for t, _ in samples]
-    first, last = max(bisect_left(times, start) - 1, 0), min(bisect_left(times, end), len(times) - 1)
-    steps = [b - a for a, b in zip(times[first:last], times[first + 1:last + 1])]
+    (times, i), (_, j) = located(samples, start), located(samples, end)
+    steps = [b - a for a, b in zip(times[max(i - 1, 0):j], times[max(i - 1, 0) + 1:j + 1])]
     if not steps:
         return 0, 0, 0
-    around = lambda ts: 0 if (i := bisect_left(times, ts)) == 0 or times[i] == ts else times[i] - times[i - 1]
-    return median(steps), max(around(start), around(end)), max(steps)
+    around = lambda k, ts: 0 if k == 0 or times[k] == ts else times[k] - times[k - 1]
+    return median(steps), max(around(i, start), around(j, end)), max(steps)
 
 
 def whole(samples):

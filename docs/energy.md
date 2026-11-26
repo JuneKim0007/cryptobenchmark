@@ -103,7 +103,7 @@
 |---|---|
 | `rails_unresponsive` | rails not responsive |
 | `window_uncovered` | the timed phase reaches past the first or last rail sample; the case has no number, the run goes on |
-| `short_window` | < 20 polls (`MIN_POLLS` in `apps/benchmark-runner/energy/energy.py`) |
+| `short_window` | `measured`: fewer polls than `run.passes.energy.minWindowSeconds` (`--min-window-seconds`) holds at the window's median poll, the same minimum `window.py` sizes the window by; `dry` has no minimum |
 | `rails_gap` | a rail's step around a window edge above 3 × its median step across the window, or any step across the window above 1 s; the joules are kept |
 | `net_not_positive` | `netJoules` ≤ 0 |
 | `no_operations` | `operations` is 0 or absent |
@@ -144,7 +144,7 @@ lib/cryptobench/cryptobench/stages/measurement/energy/steps.py : capture selecti
 | command | arguments |
 |---|---|
 | `preflight.py` | `<idle.pftrace> <busy.pftrace> <idle seconds> <busy seconds> <out energy.yaml> [--accept-unresponsive] [--skin <json>]`; `--end <idle-end.pftrace> <idle seconds> <energy.yaml> [--skin <json>]` adds the end reading |
-| `energy.py` | `--capability F -o OUT [--prepared --benchmark-data --traces --rails-trace] [--dry-trace --dry-calls]` |
+| `energy.py` | `--capability F -o OUT [--prepared --benchmark-data --traces --rails-trace] [--min-window-seconds S] [--dry-trace --dry-calls]` |
 | `manafa_session.py` | `[--check <seconds> --capability <energy.yaml>]`, the source passing `run.energyIdleSeconds`; without them, stdin `stop`, then a JSON list of `energy.py`'s arguments |
 
 - Without `--energy-python`, a run whose interpreter lacks the source's module (`perfetto`, `manafa`) installs `energy/requirements.txt` (+ `requirements-manafa.txt` for manafa) on first use into `$XDG_CACHE_HOME/cryptobench/energy/<source>-<digest>/` (default `~/.cache`) and runs the source there; a changed requirements file is a new folder; a failed install is `energy_install_failed: <source>: <pip's last line>` and leaves nothing; an explicit `--energy-python` without the module is `missing_dependency: <module> in --energy-python <python>`.

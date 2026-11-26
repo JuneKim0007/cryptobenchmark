@@ -11,8 +11,8 @@ from cryptobench.shared.log.warn import warn
 class EnergyCapture(Hooks):
     """The window spans the device run; a failed energy step costs that process its energy, never its timing."""
 
-    def __init__(self, source, session, captures, discovery, preparation, problems, dry_pass, timed):
-        self.source, self.session, self.captures = source, session, captures
+    def __init__(self, source, session, captures, discovery, preparation, problems, dry_pass, timed, min_window=None):
+        self.source, self.session, self.captures, self.min_window = source, session, captures, min_window
         self.discovery, self.preparation, self.problems = discovery, preparation, problems
         self.dry_pass, self.timed, self.stack, self.energy_on = dry_pass, timed, None, False
 
@@ -71,4 +71,5 @@ class EnergyCapture(Hooks):
     def written(self, process, out):
         """energy.json from this process's traces into out; run again, unguarded, after the end idle reading."""
         at = paths.Measurement(process.into)
-        self.source.joules(self.captures, paths.Discovery(self.discovery).energy, self.preparation, process.data, at.traces, at.energy_dry, out)
+        self.source.joules(self.captures, paths.Discovery(self.discovery).energy, self.preparation, process.data, at.traces, at.energy_dry,
+                           self.min_window, out)

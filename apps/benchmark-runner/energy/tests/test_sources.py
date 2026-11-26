@@ -61,13 +61,13 @@ def test_rails_records_the_idle_window_it_is_given_and_a_short_busy_one(tmp_path
     with source.window(None, tmp_path, {"dry"}):
         pass
     p, t = tmp_path / "p", tmp_path / "t"
-    source.joules({"measured", "dry"}, "cap", p, "data", t, "calls", "out")
-    assert calls == [("energy.py", "--capability", "cap", "-o", "out", "--prepared", str(p / "prepared.yaml"), "--benchmark-data", "data",
+    source.joules({"measured", "dry"}, "cap", p, "data", t, "calls", 5, "out")
+    assert calls == [("energy.py", "--capability", "cap", "-o", "out", "--min-window-seconds", "5", "--prepared", str(p / "prepared.yaml"), "--benchmark-data", "data",
                       "--traces", str(t), "--rails-trace", str(t / "rails.pftrace"), "--dry-trace", str(t / "dry.pftrace"), "--dry-calls", "calls")]
 
 
 def test_a_run_without_dry_passes_no_dry_calls():
-    assert "--dry-calls" not in case_arguments({"measured"}, "c", pathlib.Path("s"), "d", pathlib.Path("t"), pathlib.Path("calls"), "o")
+    assert "--dry-calls" not in case_arguments({"measured"}, "c", pathlib.Path("s"), "d", pathlib.Path("t"), pathlib.Path("calls"), None, "o")
 
 
 def manafa(monkeypatch, behaviour="", on_path=True, idle_seconds=0):
@@ -81,7 +81,7 @@ def run_window(source, folder):
     with source.window(None, folder, {"dry"}):
         pass
     source.joules({"measured", "dry"}, folder / "energy.yaml", folder, folder / "data.json", folder, folder / "calls.yaml",
-                  folder / "energy.json")
+                  None, folder / "energy.json")
     return json.loads((folder / "energy.json").read_text())
 
 
@@ -144,7 +144,7 @@ def test_a_run_that_fails_inside_the_window_stops_manafa_and_writes_nothing(tmp_
             raise ValueError("the device run failed")
     assert source.process is None and not (tmp_path / "energy.json").exists()
     with pytest.raises(EnergyError, match="manafa_not_started"):
-        source.joules({"measured"}, "c", tmp_path, "d", tmp_path, None, "o")
+        source.joules({"measured"}, "c", tmp_path, "d", tmp_path, None, None, "o")
 
 
 def test_the_session_keeps_manafa_noise_out_of_its_answers(tmp_path, monkeypatch):

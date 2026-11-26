@@ -38,8 +38,9 @@ class Host:
         return os.environ | ({"PATH": f"{self.platform_tools}{os.pathsep}{path}"} if self.platform_tools else {})
 
 
-def case_arguments(captures_found, capability, preparation, data, traces, dry_calls, out):
-    arguments = ["--capability", capability, "-o", out]
+def case_arguments(captures_found, capability, preparation, data, traces, dry_calls, min_window, out):
+    """min_window: run.passes.energy.minWindowSeconds of the pass, None without an energy pass."""
+    arguments = ["--capability", capability, "-o", out] + (["--min-window-seconds", min_window] if min_window is not None else [])
     if "measured" in captures_found:
         arguments += ["--prepared", paths.Preparation(preparation).prepared, "--benchmark-data", data, "--traces", traces,
                       "--rails-trace", traces / paths.RAILS_TRACE]
