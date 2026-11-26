@@ -62,7 +62,7 @@ def failed_line(lines, code):
 
 
 def energy_refused(monkeypatch):
-    def refused(_self, _folder):
+    def refused(_self, _session, _folder, _captures):
         raise EnergyError("manafa_cannot_start: no session")
     monkeypatch.setattr(Energy, "window", refused)
 

@@ -163,7 +163,7 @@ class Energy:
         self.skins.append(held(lambda: None))
         return True
 
-    def window(self, _folder):
+    def window(self, _session, _folder, _captures):
         @contextlib.contextmanager
         def around():
             self.phone.log.append("window open")

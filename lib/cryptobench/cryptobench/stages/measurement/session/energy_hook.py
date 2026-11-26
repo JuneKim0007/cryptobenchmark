@@ -4,6 +4,8 @@ import contextlib
 from cryptobench.stages.measurement.energy import steps as energy_stage
 from cryptobench.stages.measurement.session.measure import Hooks
 from cryptobench.shared import paths
+from cryptobench.shared.errors.line import one_line
+from cryptobench.shared.log.warn import warn
 
 
 class EnergyCapture(Hooks):
@@ -16,6 +18,7 @@ class EnergyCapture(Hooks):
 
     def before_process(self, process):
         paths.Measurement(process.into).energy.unlink(missing_ok=True)
+        paths.Measurement(process.into).rails_trace.unlink(missing_ok=True)
         for stale in paths.Measurement(process.into).traces.glob("*.perfetto-trace"):
             stale.unlink()
         self.stack, self.opened = contextlib.ExitStack(), False
@@ -23,11 +26,20 @@ class EnergyCapture(Hooks):
         energy_stage.guarded(self.problems, step) if self.timed else step()
 
     def open(self, into):
-        self.stack.enter_context(self.source.window(into))
+        # a measured window that does not start still pulls each case's trace: each case is then not_measured
+        self.opened = "measured" in self.captures
+        self.stack.enter_context(self.source.window(self.session, into, self.captures))
         self.opened = True
 
+    def before_case(self, _process, _case):
+        if self.opened and "measured" in self.captures and self.timed:
+            energy_stage.guarded(self.problems, self.session.cleared)
+
     def abandon(self, _process):
-        self.stack.close()
+        try:
+            self.stack.close()
+        except Exception as error:  # the process's own error goes on; a session left running is the next one's clear
+            warn(f"energy_failed: {one_line(error)}", self.problems)
 
     def after_case(self, process, case, _failure):
         """A case's own process may remove the earlier cases' traces on the device, so each case's trace is pulled at once."""
@@ -41,12 +53,17 @@ class EnergyCapture(Hooks):
     def after_process(self, process):
         if not self.opened:
             return
+        step = lambda: self.closed(process)
+        energy_stage.guarded(self.problems, step) if self.timed else step()
+        self.joules(process)
+
+    def closed(self, process):
+        """Timed, each step inside is guarded, so only the window's own close can fail here."""
         with self.stack:
             if "measured" in self.captures and self.timed:
                 energy_stage.guarded(self.problems, lambda: print(f"traces:    {self.session.pull_traces(paths.Measurement(process.into).traces, fresh=False)} pulled"))
             if "dry" in self.captures:
                 self.dry_pass(process.into, guarded=self.timed)
-        self.joules(process)
 
     def joules(self, process):
         energy_stage.guarded(self.problems, lambda: self.written(process, paths.Measurement(process.into).energy))

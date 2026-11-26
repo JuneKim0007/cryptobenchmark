@@ -17,7 +17,7 @@ def _last_line(text):
 
 class ManafaSource:
     MODULE = "manafa"
-    # each Jetpack per-case trace stops the session a measured window opens, so only dry is covered
+    # before each measured case the runner stops every perfetto but the rails session, manafa's too, so only dry is covered
     CAPTURES = ("dry",)
     REQUIREMENTS = ("requirements.txt", "requirements-manafa.txt")
 
@@ -50,7 +50,7 @@ class ManafaSource:
         """manafa subtracts no idle: there is nothing to bracket."""
         return False
 
-    def window(self, folder):
+    def window(self, _session, folder, _captures):
         return ManafaWindow(self, paths.Measurement(pathlib.Path(folder).resolve()).manafa)
 
     def joules(self, *case_paths):

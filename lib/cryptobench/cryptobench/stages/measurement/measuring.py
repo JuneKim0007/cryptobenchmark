@@ -17,6 +17,8 @@ from cryptobench.shared.document.dump import dump_yaml
 from cryptobench.shared.document.write import write_text
 
 THROTTLE_SLEEP = "androidx.benchmark.thermalThrottle.sleepDurationSeconds"
+# Jetpack's per-case clean-up would stop the rails session; EnergySession.cleared stops the stale ones instead
+KEEP_RECORDINGS = ["-e", "androidx.benchmark.killExistingPerfettoRecordings", "false"]
 IDLE_GATE, START_IDLE, END_IDLE = "energy idle", "the start idle reading", "the end idle reading"
 SPAN_SHARE = 0.9  # an idle trace whose samples span less of its configured length is recorded
 
@@ -52,9 +54,10 @@ def gate_opened(device, document, problems, waits):
     return waits.retried(lambda: dynamic_temperature.opened(device, document, problems), "the thermal gate's start")
 
 
-def measure_arguments(suppress, throttle_sleep=None):
+def measure_arguments(suppress, throttle_sleep=None, measured=False):
+    """measured: the pass captures measured energy, so the rails session runs beside Jetpack's traces."""
     return (NO_DEFAULT_PROFILER + suppress_arguments(suppress)
-            + (["-e", THROTTLE_SLEEP, str(throttle_sleep)] if throttle_sleep is not None else []))
+            + (["-e", THROTTLE_SLEEP, str(throttle_sleep)] if throttle_sleep is not None else []) + (KEEP_RECORDINGS if measured else []))
 
 
 def pull_pins(device, process):
@@ -71,8 +74,8 @@ def session_arguments(run):
     return measure_arguments(run.options.suppress_errors, run.throttle_sleep)
 
 
-def pass_arguments(run, one, samples=None):
-    return tuple(measure_arguments(run.options.suppress_errors, run.throttle_sleep)) + one.arguments(samples)
+def pass_arguments(run, one, measured, samples=None):
+    return tuple(measure_arguments(run.options.suppress_errors, run.throttle_sleep, measured)) + one.arguments(samples)
 
 
 def timed_hooks(run, one, gate):

@@ -67,6 +67,8 @@ class Measurement(Section):
     energy_samples = property(lambda self: self.root / n.ENERGY_SAMPLES)
     traces = property(lambda self: self.root / n.TRACES)
     dry_trace = property(lambda self: self.root / n.TRACES / n.DRY_TRACE)
+    rails_trace = property(lambda self: self.root / n.TRACES / n.RAILS_TRACE)
+    rails_config = property(lambda self: self.root / n.TRACES / n.RAILS_PBTX)
     manafa = property(lambda self: self.root / n.MANAFA)
     cases = property(lambda self: self.root / n.CASES)
     order = property(lambda self: self.root / n.ORDER)

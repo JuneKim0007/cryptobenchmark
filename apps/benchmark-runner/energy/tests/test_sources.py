@@ -1,5 +1,5 @@
 """The source seam: rails stays what it was; manafa through its real process, with a fake manafa on the path."""
-import json, os, pathlib, sys
+import contextlib, json, os, pathlib, sys
 
 import pytest
 import yaml
@@ -9,6 +9,8 @@ from cryptobench.stages.measurement.energy.sources import SOURCES
 from cryptobench.stages.measurement.energy.sources.rails_source import RailsSource
 from cryptobench.stages.measurement.energy.sources.runner import Host, case_arguments
 from cryptobench.shared.errors.failures import EnergyError  # noqa: E402
+from cryptobench.shared.device.adb import DeviceError  # noqa: E402
+from cryptobench.shared import paths  # noqa: E402
 
 FAKE = pathlib.Path(__file__).parent / "fake_manafa"
 GOLDEN = rails_run.FIXTURES / "rails_energy.json"
@@ -56,7 +58,7 @@ def test_rails_records_the_idle_window_it_is_given_and_a_short_busy_one(tmp_path
     assert sessions[-2:] == ["held", (folder / "idle.pbtx", folder / "idle-end.pftrace", False)]
     assert calls == [("preflight.py", "--end", str(folder / "idle-end.pftrace"), "120", str(capability), "--skin", json.dumps(skin))]
     calls.clear()
-    with source.window(tmp_path):
+    with source.window(None, tmp_path, {"dry"}):
         pass
     p, t = tmp_path / "p", tmp_path / "t"
     source.joules({"measured", "dry"}, "cap", p, "data", t, "calls", "out")
@@ -76,7 +78,7 @@ def manafa(monkeypatch, behaviour="", on_path=True, idle_seconds=0):
 
 def run_window(source, folder):
     rails_run.inputs(folder)
-    with source.window(folder):
+    with source.window(None, folder, {"dry"}):
         pass
     source.joules({"measured", "dry"}, folder / "energy.yaml", folder, folder / "data.json", folder, folder / "calls.yaml",
                   folder / "energy.json")
@@ -86,7 +88,7 @@ def run_window(source, folder):
 def test_a_missing_manafa_is_one_coded_line(tmp_path, monkeypatch):
     source = manafa(monkeypatch, on_path=False)
     with pytest.raises(EnergyError) as window:
-        source.window(tmp_path).__enter__()
+        source.window(None, tmp_path, {"dry"}).__enter__()
     assert str(window.value).startswith("manafa_missing: ") and "requirements-manafa.txt" in str(window.value) and "\n" not in str(window.value)
     with pytest.raises(EnergyError) as check:
         source.preflight(None, tmp_path, False, None)
@@ -138,7 +140,7 @@ def test_a_window_without_a_number_is_not_measured_and_fills_none(tmp_path, monk
 def test_a_run_that_fails_inside_the_window_stops_manafa_and_writes_nothing(tmp_path, monkeypatch):
     source = manafa(monkeypatch)
     with pytest.raises(ValueError):
-        with source.window(tmp_path):
+        with source.window(None, tmp_path, {"dry"}):
             raise ValueError("the device run failed")
     assert source.process is None and not (tmp_path / "energy.json").exists()
     with pytest.raises(EnergyError, match="manafa_not_started"):
@@ -148,3 +150,89 @@ def test_a_run_that_fails_inside_the_window_stops_manafa_and_writes_nothing(tmp_
 def test_the_session_keeps_manafa_noise_out_of_its_answers(tmp_path, monkeypatch):
     run_window(manafa(monkeypatch), tmp_path)
     assert "noise on stdout from manafa" in (tmp_path / "manafa" / "manafa.log").read_text()
+
+
+class Traced:
+    """EnergySession's surface the rails window uses: traced around the process, then a pull."""
+
+    def __init__(self, failing=()):
+        self.calls, self.failing, self.device = [], failing, self
+
+    @contextlib.contextmanager
+    def traced(self, config, remote):
+        self.calls.append(("traced", config.read_text(), remote))
+        yield
+        self.calls.append("stopped")
+
+    def pull(self, remote, local):
+        self.calls.append(("pull", remote, local))
+        if "pull" in self.failing:
+            raise DeviceError(f"adb pull {remote}: device offline")
+
+
+def parsed(text):
+    pb = pytest.importorskip("perfetto.protos.perfetto.trace.perfetto_trace_pb2")
+    from google.protobuf import text_format
+    return text_format.Parse(text, pb.TraceConfig())
+
+
+def power_alone(config):
+    """android.power's one buffer, which no other data source writes into."""
+    buffers = [source.config.target_buffer for source in config.data_sources]
+    assert all(b < len(config.buffers) for b in buffers)
+    power = [source.config for source in config.data_sources if source.config.name == "android.power"]
+    assert len(power) == 1 and buffers.count(power[0].target_buffer) == 1
+    return power[0], config.buffers[power[0].target_buffer]
+
+
+def test_a_measured_process_records_its_rails_in_a_session_of_their_own_and_pulls_them_after(tmp_path):
+    session = Traced()
+    with RailsSource(Host("py"), 120).window(session, tmp_path, {"measured"}):
+        session.calls.append("cases")
+    (name, text, remote), *rest = session.calls
+    assert (name, remote) == ("traced", "/data/misc/perfetto-traces/rails.pftrace")
+    assert rest == ["cases", "stopped", ("pull", remote, tmp_path / "traces/rails.pftrace")]
+    config = parsed(text)
+    assert [source.config.name for source in config.data_sources] == ["android.power"]
+    power, buffer = power_alone(config)
+    assert (power.android_power_config.battery_poll_ms, power.android_power_config.collect_power_rails) == (100, True)
+    assert (buffer.size_kb, pb_name(buffer)) == (1024, "DISCARD")
+    assert config.incremental_state_config.clear_period_ms == 250 and config.write_into_file
+
+
+def pb_name(buffer):
+    return type(buffer).FillPolicy.Name(buffer.fill_policy)
+
+
+def test_the_preflight_readings_use_the_window_config_but_their_own_length(tmp_path):
+    class Quiet(Host):
+        def tool(self, *_arguments):
+            pass
+
+    class Readings:
+        def reading(self, *_paths, busy=False):
+            pass
+
+    session, source = Traced(), RailsSource(Quiet("py"), 120)
+    with source.window(session, tmp_path, {"measured"}):
+        pass
+    source.preflight(Readings(), tmp_path, False, lambda record: record())
+    window, idle = parsed(session.calls[0][1]), parsed((tmp_path / "energy-preflight/idle.pbtx").read_text())
+    assert idle.duration_ms == 120_000 and window.duration_ms > idle.duration_ms
+    idle.duration_ms = window.duration_ms
+    assert idle == window
+
+
+def test_a_dry_process_starts_no_rails_session_its_pass_has_its_own(tmp_path):
+    session = Traced()
+    with RailsSource(Host("py"), 120).window(session, tmp_path, {"dry"}):
+        pass
+    assert session.calls == []
+
+
+def test_a_rails_pull_that_fails_raises_after_the_session_stopped(tmp_path):
+    session = Traced(failing=("pull",))
+    with pytest.raises(DeviceError, match="adb pull"):
+        with RailsSource(Host("py"), 120).window(session, tmp_path, {"measured"}):
+            pass
+    assert session.calls[1] == "stopped"

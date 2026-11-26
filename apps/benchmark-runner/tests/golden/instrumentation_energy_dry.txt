@@ -1,4 +1,5 @@
 shell rm -f /plan/energy-dry.yaml
+shell pidof perfetto tracebox || true
 run push <tmp>/config.txt /data/local/tmp/config.txt
 shell cat /data/local/tmp/config.txt | perfetto --txt -c - -o /data/misc/perfetto-traces/dry.perfetto-trace --background-wait
 instrument EnergyDryBenchmark -e androidx.benchmark.profiling.mode None

@@ -90,6 +90,14 @@ def test_measured_capture_runs_inside_the_window_with_a_preflight_first(tmp_path
     assert files["energyCapability"] == results / "discovery/energy.yaml"
 
 
+def test_only_the_energy_pass_tells_jetpack_to_leave_other_perfetto_sessions_running(tmp_path, monkeypatch):
+    phone, _files, _problems, _results = measured(tmp_path, monkeypatch, MEASURED)
+    keep = ("-e", "androidx.benchmark.killExistingPerfettoRecordings", "false")
+    kept = lambda arguments: any(tuple(arguments[i:i + 3]) == keep for i in range(len(arguments)))
+    by_pass = {arguments[arguments.index("cryptobench.pass") + 1]: kept(arguments) for arguments in phone.arguments if "cryptobench.pass" in arguments}
+    assert by_pass == {"energy": True, "timing": False}
+
+
 def test_the_end_idle_reading_follows_the_last_pass_and_each_process_reads_its_energy_again(tmp_path, monkeypatch):
     phone, _files, problems, _results = measured(tmp_path, monkeypatch, MEASURED | {"processRepetitions": 2})
     tail = steps(phone)[steps(phone).index("idle end"):]
@@ -178,13 +186,13 @@ def test_a_run_without_energy_takes_no_idle_reading(tmp_path, monkeypatch):
     assert "preflight" not in steps(phone) and "idle end" not in steps(phone)
 
 
-def test_an_energy_window_that_cannot_open_costs_the_process_its_energy_never_its_timing(tmp_path, monkeypatch):
-    def refused(_self, _folder):
-        raise EnergyError("manafa_cannot_start: no session")
+def test_a_measured_window_that_cannot_open_leaves_each_case_to_joules_never_costing_timing(tmp_path, monkeypatch):
+    def refused(_self, _session, _folder, _captures):
+        raise DeviceError("perfetto did not start: no session")
     monkeypatch.setattr(Energy, "window", refused)
     phone, _files, problems, results = measured(tmp_path, monkeypatch, MEASURED)
-    assert problems == ["energy_failed: manafa_cannot_start: no session"]
-    assert "joules" not in steps(phone) and "pull traces" not in steps(phone) and steps(phone)[-1] == "merge passes"
+    assert problems == ["energy_failed: perfetto did not start: no session"]
+    assert "joules" in steps(phone) and "pull traces" in steps(phone) and steps(phone)[-1] == "merge passes"
     assert [c["id"] for c in json.loads((results / "benchmark/benchmark.json").read_text())["cases"]] == ["a", "b"]
 
 
