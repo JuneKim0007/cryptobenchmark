@@ -45,6 +45,8 @@ LOCK, RUNS, GROUPING, REVIEW = ".lock", "runs", "grouping", "review"
 LOG, EVENTS, STATUS_LOG, BUG_LOG = "log", "log/events.jsonl", "log/status.log", "log/bug.log"
 # the text log beside a run's manifest: one line per log record, every level, one run's start to its end
 CRYPTO_LOG = "crypto.log"
+# the text log of perf-repair's runs and the pipeline.py runs joined to them: in the device folder's log/, which never moves
+LOG_CRYPTO = "log/crypto.log"
 PRIMITIVES_MISSING, BENCHMARK_COVERAGE = "log/details/primitives_missing.yaml", "log/details/benchmark_coverage.yaml"
 PIPELINE_LOGS, AI_LOGS = "log/pipeline", "log/ai"
 SCOPED_PLAN = f"{SCOPED}/{SCOPED_PLAN_NAME}"

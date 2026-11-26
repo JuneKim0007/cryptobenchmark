@@ -16,7 +16,7 @@ flowchart LR
 
 ## Files
 
-Every command appends to `<device>/crypto.log` (one text line per log record, [log.md](../../../docs/log.md)) and `<device>/log/`, except `details/primitives_missing.yaml` and `details/benchmark_coverage.yaml`, rewritten whole; nothing in it is read back by a stage.
+Every command appends to `<device>/log/`, `crypto.log` among them (one text line per log record, with each `pipeline.py` call's records, [log.md](../../../docs/log.md)), except `details/primitives_missing.yaml` and `details/benchmark_coverage.yaml`, rewritten whole; nothing in it is read back by a stage.
 
 | file | holds |
 |---|---|

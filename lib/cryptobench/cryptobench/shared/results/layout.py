@@ -2,7 +2,7 @@
 import contextlib, datetime, itertools, os, pathlib, shutil, tempfile
 
 from cryptobench.shared import paths
-from cryptobench.shared.log.attach import bind, open_here
+from cryptobench.shared.log.attach import bind
 from cryptobench.shared.log.stdout import RESULTS, say
 from cryptobench.shared.log.warn import warn
 
@@ -90,10 +90,9 @@ REPLACING = ("overwrite", "verify")
 
 
 def supersede(target, discovery_mode, kept=()):
-    """The unit target holds, finished or not, renamed into superseded/<stamp>/ but for the kept paths under it; None when it holds none. The
-    crypto.log of a run still open in this process (a child that joined its parent's run) stays where its run writes it."""
+    """The unit target holds, finished or not, renamed into superseded/<stamp>/ but for the kept paths under it; None when it holds none."""
     names = UNIT + ((paths.DISCOVERY,) if discovery_mode in REPLACING else ())
-    present = [name for name in names if (target / name).exists() and not (name == paths.CRYPTO_LOG and open_here(target))]
+    present = [name for name in names if (target / name).exists()]
     if not present:
         return None
     into = aside(target)

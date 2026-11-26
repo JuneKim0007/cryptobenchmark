@@ -16,7 +16,7 @@ from cryptobench.shared.log.emit import LOGGER
 from cryptobench.shared.log.flags import LEVEL_ENV
 from cryptobench.shared.log.tty import TTY
 from cryptobench.shared.log.warn import warn
-from cryptobench.shared.paths import CRYPTO_LOG, RunTree
+from cryptobench.shared.paths import CRYPTO_LOG, LOG_CRYPTO, RunTree
 from cryptobench.shared.results import layout
 
 PIPELINE = Path(pipeline.__file__)
@@ -100,22 +100,16 @@ def test_a_rerun_moves_the_earlier_crypto_log_aside_with_its_unit(tmp_path, rest
     assert (aside / CRYPTO_LOG).read_text() == "earlier run\n" and not (tmp_path / CRYPTO_LOG).exists()
 
 
-def test_a_joined_run_s_open_crypto_log_stays_and_an_earlier_closed_one_moves(tmp_path, monkeypatch, restored):
-    earlier = "2026-11-26T09:00:00.000Z [info] run 20261126T090000Z-aaaaaa started: guide\n" \
-              "2026-11-26T09:00:01.000Z [info] run 20261126T090000Z-aaaaaa ended: ok in 1.0s\n"
-    joined = "2026-11-26T10:00:00.000Z [info] run 20261126T100000Z-bbbbbb started: guide\n"
-
-    def rerun(log):
-        (tmp_path / "manifest.yaml").write_text("schemaVersion: 1\n")
-        (tmp_path / CRYPTO_LOG).write_text(log)
-        stage = tmp_path.parent / f"{tmp_path.name}-stage"
-        (stage / "configuration").mkdir(parents=True, exist_ok=True)
-        monkeypatch.setattr(pipeline, "main", lambda: layout.publish(stage, tmp_path, "overwrite"))
-        pipeline.logged()
-        return sorted((tmp_path / "superseded").iterdir())[-1]
-
+def test_a_joined_child_writes_the_kept_log_and_a_standalone_run_the_unit_s(tmp_path, monkeypatch, restored):
+    joined, alone = tmp_path / "device", tmp_path / "unit"
+    for folder in (joined, alone):
+        folder.mkdir()
+    monkeypatch.setattr(pipeline, "main", lambda: layout.announce(joined) or warn("plan_not_pulled: adb lost"))
     monkeypatch.setenv(log_attach.RUN_ENV, "20261126T100000Z-bbbbbb")
-    aside = rerun(earlier + joined)
-    assert (tmp_path / CRYPTO_LOG).read_text() == earlier + joined and not (aside / CRYPTO_LOG).exists()
-    aside = rerun(earlier)
-    assert (aside / CRYPTO_LOG).read_text() == earlier and not (tmp_path / CRYPTO_LOG).exists()
+    pipeline.logged()
+    assert not (joined / CRYPTO_LOG).exists()
+    assert (joined / LOG_CRYPTO).read_text().splitlines()[-1].endswith("[warn] plan_not_pulled: adb lost")
+    monkeypatch.delenv(log_attach.RUN_ENV)
+    monkeypatch.setattr(pipeline, "main", lambda: layout.announce(alone) or warn("plan_not_pulled: adb lost"))
+    pipeline.logged()
+    assert not (alone / LOG_CRYPTO).exists() and " started: " in (alone / CRYPTO_LOG).read_text().splitlines()[0]

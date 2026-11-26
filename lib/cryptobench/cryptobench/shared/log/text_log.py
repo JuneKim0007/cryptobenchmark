@@ -21,5 +21,4 @@ def text_line(e: Event) -> str | None:
     return f"{e.ts} [{e.outcome}] {file_text(said_code(e.data.get('code'), e.detail), e.item, e.detail)}"
 
 
-TEXT_VIEW = (CRYPTO_LOG, text_line)
 

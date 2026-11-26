@@ -10,7 +10,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-from cryptobench.shared.paths import BUG_LOG, CRYPTO_LOG
+from cryptobench.shared.paths import BUG_LOG, CRYPTO_LOG, LOG_CRYPTO
 from .emit import LOGGER, elapsed_ms, emit
 from .event import RUN_END, RUN_START
 from .sink import EventSink, Views
@@ -39,7 +39,7 @@ def _sink(root: str, views: Views) -> None:
     SINK, _root = EventSink(views), root
 
 
-def attach(root: str, views: Views, device_results: Path | None = None) -> None:
+def attach(root: str, views: Views, device_results: Path | None = None, *, kept: bool = False) -> None:
     """At a command's start with no folder: the targets on the root logger, a new run (or the parent's, RUN_ENV); again once the folder is known:
     events.jsonl and crypto.log."""
     _sink(root, views)
@@ -60,6 +60,8 @@ def attach(root: str, views: Views, device_results: Path | None = None) -> None:
         _opened, parent = time.monotonic(), os.environ.get(RUN_ENV)
         _joined = bool(parent)
         SINK.open(parent or _run_id())
+        # one writer per file: a command that keeps its folder, or a child joined to one, writes log/crypto.log
+        SINK.text = LOG_CRYPTO if kept or _joined else CRYPTO_LOG
         command = _command()
         if not _joined:
             emit("run", command, RUN_START, detail=" ".join([command, *sys.argv[1:]]))
@@ -75,16 +77,6 @@ def bind(folder: Path) -> None:
 def nested() -> bool:
     """Inside command_run, whether another command's run encloses this one: a command it calls in-process."""
     return _depth > 1
-
-
-def open_here(folder: Path) -> bool:
-    """Whether the folder's crypto.log is the run this process logs into (its own or the parent's it joined), so it is still being written."""
-    path = Path(folder) / CRYPTO_LOG
-    if SINK.run is None or not path.is_file():
-        return False
-    with path.open(encoding="utf-8", errors="replace") as f:
-        marks = {tuple(line.split()[2:5]) for line in f}
-    return ("run", SINK.run, "started:") in marks and ("run", SINK.run, "ended:") not in marks
 
 
 def current_run() -> str | None:
