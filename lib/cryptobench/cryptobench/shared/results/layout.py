@@ -2,6 +2,8 @@
 import contextlib, datetime, itertools, os, pathlib, shutil, tempfile
 
 from cryptobench.shared import paths
+from cryptobench.shared.log.attach import bind
+from cryptobench.shared.log.stdout import RESULTS, say
 from cryptobench.shared.log.warn import warn
 
 STAGING_PREFIX = ".staging-"
@@ -13,6 +15,12 @@ STAMP = "%Y%m%dT%H%M%SZ"
 def unit_folder(root, device_id, suite=None):
     """A run's folder: <root>/<device_id>/, or <root>/<device_id>/<suite>/ for a session's suite."""
     return root / device_id / suite if suite else root / device_id
+
+
+def announce(results):
+    """A published unit: its results: line, and the run's log bound there, beside its manifest."""
+    say(RESULTS, results)
+    bind(results)
 
 
 def warn_if_temp(path):

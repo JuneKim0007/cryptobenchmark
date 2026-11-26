@@ -20,6 +20,7 @@ from cryptobench.shared import paths
 from cryptobench.shared.device import probe
 from cryptobench.shared.document.append import append_line
 from cryptobench.shared.errors.failures import CommandError
+from cryptobench.shared.log.attach import bind
 from cryptobench.shared.log.warn import warn
 from cryptobench.shared.results.lock import DeviceLock
 from cryptobench.shared.session import targets as session_targets
@@ -75,6 +76,7 @@ def run_session(session_file: Path, results: Path, config: Callable[[], Path], p
     folder = paths.Results(results).session(session.name)
     passed = passed + session_options(session)
     with DeviceLock.take(folder):
+        bind(folder)
         return orchestrated(session, resolved, Session(folder, session.name), results, passed, command, board or StatusBoard())
 
 

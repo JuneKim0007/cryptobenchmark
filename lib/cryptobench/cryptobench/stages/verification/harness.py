@@ -2,6 +2,7 @@
 import pathlib, shutil, time
 
 from cryptobench.pipeline.took import elapsed
+from cryptobench.shared.log.attach import bind
 from cryptobench.shared.log.stdout import WROTE, say
 from cryptobench.shared import paths
 from cryptobench.shared.device import instrumentation, reconnect
@@ -83,6 +84,7 @@ def harness_run(options, configuration, device, results, shipped, discover, repo
             try:
                 with reported():
                     plan = generate_scopes(options, scoped)
+                    bind(results)
                     files = check_scopes(options, configuration, device, results, scoped, plan, shipped, discover)
             except (HarnessError, scope_generate.GenerateError, scope_results.ScopeResultError) as error:
                 keep_failed_plan(scoped)

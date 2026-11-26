@@ -45,6 +45,8 @@ FLAGS = {
     "reconnect_poll_seconds": (NOT_DATA, "how long a lost device is waited for, not what is measured"),
     "stacktrace": (NOT_DATA, "what a failure prints"),
     "stream": (NOT_DATA, "what progress prints"),
+    "log_level": (NOT_DATA, "what the terminal prints"),
+    "quiet": (NOT_DATA, "what the terminal prints"),
 }
 
 

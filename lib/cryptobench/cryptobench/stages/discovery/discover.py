@@ -14,7 +14,7 @@ from cryptobench.stages.discovery import build_versions, capture_files, facts, p
 from cryptobench.stages.discovery.probe import probe
 from cryptobench.pipeline.took import elapsed
 from cryptobench.shared.log.warn import warn
-from cryptobench.shared.log.stdout import RESULTS, WROTE, say
+from cryptobench.shared.log.stdout import WROTE, say
 from cryptobench.shared.document.document import parse_yaml
 
 
@@ -119,7 +119,7 @@ def discover_published(options, configuration, device, root, shipped, kept=keep_
         found = discover_staged(options, configuration, device, root, stage, shipped, suite)
         results = results_layout.unit_folder(root, capture_id(found.capture), suite)
         results_layout.publish(stage, results, options.discovery, kept(found.effective, found.capture, results))
-    say(RESULTS, results)
+    results_layout.announce(results)
     return results, located(results, found.capture.name)
 
 

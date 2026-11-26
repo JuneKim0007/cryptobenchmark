@@ -9,6 +9,9 @@ from cryptobench.shared.device.identity import device_id
 from failure import fail, reported
 from cryptobench.shared.errors.line import one_line
 from cryptobench.shared.errors.coded import Coded
+from cryptobench.shared.errors.input_error import InputError
+from cryptobench.shared.log.attach import attach, command_run
+from cryptobench.shared.log.flags import add_log_flags, apply_log_flags
 from cryptobench.shared.log.warn import warn
 from cryptobench.shared.log.stdout import IDENTITY, WROTE, say
 from cryptobench.pipeline.orchestrator import plan as session_plan
@@ -34,11 +37,19 @@ from cryptobench.stages.verification.harness import harness_run, checked_folder
 from cryptobench.stages.verification.interop import interop_run
 
 
+# the root logger a run's records go under; the library's events are below it
+LOG_ROOT = "cryptobench"
+
+
 def parse_options():
     options = parser().parse_args()
     for refused, message in REFUSED:
         if refused(options):
             fail(message)
+    try:
+        apply_log_flags(options)
+    except InputError as error:
+        fail(str(error))
     options.discovery = options.discovery or "overwrite"
     return options
 
@@ -81,6 +92,7 @@ def parser():
                         help="with --device: how often adb get-state is asked while waiting (default in shared/device/reconnect.py)")
     parser.add_argument("--stacktrace", action="store_true", help="print the tool's full output on failure")
     parser.add_argument("--stream", action="store_true", help="show each tool's progress while it runs")
+    add_log_flags(parser)
     parser.add_argument("--harness", metavar="HARNESS_YAML",
                         help="with --device: interop-check perf-repair's scopes, original against patched, instead of the plan's cases")
     parser.add_argument("--interop", metavar="PLAN_YAML", help="with --bench or --device: check perf-repair's interop_plan.yaml pairs instead of measuring")
@@ -282,11 +294,19 @@ def failure_line(error):
     return f"internal_error: {type(error).__name__}: {one_line(error)}"
 
 
+def logged():
+    """main inside one log run, so its failure line still reaches the run's folder before the run ends."""
+    attach(LOG_ROOT, ())
+    with command_run() as run:
+        try:
+            with reported():
+                main()
+            run.outcome = "ok"
+        except Exception as error:
+            if "--stacktrace" in sys.argv:
+                traceback.print_exc()
+            fail(failure_line(error))
+
+
 if __name__ == "__main__":
-    try:
-        with reported():
-            main()
-    except Exception as error:
-        if "--stacktrace" in sys.argv:
-            traceback.print_exc()
-        fail(failure_line(error))
+    logged()

@@ -1,5 +1,5 @@
 """A verification stage's folder published from its staging: beside a finished run, its configuration kept under the stage's folder, else as a new
-device folder; then the results: line, the manifest and the superseded report."""
+device folder; then the results: line and the log bound there, the manifest and the superseded report."""
 from __future__ import annotations
 
 import dataclasses
@@ -7,7 +7,6 @@ from typing import Callable
 
 from cryptobench.shared import paths
 from cryptobench.shared.device.identity import capture_id
-from cryptobench.shared.log.stdout import RESULTS, say
 from cryptobench.shared.results import layout
 from cryptobench.shared.results.manifest import add_to_manifest, manifest
 
@@ -31,7 +30,7 @@ def publish_unit(root, stage, found, route, *, mode, configuration, discovery_mo
         layout.publish_beside(stage, results, route.name)
     else:
         layout.publish(stage, results, discovery_mode)
-    say(RESULTS, results)
+    layout.announce(results)
     tree = paths.RunTree(results)
     if beside:
         add_to_manifest(results, route.added(tree))

@@ -13,7 +13,11 @@ from facade import tree
 from facade.check import check
 from facade.phases import run_phases
 from facade.tree import CATALOG
+from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared.errors.line import one_line
+from cryptobench.shared.log.crypto_log import process_log
+from cryptobench.shared.log.flags import add_log_flags, apply_log_flags
+from cryptobench.shared.log.levels import CRYPTO_ERROR
 from cryptobench.shared.stop.child import stop_like_ctrl_c
 
 
@@ -39,7 +43,12 @@ def main():
     parser.add_argument("--check", action="store_true",
                         help="resolve and verify the tree, then stop: no app build, no device, no model; the parsers of "
                              "global.yaml run on the JVM through the host tool, which Gradle compiles on first use")
+    add_log_flags(parser)
     options = parser.parse_args()
+    try:
+        apply_log_flags(options)
+    except InputError as error:
+        parser.error(str(error))
     sys.stdout.reconfigure(line_buffering=True)
     checked = check(options.settings)
     code = _report(checked)
@@ -56,5 +65,5 @@ if __name__ == "__main__":
     try:
         sys.exit(main())
     except (OSError, timeouts.StepTimeout) as error:
-        print(f"facade: {one_line(error)}")
+        process_log.derive(process="facade").crypto_log(CRYPTO_ERROR, None, one_line(error))
         sys.exit(1)
