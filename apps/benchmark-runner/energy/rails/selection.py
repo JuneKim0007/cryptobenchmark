@@ -11,6 +11,8 @@ class Rails(NamedTuple):
     summed: dict
     excluded: dict
     subsystems: dict
+    # the last rail sample of a rails buffer that discarded chunks: no rails come after it
+    sealed: int | None = None
 
 
 class Unidentified(ValueError):

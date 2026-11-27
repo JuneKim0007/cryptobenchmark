@@ -48,7 +48,7 @@ def window(rails, start, end, idle, operations, minimum=None):
         per_rail, excluded = ({name: counters.between(samples, start, end) for name, samples in group.items()}
                               for group in (rails.summed, rails.excluded))
     except counters.Uncovered:
-        raise NotMeasured("window_uncovered") from None
+        raise NotMeasured("rails_buffer_full" if rails.sealed is not None and end > rails.sealed else "window_uncovered") from None
     except counters.EmptyWindow:
         raise NotMeasured("empty_window") from None
     gross_uj = sum(per_rail.values())
@@ -116,7 +116,7 @@ def measured_cases(data_path, prepared_path, traces, rails_path, idle, open_trac
         name = benchmark["name"]
         case_id = name[name.index("[") + 1:-1] if "[" in name and name.endswith("]") else name
         if case_id in wanted:
-            out[case_id] = sealed(measured_case(benchmark, traces, rails, idle, open_trace, measure) | loss)
+            out[case_id] = measured_case(benchmark, traces, rails, idle, open_trace, measure) | loss
     return out
 
 
@@ -128,18 +128,18 @@ def rails_of(path, open_trace):
     try:
         trace = open_trace(path)
         try:
-            return trace.rails(), trace.rails_loss()
+            loss = trace.rails_loss()
+            return sealed(trace.rails(), loss), loss
         finally:
             trace.close()
     except Exception as error:  # a truncated trace fails inside trace_processor
         return NotMeasured(f"trace_unreadable: {one_line(error)}"), unread
 
 
-def sealed(record):
-    """A rails buffer that discarded once takes no more rails: a window past them is rails_buffer_full, not window_uncovered."""
-    if record.get("railsChunksDiscarded") and record.get("notMeasured") == "window_uncovered":
-        record["notMeasured"] = "rails_buffer_full"
-    return record
+def sealed(rails, loss):
+    """A rails buffer that discarded once takes no more rails: a window ending past its last sample is rails_buffer_full, not window_uncovered."""
+    last = max((samples[-1][0] for samples in rails.summed.values() if samples), default=None)
+    return rails._replace(sealed=last) if loss["railsChunksDiscarded"] and last is not None else rails
 
 
 def measured_case(benchmark, traces, rails, idle, open_trace, measure):
@@ -193,7 +193,8 @@ def dry_cases(trace_path, calls_path, idle, open_trace, measure=window):
     calls = yaml.safe_load(pathlib.Path(calls_path).read_text()) or {}
     trace = open_trace(trace_path)
     try:
-        markers, rail_samples, loss = trace.markers(), trace.rails(), trace.rails_loss()
+        markers, loss = trace.markers(), trace.rails_loss()
+        rail_samples = sealed(trace.rails(), loss)
     finally:
         trace.close()
     out = {}
@@ -205,7 +206,7 @@ def dry_cases(trace_path, calls_path, idle, open_trace, measure=window):
         except NotMeasured as reason:
             result = not_measured(str(reason), calls.get(case_id))
         # Markers and rails are both atrace/BOOTTIME in one session: no second clock to disagree with.
-        out[case_id] = sealed(result | {"capture": "dry", "clockOffsetNs": 0} | loss)
+        out[case_id] = result | {"capture": "dry", "clockOffsetNs": 0} | loss
     return out
 
 

@@ -1,3 +1,5 @@
+import re
+
 from perfetto.trace_processor import TraceProcessor
 
 from rails import selection
@@ -7,9 +9,11 @@ MARKER_PREFIX = "energy:"
 JETPACK_TIMED = "Benchmark Time"
 JETPACK_THERMAL_SLEEP = "Sleep due to Thermal Throttle"
 JETPACK_RUN = "measurement "
-# skipped: rail packets whose sequence lost its descriptors; discarded: only a DISCARD buffer discards (the rails' own in both configs),
-# and one discard seals it for the rest of the session
-LOSS = {"packet_skipped_seq_needs_incremental_state_invalid": "railsPacketsSkipped", "traced_buf_chunks_discarded": "railsChunksDiscarded"}
+# skipped: rail packets whose sequence lost its descriptors; discarded: chunks the rails buffer refused, after which a DISCARD buffer takes
+# nothing for the rest of the session
+SKIPPED, DISCARDED = "packet_skipped_seq_needs_incremental_state_invalid", "traced_buf_chunks_discarded"
+# the stored config lists target_buffer right after name (field order); absent, the data source writes buffer 0
+POWER_BUFFER = re.compile(r'name: "android\.power"\s*(?:target_buffer: (\d+))?')
 
 
 class Trace:
@@ -32,10 +36,23 @@ class Trace:
             tracks.setdefault((r.name, r.raw, r.subsystem), []).append((r.ts, r.value))
         return selection.split(tracks, selection.excluded_subsystems())
 
+    def rails_buffer(self):
+        """The buffer android.power writes into, from the trace's own config; None when it holds no config naming it."""
+        rows = list(self.processor.query("select str_value from metadata where name = 'trace_config_pbtxt'"))
+        found = POWER_BUFFER.search(rows[0].str_value or "") if rows else None
+        return int(found.group(1) or 0) if found else None
+
     def rails_loss(self):
-        names = ", ".join(f"'{name}'" for name in LOSS)
-        found = {r.name: int(r.value or 0) for r in self.processor.query(f"select name, sum(value) as value from stats where name in ({names}) group by name")}
-        return {field: found.get(name, 0) for name, field in LOSS.items()}
+        """railsPacketsSkipped and railsChunksDiscarded; discarded chunks of the rails buffer alone, of every buffer when the config is absent."""
+        buffer = self.rails_buffer()
+        rows = self.processor.query(f"select name, idx, value from stats where name in ('{SKIPPED}', '{DISCARDED}')")
+        skipped = discarded = 0
+        for r in rows:
+            if r.name == SKIPPED:
+                skipped += int(r.value or 0)
+            elif buffer is None or r.idx == buffer:
+                discarded += int(r.value or 0)
+        return {"railsPacketsSkipped": skipped, "railsChunksDiscarded": discarded}
 
     def markers(self):
         rows = self.processor.query(

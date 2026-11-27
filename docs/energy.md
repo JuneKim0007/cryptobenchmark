@@ -93,7 +93,7 @@
 | `operations` | see capture modes |
 | `joulesPerOperation` | net / operations |
 | `windowSeconds`, `polls`, `shortWindow`, `rails`, `capture`, `clockOffsetNs` | window facts; `rails`: joules per summed rail by `raw_name` |
-| `widestGapSeconds`, `railsGap`, `railsPacketsSkipped`, `railsChunksDiscarded` | the widest step between the rail samples spanning the window; `rails_gap` (`EDGE_GAP_POLLS`, `INSIDE_GAP_NS` in `apps/benchmark-runner/energy/energy.py`); the trace processor's `packet_skipped_seq_needs_incremental_state_invalid` of the trace the rails came from (`measured`: `rails.pftrace`, `dry`: `dry.pftrace`), above 0 printing `rails_packets_skipped: <capture>: …` once; and its `traced_buf_chunks_discarded` (`LOSS` in `apps/benchmark-runner/energy/rails/trace.py`) |
+| `widestGapSeconds`, `railsGap`, `railsPacketsSkipped`, `railsChunksDiscarded` | the widest step between the rail samples spanning the window; `rails_gap` (`EDGE_GAP_POLLS`, `INSIDE_GAP_NS` in `apps/benchmark-runner/energy/energy.py`); the trace processor's `packet_skipped_seq_needs_incremental_state_invalid` of the trace the rails came from (`measured`: `rails.pftrace`, `dry`: `dry.pftrace`), above 0 printing `rails_packets_skipped: <capture>: …` once; and its `traced_buf_chunks_discarded` of the buffer android.power writes into, read from the trace's stored config (`Trace.rails_buffer` in `apps/benchmark-runner/energy/rails/trace.py`; every buffer when the trace holds no config) |
 | `excludedRails`, `excludedShare`, `excludedHigh` | joules per excluded rail by `raw_name`; their total / `joules` (null when `joules` is 0); share above 5% (`EXCLUDED_HIGH` in `apps/benchmark-runner/energy/energy.py`: the supply side carried load, e.g. a USB-limited charger), printed `flagged:` |
 | `heatSleepAfterKeptRuns` | `measured`: Jetpack slept for heat after the kept runs began; it keeps such runs once its sleeps are spent, so they may be hot; printed `flagged:` |
 | `traceBytes` | `measured`: the size of the case's Jetpack trace |
@@ -104,7 +104,7 @@
 | `rails_unresponsive` | rails not responsive |
 | `window_uncovered` | the timed phase reaches past the first or last rail sample; the case has no number, the run goes on |
 | `short_window` | `measured`: `windowSeconds` below `run.passes.energy.minWindowSeconds` (`--min-window-seconds`), `window.py`'s rule on the measured span; lost polls are `rails_gap` alone; `dry` has no minimum |
-| `rails_buffer_full` | the rails buffer discarded chunks (`railsChunksDiscarded` > 0: a DISCARD buffer takes nothing after its first discard) and the window is past the rail samples; it replaces `window_uncovered` there, and prints `rails_buffer_full: <capture>: …` once |
+| `rails_buffer_full` | the rails buffer discarded chunks (`railsChunksDiscarded` > 0: a DISCARD buffer takes nothing after its first discard) and the window ends past the last rail sample (`Rails.sealed`); a window uncovered otherwise stays `window_uncovered`; and prints `rails_buffer_full: <capture>: …` once |
 | `rails_gap` | a rail's step around a window edge above 3 × its median step across the window, or any step across the window above 1 s; the joules are kept |
 | `net_not_positive` | `netJoules` ≤ 0 |
 | `no_operations` | `operations` is 0 or absent |
