@@ -103,7 +103,7 @@
 |---|---|
 | `rails_unresponsive` | rails not responsive |
 | `window_uncovered` | the timed phase reaches past the first or last rail sample; the case has no number, the run goes on |
-| `short_window` | `measured`: fewer polls than `run.passes.energy.minWindowSeconds` (`--min-window-seconds`) holds at the window's median poll, the same minimum `window.py` sizes the window by; `dry` has no minimum |
+| `short_window` | `measured`: `windowSeconds` below `run.passes.energy.minWindowSeconds` (`--min-window-seconds`), `window.py`'s rule on the measured span; lost polls are `rails_gap` alone; `dry` has no minimum |
 | `rails_buffer_full` | the rails buffer discarded chunks (`railsChunksDiscarded` > 0: a DISCARD buffer takes nothing after its first discard) and the window is past the rail samples; it replaces `window_uncovered` there, and prints `rails_buffer_full: <capture>: …` once |
 | `rails_gap` | a rail's step around a window edge above 3 × its median step across the window, or any step across the window above 1 s; the joules are kept |
 | `net_not_positive` | `netJoules` ≤ 0 |

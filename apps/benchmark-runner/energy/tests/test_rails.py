@@ -32,10 +32,30 @@ def test_window_reports_joules_net_of_idle_and_per_operation():
     assert r["polls"] == 3 and r["shortWindow"]
 
 
-def test_the_poll_floor_is_the_minimum_window_in_the_windows_own_poll():
-    rails = Rails({"a": [(t, float(t)) for t in range(0, 1001, 100)]}, {}, {})
-    at_minimum, under, unsized = (energy.window(rails, 0, 1000, NO_IDLE, 1, minimum) for minimum in (1e-6, 1.2e-6, None))
-    assert (at_minimum["polls"], at_minimum["shortWindow"], under["shortWindow"], unsized["shortWindow"]) == (11, False, True, False)
+def rails_at(times_ms):
+    return Rails({"a": [(int(t * 1e6), float(t)) for t in times_ms]}, {}, {})
+
+
+def test_short_window_is_the_measured_span_against_the_minimum_whatever_the_polls():
+    rails = rails_at(range(0, 7001, 100))
+    at_minimum, under, unsized = (energy.window(rails, 0, int(minimum_end * 1e9), NO_IDLE, 1, minimum)
+                                  for minimum_end, minimum in ((5.0, 5), (4.95, 5), (4.0, None)))
+    assert (at_minimum["shortWindow"], under["shortWindow"], unsized["shortWindow"]) == (False, True, False)
+
+
+def test_uneven_polls_over_a_window_at_the_minimum_are_neither_short_nor_a_gap():
+    times, t = [], 0
+    while t <= 7000:
+        times.append(t)
+        t += (100, 100, 250)[len(times) % 3]
+    result = energy.judge(energy.window(rails_at(times), 0, int(6e9), NO_IDLE, 1, 5), True)
+    assert result["valid"] and not result["shortWindow"] and not result["railsGap"]
+
+
+def test_lost_polls_inside_a_window_at_the_minimum_are_rails_gap_alone():
+    times = [t for t in range(0, 7001, 100) if not 2000 < t < 3500]
+    result = energy.judge(energy.window(rails_at(times), 0, int(6e9), NO_IDLE, 1, 5), True)
+    assert result["invalid"] == ["rails_gap"]
 
 
 def test_rails_that_do_not_respond_to_load_are_flagged():

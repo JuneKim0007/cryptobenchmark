@@ -1,6 +1,5 @@
 """energy.json: joules per case from power-rail traces (measured: Jetpack's timed phase over the process's rails trace; dry: the case's marker)."""
 import argparse, functools, json, pathlib, sys
-from statistics import median
 
 import yaml
 
@@ -40,7 +39,7 @@ def idle_of(capability):
 
 def window(rails, start, end, idle, operations, minimum=None):
     """rails: the trace's Rails, or the NotMeasured every case of an unread rails trace shares; minimum: run.passes.energy.minWindowSeconds,
-    whose length in the window's median poll is its poll floor (session/window.py sizes the window by the same minimum)."""
+    window.py's rule on the measured span; lost polls are rails_gap's alone."""
     if isinstance(rails, NotMeasured):
         raise rails
     if not rails.summed:
@@ -59,8 +58,7 @@ def window(rails, start, end, idle, operations, minimum=None):
     spacings = [counters.spacing(s, start, end) for s in rails.summed.values()]
     widest = max(w for _, _, w in spacings)
     gap = any(edge > EDGE_GAP_POLLS * poll for poll, edge, _ in spacings) or widest > INSIDE_GAP_NS
-    poll = median(p for p, _, _ in spacings)
-    short = minimum is not None and (not poll or polls < int(minimum * 1e9 // poll))
+    short = minimum is not None and (end - start) / 1e9 < minimum
     share = sum(excluded.values()) / gross_uj if gross_uj > 0 else None
     return {
         "joules": gross_uj / 1e6,

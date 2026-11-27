@@ -163,6 +163,15 @@ def test_the_energy_pass_rows_note_a_kept_short_window_an_uncovered_window_a_rai
     assert rules.check_run(run, expectation.Expectation("timing", 3)) == []
 
 
+def test_a_window_only_energy_json_holds_short_is_one_short_window_note_and_one_both_hold_is_noted_once(tmp_path):
+    run = run_folder(tmp_path, ["a", "b"], ["a", "b"])
+    (run.folder / "energy-samples.yaml").write_text(yaml.safe_dump({"cases": {"a": {"samples": 3, "windowSeconds": 1.0, "shortWindow": True}}}))
+    (run.folder / "energy.json").write_text(json.dumps({"cases": {"a": {"valid": False, "invalid": ["short_window"]},
+                                                                  "b": {"valid": False, "invalid": ["short_window"]}}}))
+    found = [(f.code, f.case) for f in rules.check_run(run, expectation.Expectation("energy", 3, 5))]
+    assert found == [("short_window", "a"), ("short_window", "b")]
+
+
 def test_a_host_process_folder_without_case_files_is_held_only_against_its_record_even_beside_its_order(tmp_path):
     into = tmp_path / "benchmark/process-1"
     into.mkdir(parents=True)

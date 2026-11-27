@@ -156,10 +156,12 @@ def files_match_record(run, _expectation):
 
 
 def window_kept_short(run, _expectation):
-    """Decision 32: a window still short after its one relaunch is kept and flagged."""
+    """Decision 32: a window still short after its one relaunch is kept and flagged; energy.json's short_window of the measured span too."""
     samples = paths.Measurement(run.folder).energy_samples
     cases = (read_yaml(samples).get("cases") or {}) if samples.is_file() else {}
-    return [(case, f"{entry.get('windowSeconds')} s window kept below the minimum") for case, entry in cases.items() if entry.get("shortWindow")]
+    kept = [(case, f"{entry.get('windowSeconds')} s window kept below the minimum") for case, entry in cases.items() if entry.get("shortWindow")]
+    return kept + [(case, "energy.json: the measured window is below the minimum") for case in energy_invalid(run, "short_window")
+                   if case not in {c for c, _ in kept}]
 
 
 # energy.json's invalid reasons a pass notes per case; rails_gap keeps its joules, the others have none
@@ -168,10 +170,15 @@ WINDOW_NOTES = {"window_uncovered": "the timed phase reaches past the rail sampl
                 "rails_buffer_full": "the rails buffer filled and took no more rails; no energy number"}
 
 
-def window_covered(code, run, _expectation):
+def energy_invalid(run, code):
+    """The cases energy.json gives code among their invalid reasons."""
     energy = paths.Measurement(run.folder).energy
     cases = (json.loads(energy.read_text()).get("cases") or {}) if energy.is_file() else {}
-    return [(case, WINDOW_NOTES[code]) for case, entry in cases.items() if any(code in str(reason) for reason in entry.get("invalid") or [])]
+    return [case for case, entry in cases.items() if any(code in str(reason) for reason in entry.get("invalid") or [])]
+
+
+def window_covered(code, run, _expectation):
+    return [(case, WINDOW_NOTES[code]) for case in energy_invalid(run, code)]
 
 
 @dataclasses.dataclass(frozen=True)
