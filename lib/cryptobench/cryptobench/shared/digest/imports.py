@@ -36,9 +36,30 @@ def _loaded(library: Path, parts) -> list[Path]:
     return [file for n in range(1, len(parts) + 1) if (file := _module_file(library, parts[:n]))]
 
 
+_REACHED = {}
+
+
+def _stamps(paths) -> tuple | None:
+    """Each path with its mtime and size; None once one is gone."""
+    try:
+        return tuple((path, (stat := path.stat()).st_mtime_ns, stat.st_size) for path in paths)
+    except FileNotFoundError:
+        return None
+
+
 def closure(library: Path, files) -> list[Path]:
     """library: the folder holding cryptobench/; files: the starting .py files. The cryptobench files they reach, sorted, the starting ones
-    left out."""
+    left out; walked again only when one of the files read last time changed."""
+    key = (Path(library).resolve(), tuple(sorted(Path(f).resolve() for f in files)))
+    kept = _REACHED.get(key)
+    if kept and _stamps(path for path, _, _ in kept[0]) == kept[0]:
+        return kept[1]
+    reached = _walked(library, files)
+    _REACHED[key] = (_stamps([*key[1], *reached]), reached)
+    return reached
+
+
+def _walked(library: Path, files) -> list[Path]:
     root = library.resolve()
     start = {Path(f).resolve() for f in files}
     parts_of = lambda path: list(path.relative_to(root).with_suffix("").parts) if path.is_relative_to(root) else []
