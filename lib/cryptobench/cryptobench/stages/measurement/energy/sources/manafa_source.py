@@ -57,7 +57,7 @@ class ManafaSource:
         if self.process is None:
             raise EnergyError("manafa_not_started: joules without a window around the run")
         process, self.process = self.process, None
-        request = [str(pathlib.Path(a).resolve()) if isinstance(a, pathlib.Path) else a for a in case_arguments(*case_paths)]
+        request = [str(a.resolve()) if isinstance(a, pathlib.Path) else str(a) for a in case_arguments(*case_paths)]
         try:
             output, _ = process.communicate(json.dumps(request) + "\n", timeout=self.host.timeout)
         except subprocess.TimeoutExpired:

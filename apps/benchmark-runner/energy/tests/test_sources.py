@@ -147,6 +147,16 @@ def test_a_run_that_fails_inside_the_window_stops_manafa_and_writes_nothing(tmp_
         source.joules({"measured"}, "c", tmp_path, "d", tmp_path, None, None, "o")
 
 
+def test_a_minimum_window_reaches_manafas_energy_py_as_text(tmp_path, monkeypatch):
+    source = manafa(monkeypatch)
+    rails_run.inputs(tmp_path)
+    with source.window(None, tmp_path, {"dry"}):
+        pass
+    source.joules({"measured", "dry"}, tmp_path / "energy.yaml", tmp_path, tmp_path / "data.json", tmp_path, tmp_path / "calls.yaml",
+                  5, tmp_path / "energy.json")
+    assert json.loads((tmp_path / "energy.json").read_text())["cases"]["m1"]["valid"]
+
+
 def test_the_session_keeps_manafa_noise_out_of_its_answers(tmp_path, monkeypatch):
     run_window(manafa(monkeypatch), tmp_path)
     assert "noise on stdout from manafa" in (tmp_path / "manafa" / "manafa.log").read_text()
