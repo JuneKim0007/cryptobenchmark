@@ -21,9 +21,11 @@ _TIMED_CODE = (*(f"apps/benchmark/modules/{m}/src/main/**/*" for m in ("jca", "s
                "apps/benchmark/modules/android/src/**/*", "apps/benchmark/modules/android/build.gradle", "apps/benchmark/cli/src/main/**/*",
                "apps/benchmark/gradle/libs.versions.toml", f"{roots.ALGORITHMS}/{SETUP_CATALOG}", f"{roots.ALGORITHMS}/{ENGINE_OPERATIONS}",
                *(f"{roots.ALGORITHMS}/{name}" for name in _APK_GUIDE))
-# what launches, orders, retries, gates and reads energy around the timed code; the runner digest adds every cryptobench module they import
+# what launches, orders, retries, gates and reads energy around the timed code, and the data files it reads at run time that decide a
+# measured value; the runner digest adds every cryptobench module they import
 _RUNNER_CODE = ("lib/cryptobench/cryptobench/stages/measurement/**/*.py", f"{roots.RUNNER}/energy/**/*.py", f"{roots.RUNNER}/energy/*.pbtx",
-                "lib/cryptobench/cryptobench/shared/errors/codes.yaml")
+                f"{roots.RUNNER}/energy/rails/*.yaml", "lib/cryptobench/cryptobench/shared/errors/codes.yaml",
+                "lib/cryptobench/cryptobench/shared/settings/defaults.yaml")
 
 
 @dataclass(frozen=True)

@@ -63,4 +63,5 @@ def test_the_checkouts_runner_digest_holds_the_device_layer_the_rails_names_and_
     files, _ = globbed(repo.root, repo.runner_code)
     reached = {p.relative_to(repo.root).as_posix() for p in files + closure(repo.library, [f for f in files if f.suffix == ".py"])}
     assert {"lib/cryptobench/cryptobench/shared/device/adb.py", "lib/cryptobench/cryptobench/shared/paths/names.py",
-            "lib/cryptobench/cryptobench/shared/errors/codes.yaml"} <= reached
+            "lib/cryptobench/cryptobench/shared/errors/codes.yaml", "apps/benchmark-runner/energy/rails/excluded.yaml",
+            "lib/cryptobench/cryptobench/shared/settings/defaults.yaml"} <= reached
