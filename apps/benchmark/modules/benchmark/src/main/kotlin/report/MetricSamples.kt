@@ -35,7 +35,7 @@ data class MetricSamples(
         const val GC_COUNT = "gcCount"
         const val GC_BLOCKING = "gcBlockingCount"
 
-        // Every row of a pass that runs something between samples carries these; only the device can tell a blocking GC.
+        // Every host row (SampleCleaning) and every device row of a pass that runs something between samples carries these; only the device tells a blocking GC.
         val CLEANING = listOf(GC_PAUSE, GC_COUNT)
 
         // From apps/benchmark-runner/energy, not from Jetpack: one run per window, with its source and kind.

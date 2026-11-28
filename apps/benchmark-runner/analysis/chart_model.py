@@ -84,7 +84,7 @@ def count_metrics(raw_cases):
 
 
 def cleaning(case):
-    """What the time excludes: the median collection pause per iter in ms and the share of iters a GC still landed in; None for a row without them."""
+    """What the time excludes: the median pause between samples (forced GC and/or finalizer wait) per iter in ms and the share of iters a GC still landed in; None for a row without them."""
     metrics = case.get("metrics") or {}
     pauses, counts = (metrics.get(GC_PAUSE) or {}).get("runs"), (metrics.get(GC_COUNT) or {}).get("runs")
     if not pauses or not counts:

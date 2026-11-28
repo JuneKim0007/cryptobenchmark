@@ -42,7 +42,7 @@ def _cleaning_cells(row):
 
 
 def summary(rows, out, units, note=None):
-    lines = [f"| case | op | key | input | {units.latency_label} | {units.throughput} | CoV | outliers | GC pause (ms/iter) | iters with a GC |",
+    lines = [f"| case | op | key | input | {units.latency_label} | {units.throughput} | CoV | outliers | pause between samples (ms/iter) | iters with a GC |",
              "|---|---|---|---|---|---|---|---|---|---|"]
     for r in sorted(rows, key=lambda r: (r["type"], r["algorithm"], r["operation"], r["inputSize"] or 0, r.get("variant") or "")):
         lines.append(f"| {r['algorithm']} | {r['operation']}{chart_model.variant(r)} | {r['keySize'] or '-'} | {r['inputSize'] or '-'} "

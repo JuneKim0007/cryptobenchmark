@@ -48,7 +48,7 @@ python3 apps/cli/facade.py --settings config/facade/settings.yaml           # be
 
 These are not settings.
 
-- A full GC is forced between iters, outside the timer; GC pauses are reported beside the time.
+- Between samples, outside the timer, timing and allocation force a GC and wait for finalizers, energy waits for finalizers only (`run.passes.<p>.betweenSamples`); the pause is reported beside the time.
 - The app and every bundled provider are compiled ahead of time (`speed`) before measuring.
 - Energy is measured in its own pass; timing is never traced.
 - Energy windows are at least 5 s (`run.passes.energy.minWindowSeconds`).

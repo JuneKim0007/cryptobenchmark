@@ -1,4 +1,4 @@
-| case | op | key | input | ms/op | MB/s | CoV | outliers | GC pause (ms/iter) | iters with a GC |
+| case | op | key | input | ms/op | MB/s | CoV | outliers | pause between samples (ms/iter) | iters with a GC |
 |---|---|---|---|---|---|---|---|---|---|
 | AES/GCM/NoPadding | ENCRYPT | 128 | 64 | 0.001321 | 48.44 | 8.7% | 5 | - | - |
 | AES/GCM/NoPadding | ENCRYPT | 128 | 1024 | 0.001805 | 567.4 | 2.4% | 4 | - | - |
