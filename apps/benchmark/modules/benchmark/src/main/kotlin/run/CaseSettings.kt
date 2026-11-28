@@ -13,7 +13,7 @@ data class CaseSettings(
     val metrics: Set<Metric>,
     val energy: Energy = Energy.NONE,
     val cpu: CpuSettings? = null,
-    val betweenSamples: BetweenSamples = BetweenSamples.of(null, energy),
+    val betweenSamples: BetweenSamples,
 ) {
 
     enum class Profiling { NONE, METHOD_TRACING, STACK_SAMPLING }
@@ -36,7 +36,9 @@ data class CaseSettings(
         fun of(case: BenchmarkCase): CaseSettings = of(case.harness, case.metrics)
 
         fun of(harness: HarnessSettings, metrics: Set<Metric>): CaseSettings =
-            CaseSettings(harness.iterations, harness.warmupIterations, profilingOf(harness.profiling), metrics, Energy.of(harness.energy), harness.cpu)
+            Energy.of(harness.energy).let { energy ->
+                CaseSettings(harness.iterations, harness.warmupIterations, profilingOf(harness.profiling), metrics, energy, harness.cpu, BetweenSamples.of(null, energy))
+            }
 
         private fun profilingOf(name: String?): Profiling = when (name) {
             null, "none" -> Profiling.NONE
