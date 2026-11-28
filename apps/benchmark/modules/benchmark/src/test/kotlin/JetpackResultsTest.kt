@@ -51,7 +51,7 @@ class JetpackResultsTest {
         assertTrue(nothingBetween.rows.isNotEmpty() && nothingBetween.rows.none { MetricSamples.GC_PAUSE in it.metrics })
     }
 
-    /** An energy pass that runs something between samples keeps each pause beside its energy, per sample, and pools both across processes. */
+    /** An energy pass set to gcAndFinalizers keeps each pause beside its energy, per sample, and pools both across processes. */
     @Test
     fun theEnergyPassKeepsItsPauseBesideItsEnergyThroughTheProcessMerge() {
         val joules = mapOf(digest.id to MetricSamples(listOf(0.5), 100, source = "rails", kind = "measured"))

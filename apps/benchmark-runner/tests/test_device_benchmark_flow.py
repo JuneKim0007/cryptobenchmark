@@ -353,15 +353,15 @@ KEEP_PERFETTO = "-e androidx.benchmark.killExistingPerfettoRecordings false"
 
 
 def test_each_pass_names_what_runs_between_its_samples_and_only_none_converts_uncleaned(tmp_path, monkeypatch):
-    """Each pass launch names its betweenSamples after its samples; only energy's none converts --uncleaned; the warm-up and the single
-    pass launch and convert without it."""
+    """Each pass launch names its betweenSamples after its samples; an energy pass set to gcAndFinalizers converts without --uncleaned;
+    the warm-up and the single pass launch and convert without it."""
     run = {"metrics": ["TIME", "ALLOCATION"], "harness": {"energy": {"capture": "measured"}}, "warmup": {"iterations": 10, "jobs": [], "cases": 1},
            "passes": {"timing": {"samples": 300, "betweenSamples": "gcAndFinalizers"},
-                      "energy": {"samples": 3, "minWindowSeconds": 5, "betweenSamples": "none"},
+                      "energy": {"samples": 3, "minWindowSeconds": 5, "betweenSamples": "gcAndFinalizers"},
                       "allocation": {"samples": 100, "betweenSamples": "gcAndFinalizers"}}}
     phone, *_ = measured(tmp_path, monkeypatch, run)
     timing, allocation = "-e cryptobench.betweenSamples gcAndFinalizers", "-e cryptobench.betweenSamples gcAndFinalizers"
-    energy = f"{PROFILING} {KEEP_PERFETTO} -e cryptobench.pass energy -e cryptobench.samples %d -e cryptobench.betweenSamples none -e case %s"
+    energy = f"{PROFILING} {KEEP_PERFETTO} -e cryptobench.pass energy -e cryptobench.samples %d -e cryptobench.betweenSamples gcAndFinalizers -e case %s"
     assert launches(phone) == [
         f"{PROFILING} -e case a -e cryptobench.pass warmup -e cryptobench.samples 10",
         f"{PROFILING} -e cryptobench.pass timing -e cryptobench.samples 300 {timing} -e case a",
@@ -370,7 +370,7 @@ def test_each_pass_names_what_runs_between_its_samples_and_only_none_converts_un
         f"{PROFILING} -e cryptobench.pass allocation -e cryptobench.samples 100 {allocation} -e case a",
         f"{PROFILING} -e cryptobench.pass allocation -e cryptobench.samples 100 {allocation} -e case b",
     ]
-    assert flags(phone) == ["--metrics=TIME", "--metrics=TIME --uncleaned", "--metrics=TIME,ALLOCATION", "--metrics=TIME --uncleaned"]
+    assert flags(phone) == ["--metrics=TIME", "--metrics=TIME", "--metrics=TIME,ALLOCATION", "--metrics=TIME"]
     single, *_ = measured(tmp_path / "single", monkeypatch, {})
     assert launches(single) == [f"{PROFILING} -e case a", f"{PROFILING} -e case b"] and flags(single) == [""]
 
