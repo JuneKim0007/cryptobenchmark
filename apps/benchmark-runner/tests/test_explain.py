@@ -43,6 +43,14 @@ class Explain(unittest.TestCase):
         self.assertEqual(("skip", "default"), rows["policy.onFailure"])
         self.assertEqual((1, "t.yaml", "20261005T103349Z"), (entries, testset, run_id))
 
+    def test_a_source_with_no_written_value_is_a_row_with_its_label(self):
+        (self.dir / "effective.yaml").write_text(EFFECTIVE.replace("run.inputSizes: default}", "run.inputSizes: default, "
+            "run.passOrder: layer 2 overlay.yaml, run.passes.energy.samples: 'layer 1 global.yaml (not run: run.passOrder)', selection.testSet: layer 1 global.yaml}"))
+        rows = self.rows()[0]
+        self.assertEqual(("-", "layer 2 overlay.yaml"), rows["run.passOrder"])
+        self.assertEqual(("-", "layer 1 global.yaml (not run: run.passOrder)"), rows["run.passes.energy.samples"])
+        self.assertNotIn("selection.testSet", rows)
+
     def test_an_effective_file_without_provenance_is_refused(self):
         (self.dir / "effective.yaml").write_text(EFFECTIVE.replace("  settings:", "  other:"))
         with self.assertRaisesRegex(Exception, "missing_field: generatedFrom.settings"):

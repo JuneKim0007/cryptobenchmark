@@ -29,6 +29,9 @@ def explain(effective_file):
     for section in SECTIONS:
         for dotted, value in flatten(effective.get(section) or {}, f"{section}."):
             rows.append((dotted, value, sources.get(dotted, "default")))
+    # a source :config names that it did not write: run.passOrder, a pass it left out, a block the device dropped
+    written = {dotted for dotted, _, _ in rows}
+    rows += [(dotted, "-", source) for dotted, source in sources.items() if dotted.split(".")[0] in SECTIONS and dotted not in written]
     entries = effective_view.entry_count(effective)
     testset = (effective.get("generatedFrom") or {}).get("testSet", "?")
     return rows, entries, testset, effective.get("runId")

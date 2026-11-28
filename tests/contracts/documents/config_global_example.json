@@ -76,6 +76,11 @@
     "caseCooldownSeconds": 5
    }
   },
+  "passOrder": [
+   "timing",
+   "allocation",
+   "energy"
+  ],
   "harness": {
    "iterations": 50,
    "warmupIterations": 5,

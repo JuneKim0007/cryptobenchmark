@@ -17,6 +17,7 @@ import io.github.junekim0007.cryptobench.config.global.PolicyDocument
 import io.github.junekim0007.cryptobench.contract.bundled.BundledProvider
 import io.github.junekim0007.cryptobench.config.inventory.InventorySourceDocument
 import io.github.junekim0007.cryptobench.settings.HarnessSettings
+import io.github.junekim0007.cryptobench.settings.RunKeys
 import io.github.junekim0007.cryptobench.config.global.RunDocument
 import io.github.junekim0007.cryptobench.config.global.dto.AnalysisSettings
 import io.github.junekim0007.cryptobench.document.DocumentFields.number
@@ -84,7 +85,7 @@ object EffectiveDocument : DocumentHandler<EffectiveConfig> {
                 layers = sections(source, LAYERS).map { LayerStack.Layer(string(it, PATH), string(it, SHA256)) },
                 settings = section(source, SETTINGS).mapValues { (key, value) -> value as? String ?: throw IllegalArgumentException("wrong_type: $GENERATED_FROM.$SETTINGS.$key") },
             ),
-            run = RunDocument.parse(section(document, RUN), RUN),
+            run = RunDocument.parse(section(document, RUN), RUN, RunKeys.ALL) { defined, _, _ -> defined },
             policy = PolicyDocument.parse(section(document, POLICY), POLICY),
             analysis = optionalSection(document, ANALYSIS)?.let { AnalysisDocument.parse(it, ANALYSIS) } ?: AnalysisSettings(),
             providers = ProviderTree.parse(section(document, PROVIDERS), PROVIDERS, ::entryOf),

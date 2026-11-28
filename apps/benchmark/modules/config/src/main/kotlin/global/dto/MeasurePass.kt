@@ -6,7 +6,7 @@ import io.github.junekim0007.cryptobench.settings.PassSettings
 import io.github.junekim0007.cryptobench.settings.Section
 import io.github.junekim0007.cryptobench.settings.Values
 
-/** One device pass of run.passes: its samples, energy's shortest window, what runs between its samples, and its own thermalGate and caseCooldownSeconds, set only when written. */
+/** One device pass of run.passes, run when run.passOrder names it or is absent: its samples, energy's shortest window, what runs between its samples, and its own thermalGate and caseCooldownSeconds, set only when written. */
 data class MeasurePass(
     val name: String,
     val samples: Int? = null,
@@ -38,6 +38,16 @@ data class MeasurePass(
 
         // Paired with lib/cryptobench/cryptobench/stages/measurement/session/passes.py TIMING, ENERGY, ALLOCATION.
         val NAMES: List<String> = listOf(TIMING, ENERGY, ALLOCATION)
+
+        /** The passes that run: every defined one in merged order without order, else the defined ones order names, in its order. */
+        fun ordered(defined: List<MeasurePass>, order: List<String>?, path: String): List<MeasurePass> {
+            if (order == null) return defined
+            val names = defined.map { it.name }
+            require(order.isNotEmpty()) { "invalid: $path [], expected one or more of the defined passes $names" }
+            require(order.toSet().size == order.size) { "duplicate: $path $order" }
+            order.firstOrNull { it !in names }?.let { throw IllegalArgumentException("invalid: $path $it, defined $names") }
+            return order.map { name -> defined.first { it.name == name } }
+        }
 
         /** The keys of one pass entry; read(name) starts from the pass's own defaults. */
         fun table(name: String): Section<MeasurePass> = Section(MeasurePass(name), "") {

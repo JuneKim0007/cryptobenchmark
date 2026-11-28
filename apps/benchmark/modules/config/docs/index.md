@@ -86,9 +86,10 @@ apps/benchmark/modules/config/src/test/kotlin/Fixtures.kt : shared test fixtures
 apps/benchmark/modules/config/src/test/kotlin/GlobalDocumentTest.kt : global.yaml analysis section tests
 apps/benchmark/modules/config/src/test/kotlin/InventoryBuilderTest.kt : inventory tests
 apps/benchmark/modules/config/src/test/kotlin/KeystoreRefusalsTest.kt : refused keystore rows as config skips, refused sizes dropped, rows the trial lacks kept, a trial without the section refused
-apps/benchmark/modules/config/src/test/kotlin/LayerStackTest.kt : merge rules, layer refusals, a composition of the example writes the plain effective apart from generatedFrom
+apps/benchmark/modules/config/src/test/kotlin/LayerStackTest.kt : the merge, passes pass by pass, layer refusals, a composition of the example writes the plain effective apart from generatedFrom
 apps/benchmark/modules/config/src/test/kotlin/MalformedDocumentsTest.kt : malformed documents refused by name
 apps/benchmark/modules/config/src/test/kotlin/OverrideResolverTest.kt : override precedence tests
+apps/benchmark/modules/config/src/test/kotlin/PassOrderTest.kt : run.passOrder: the passes that run and their order, its refusals named with their layer, the not-run label, never in effective.yaml, an energy overlay equal to its flat file
 apps/benchmark/modules/config/src/test/kotlin/PathsAndKeySourceTest.kt : variants precedence, fallback, notFixed and secure notices, a trial-failed generator on the secure path, a written key source and backing checked
 apps/benchmark/modules/config/src/test/kotlin/RuleTest.kt : rule matching tests
 apps/benchmark/modules/config/src/test/kotlin/WarmupJobsTest.kt : warm-up jobs resolved to entries; nothing selected turns it off

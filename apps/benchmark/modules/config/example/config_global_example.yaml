@@ -49,6 +49,7 @@ run:                                     # required: orderSeed; every other key 
         temperatureKeptCelsius: 35.0     # this pass discards at 35.0; every key not written here keeps run.thermalGate's value
         startMargin: {initialCelsius: 0.5}   # nested keys merge too: dynamic, backoffFactor, ... stay run.thermalGate's
       caseCooldownSeconds: 5             # optional, any pass: replaces run.caseCooldownSeconds for this pass; the device adds no rest of its own
+  passOrder: [timing, allocation, energy]   # optional, default every pass above in order — the passes that run; another layer's list replaces it whole
   harness:                               # optional — unset keys take the harness's defaults
     iterations: 50                       # optional — measured calls per sample
     warmupIterations: 5                  # optional, >= 1; unset lets androidx decide

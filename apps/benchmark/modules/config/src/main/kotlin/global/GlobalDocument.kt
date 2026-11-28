@@ -1,6 +1,7 @@
 package io.github.junekim0007.cryptobench.config.global
 
 import io.github.junekim0007.cryptobench.config.global.dto.AnalysisSettings
+import io.github.junekim0007.cryptobench.config.global.dto.MeasurePass
 import io.github.junekim0007.cryptobench.config.global.dto.GlobalConfig
 import io.github.junekim0007.cryptobench.config.global.dto.Policy
 import io.github.junekim0007.cryptobench.config.global.dto.ProviderSources
@@ -13,6 +14,7 @@ import io.github.junekim0007.cryptobench.document.DocumentFields.optionalSection
 import io.github.junekim0007.cryptobench.document.DocumentFields.optionalSections
 import io.github.junekim0007.cryptobench.document.DocumentFields.section
 import io.github.junekim0007.cryptobench.document.DocumentFields.string
+import io.github.junekim0007.cryptobench.settings.RunKeys
 
 object GlobalDocument : DocumentHandler<GlobalConfig> {
 
@@ -41,7 +43,7 @@ object GlobalDocument : DocumentHandler<GlobalConfig> {
         require(unknown.isEmpty()) { "unknown_section: $unknown, known $SECTIONS" }
         return GlobalConfig(
             selection = selection(section(document, SELECTION)),
-            run = RunDocument.parse(optionalSection(document, RUN).orEmpty(), RUN),
+            run = RunDocument.parse(optionalSection(document, RUN).orEmpty(), RUN, RunKeys.ALL + RunDocument.PASS_ORDER, MeasurePass.Companion::ordered),
             policy = optionalSection(document, POLICY)?.let { PolicyDocument.parse(it, POLICY) } ?: Policy(),
             analysis = optionalSection(document, ANALYSIS)?.let { AnalysisDocument.parse(it, ANALYSIS) } ?: AnalysisSettings(),
             providers = optionalSection(document, PROVIDERS)?.let { ProvidersDocument.parse(it, PROVIDERS) } ?: ProviderSources(),

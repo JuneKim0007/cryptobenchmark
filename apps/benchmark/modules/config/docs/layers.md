@@ -6,6 +6,7 @@ A global file with `layers: [base.yaml, overlays/energy.yaml]` is a composition 
 |---|---|
 | merge | mappings by key; lists and scalars replace; no per-path exception |
 | `run.passes` | the union of every layer's passes, each pass key by key; a pass first written in a later layer comes after the earlier ones |
+| `run.passOrder` | a list, so the highest layer's replaces the rest; it picks and orders the merged passes ([config.md](config.md)) |
 | paths | layers and `selection.testSet` relative to the composition unless absolute |
 | `schemaVersion` | required on the composition; a layer may omit it, else it must match |
 | refused | a layer that lists `layers` (`nested_layers`), a missing layer (`missing_file`), `layers` not a non-empty list |

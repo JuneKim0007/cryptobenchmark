@@ -13,6 +13,7 @@ import io.github.junekim0007.cryptobench.config.layers.Provenance
 import io.github.junekim0007.cryptobench.config.source.CaptureView
 import io.github.junekim0007.cryptobench.config.source.FactsSource
 import io.github.junekim0007.cryptobench.config.source.TrialView
+import io.github.junekim0007.cryptobench.document.DocumentFields.sectionOrEmpty
 import io.github.junekim0007.cryptobench.document.versioned.YamlFiles
 import io.github.junekim0007.cryptobench.files.Beside
 import io.github.junekim0007.cryptobench.files.FileNames
@@ -49,7 +50,8 @@ class Configuration(
         val facts = factsFile?.let(::readFacts) ?: Facts.UNKNOWN
         val built = effectiveBuilder.build(global, testSet, inventory, EffectiveBuilder.Files(globalFile.name, global.selection.testSet, inventoryFile.name), facts)
         val effective = built.copy(warnings = notes + built.warnings, generatedFrom = built.generatedFrom.copy(layers = stack.layers,
-            settings = Provenance.settings(EffectiveDocument.settingsOf(built), stack, RunDocument.inherited(built.run, "run"))))
+            settings = Provenance.settings(EffectiveDocument.settingsOf(built), stack, RunDocument.inherited(built.run, "run"),
+                RunDocument.omitted(sectionOrEmpty(stack.document, "run"), global.run, "run"))))
         files.at(reportFile, ReportDocument).write(Report(effective.runId, effective.warnings, effective.skipped))
         return files.at(effectiveFile, EffectiveDocument).write(effective)
     }

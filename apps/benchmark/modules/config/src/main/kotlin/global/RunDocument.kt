@@ -36,6 +36,9 @@ import io.github.junekim0007.cryptobench.document.DocumentFields.strings
 
 object RunDocument {
 
+    // authored only: which defined passes run, in what order; effective.yaml carries it as run.passes
+    const val PASS_ORDER = "passOrder"
+
     private const val ITERATIONS = "iterations"
     private const val JOBS = "jobs"
     private const val CASES = "cases"
@@ -63,8 +66,10 @@ object RunDocument {
     fun defaults(): Map<String, Any> = of(RunSettings(orderSeed = 0L, thermalGate = ThermalGate.DEFAULTS)) - ORDER_SEED +
         (HARNESS to HarnessSettings.write(HarnessSettings(energy = EnergySettings.DEFAULTS)))
 
-    fun parse(document: Map<String, Any>, path: String): RunSettings {
-        expectKeys(document, RunKeys.ALL, path)
+    /** keys: the run keys this file may hold; order: the passes that run, from the defined ones and run.passOrder. */
+    fun parse(document: Map<String, Any>, path: String, keys: Collection<String>,
+              order: (List<MeasurePass>, List<String>?, String) -> List<MeasurePass>): RunSettings {
+        expectKeys(document, keys, path)
         val orderSeed = optionalNumber(document, ORDER_SEED)?.toLong() ?: throw IllegalArgumentException("missing_field: $path.$ORDER_SEED")
         val defaults = RunSettings(orderSeed = orderSeed)
         val gate = optionalSection(document, THERMAL_GATE)?.let { ThermalGate.GATE.read(it, "$path.$THERMAL_GATE").resolved(ThermalGate.DEFAULTS, "$path.$THERMAL_GATE") }
@@ -83,7 +88,8 @@ object RunDocument {
             orderSeed = orderSeed,
             warmup = optionalSection(document, WARMUP)?.let { warmup(it, "$path.$WARMUP") } ?: defaults.warmup,
             thermalGate = gate,
-            passes = optionalSection(document, PASSES)?.let { passes(it, "$path.$PASSES", gate) } ?: defaults.passes,
+            passes = order(optionalSection(document, PASSES)?.let { passes(it, "$path.$PASSES", gate) } ?: defaults.passes,
+                passOrder(document, "$path.$PASS_ORDER"), "$path.$PASS_ORDER"),
             harness = optionalSection(document, HARNESS)?.let { HarnessSettings.read(it, "$path.$HARNESS") } ?: HarnessSettings(),
         )
     }
@@ -100,7 +106,24 @@ object RunDocument {
         MeasurePass.table(name).read(asSection(document.getValue(name), "$path.$name"), "$path.$name").resolved("$path.$name", gate)
     }
 
+    // only a missing key is absent: a null from an overlay deletes nothing
+    private fun passOrder(document: Map<String, Any>, path: String): List<String>? {
+        if (PASS_ORDER !in document) return null
+        require(document[PASS_ORDER] != null) { "wrong_type: $path, expected a list of pass names; null deletes nothing" }
+        return try {
+            strings(document, PASS_ORDER)
+        } catch (failure: IllegalArgumentException) {
+            throw IllegalArgumentException("wrong_type: $path, expected a list of pass names", failure)
+        }
+    }
+
     /** generatedFrom.settings: a pass's gate leaf it did not write came from the run's gate. */
     fun inherited(run: RunSettings, path: String): Map<String, String> =
         run.passes.filter { it.thermalGate != null }.associate { "$path.$PASSES.${it.name}.$THERMAL_GATE" to "$path.$THERMAL_GATE" }
+
+    /** generatedFrom.settings: a pass the merged run block defines that run.passOrder leaves out, to the key that left it out. */
+    fun omitted(document: Map<String, Any>, run: RunSettings, path: String): Map<String, String> {
+        val running = run.passes.map { it.name }.toSet()
+        return optionalSection(document, PASSES)?.keys.orEmpty().filter { it !in running }.associate { "$path.$PASSES.$it" to "$path.$PASS_ORDER" }
+    }
 }
