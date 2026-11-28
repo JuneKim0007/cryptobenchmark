@@ -69,7 +69,7 @@ def test_an_error_the_run_did_not_survive_is_one_line(error, line):
 
 
 KNOWN = [
-    "cryptobench.stages.configuration.config_check.ConfigCheckError", "cryptobench.stages.verification.scope.results.ScopeResultError", "cryptobench.stages.verification.scope.code_digest.CodeDigestError",
+    "cryptobench.shared.settings.config_check.ConfigCheckError", "cryptobench.stages.verification.scope.results.ScopeResultError", "cryptobench.stages.verification.scope.code_digest.CodeDigestError",
     "cryptobench.shared.device.timeouts.StepTimeout", "cryptobench.stages.measurement.session.dynamic_temperature.Terminated", "cryptobench.shared.errors.input_error.InputError",
     "cryptobench.shared.device.adb.DeviceError", "cryptobench.shared.device.identity.DeviceIdError", "cryptobench.shared.errors.failures.EnergyError",
     "cryptobench.shared.device.reconnect.DeviceGone",

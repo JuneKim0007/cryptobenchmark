@@ -4,7 +4,6 @@ import os
 from cryptobench.shared.errors.failures import CommandError
 from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared import paths
-from cryptobench.shared.settings import authored
 
 
 def global_config(argument):
@@ -14,13 +13,6 @@ def global_config(argument):
     except InputError as error:
         raise CommandError(str(error)) from None
     if found:
-        return single(found)
+        return found
     repository = paths.repo()
     raise CommandError(f"no global.yaml: pass --config, set CRYPTOBENCH_CONFIG, or keep {repository.default_global.relative_to(repository.root)}")
-
-
-def single(path):
-    """authored.read, which every Python reader of the authored file calls, merges no layers, so a composition is refused."""
-    if "layers" in authored.read(path).document:
-        raise CommandError(f"not_supported: {path} lists layers; the pipeline reads a single global.yaml")
-    return path

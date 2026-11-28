@@ -13,4 +13,4 @@ A global file with `layers: [base.yaml, overlays/energy.yaml]` is a composition 
 | an unknown key | its message ends with the layer that wrote it, `(layer N <file>)` |
 | provenance | `generatedFrom.layers` and `generatedFrom.settings` in effective.yaml ([generated.md](generated.md)) |
 
-A file without `layers` is a stack of one. The pipeline refuses a composition as `--config` (`not_supported: ... lists layers`): its input digest, bundled providers, known vectors and dependency check read the authored file raw.
+A file without `layers` is a stack of one. The pipeline takes a composition as `--config`; its Python readers get the document `CheckConfigKt` resolved.

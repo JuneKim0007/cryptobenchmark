@@ -1,4 +1,5 @@
-"""The authored global.yaml, read once: its document, providers.bundled checked, the test set beside it as Kotlin finds it, the known vectors against it."""
+"""The authored global.yaml, read once: its document, providers.bundled checked, the test set beside it as Kotlin finds it, the known vectors against it.
+A composition's document is the one CheckConfigKt resolved; Python merges no layers."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -6,14 +7,19 @@ from pathlib import Path
 
 from cryptobench.shared import paths
 from cryptobench.shared.document.document import read_yaml
-from cryptobench.shared.settings import bundled
+from cryptobench.shared.settings import bundled, config_check
+
+LAYERS = "layers"
 
 
 @dataclass(frozen=True)
 class Authored:
-    """Fields are properties, so a caller meets only the refusals of what it reads."""
+    """Fields are properties, so a caller meets only the refusals of what it reads. document: the resolved settings; own: the file's keys as
+    written; layers: CheckConfigKt's sources, each {path, sha256} as listed, empty for a file without layers."""
     path: Path
     document: dict
+    own: dict | None = None
+    layers: tuple = ()
 
     @property
     def bundled(self) -> list[dict]:
@@ -35,4 +41,9 @@ class Authored:
 
 
 def read(global_file: Path | str) -> Authored:
-    return Authored(Path(global_file), read_yaml(global_file))
+    """A file without layers is read here, no JVM started; its bytes, not a reparse, are its settings."""
+    own = read_yaml(global_file)
+    if LAYERS not in own:
+        return Authored(Path(global_file), own, own)
+    checked = config_check.parsed(global_file)
+    return Authored(Path(global_file), checked["resolved"], own, tuple(checked["sources"]))

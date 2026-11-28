@@ -53,6 +53,7 @@ python3 apps/benchmark-runner/pipeline.py [--config PATH] [--results DIR] [--dis
 | `--interop` without `--bench` or `--device`, or with `--harness` | fails |
 | `--probe` or `--identify` with `--bench`, `--harness` or `--interop` | fails |
 | `global.yaml` or its test set refused by `CheckConfigKt`, any run but `--identify` | one line before any build |
+| a composition (`layers:`) as `--config` | read through `CheckConfigKt`, `--identify` included; a file without `layers` starts no Gradle under `--identify` |
 | `--probe`, or neither `--bench` nor `--device` | discover and configure only, then a manifest; the device's last unit moved aside first ([results.md](results.md#device-folder)) |
 | any failure | prints `error: <message>` (also in `crypto.log` once a folder is known), exits 1; an error with no code of its own is `subprocess_failed: <command> exited <n>` or `internal_error: <type>: <message>`, with the traceback under `--stacktrace` |
 

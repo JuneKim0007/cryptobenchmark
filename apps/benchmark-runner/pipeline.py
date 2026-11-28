@@ -23,12 +23,13 @@ from cryptobench.shared import paths
 from cryptobench.shared.results import layout as results_layout
 from cryptobench.shared.results import identity as run_identity, partial, run_inputs
 from cryptobench.shared.results.lock import DeviceLock
+from cryptobench.shared.settings import config_check
 from cryptobench.shared.results.manifest import manifest
 from cryptobench.shared.stop.child import stop_like_ctrl_c
 from cryptobench.stages.verification.scope import code_digest
 from cryptobench.stages.analysis import not_measured
 from cryptobench.stages.analysis.scripts import analyse
-from cryptobench.stages.configuration import config_check, guide
+from cryptobench.stages.configuration import guide
 from cryptobench.stages.measurement import resume
 from cryptobench.stages.measurement.validation import audit
 from cryptobench.stages.measurement.benchmark import measure_cases
@@ -267,7 +268,7 @@ def main():
     if options.audit:
         return process_log.data(WROTE, audit.written(pathlib.Path(options.audit).expanduser().resolve()))
     configuration = global_config(options.config)
-    # before any build; --identify runs no stage and starts no Gradle
+    # before any build; --identify runs no stage and starts no Gradle for a flat config, a composition is resolved by CheckConfigKt
     checked = None if options.identify else config_check.parsed(configuration)
     dependencies.check(options, configuration)
     device = Device(paths.repo().gradle_root, options.stream, options.stacktrace) if options.device else None

@@ -49,8 +49,7 @@ def test_a_home_folder_that_cannot_be_found_is_missing_file(monkeypatch):
         global_file.global_config("~nosuchuser_cb/g.yaml")
 
 
-def test_a_composition_is_refused_since_the_authored_reader_merges_no_layers(tmp_path):
+def test_a_composition_is_the_config_like_any_global_file(tmp_path):
     composition = tmp_path / "energy.yaml"
     composition.write_text("schemaVersion: 1\nlayers: [base.yaml]\n")
-    with pytest.raises(global_file.CommandError, match="^not_supported: .*energy.yaml lists layers; the pipeline reads a single global.yaml$"):
-        global_file.global_config(str(composition))
+    assert global_file.global_config(str(composition)) == composition.resolve()

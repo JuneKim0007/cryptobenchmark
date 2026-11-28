@@ -9,6 +9,7 @@ from ..dto.benchmark_coverage import PARTIAL, VARIANT_MISSING, Gap
 from cryptobench.shared.catalogue.grouping import parse_qualified
 from ..dto.metrics import BY_NAME, TIME
 from ..files import write_text_making_parents
+from . import run_passes
 from cryptobench.shared.document.document import read_yaml
 from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared.settings import authored
@@ -40,7 +41,7 @@ def narrowed(run: dict, gaps: tuple[Gap, ...]) -> dict | None:
         out["variants"] = [v for v in run["variants"] if v in variants]
     if run.get("passes") and not any(g.reason.startswith(VARIANT_MISSING) for g in gaps):
         kept = {TIME.passName} | {BY_NAME[g.metric].passName for g in gaps if g.metric in BY_NAME}
-        out["passes"] = {k: v for k, v in run["passes"].items() if k in kept}
+        out = run_passes.without(out, set(run["passes"]) - kept)
     return out
 
 

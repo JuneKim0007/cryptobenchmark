@@ -123,13 +123,15 @@ cryptobench/shared/session/document.py : Session; session.yaml read and checked 
 cryptobench/shared/session/targets.py : TargetSpec, Resolved; resolve: each target found by key, alias or serial, its order, config, suites and the session's discovery mode checked, a coded skip per bad target, the host after the last phone group; groups; nothing_to_measure
 cryptobench/shared/session/tests/ : pytest tests of session.yaml and target resolution, one per fallback row
 cryptobench/shared/settings/__init__.py : package of the run's settings readers the stages share
-cryptobench/shared/settings/authored.py : read, the one Python reader of the authored global.yaml: its document, providers.bundled, selection.knownVectors against it, selection.testSet beside it by paths.beside
+cryptobench/shared/settings/authored.py : read, the one Python reader of the authored global.yaml: its document (a composition's resolved by CheckConfigKt, a flat file's read with no JVM), its own keys and layer sources, providers.bundled, selection.knownVectors against it, selection.testSet beside it by paths.beside
 cryptobench/shared/settings/bundled.py : providers.bundled of global.yaml: for authored.read the providers section checked (unknown_keys, wrong_type), then its entries by bundled_rule and for repeats in config's order, build property of the app or host CLI, DeviceProbe argument, effective record and check
+cryptobench/shared/settings/config_check.py : the parse-only check of a global.yaml and its test set before any build, through CheckConfigKt; providers.bundled, the resolved document and the layer sources from its output, cached per resolved path
 cryptobench/shared/settings/bundled_rule.py : one providers.bundled entry checked as contract's BundledProvider.parse checks it: shape, then artifact, create and alias forms; the create and name forms perf-repair's bundled catalog reuses
 cryptobench/shared/settings/defaults.py : defaults.yaml read through importlib.resources, by dotted path: the value :config writes for a key a config leaves out
 cryptobench/shared/settings/defaults.yaml : package data written by :config DefaultsDocument (DefaultsFileTest pins it): run and analysis defaults, the energy capture and source a node without them gets
 cryptobench/shared/settings/effective_view.py : the KEY table of effective.yaml (path, read rule, honoured on --bench); RunView, GateView, AnalysisView, EnergyView; the keys a host run ignores; effective.yaml with the warnings and skips of report.yaml
 cryptobench/shared/settings/energy_capture.py : a node's energy capture and source against the default; a copy of the energy scripts' capture.py, kept equal by a test
+cryptobench/shared/settings/tests/ : pytest tests of the parse-only check through the real CheckConfigKt
 cryptobench/shared/stats/__init__.py : package of the benchmark's calculations, with no I/O: descriptive statistics, the run count's equations, tests across processes, display units
 cryptobench/shared/stats/descriptive.py : one definition of each per-case statistic: mean, sample SD, CoV, interpolated quantiles, IQR, QCD; which one leads
 cryptobench/shared/stats/equations.py : every calculation the run count uses, and the median's binomial ranks; no I/O
@@ -151,7 +153,6 @@ cryptobench/stages/analysis/not_measured.py : planned timed cases the final benc
 cryptobench/stages/analysis/scripts.py : the analysis scripts over a measured benchmark.json, by path; the first that fails is one charts_failed warning
 cryptobench/stages/analysis/tests/ : pytest tests of the analysis stage
 cryptobench/stages/configuration/__init__.py : package of the configuration stage
-cryptobench/stages/configuration/config_check.py : the parse-only check of a global.yaml and its test set before any build, through CheckConfigKt; providers.bundled from its output
 cryptobench/stages/configuration/global_file.py : the global.yaml a run reads: --config, CRYPTOBENCH_CONFIG, the user's, the repository's
 cryptobench/stages/configuration/guide.py : after effective.yaml: exactly its items picked from the implementation guide, written as guide.yaml beside it; one fallback line per provider
 cryptobench/stages/configuration/tests/ : pytest tests of the configuration stage; test_recipe_trees.py writes and checks tests/contracts/catalogue/recipe-trees.yaml

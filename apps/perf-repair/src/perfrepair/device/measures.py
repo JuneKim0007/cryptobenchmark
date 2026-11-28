@@ -11,6 +11,7 @@ from ..dto.metrics import ENERGY, METRICS, Metric
 from ..dto.perf_mode import PerfMode
 from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.shared.stop.terminate import terminate
+from . import run_passes
 from .selection import generated, relocated
 
 DEFAULT_METRICS = tuple(defaults.at("run.metrics"))
@@ -58,7 +59,7 @@ def _owned_run(run: dict, perf: PerfMode, harness: Harness) -> dict:
     passes = run.get("passes") or {}
     # RunSettings.kt refuses an allocation pass without ALLOCATION in run.metrics
     if ALLOCATION_PASS in passes and ALLOCATION_RUN not in metrics:
-        owned["passes"] = {k: v for k, v in passes.items() if k != ALLOCATION_PASS}
+        owned = run_passes.without(owned, {ALLOCATION_PASS})
     if not harness.captures_energy and energy_capture.capture(run, default=None) in CAPTURES:
         section = run["harness"]
         owned["harness"] = {**section, "energy": {**section["energy"], "capture": "none"}}

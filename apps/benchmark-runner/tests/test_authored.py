@@ -2,9 +2,10 @@ import json
 from pathlib import Path
 
 import pytest
+import yaml
 
 from cryptobench.shared import paths
-from cryptobench.shared.settings import authored, bundled
+from cryptobench.shared.settings import authored, bundled, config_check
 
 # the cases Kotlin's BesideAuthoredParityTest reads too
 BESIDE = json.loads((paths.repo().contract_documents / "beside-authored.json").read_text())
@@ -56,3 +57,31 @@ def test_each_bundled_case_has_kotlins_code(case):
 def test_a_missing_global_file_is_not_found(tmp_path):
     with pytest.raises(FileNotFoundError):
         authored.read(tmp_path / "absent.yaml")
+
+
+def resolved_by_kotlin(monkeypatch, resolved, sources):
+    calls = []
+    def output_of(arguments, main_class):
+        calls.append((arguments, main_class))
+        return yaml.safe_dump([{"global": arguments, "testSet": "t.yaml", "bundled": [], "resolved": resolved, "sources": sources}]).splitlines()
+    config_check._parsed.cache_clear()
+    monkeypatch.setattr(config_check.gradle_runner, "output_of", output_of)
+    return calls
+
+
+def test_a_composition_reads_the_document_checkconfigkt_resolved_once_per_file(tmp_path, monkeypatch):
+    resolved = {"schemaVersion": 1, "selection": {"testSet": "sets/a.yaml"}, "run": {"orderSeed": 1, "passes": {"energy": {"samples": 2}}}}
+    sources = [{"path": "base.yaml", "sha256": "a"}, {"path": "energy.yaml", "sha256": "b"}]
+    calls = resolved_by_kotlin(monkeypatch, resolved, sources)
+    (tmp_path / "sub").mkdir()
+    given = read(tmp_path, "schemaVersion: 1\nlayers: [base.yaml, overlay.yaml]\n")
+    assert (given.document, given.own, given.layers) == (resolved, {"schemaVersion": 1, "layers": ["base.yaml", "overlay.yaml"]}, tuple(sources))
+    assert given.test_set == tmp_path / "sets/a.yaml"
+    authored.read(tmp_path / "sub/../global.yaml")
+    assert [main for _, main in calls] == ["CheckConfigKt"]
+
+
+def test_a_file_without_layers_starts_no_jvm(tmp_path, monkeypatch):
+    calls = resolved_by_kotlin(monkeypatch, {}, [])
+    given = read(tmp_path, "schemaVersion: 1\nrun: {orderSeed: 1}\n")
+    assert (given.document, given.own, given.layers, calls) == ({"schemaVersion": 1, "run": {"orderSeed": 1}},) * 2 + ((), [])
