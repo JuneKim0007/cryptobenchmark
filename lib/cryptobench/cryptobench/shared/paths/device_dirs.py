@@ -7,6 +7,8 @@ PACKAGE = "io.github.junekim0007.cryptobench"
 PLAN_DIRECTORY = "cryptobench"  # Folders.DEVICE_PLAN
 SCOPE_KEYS = "scope-keys"  # Folders.SCOPE_KEYS
 MEDIA_FROM_SDK = 29
+# androidx.benchmark PerfettoHelper: unbundled tracebox below 29 writes its capture to SCRATCH
+BUNDLED_PERFETTO_FROM_SDK = 29
 
 
 class DeviceDirs:
@@ -16,6 +18,8 @@ class DeviceDirs:
     # where the shell user's perfetto may write
     TRACES = PurePosixPath("/data/misc/perfetto-traces")
     SCRATCH = PurePosixPath("/data/local/tmp")
+    # androidx.benchmark ShellImpl's scripts and their _stderr and _stdin files, which it never removes
+    JETPACK_SCRIPTS = "temporaryScript_*"
     BOOT_ID = PurePosixPath("/proc/sys/kernel/random/boot_id")
     # apexd's list of the APEX modules on the device, active and preinstalled; Android 11 and later
     APEX_INFO = PurePosixPath("/apex/apex-info-list.xml")
@@ -37,3 +41,8 @@ class DeviceDirs:
     @property
     def benchmark_data(self) -> PurePosixPath:
         return self.output / f"{PACKAGE}-benchmarkData.json"
+
+    @property
+    def jetpack_trace(self) -> PurePosixPath:
+        """androidx.benchmark's own capture; one that outlives its case keeps writing it."""
+        return (self.TRACES if self.sdk >= BUNDLED_PERFETTO_FROM_SDK else self.SCRATCH) / "trace_output.pb"

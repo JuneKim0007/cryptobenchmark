@@ -122,7 +122,7 @@ class Device:
         if not sdk.isdigit():
             raise DeviceError(f"no_sdk: getprop ro.build.version.sdk printed {sdk!r}")
         dirs = paths.DeviceDirs(int(sdk))
-        self.files, self.media, self.data = str(dirs.plan), str(dirs.output), str(dirs.benchmark_data)
+        self.files, self.media, self.data, self.jetpack_trace = str(dirs.plan), str(dirs.output), str(dirs.benchmark_data), str(dirs.jetpack_trace)
 
     def serial(self):
         """ANDROID_SERIAL, else adb get-serialno; '' when adb knows none."""
