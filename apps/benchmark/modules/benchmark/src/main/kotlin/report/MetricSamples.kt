@@ -30,7 +30,7 @@ data class MetricSamples(
         // An allocation pass counts inside the timed phase, one run per sample; paired with android SampledAllocations.NAME.
         const val SAMPLED_ALLOCATIONS = "allocationSamples"
 
-        // Per sample, not per operation: the pause between samples (forced GC and/or finalizer wait) with the timer stopped, and the GCs inside a sample.
+        // Per sample, not per operation: the pause between samples (a forced GC and the finalizers) with the timer stopped, and the GCs inside a sample.
         const val GC_PAUSE = "gcCleanNs"
         const val GC_COUNT = "gcCount"
         const val GC_BLOCKING = "gcBlockingCount"

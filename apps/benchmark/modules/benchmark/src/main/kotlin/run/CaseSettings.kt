@@ -21,7 +21,7 @@ data class CaseSettings(
 
     // One entry per PassSettings.BETWEEN_SAMPLES word; the host's SampleCleaning always runs GC_AND_FINALIZERS.
     enum class BetweenSamples {
-        GC_AND_FINALIZERS, FINALIZERS, NONE;
+        GC_AND_FINALIZERS, NONE;
 
         companion object {
             private val BY_WORD: Map<String, BetweenSamples> =

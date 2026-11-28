@@ -6,7 +6,7 @@ import androidx.benchmark.MetricCapture
 import io.github.junekim0007.cryptobench.benchmark.report.MetricSamples
 import io.github.junekim0007.cryptobench.benchmark.run.CaseSettings.BetweenSamples
 
-/** A forced GC and the finalizers, or the finalizers alone, between samples. androidx reads the stop time before captureStop and the start time before captureStart, so captureStop is outside every sample. */
+/** A forced GC and the finalizers between samples. androidx reads the stop time before captureStop and the start time before captureStart, so captureStop is outside every sample. */
 @OptIn(ExperimentalBenchmarkConfigApi::class)
 class CleaningCapture(private val mode: BetweenSamples) : MetricCapture(listOf(MetricSamples.GC_PAUSE, MetricSamples.GC_COUNT, MetricSamples.GC_BLOCKING)) {
 
@@ -30,8 +30,6 @@ class CleaningCapture(private val mode: BetweenSamples) : MetricCapture(listOf(M
                 Runtime.getRuntime().gc()
                 System.runFinalization()
             }
-            // System.runFinalization may first run a GC once one was requested; Runtime's waits for the queued finalizers only.
-            BetweenSamples.FINALIZERS -> Runtime.getRuntime().runFinalization()
             BetweenSamples.NONE -> error("not_supported: CleaningCapture(NONE) is refused at construction")
         }
         output[offset] = System.nanoTime() - start

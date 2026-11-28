@@ -30,15 +30,14 @@ class CaseSettingsTest {
 
     @Test
     fun aPassWordNamesWhatRunsBetweenSamplesAndWithoutOneOnlyAMeasuredCaseRunsNothing() {
-        assertEquals(listOf(BetweenSamples.GC_AND_FINALIZERS, BetweenSamples.FINALIZERS, BetweenSamples.NONE),
-            listOf("gcAndFinalizers", "finalizers", "none").map { BetweenSamples.of(it, Energy.NONE) })
+        assertEquals(listOf(BetweenSamples.GC_AND_FINALIZERS, BetweenSamples.NONE), listOf("gcAndFinalizers", "none").map { BetweenSamples.of(it, Energy.NONE) })
         val measured = Energy.of(EnergySettings(capture = "measured"))
-        assertEquals(BetweenSamples.FINALIZERS, BetweenSamples.of("finalizers", measured))
+        assertEquals(BetweenSamples.GC_AND_FINALIZERS, BetweenSamples.of("gcAndFinalizers", measured))
         assertEquals(BetweenSamples.NONE, BetweenSamples.of(null, measured))
         assertEquals(BetweenSamples.GC_AND_FINALIZERS, BetweenSamples.of(null, Energy.NONE))
         assertEquals(BetweenSamples.GC_AND_FINALIZERS, CaseSettings.of(HarnessSettings(), time).betweenSamples)
         assertEquals(BetweenSamples.NONE, CaseSettings.of(HarnessSettings(energy = EnergySettings(capture = "measured")), time).betweenSamples)
         val refused = assertThrows(IllegalArgumentException::class.java) { BetweenSamples.of("gc", Energy.NONE) }
-        assertEquals("invalid: betweenSamples gc, expected one of [gcAndFinalizers, finalizers, none]", refused.message)
+        assertEquals("invalid: betweenSamples gc, expected one of [gcAndFinalizers, none]", refused.message)
     }
 }
