@@ -7,6 +7,8 @@ from cryptobench.shared.device.adb import NO_DEFAULT_PROFILER, DeviceError
 from cryptobench.shared.device.plan import plan_pulls
 
 TRACES, SCRATCH = paths.DeviceDirs.TRACES, paths.DeviceDirs.SCRATCH
+# a busy spinner outlasts its reading by this, perfetto's start before its duration counts; $SECONDS counts whole seconds
+SPIN_MARGIN_SECONDS = 2
 
 
 class EnergySession:
@@ -32,10 +34,10 @@ class EnergySession:
         return f"cat {SCRATCH}/{config.name} | perfetto --txt -c - -o {remote}"
 
     def record(self, config, remote, busy=None):
-        """busy: the reading's seconds, one spinner per core for them; each ends by itself at twice that if the shell dies before its kill."""
+        """busy: the reading's seconds, one spinner per core for them; each ends by itself after the margin if the shell dies before its kill."""
         session = f"{self.perfetto(config, remote)} >/dev/null 2>&1"
         if busy:
-            session = (f"pids=; for i in $(seq $(nproc)); do (end=$((SECONDS + {2 * busy})); while [ $SECONDS -lt $end ]; do :; done) & pids=\"$pids $!\"; done; "
+            session = (f"pids=; for i in $(seq $(nproc)); do (end=$((SECONDS + {busy + SPIN_MARGIN_SECONDS})); while [ $SECONDS -lt $end ]; do :; done) & pids=\"$pids $!\"; done; "
                        f"{session}; kill $pids")
         self.device.shell(session)
 

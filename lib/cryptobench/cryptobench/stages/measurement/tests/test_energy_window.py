@@ -129,13 +129,13 @@ def test_a_reading_stops_stale_sessions_first_and_removes_its_trace_after_the_pu
     assert device.calls[-2:] == ["pull /data/misc/perfetto-traces/idle.pftrace", "rm -f /data/misc/perfetto-traces/idle.pftrace"]
 
 
-def test_the_busy_readings_spinners_end_by_themselves_at_twice_its_length(tmp_path):
+def test_the_busy_readings_spinners_end_by_themselves_a_margin_after_its_length(tmp_path):
     device = Shell("")
     config = tmp_path / "busy.pbtx"
     config.write_text("")
     EnergySession(device).reading(config, tmp_path / "busy.pftrace", busy=3)
     command = next(c for c in device.calls if "perfetto --txt" in c)
-    assert "(end=$((SECONDS + 6)); while [ $SECONDS -lt $end ]; do :; done) &" in command and command.endswith("; kill $pids")
+    assert "(end=$((SECONDS + 5)); while [ $SECONDS -lt $end ]; do :; done) &" in command and command.endswith("; kill $pids")
 
 
 def test_a_stale_session_another_user_runs_is_one_notice_and_the_case_goes_on(tmp_path, capsys):
