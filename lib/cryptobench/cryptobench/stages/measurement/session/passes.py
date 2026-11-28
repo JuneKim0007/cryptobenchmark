@@ -10,6 +10,8 @@ from cryptobench.shared.log.warn import warn
 
 PASS_ARGUMENT = "cryptobench.pass"        # PassArguments.PASS
 SAMPLES_ARGUMENT = "cryptobench.samples"  # PassArguments.SAMPLES
+BETWEEN_SAMPLES_ARGUMENT = "cryptobench.betweenSamples"  # PassArguments.BETWEEN_SAMPLES
+NOTHING_BETWEEN = "none"   # MeasurePass.NONE: the samples carry no gcCleanNs, converted --uncleaned
 TIMING, ENERGY, ALLOCATION = "timing", "energy", "allocation"   # MeasurePass.NAMES
 FIXED, MIN_WINDOW = "fixed", "min_window"
 
@@ -19,8 +21,6 @@ class Row:
     # None: the run's metrics less those another configured pass owns
     metrics: tuple | None
     keeps_capture: bool
-    # False converts --uncleaned: energy's samples are not GC-cleaned
-    cleaned: bool
     # the metric key this pass gives the merged benchmark.json; the timing pass gives every other key
     owned: str | None
     # fixed: the configured samples; min_window: relaunched once when the window is short (window.py)
@@ -29,22 +29,23 @@ class Row:
 
 # None is the single pass: every metric in one session, the case's own iterations, files where they always were
 PASS_ROWS = {
-    None: Row(None, True, True, None, FIXED),
-    TIMING: Row(None, False, True, None, FIXED),
-    ENERGY: Row(("TIME",), True, False, "energyJ", MIN_WINDOW),
-    ALLOCATION: Row(("TIME", "ALLOCATION"), False, True, "allocationCount", FIXED),
+    None: Row(None, True, None, FIXED),
+    TIMING: Row(None, False, None, FIXED),
+    ENERGY: Row(("TIME",), True, "energyJ", MIN_WINDOW),
+    ALLOCATION: Row(("TIME", "ALLOCATION"), False, "allocationCount", FIXED),
 }
 OWNED = {name: row.owned for name, row in PASS_ROWS.items() if row.owned}
 
 
 @dataclasses.dataclass(frozen=True)
 class Pass:
-    """One pass's view: its row of PASS_ROWS with the samples, metrics and minimum window the run gives it, the gate scope it holds
-    under and its case cool-down (its own when :config wrote one, else the run's)."""
+    """One pass's view: its row of PASS_ROWS with the samples, metrics, minimum window and betweenSamples the run gives it, the gate scope it
+    holds under and its case cool-down (its own when :config wrote one, else the run's)."""
     name: str | None
     samples: int | None
     metrics: tuple
     min_window: int | None = None
+    between_samples: str | None = None
     gate: str = effective_view.RUN_GATE
     cooldown: int = 0
 
@@ -58,7 +59,9 @@ class Pass:
 
     def arguments(self, samples=None):
         """samples: a relaunch's own count, which replaces the pass's."""
-        return () if self.name is None else ("-e", PASS_ARGUMENT, self.name, "-e", SAMPLES_ARGUMENT, str(samples or self.samples))
+        if self.name is None:
+            return ()
+        return "-e", PASS_ARGUMENT, self.name, "-e", SAMPLES_ARGUMENT, str(samples or self.samples), "-e", BETWEEN_SAMPLES_ARGUMENT, self.between_samples
 
     def folder(self, root):
         return root if self.name is None else root / self.name
@@ -69,7 +72,7 @@ class Pass:
     def convert_flags(self):
         if self.name is None:
             return ""
-        return f" --metrics={','.join(self.metrics)}" + ("" if self.row.cleaned else " --uncleaned")
+        return f" --metrics={','.join(self.metrics)}" + (" --uncleaned" if self.between_samples == NOTHING_BETWEEN else "")
 
 
 def pass_views(view, captures):
@@ -89,6 +92,7 @@ def pass_views(view, captures):
         row = PASS_ROWS[name]
         window = effective_view.required(view.document, f"run.passes.{name}.minWindowSeconds") if row.sizing == MIN_WINDOW else None
         return Pass(name, int(value["samples"]), row.metrics or tuple(m for m in metrics if m not in owned), window,
+                    effective_view.required(view.document, f"run.passes.{name}.betweenSamples"),
                     effective_view.scoped(view.document, name, "thermalGate"), cooldown(name))
     return [one(name, value) for name, value in configured.items()]
 

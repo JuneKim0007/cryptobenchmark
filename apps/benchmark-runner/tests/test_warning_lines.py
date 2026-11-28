@@ -59,7 +59,7 @@ def test_a_check_that_compared_no_known_answer_warns(tmp_path, capsys):
 
 def test_a_host_run_with_passes_and_a_gate_and_a_bench_that_died(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(benchmark.gradle_runner, "run", dying([{"id": "a"}]))
-    document = {"run": {**DOCUMENT["run"], "passes": {"timing": {"samples": 3}}, "thermalGate": {"temperatureKeptCelsius": 36.0}}}
+    document = {"run": {**DOCUMENT["run"], "passes": {"timing": {"samples": 3, "betweenSamples": "gcAndFinalizers"}}, "thermalGate": {"temperatureKeptCelsius": 36.0}}}
     problems = []
     benchmark.host_cases(OPTIONS, document, "c", "t", "e", tmp_path, tmp_path, {}, problems, ONE_BLOCK(tmp_path), ORDER)
     assert capsys.readouterr().out.splitlines() == [

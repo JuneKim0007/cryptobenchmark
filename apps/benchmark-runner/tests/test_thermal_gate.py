@@ -164,7 +164,7 @@ def test_a_host_run_says_it_cannot_poll_once(tmp_path, monkeypatch, capsys):
 
 
 def test_a_host_run_with_only_a_pass_gate_says_it_cannot_poll_once(tmp_path, monkeypatch, capsys):
-    document = {"run": {**RUN, "passes": {"timing": {"samples": 3, "thermalGate": GATE}}}, "bundledProviders": []}
+    document = {"run": {**RUN, "passes": {"timing": {"samples": 3, "betweenSamples": "gcAndFinalizers", "thermalGate": GATE}}}, "bundledProviders": []}
     monkeypatch.setattr(benchmark.gradle_runner, "run", lambda *_a, **_k: [])
     monkeypatch.setattr(benchmark, "record", lambda *_a, **_k: None)
     benchmark.host_cases(types.SimpleNamespace(stacktrace=False, stream=False), document, "c", "t", "e", tmp_path / "b", tmp_path / "p", {}, [],
@@ -175,7 +175,7 @@ def test_a_host_run_with_only_a_pass_gate_says_it_cannot_poll_once(tmp_path, mon
 def test_each_gate_scope_opens_with_its_own_line_and_an_unset_scope_is_off(monkeypatch, capsys):
     Heat(monkeypatch)
     own = {**GATE, "temperatureKeptCelsius": 35.0}
-    gate = dynamic_temperature.opened(None, {"run": {"passes": {"energy": {"samples": 2, "thermalGate": own}, "timing": {"samples": 2}}}}, [])
+    gate = dynamic_temperature.opened(None, {"run": {"passes": {"energy": {"samples": 2, "betweenSamples": "finalizers", "thermalGate": own}, "timing": {"samples": 2, "betweenSamples": "gcAndFinalizers"}}}}, [])
     out = capsys.readouterr().out
     assert "TEMPERATURE GATE SET for run.passes.energy.thermalGate: kept 35.0 C" in out and out.count("TEMPERATURE GATE SET") == 1
     assert isinstance(gate.session("warm-up"), dynamic_temperature.Off)

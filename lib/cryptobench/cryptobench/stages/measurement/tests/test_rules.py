@@ -64,7 +64,7 @@ def test_the_single_pass_expects_each_cases_own_iterations_from_prepared_yaml(tm
 
 
 def test_of_reads_the_record_run_block():
-    run = {"passes": {"timing": {"samples": 3}, "energy": {"samples": 10, "minWindowSeconds": 5}}}
+    run = {"passes": {"timing": {"samples": 3, "betweenSamples": "gcAndFinalizers"}, "energy": {"samples": 10, "minWindowSeconds": 5, "betweenSamples": "finalizers"}}}
     assert expectation.of(run, "energy") == expectation.Expectation("energy", 10, 5)
     assert expectation.of(run, None) == SINGLE
 

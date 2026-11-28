@@ -7,7 +7,7 @@ from cryptobench.shared import paths
 from cryptobench.stages.measurement.session import blocks
 from cryptobench.stages.measurement.validation import audit
 
-RUN = {"passes": {"energy": {"samples": 3, "minWindowSeconds": 5}}}
+RUN = {"passes": {"energy": {"samples": 3, "minWindowSeconds": 5, "betweenSamples": "finalizers"}}}
 
 
 def case_file(path, case, median):

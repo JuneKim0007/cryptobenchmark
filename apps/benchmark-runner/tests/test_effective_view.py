@@ -86,7 +86,7 @@ class EffectiveView(unittest.TestCase):
 
     def test_a_pass_reads_its_own_gate_and_cool_down_only_where_config_wrote_them(self):
         document = {"run": {"thermalGate": {"temperatureKeptCelsius": 36.0}, "caseCooldownSeconds": 0,
-                            "passes": {"timing": {"samples": 3}, "energy": {"samples": 2, "minWindowSeconds": 5, "thermalGate": {"temperatureKeptCelsius": 35.0},
+                            "passes": {"timing": {"samples": 3, "betweenSamples": "gcAndFinalizers"}, "energy": {"samples": 2, "minWindowSeconds": 5, "betweenSamples": "finalizers", "thermalGate": {"temperatureKeptCelsius": 35.0},
                                                                              "caseCooldownSeconds": 5}}}}
         self.assertEqual(("run.thermalGate", "run.passes.energy.thermalGate", "run.thermalGate"),
                          tuple(effective_view.scoped(document, name, "thermalGate") for name in ("timing", "energy", None)))

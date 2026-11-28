@@ -298,7 +298,7 @@ def test_a_restart_inside_a_block_records_it_unfinished_and_a_rerun_measures_it_
 
 def test_passes_resume_each_pass_from_its_own_first_unfinished_block(tmp_path, monkeypatch, capsys):
     run = {"processRepetitions": 3, "resumeBlockRuns": 1, "metrics": ["TIME", "ALLOCATION"],
-           "passes": {"timing": {"samples": 3}, "allocation": {"samples": 3}}}
+           "passes": {"timing": {"samples": 3, "betweenSamples": "gcAndFinalizers"}, "allocation": {"samples": 3, "betweenSamples": "gcAndFinalizers"}}}
     rerun = Rerun(tmp_path, monkeypatch)
     stopped(rerun, run, launch=2 * 3 + 2 * 1 + 1)
     capsys.readouterr()

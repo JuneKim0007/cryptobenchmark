@@ -69,9 +69,18 @@ def test_pass_names():
     assert (passes.ENERGY, passes.ALLOCATION) == (const(AT / "PassArguments.kt", "ENERGY"), const(AT / "PassArguments.kt", "ALLOCATION"))
 
 
+def test_between_samples_words():
+    measure_pass = "config/src/main/kotlin/global/dto/MeasurePass.kt"
+    names = listed(kotlin(measure_pass, r"val BETWEEN_SAMPLES(?:\s*:\s*List<String>)?\s*=\s*listOf\(([^)]*)\)"))
+    words = [const(measure_pass, name) for name in names]
+    device = re.findall(r'\b[A-Z_]+\("(\w+)"\)', kotlin("benchmark/src/main/kotlin/run/CaseSettings.kt", r"enum class BetweenSamples\(val word: String\)\s*\{([^;]*);"))
+    assert words == device == ["gcAndFinalizers", "finalizers", passes.NOTHING_BETWEEN]
+    assert passes.BETWEEN_SAMPLES_ARGUMENT == const(AT / "PassArguments.kt", "BETWEEN_SAMPLES")
+
+
 def test_the_metrics_each_pass_measures():
-    document = {"run": {"metrics": ["TIME", "ALLOCATION"], "caseCooldownSeconds": 0, "passes": {"timing": {"samples": 3}, "energy": {"samples": 2, "minWindowSeconds": 5},
-                                                                         "allocation": {"samples": 4}}}}
+    document = {"run": {"metrics": ["TIME", "ALLOCATION"], "caseCooldownSeconds": 0, "passes": {"timing": {"samples": 3, "betweenSamples": "gcAndFinalizers"}, "energy": {"samples": 2, "minWindowSeconds": 5, "betweenSamples": "finalizers"},
+                                                                         "allocation": {"samples": 4, "betweenSamples": "gcAndFinalizers"}}}}
     python = {p.name: p.metrics for p in passes.pass_views(RunView(document), {"measured"})}
     branches = kotlin(AT / "PassArguments.kt", r"metrics\s*=\s*when\s*\(named\)\s*\{(.*?)\n\s*\}", re.S)
     found = re.findall(r"^\s*(\S[^\n]*?)\s*->(.*?)(?=^[^\n]*->|\Z)", branches, re.M | re.S)
