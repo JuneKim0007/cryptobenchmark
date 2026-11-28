@@ -10,11 +10,12 @@ import java.io.File
 /** Each metric of the merged file comes from the pass that measured it, never from another pass, and a pass can ask for its own samples. */
 class PassMergeTest {
 
-    private fun text(id: String, time: Double, allocations: Double? = null, energy: Double? = null): String {
+    private fun text(id: String, time: Double, allocations: Double? = null, energy: Double? = null, pause: Double? = null): String {
         val metrics = buildList {
             add("\"timeNs\": {\"iterations\": 8, \"runs\": [$time]}")
             allocations?.let { add("\"allocationCount\": {\"iterations\": 1, \"runs\": [$it]}") }
             energy?.let { add("\"energyJ\": {\"iterations\": 100, \"runs\": [$it], \"source\": \"rails\", \"kind\": \"measured\"}") }
+            pause?.let { add("\"gcCleanNs\": {\"iterations\": 1, \"runs\": [$it]}") }
         }
         return """{"runtime": {"model": "m"}, "cases": [{"id": "$id", "type": "T", "algorithm": "A", "provider": "P", "operation": "O",
                    "keySize": null, "inputSize": 64, "parameters": {}, "metrics": {${metrics.joinToString(", ")}}}]}"""
@@ -31,6 +32,14 @@ class PassMergeTest {
         assertEquals(listOf(2.0), row.metrics[MetricSamples.ALLOCATIONS]?.runs)
         assertEquals(listOf(1.5), row.metrics[MetricSamples.ENERGY]?.runs)
         assertEquals(emptyList<String>(), merged.dropped)
+    }
+
+    /** The merged file keeps the timing pass's pause between samples; the energy pass's own stays in its own benchmark.json. */
+    @Test
+    fun thePauseBetweenSamplesIsTheBasePassesInTheMergedFile() {
+        val row = PassMerge.merge(text("a", 10.0, pause = 1.0), listOf(MetricSamples.ENERGY to text("a", 77.0, energy = 1.5, pause = 9.0))).rows.single()
+        assertEquals(listOf(1.0), row.metrics[MetricSamples.GC_PAUSE]?.runs)
+        assertEquals(listOf(1.5), row.metrics[MetricSamples.ENERGY]?.runs)
     }
 
     @Test

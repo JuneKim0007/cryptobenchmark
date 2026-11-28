@@ -2,6 +2,7 @@ package io.github.junekim0007.cryptobench.benchmark
 
 import io.github.junekim0007.cryptobench.benchmark.report.CaseDocument
 import io.github.junekim0007.cryptobench.benchmark.report.BenchmarkJson
+import io.github.junekim0007.cryptobench.benchmark.report.Merge
 import io.github.junekim0007.cryptobench.benchmark.report.jetpack.JetpackResults
 import io.github.junekim0007.cryptobench.benchmark.report.MetricSamples
 import org.junit.Assert.assertEquals
@@ -42,12 +43,26 @@ class JetpackResultsTest {
     }
 
     @Test
-    fun aRowWithoutTheCollectionBetweenItsSamplesIsRefusedExceptInTheEnergyPass() {
+    fun aRowWithoutThePauseBetweenItsSamplesIsRefusedExceptInAPassThatRunsNothingThere() {
         val uncleaned = data().replace(Regex("\"(gcCleanNs|gcCount|gcBlockingCount)\": \\{[^}]*},?\\s*"), "")
         val bare = JetpackResults.convert(uncleaned, plan())
         assertTrue(bare.dropped.toString(), bare.rows.isEmpty() && bare.dropped.filter { it.startsWith("not_converted") }.all { "missing_field: metrics.${MetricSamples.GC_PAUSE}" in it })
-        val energyPass = JetpackResults.convert(uncleaned, plan(), cleaned = false)
-        assertTrue(energyPass.rows.isNotEmpty() && energyPass.rows.none { MetricSamples.GC_PAUSE in it.metrics })
+        val nothingBetween = JetpackResults.convert(uncleaned, plan(), cleaned = false)
+        assertTrue(nothingBetween.rows.isNotEmpty() && nothingBetween.rows.none { MetricSamples.GC_PAUSE in it.metrics })
+    }
+
+    /** An energy pass that waits for finalizers keeps each wait beside its energy, per sample, and pools both across processes. */
+    @Test
+    fun theEnergyPassKeepsItsPauseBesideItsEnergyThroughTheProcessMerge() {
+        val joules = mapOf(digest.id to MetricSamples(listOf(0.5), 100, source = "rails", kind = "measured"))
+        val energyPass = JetpackResults.convert(data(), plan(), joules, metrics = listOf("TIME")).rows.single { it.id == digest.id }
+        assertEquals(setOf(MetricSamples.TIME, MetricSamples.ENERGY) + CLEANED, energyPass.metrics.keys)
+        assertEquals(energyPass.metrics.getValue(MetricSamples.TIME).runs.size, energyPass.metrics.getValue(MetricSamples.GC_PAUSE).runs.size)
+        val text = BenchmarkJson(File("build")).text(mapOf("model" to "m"), listOf(energyPass))
+        val pooled = Merge.merge(listOf(text, text)).rows.single()
+        val pauses = energyPass.metrics.getValue(MetricSamples.GC_PAUSE).runs
+        assertEquals(pauses + pauses, pooled.metrics.getValue(MetricSamples.GC_PAUSE).runs)
+        assertEquals(listOf(0.5, 0.5), pooled.metrics.getValue(MetricSamples.ENERGY).runs)
     }
 
     @Test

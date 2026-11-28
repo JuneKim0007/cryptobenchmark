@@ -16,7 +16,7 @@ object JetpackResults {
     class Converted(val runtime: Map<String, String>, val rows: List<ResultRow>, val dropped: List<String>, val notApplied: List<String> = emptyList())
 
     // metrics: a set the run reports instead of each case's own; thermal: thermal.json's readings by case id;
-    // cleaned: false only for the energy pass, the one pass that collects no garbage between samples
+    // cleaned: false only for a pass with betweenSamples none, whose samples carry no pause between them
     fun convert(benchmarkDataText: String, preparedText: String, energy: Map<String, MetricSamples> = emptyMap(), metrics: List<String>? = null,
                 thermal: Map<String, Map<String, Any?>> = emptyMap(), cleaned: Boolean = true): Converted {
         val data = CaseDocument.load(benchmarkDataText)
@@ -64,13 +64,13 @@ object JetpackResults {
         return metrics
     }
 
-    // A row without the collection between its samples was measured some other way and is refused.
+    // A row without the pause between its samples was measured some other way and is refused.
     private fun cleaningOf(benchmark: Map<String, Any>, blocks: Map<String, Any>): Map<String, MetricSamples> {
         val iterations = CaseDocument.iterations(benchmark["repeatIterations"])
         val side = (MetricSamples.CLEANING + MetricSamples.GC_BLOCKING).filter { it in MetricSamples.CLEANING || it in blocks }
         return side.associateWith { metric ->
             val runs = CaseDocument.optionalSamples(CaseDocument.optionalSection(blocks[metric])?.get("runs"))
-            require(runs.isNotEmpty()) { "missing_field: metrics.$metric for ${caseIdOf(benchmark)}; no collection between its samples" }
+            require(runs.isNotEmpty()) { "missing_field: metrics.$metric for ${caseIdOf(benchmark)}; no pause between its samples" }
             // androidx divided each value by the sample's calls; these are per sample.
             MetricSamples(runs.map { it * iterations }, 1)
         }

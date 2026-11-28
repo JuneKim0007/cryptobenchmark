@@ -7,7 +7,7 @@ apps/benchmark/modules/android/docs/index.md : this map
 apps/benchmark/modules/android/docs/scoped.md : scoped interop check: generated scopes, original against patched
 apps/benchmark/modules/android/src/androidTest/kotlin/io/github/junekim0007/cryptobench/Bundled.kt : installs the bundledProviders of a pushed effective.yaml into the process
 apps/benchmark/modules/android/src/androidTest/kotlin/io/github/junekim0007/cryptobench/CaseFilter.kt : the `case` argument: one id or an ordered comma list; absent keeps every case
-apps/benchmark/modules/android/src/androidTest/kotlin/io/github/junekim0007/cryptobench/CleaningCapture.kt : a forced GC and finalization between samples, the pause and GC counts reported beside the time
+apps/benchmark/modules/android/src/androidTest/kotlin/io/github/junekim0007/cryptobench/CleaningCapture.kt : a forced GC and finalization, or the finalizers alone, between samples; the pause and GC counts reported beside the time
 apps/benchmark/modules/android/src/androidTest/kotlin/io/github/junekim0007/cryptobench/CorePin.kt : pins the measuring thread to one core and restores on close
 apps/benchmark/modules/android/src/androidTest/kotlin/io/github/junekim0007/cryptobench/CorePins.kt : appends one line per pinned case to cpu-pins.yaml
 apps/benchmark/modules/android/src/androidTest/kotlin/io/github/junekim0007/cryptobench/CryptoBenchmark.kt : parameterised Jetpack measurement per timed case
