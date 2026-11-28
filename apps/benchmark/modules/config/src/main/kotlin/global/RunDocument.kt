@@ -103,7 +103,8 @@ object RunDocument {
     }
 
     private fun passes(document: Map<String, Any>, path: String, gate: ThermalGate?): List<MeasurePass> = document.keys.map { name ->
-        MeasurePass.table(name).read(asSection(document.getValue(name), "$path.$name"), "$path.$name").resolved("$path.$name", gate)
+        val entry = document[name] ?: throw IllegalArgumentException("wrong_type: $path.$name, expected a pass entry; null deletes nothing")
+        MeasurePass.table(name).read(asSection(entry, "$path.$name"), "$path.$name").resolved("$path.$name", gate)
     }
 
     // only a missing key is absent: a null from an overlay deletes nothing
