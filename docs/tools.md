@@ -11,7 +11,7 @@
 |---|---|---|
 | `ProbeKt` (default) | `apps/benchmark/gradlew -p apps/benchmark/cli run --args="<discovery dir> [<configuration dir>] [<global.yaml>] [--reuse]"` | prints capture, classes, trial, inventory, effective paths |
 | `ConfigureKt` | `... run -PmainClass=ConfigureKt --args="<probe> <trial> <configuration dir> [<global.yaml>] [--facts=<facts.yaml>]"` | inventory, effective |
-| `CheckConfigKt` | `... run -PmainClass=CheckConfigKt --args="<global.yaml>..."` | parses each file and its test set; prints `{global, testSet, bundled}` per file as YAML; nothing written |
+| `CheckConfigKt` | `... run -PmainClass=CheckConfigKt --args="<global.yaml>..."` | parses each file and its test set; prints `{global, testSet, bundled, resolved, sources}` per file as YAML: `resolved` the merged document its parser read, `schemaVersion` first; `sources` each layer `{path, sha256}` as listed, lowest first, the file itself last; nothing written |
 | `RuntimeFieldsKt` | `... run -PmainClass=RuntimeFieldsKt` | prints this JVM's runtime fields that the device id uses, as YAML |
 | `BenchKt` | `<capture> <trial> <effective.yaml> <output dir> <preparation dir> <order file>` | `prepared.yaml`, `skipped.yaml`; cases prepared in listing order, measured in the order file's, which must name each listed case once (`order_mismatch`); `benchmark.json` rewritten as each case finishes, a case that throws is a `skipped:` line and its skip (stage `benchmark`, `measure_failed`); prints the `benchmark.json` path |
 | `ListCasesKt` | `<capture> <trial> <effective.yaml> <preparation dir>` | the effective file's bundled providers installed, then the ids `BenchKt` measures, one per line in listing order; nothing written; a refused plan is `error: refused_plan: ...` |
