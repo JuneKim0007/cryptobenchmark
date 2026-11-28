@@ -49,6 +49,10 @@ class Pass:
     gate: str = effective_view.RUN_GATE
     cooldown: int = 0
 
+    def __post_init__(self):
+        if self.name is not None and self.between_samples is None:
+            raise CommandError(f"missing_field: run.passes.{self.name}.betweenSamples; a named pass always says what runs between its samples")
+
     @property
     def row(self):
         return PASS_ROWS[self.name]

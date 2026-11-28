@@ -5,7 +5,7 @@ from cryptobench.stages.measurement.session import passes  # noqa: E402
 
 
 def merged_base(tmp_path, names):
-    results = {passes.Pass(name, 5, ("TIME",)): (tmp_path / name / "benchmark.json", []) for name in names}
+    results = {passes.Pass(name, 5, ("TIME",), between_samples="gcAndFinalizers"): (tmp_path / name / "benchmark.json", []) for name in names}
     with mock.patch.object(passes.gradle_runner, "run") as run:
         passes.merged(results, tmp_path, 1, mock.Mock(stacktrace=False, stream=False))
     return run.call_args.args[0].split()[1]

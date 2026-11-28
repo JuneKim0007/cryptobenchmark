@@ -387,6 +387,12 @@ def test_a_pass_without_its_between_samples_in_effective_yaml_is_missing_field(t
         measured(tmp_path, monkeypatch, {"passes": {"timing": {"samples": 3}}})
 
 
+def test_a_named_pass_cannot_be_built_without_its_between_samples():
+    with pytest.raises(CommandError, match="missing_field: run.passes.timing.betweenSamples"):
+        benchmark.passes.Pass("timing", 3, ("TIME",))
+    assert benchmark.passes.Pass(None, None, ("TIME",)).arguments() == ()
+
+
 class UnevenPhone(Phone):
     """Each process's samples last their own ns, as the emulator's did: process 1 short of the window at 3 samples, process 2 not."""
 
