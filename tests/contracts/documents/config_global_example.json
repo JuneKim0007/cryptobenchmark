@@ -66,7 +66,7 @@
    "energy": {
     "samples": 100,
     "minWindowSeconds": 5,
-    "betweenSamples": "finalizers",
+    "betweenSamples": "none",
     "thermalGate": {
      "temperatureKeptCelsius": 35.0,
      "startMargin": {

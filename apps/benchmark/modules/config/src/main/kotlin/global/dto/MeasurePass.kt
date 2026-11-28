@@ -11,7 +11,7 @@ data class MeasurePass(
     val name: String,
     val samples: Int? = null,
     val minWindowSeconds: Int? = if (name == ENERGY) MIN_WINDOW_SECONDS else null,
-    val betweenSamples: String? = if (name == ENERGY) PassSettings.FINALIZERS else PassSettings.GC_AND_FINALIZERS,
+    val betweenSamples: String? = if (name == ENERGY) PassSettings.NONE else PassSettings.GC_AND_FINALIZERS,
     val thermalGate: ThermalGate? = null,
     val caseCooldownSeconds: Int? = null,
 ) {

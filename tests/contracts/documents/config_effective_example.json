@@ -23,7 +23,7 @@
   "layers": [
    {
     "path": "config_global_example.yaml",
-    "sha256": "dd355ec24052162446252761e7fb50bf27b1d4499d33bb83b7a8a64664f2c0fd"
+    "sha256": "bc087e83114f410bab80160d32d8fd1fa42e0cc32c9448dce2ff63b977afce0a"
    }
   ],
   "settings": {
@@ -162,7 +162,7 @@
    "energy": {
     "samples": 100,
     "minWindowSeconds": 5,
-    "betweenSamples": "finalizers",
+    "betweenSamples": "none",
     "thermalGate": {
      "temperatureKeptCelsius": 35.0,
      "pollSeconds": 10,

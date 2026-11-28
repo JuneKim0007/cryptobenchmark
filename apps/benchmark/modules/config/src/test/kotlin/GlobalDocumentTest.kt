@@ -180,14 +180,14 @@ class GlobalDocumentTest {
         assertEquals(listOf(5, 8), listOf("", ", minWindowSeconds: 8").map { run("run: {passes: {energy: {samples: 5$it}}}\n").passes.single().minWindowSeconds })
         val written = GlobalDocument.of(global("run: {passes: {energy: {samples: 5}}}\n"))
         @Suppress("UNCHECKED_CAST")
-        assertEquals(mapOf("energy" to mapOf("samples" to 5, "minWindowSeconds" to 5, "betweenSamples" to "finalizers")), (written["run"] as Map<String, Any>)["passes"])
+        assertEquals(mapOf("energy" to mapOf("samples" to 5, "minWindowSeconds" to 5, "betweenSamples" to "none")), (written["run"] as Map<String, Any>)["passes"])
     }
 
-    /** Between samples the energy pass waits for the finalizers only and every other pass forces a GC first; any pass may set any of the three, written either way. */
+    /** Between samples the energy pass runs nothing and every other pass forces a GC and the finalizers; any pass may set either, written either way. */
     @Test
     fun eachPassKeepsItsOwnBetweenSamplesUnlessSet() {
         val defaults = run("run: {metrics: [TIME, ALLOCATION], passes: {timing: {samples: 5}, energy: {samples: 5}, allocation: {samples: 5}}}\n").passes
-        assertEquals(listOf("gcAndFinalizers", "finalizers", "gcAndFinalizers"), defaults.map { it.betweenSamples })
+        assertEquals(listOf("gcAndFinalizers", "none", "gcAndFinalizers"), defaults.map { it.betweenSamples })
         val set = run("run: {passes: {timing: {samples: 5, betweenSamples: none}, energy: {samples: 5, betweenSamples: gcAndFinalizers}}}\n")
         assertEquals(listOf("none", "gcAndFinalizers"), set.passes.map { it.betweenSamples })
         @Suppress("UNCHECKED_CAST")
