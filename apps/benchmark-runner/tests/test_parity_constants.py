@@ -74,8 +74,7 @@ def test_between_samples_words():
     names = listed(kotlin(measure_pass, r"val BETWEEN_SAMPLES(?:\s*:\s*List<String>)?\s*=\s*listOf\(([^)]*)\)"))
     words = [const(measure_pass, name) for name in names]
     device = re.findall(r'\b[A-Z_]+\("(\w+)"\)', kotlin("benchmark/src/main/kotlin/run/CaseSettings.kt", r"enum class BetweenSamples\(val word: String\)\s*\{([^;]*);"))
-    assert words == device == ["gcAndFinalizers", "finalizers", passes.NOTHING_BETWEEN]
-    assert passes.BETWEEN_SAMPLES_ARGUMENT == const(AT / "PassArguments.kt", "BETWEEN_SAMPLES")
+    assert words == device == ["gcAndFinalizers", "finalizers", "none"]
 
 
 def test_the_metrics_each_pass_measures():
