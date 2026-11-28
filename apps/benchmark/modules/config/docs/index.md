@@ -55,7 +55,7 @@ apps/benchmark/modules/config/src/main/kotlin/inventory/InventorySourceDocument.
 apps/benchmark/modules/config/src/main/kotlin/inventory/dto/Inventory.kt : inventory model with its build warnings; rejects two spellings of one canonical name (names file only); spellings: its entries' capture aliases
 apps/benchmark/modules/config/src/main/kotlin/inventory/dto/InventoryEntry.kt : one observed primitive
 apps/benchmark/modules/config/src/main/kotlin/inventory/dto/InventorySource.kt : inventory provenance
-apps/benchmark/modules/config/src/main/kotlin/layers/LayerStack.kt : a composition's layers merged by MERGE_RULES with each leaf's layer; a plain file is a stack of one; nested layers refused
+apps/benchmark/modules/config/src/main/kotlin/layers/LayerStack.kt : a composition's layers merged mappings by key with each leaf's layer; a plain file is a stack of one; nested layers refused
 apps/benchmark/modules/config/src/main/kotlin/layers/Provenance.kt : generatedFrom.settings from the written sections and the stack; a parse failure named with its layer
 apps/benchmark/modules/config/src/main/kotlin/source/CaptureView.kt : capture fields config uses: runtime, provider order, each service's aliases (CaptureSpellings); of() projects contract's CapturedEnvironment
 apps/benchmark/modules/config/src/main/kotlin/source/FactsSource.kt : reads a discovery facts file as settings' Facts

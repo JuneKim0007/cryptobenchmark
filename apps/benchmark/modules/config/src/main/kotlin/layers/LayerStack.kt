@@ -10,15 +10,10 @@ import org.yaml.snakeyaml.error.YAMLException
 import java.io.File
 import java.security.MessageDigest
 
-/** A composition's layers, lowest first, then its own keys, merged by MERGE_RULES; a file without layers: is a stack of one. */
+/** A composition's layers, lowest first, then its own keys: mappings merge by key, lists and scalars replace; a file without layers: is a stack of one. */
 object LayerStack {
 
     const val LAYERS = "layers"
-
-    enum class Merge { BY_KEY, REPLACE }
-
-    // a mapping not named here merges by key; lists and scalars always replace
-    val MERGE_RULES: Map<String, Merge> = mapOf("run.passes" to Merge.REPLACE)
 
     data class Layer(val path: String, val sha256: String)
 
@@ -67,7 +62,7 @@ object LayerStack {
         for ((key, value) in layer) {
             val path = prefix + key
             val earlier = into[key]
-            if (value is Map<*, *> && earlier is Map<*, *> && MERGE_RULES[path] != Merge.REPLACE) {
+            if (value is Map<*, *> && earlier is Map<*, *>) {
                 val nested = LinkedHashMap(earlier as Map<String, Any>)
                 merge(nested, value as Map<String, Any>, "$path.", index, sources)
                 into[key] = nested

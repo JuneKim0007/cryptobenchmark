@@ -23,7 +23,7 @@ class LayerStackTest {
     private fun refused(composition: File): String = assertThrows(IllegalArgumentException::class.java) { AuthoredFiles().read(composition) }.message!!
 
     @Test
-    fun mappingsMergeByKeyListsAndScalarsReplaceAndPassesReplaceWhole() {
+    fun mappingsMergeByKeyListsAndScalarsReplaceAndPassesMergePassByPass() {
         file("base.yaml", "schemaVersion: 1\nselection: {testSet: t.yaml, exclude: [{provider: A}]}\n" +
             "run: {orderSeed: 1, seed: 3, metrics: [TIME, ALLOCATION], passes: {timing: {samples: 5}, allocation: {samples: 2}}}\n")
         file("overlays/energy.yaml", "run: {seed: 4, passes: {timing: {samples: 7}}}\nselection: {exclude: [{provider: B}]}\n")
@@ -31,16 +31,31 @@ class LayerStackTest {
         val merged = LayerStack.read(composition)
         @Suppress("UNCHECKED_CAST")
         val run = merged.document["run"] as Map<String, Any>
-        assertEquals(mapOf("timing" to mapOf("samples" to 7)), run["passes"])
+        assertEquals(mapOf("timing" to mapOf("samples" to 7), "allocation" to mapOf("samples" to 2)), run["passes"])
         assertEquals(listOf(4, 1, listOf("TIME", "ALLOCATION")), listOf(run["seed"], run["orderSeed"], run["metrics"]))
         assertEquals(mapOf("testSet" to "other.yaml", "exclude" to listOf(mapOf("provider" to "B"))), merged.document["selection"])
         assertEquals(listOf("base.yaml", "overlays/energy.yaml", "energy.yaml"), merged.layers.map { it.path })
         assertEquals(mapOf("run.passes.timing.samples" to 2, "run.seed" to 2, "run.orderSeed" to 1, "selection.testSet" to 3),
             merged.sources.filterKeys { it in setOf("run.passes.timing.samples", "run.seed", "run.orderSeed", "selection.testSet") })
-        assertEquals(null, merged.sources["run.passes.allocation.samples"])
+        assertEquals(1, merged.sources["run.passes.allocation.samples"])
     }
 
-    /** An overlay that writes run.passes replaces the whole block, its pass gates too; a pass gate leaf it does not write is the run gate's, named via it. */
+    @Test
+    fun aPassFirstWrittenInALaterLayerComesAfterTheEarlierPassesAndAnUntouchedPassKeepsItsKeys() {
+        file("base.yaml", "schemaVersion: 1\nrun: {passes: {timing: {samples: 5, caseCooldownSeconds: 3}, energy: {samples: 9, minWindowSeconds: 6}}}\n")
+        file("middle.yaml", "run: {passes: {allocation: {samples: 2}, energy: {samples: 4}}}\n")
+        file("top.yaml", "run: {passes: {memory: {samples: 1}, timing: {samples: 8}}}\n")
+        val merged = LayerStack.read(file("c.yaml", "schemaVersion: 1\nlayers: [base.yaml, middle.yaml, top.yaml]\n"))
+        @Suppress("UNCHECKED_CAST")
+        val passes = (merged.document["run"] as Map<String, Any>)["passes"] as Map<String, Any>
+        assertEquals(listOf("timing", "energy", "allocation", "memory"), passes.keys.toList())
+        assertEquals(mapOf("samples" to 8, "caseCooldownSeconds" to 3), passes["timing"])
+        assertEquals(mapOf("samples" to 4, "minWindowSeconds" to 6), passes["energy"])
+        assertEquals(listOf(3, 1, 2, 1), listOf("timing.samples", "timing.caseCooldownSeconds", "energy.samples", "energy.minWindowSeconds")
+            .map { merged.sources["run.passes.$it"] })
+    }
+
+    /** An overlay's pass merges key by key over the base's, its gate too; a pass gate leaf no layer writes is the run gate's, named via it. */
     @Test
     fun aPassGateLeafItDoesNotWriteIsNamedFromTheRunGate() {
         listOf("config_capture_example.yaml", "config_trial_example.yaml").forEach { File(example, it).copyTo(File(folder.root, it)) }
@@ -53,12 +68,13 @@ class LayerStackTest {
         val effective = YamlCodec.DOCUMENT.load(configuration.effective(composition, notes = emptyList()).readText())
         @Suppress("UNCHECKED_CAST")
         val energy = (((effective["run"] as Map<String, Any>)["passes"]) as Map<String, Map<String, Any>>).getValue("energy")
-        assertEquals(null, energy["caseCooldownSeconds"])
+        assertEquals(9, energy["caseCooldownSeconds"])
         @Suppress("UNCHECKED_CAST")
         val settings = (effective["generatedFrom"] as Map<String, Any>)["settings"] as Map<String, String>
         val gate = "run.passes.energy.thermalGate"
-        assertEquals(listOf("layer 2 overlays/energy.yaml", "layer 1 base.yaml via run.thermalGate", "default"),
-            listOf(settings["$gate.temperatureKeptCelsius"], settings["$gate.pollSeconds"], settings["$gate.discardLimit"]))
+        assertEquals(listOf("layer 2 overlays/energy.yaml", "layer 1 base.yaml via run.thermalGate", "default", "layer 1 base.yaml"),
+            listOf(settings["$gate.temperatureKeptCelsius"], settings["$gate.pollSeconds"], settings["$gate.discardLimit"],
+                settings["run.passes.energy.caseCooldownSeconds"]))
     }
 
     @Test
