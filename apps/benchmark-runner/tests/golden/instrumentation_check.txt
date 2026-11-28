@@ -3,7 +3,7 @@ shell cmd package compile -f -m speed io.github.junekim0007.cryptobench
 shell cmd package compile -f -m speed io.github.junekim0007.cryptobench.test
 shell pidof perfetto tracebox || true
 shell rm -f /media/*-benchmarkData.json /media/*.perfetto-trace /media/*.trace /data/misc/perfetto-traces/trace_output.pb /data/local/tmp/temporaryScript_* /media/temporaryScript_* /plan/prepared.yaml /plan/skipped.yaml /plan/cpu-pins.yaml 2>&1; true
-shell rm -f /media/*-benchmarkData.json /media/*.perfetto-trace /media/*.trace /data/misc/perfetto-traces/trace_output.pb /data/local/tmp/temporaryScript_* /media/temporaryScript_* /plan/check.yaml /plan/cpu-pins.yaml
+shell rm -f /media/data.json /plan/check.yaml
 instrument EndToEndCheck -e androidx.benchmark.profiling.mode None -e androidx.benchmark.dryRunMode.enable true
 pull /plan/check.yaml <tmp>/check/check.yaml
 pull /plan/prepared.yaml <tmp>/check/preparation/prepared.yaml

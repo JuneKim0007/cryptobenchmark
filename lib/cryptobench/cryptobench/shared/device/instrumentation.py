@@ -10,9 +10,6 @@ from typing import Callable
 
 from cryptobench.shared.device.adb import PASSED, DeviceError, instrumentation_report
 
-BEFORE, AFTER = "before", "after"
-
-
 class Failed(DeviceError):
     """The test class ran and did not pass; output is what it printed."""
 
@@ -24,10 +21,9 @@ class Failed(DeviceError):
 @dataclasses.dataclass(frozen=True)
 class Instrumented:
     test_class: str
-    # remote paths: rm -f, rm -rf
+    # remote paths the step owns, removed before it: rm -f, rm -rf
     cleared: tuple[str, ...] = ()
     cleared_dirs: tuple[str, ...] = ()
-    clear_when: str = BEFORE
     # None: the caller judges the output
     passed: re.Pattern | None = PASSED
     # (remote, local) after a pass, in order
@@ -42,12 +38,9 @@ def clear(device, row):
 
 def once(device, row, *arguments, step="instrument", during: Callable[[], contextlib.AbstractContextManager] = contextlib.nullcontext):
     """The step's output; Failed when it did not pass. during wraps only the instrument call (a trace session)."""
-    if row.clear_when == BEFORE:
-        clear(device, row)
+    clear(device, row)
     with during():
         output = device.instrument(row.test_class, *arguments, step=step)
-    if row.clear_when == AFTER:
-        clear(device, row)
     if row.passed and not row.passed.search(output):
         raise Failed(row.test_class, output)
     for remote, local in row.pulled:

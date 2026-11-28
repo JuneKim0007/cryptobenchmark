@@ -135,6 +135,15 @@ def test_a_lost_transport_is_waited_out_on_the_check_and_interop_routes(route, t
     assert [c.split()[1] for c in rerun.phone.calls if c.startswith("instrument")][-2:] == ["EndToEndCheck" if "check" in route else "InteropCheck"] * 2
 
 
+def test_a_jetpack_capture_the_shell_cannot_remove_is_one_warning_and_the_probe_still_runs(tmp_path, capsys):
+    phone = Recording(tmp_path, cases=("a",))
+    shell = phone.shell
+    phone.shell = lambda command: "rm: /data/misc/perfetto-traces/trace_output.pb: Permission denied\n" if command.endswith("2>&1; true") else shell(command)
+    site_probe(phone, tmp_path)
+    assert [c.split()[1] for c in phone.calls if c.startswith("instrument")] == ["DeviceProbe"]
+    assert "output_kept: rm: /data/misc/perfetto-traces/trace_output.pb: Permission denied" in capsys.readouterr().out
+
+
 @pytest.mark.parametrize("output", ["Tests run: 1,  Failures: 1\nnot OK (1 test) here\n", "INSTRUMENTATION_STATUS: stack=x OK (1 test)\n",
                                     "OK (2 tests)\n", "OK (1 tests)\n"])
 def test_probe_passes_only_on_an_ok_1_test_line(output, tmp_path):

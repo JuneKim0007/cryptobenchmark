@@ -8,7 +8,7 @@ from cryptobench.stages.measurement.session import passes, skips
 from cryptobench.stages.measurement.session.measure import COUNTED
 from cryptobench.stages.measurement import thermal
 from cryptobench.shared.device.adb import DeviceError, DeviceLost
-from cryptobench.shared.device.plan import clear_outputs, outputs
+from cryptobench.shared.device.plan import clear_outputs
 from cryptobench.shared.errors.line import one_line
 from cryptobench.shared.log.warn import warn
 
@@ -66,7 +66,7 @@ def once(device, test_class, arguments, selected, iterations, gate, left_out, sk
     before, started = thermal.read(device), time.monotonic()
     named = ("-e", case_isolation.CASE_ARGUMENT, ",".join(selected), "-e", passes.PASS_ARGUMENT, WARMUP_PASS, "-e", passes.SAMPLES_ARGUMENT, str(iterations))
     output = ""
-    row = instrumentation.Instrumented(test_class, cleared=outputs(device), clear_when=instrumentation.AFTER)
+    row = instrumentation.Instrumented(test_class)
     try:
         output, failed = instrumentation.once(device, row, *arguments, *named, step="case"), None
     except DeviceLost:
@@ -75,8 +75,9 @@ def once(device, test_class, arguments, selected, iterations, gate, left_out, sk
         output, failed = error.output, device.report(error.output)
     except (DeviceError, timeouts.StepTimeout) as error:
         device.force_stop()
-        clear_outputs(device, problems=problems)
         failed = str(error)
+    # nothing of the warm-up is pulled as a later process's
+    clear_outputs(device, problems=problems)
     found = {case: code for case, code in skipped().items() if case in selected} if failed else {}
     after = thermal.read(device)
     for case, code in found.items():

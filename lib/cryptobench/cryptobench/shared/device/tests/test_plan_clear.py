@@ -39,3 +39,11 @@ def test_a_file_the_shell_cannot_remove_is_one_recorded_warning_and_the_clear_go
     device, problems = Shell(kept="rm: /data/misc/perfetto-traces/trace_output.pb: Permission denied\n"), []
     clear_outputs(device, problems=problems)
     assert problems == ["output_kept: rm: /data/misc/perfetto-traces/trace_output.pb: Permission denied"]
+
+
+def test_a_file_kept_again_by_a_retry_or_a_later_process_is_not_warned_twice(capsys):
+    device, problems = Shell(kept="rm: /data/misc/perfetto-traces/trace_output.pb: Permission denied\n"), []
+    clear_outputs(device, problems=problems)
+    clear_outputs(device, ("prepared.yaml",), problems)
+    assert problems == ["output_kept: rm: /data/misc/perfetto-traces/trace_output.pb: Permission denied"]
+    assert capsys.readouterr().out.count("output_kept") == 1

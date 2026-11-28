@@ -37,7 +37,8 @@ def clear_outputs(device, plan_files=(), problems=None):
     """Only while no session or case of this run runs: stale captures stop before their files go; one the shell cannot remove is a warning."""
     captures.stale_stopped(device)
     for kept in device.shell(f"rm -f {' '.join(outputs(device, plan_files))} 2>&1; true").splitlines():
-        if kept.strip():
+        # once per file per run: the run's problems already hold one a retry or an earlier process reported
+        if kept.strip() and f"output_kept: {kept.strip()}" not in (problems or ()):
             warn(f"output_kept: {kept.strip()}", problems)
 
 

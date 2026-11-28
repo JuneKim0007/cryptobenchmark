@@ -20,10 +20,12 @@ class FakeDevice:
 
     def __init__(self, output):
         self.output, self.calls, self.files, self.media, self.jetpack_trace = output, [], FILES, "/sdcard/media", "/traces/trace_output.pb"
+        self.data, self.kept = "/sdcard/media/data.json", ""
 
     def shell(self, command):
         if command.startswith("rm -f"):
             self.calls.append(("clear", command))
+            return self.kept if command.endswith("2>&1; true") else ""
         return "Success" if command.startswith("cmd package compile") else ""
 
     def push_files(self, *files):
@@ -41,8 +43,8 @@ def test_the_device_check_runs_every_case_in_one_dry_run_process_and_pulls_its_r
     device = FakeDevice("OK (12 tests)\n")
     check.on_device(device, OPTIONS, "e.yaml", "p.yaml", "t.yaml", "k.yaml", tmp_path)
     assert device.calls[0] == ("push", "e.yaml", str(pathlib.Path("e.yaml").with_name("guide.yaml")), "p.yaml", "t.yaml", "k.yaml")
-    # the push's clear, then the check's own, which also removes a stale result
-    assert [c[0] for c in device.calls[1:3]] == ["clear", "clear"] and f"{FILES}/check.yaml" in device.calls[2][1]
+    # the push's clear, then the check's own: only the files it owns
+    assert [c[0] for c in device.calls[1:3]] == ["clear", "clear"] and device.calls[2][1] == f"rm -f /sdcard/media/data.json {FILES}/check.yaml"
     test_class, *arguments = device.calls[3][1:]
     assert test_class == "EndToEndCheck"
     assert " ".join(check.DRY_RUN) in " ".join(arguments) and "EMULATOR,UNLOCKED" in arguments
@@ -52,6 +54,14 @@ def test_the_device_check_runs_every_case_in_one_dry_run_process_and_pulls_its_r
 def test_a_failed_device_check_is_an_error(tmp_path):
     with pytest.raises(DeviceError, match="EndToEndCheck failed"):
         check.on_device(FakeDevice("INSTRUMENTATION_FAILED: x\n"), OPTIONS, "e", "p", "t", "k", tmp_path)
+
+
+def test_a_jetpack_capture_the_shell_cannot_remove_is_one_warning_and_the_check_still_runs(tmp_path):
+    device = FakeDevice("OK (12 tests)\n")
+    device.kept = "rm: /traces/trace_output.pb: Permission denied\n"
+    check.on_device(device, OPTIONS, "e.yaml", "p.yaml", "t.yaml", "k.yaml", tmp_path)
+    assert [c[0] for c in device.calls].count("instrument") == 1
+    assert not any("trace_output.pb" in c[1] for c in device.calls[2:] if c[0] == "clear")
 
 
 def test_the_host_check_builds_the_cli_with_the_bundled_providers(tmp_path, monkeypatch):
