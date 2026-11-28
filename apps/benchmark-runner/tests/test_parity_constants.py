@@ -188,3 +188,8 @@ def test_schema_versions_across_the_boundary():
     # thermal.json carries a version Python writes and no Kotlin reader checks (JetpackResults.thermalOf)
     assert thermal_hook.SCHEMA_VERSION == 1 and "schemaVersion" not in kotlin(
         "benchmark/src/main/kotlin/report/jetpack/JetpackResults.kt", r"(fun thermalOf\(text: String\)[^\n]*\n[^\n]*)")
+
+
+def test_the_authored_pass_order_key_is_configs():
+    from cryptobench.shared.settings import authored
+    assert f'const val PASS_ORDER = "{authored.PASS_ORDER}"' in (KM / "config/src/main/kotlin/global/RunDocument.kt").read_text()

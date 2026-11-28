@@ -3,10 +3,9 @@ import copy, hashlib, json
 from pathlib import Path
 
 from cryptobench.shared.settings import authored
+from cryptobench.shared.settings.authored import PASS_ORDER, PASSES
 from cryptobench.shared.errors.failures import CommandError
 from cryptobench.shared.document.document import read_yaml
-
-PASSES, PASS_ORDER = "passes", "passOrder"
 
 
 def digest(value):

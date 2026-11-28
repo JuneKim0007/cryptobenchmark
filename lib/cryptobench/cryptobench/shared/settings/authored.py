@@ -10,6 +10,8 @@ from cryptobench.shared.document.document import read_yaml
 from cryptobench.shared.settings import bundled, config_check
 
 LAYERS = "layers"
+# paired with :config RunDocument.PASS_ORDER (apps/benchmark-runner/tests/test_parity_constants.py)
+PASSES, PASS_ORDER = "passes", "passOrder"
 
 
 @dataclass(frozen=True)

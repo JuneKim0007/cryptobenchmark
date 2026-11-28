@@ -1,7 +1,7 @@
 """A derived config's run block with passes taken out: run.passes and an authored run.passOrder edited together, so :config accepts it."""
 from __future__ import annotations
 
-PASSES, PASS_ORDER = "passes", "passOrder"
+from cryptobench.shared.settings.authored import PASS_ORDER, PASSES
 
 
 def without(run: dict, names) -> dict:
