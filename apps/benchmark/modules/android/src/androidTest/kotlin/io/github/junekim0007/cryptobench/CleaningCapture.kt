@@ -32,7 +32,7 @@ class CleaningCapture(private val mode: BetweenSamples) : MetricCapture(listOf(M
             }
             // System.runFinalization may first run a GC once one was requested; Runtime's waits for the queued finalizers only.
             BetweenSamples.FINALIZERS -> Runtime.getRuntime().runFinalization()
-            BetweenSamples.NONE -> Unit
+            BetweenSamples.NONE -> error("not_supported: CleaningCapture(NONE) is refused at construction")
         }
         output[offset] = System.nanoTime() - start
         collections = stat(COLLECTIONS)
