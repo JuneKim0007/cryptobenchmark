@@ -13,6 +13,7 @@ apps/benchmark/modules/settings/src/main/kotlin/Harness.kt : HarnessSettings and
 apps/benchmark/modules/settings/src/main/kotlin/Key.kt : Key, Leaf and Nested setting definitions
 apps/benchmark/modules/settings/src/main/kotlin/Metric.kt : run.metrics enum TIME, ALLOCATION; reading
 apps/benchmark/modules/settings/src/main/kotlin/OnFailure.kt : policy.onFailure: STOP, SKIP; config and preparation read it
+apps/benchmark/modules/settings/src/main/kotlin/PassSettings.kt : run.passes.<pass>.betweenSamples words: gcAndFinalizers, finalizers, none; config validates them, benchmark maps them
 apps/benchmark/modules/settings/src/main/kotlin/Phase.kt : run.phases enum WARM; reading (unknown_phase, duplicate)
 apps/benchmark/modules/settings/src/main/kotlin/RunKeys.kt : the effective run section's keys: config writes them, preparation accepts them, Python's RUN_KEYS agrees
 apps/benchmark/modules/settings/src/main/kotlin/Section.kt : ordered key table: read, write, merge, forDevice

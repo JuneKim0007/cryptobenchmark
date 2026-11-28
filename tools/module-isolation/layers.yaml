@@ -30,7 +30,7 @@ modules:
     uses:
       contract: [Handoff, bundled.BundledProvider, capture.RuntimeDocument, capture.CapturedEnvironment, capture.ProviderEntry, capture.RuntimeInfo, capture.ServiceEntry,
         trial.TrialReport, trial.ServiceTrialEntry, trial.TransformationTrialEntry, trial.DefaultRunOutcome, trial.KeystoreSection, trial.KeystoreRow]
-      settings: [EnergySettings, Facts, HarnessSettings, Leaf, Metric, Nested, OnFailure, Phase, RunKeys, Section, Unsupported, Values]
+      settings: [EnergySettings, Facts, HarnessSettings, Leaf, Metric, Nested, OnFailure, PassSettings, Phase, RunKeys, Section, Unsupported, Values]
       records: [Skip, StoppedOnFailureException]
       catalogue: [EngineRows]
       files: all
@@ -51,7 +51,7 @@ modules:
       preparation: [measurement.BenchmarkCase, measurement.Operation, prepare.PreparedCase, operation.Invocations, operation.Invocation, Preparation,
         prepare.Listing, prepare.PreparationException, record.PreparedFile, report.SkipFile,
         global.GlobalSettings, shared.FailureText, peer.Outcome, peer.OutputBytes, peer.PeerEngine, peer.ProducedCall, peer.Consumer, peer.Travel]
-      settings: [HarnessSettings, EnergySettings, CpuSettings, Metric, OnFailure]
+      settings: [HarnessSettings, EnergySettings, CpuSettings, Metric, OnFailure, PassSettings]
       records: [Skip, StoppedOnFailureException]
       files: all
       document: [AtomicFile, DocumentFields, YamlCodec, names.AlgorithmNames, versioned.DocumentReader, versioned.MapDocument, versioned.VersionedFile, versioned.YamlFile, versioned.YamlFiles]

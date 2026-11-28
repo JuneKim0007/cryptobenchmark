@@ -5,6 +5,7 @@ import io.github.junekim0007.cryptobench.preparation.measurement.BenchmarkCase
 import io.github.junekim0007.cryptobench.settings.CpuSettings
 import io.github.junekim0007.cryptobench.settings.HarnessSettings
 import io.github.junekim0007.cryptobench.settings.Metric
+import io.github.junekim0007.cryptobench.settings.PassSettings
 
 data class CaseSettings(
     val iterations: Int?,
@@ -18,15 +19,18 @@ data class CaseSettings(
 
     enum class Profiling { NONE, METHOD_TRACING, STACK_SAMPLING }
 
-    // Paired with config's MeasurePass.BETWEEN_SAMPLES; the host's SampleCleaning always runs GC_AND_FINALIZERS.
-    enum class BetweenSamples(val word: String) {
-        GC_AND_FINALIZERS("gcAndFinalizers"), FINALIZERS("finalizers"), NONE("none");
+    // One entry per PassSettings.BETWEEN_SAMPLES word; the host's SampleCleaning always runs GC_AND_FINALIZERS.
+    enum class BetweenSamples {
+        GC_AND_FINALIZERS, FINALIZERS, NONE;
 
         companion object {
+            private val BY_WORD: Map<String, BetweenSamples> =
+                PassSettings.BETWEEN_SAMPLES.associateWith { valueOf(it.replace(Regex("([a-z])([A-Z])"), "$1_$2").uppercase()) }
+
             /** The pass's word, or without one (no pass, warm-up, dry run, check) none only where energy is measured. */
             fun of(word: String?, energy: Energy): BetweenSamples = when (word) {
                 null -> if (energy.capture == Energy.Capture.MEASURED) NONE else GC_AND_FINALIZERS
-                else -> entries.firstOrNull { it.word == word } ?: throw IllegalArgumentException("invalid: betweenSamples $word, expected one of ${entries.map { it.word }}")
+                else -> BY_WORD[word] ?: throw IllegalArgumentException("invalid: betweenSamples $word, expected one of ${PassSettings.BETWEEN_SAMPLES}")
             }
         }
     }

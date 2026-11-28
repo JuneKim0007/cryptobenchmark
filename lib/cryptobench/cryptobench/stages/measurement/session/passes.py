@@ -11,7 +11,7 @@ from cryptobench.shared.log.warn import warn
 PASS_ARGUMENT = "cryptobench.pass"        # PassArguments.PASS
 SAMPLES_ARGUMENT = "cryptobench.samples"  # PassArguments.SAMPLES
 BETWEEN_SAMPLES_ARGUMENT = "cryptobench.betweenSamples"  # PassArguments.BETWEEN_SAMPLES
-NOTHING_BETWEEN = "none"   # MeasurePass.NONE: the samples carry no gcCleanNs, converted --uncleaned
+NOTHING_BETWEEN = "none"   # PassSettings.NONE: the samples carry no gcCleanNs, converted --uncleaned
 TIMING, ENERGY, ALLOCATION = "timing", "energy", "allocation"   # MeasurePass.NAMES
 FIXED, MIN_WINDOW = "fixed", "min_window"
 
