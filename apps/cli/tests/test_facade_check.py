@@ -26,7 +26,9 @@ def tree(tmp_path, monkeypatch):
     (tmp_path / "p.yaml").write_text(yaml.safe_dump({"apps": {"targets": [str(app)]}}))
     (tmp_path / "s.yaml").write_text("schemaVersion: 1\nresults: r\ncrypto: {config: global.yaml}\nllm: {config: p.yaml}\n")
     monkeypatch.setattr(check_module, "parse_all", lambda files: [
-        {"global": str(f), "testSet": str(f.parent / yaml.safe_load(f.read_text()).get("selection", {}).get("testSet", "set.yaml")), "bundled": []} for f in files])
+        {"global": str(f), "testSet": str(f.parent / yaml.safe_load(f.read_text()).get("selection", {}).get("testSet", "set.yaml")), "bundled": [],
+         "sources": [{"path": layer, "sha256": "x"} for layer in yaml.safe_load(f.read_text()).get("layers", [])] + [{"path": f.name, "sha256": "x"}]}
+        for f in files])
     return tmp_path
 
 
@@ -38,6 +40,20 @@ def test_a_good_tree_has_no_problem_and_lists_every_catalog(tree):
     catalogs = [n for n in checked.nodes if n.kind == "catalog"]
     assert {n.status for n in catalogs} == {PACKAGED} and any(n.path.name == "screening.yaml" for n in catalogs)
     assert any(n.path.name == "setup-catalog.yaml" for n in catalogs) and all(n.digest for n in catalogs)
+
+
+def test_a_config_is_known_by_its_input_digest_and_a_composition_lists_its_layers(tree, monkeypatch):
+    from cryptobench.shared.results import run_inputs
+    from cryptobench.shared.settings import authored
+    monkeypatch.setattr(authored.config_check, "parsed", lambda _file: {"resolved": {"schemaVersion": 1, "selection": {"testSet": "set.yaml"}},
+                                                                        "sources": []})
+    (tree / "base.yaml").write_text("schemaVersion: 1\nselection: {testSet: set.yaml}\n")
+    (tree / "global.yaml").write_text("schemaVersion: 1\nlayers: [base.yaml]\n")
+    checked = check(tree / "s.yaml")
+    assert checked.problems == []
+    nodes = {n.key: n for n in checked.nodes if n.kind != "catalog"}
+    assert (nodes["layers[0]"].path, nodes["layers[0]"].holder.key) == (tree / "base.yaml", "crypto.config")
+    assert nodes["crypto.config"].digest == run_inputs.config_digest(tree / "global.yaml") is not None
 
 
 def test_a_missing_path_is_named_with_the_key_and_the_file_holding_it(tree):

@@ -33,7 +33,8 @@ def test_a_copy_beside_the_example_checks_clean_in_a_config_layout(tmp_path, mon
     index.parent.mkdir(parents=True)
     shutil.copy(repository.facade_example, index)
     monkeypatch.setattr(check_module, "parse_all", lambda files: [
-        {"global": str(f), "testSet": str(f.parent / yaml.safe_load(f.read_text())["selection"]["testSet"]), "bundled": []} for f in files])
+        {"global": str(f), "testSet": str(f.parent / yaml.safe_load(f.read_text())["selection"]["testSet"]), "bundled": [],
+         "sources": [{"path": f.name, "sha256": "x"}]} for f in files])
     checked = check(index)
     assert checked.problems == []
     resolved = {n.key: n.path for n in checked.nodes if n.kind != "catalog"}

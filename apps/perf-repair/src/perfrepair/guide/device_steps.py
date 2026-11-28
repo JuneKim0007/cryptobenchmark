@@ -88,6 +88,7 @@ def open_record(g: Guide, folder: Path) -> None:
     g.device = folder
     if g.record is not None:
         return
+    # bytes, not run_inputs: a static-only run never needs the config's test set
     config = {"config": file_digest(g.config) if g.config else None,
               "settings": file_digest(g.settings.file) if g.settings and g.settings.file else None}
     try:

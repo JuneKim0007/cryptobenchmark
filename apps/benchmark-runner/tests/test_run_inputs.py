@@ -56,3 +56,9 @@ def test_no_test_set_named_is_no_refusal(tmp_path):
 def test_the_digests_of_a_fixed_global_file_and_test_set_are_these_values(tmp_path):
     assert digests(tmp_path) == {"bundled": "299170fda670cf70f09d93a6d25d8ec35542abb1ed4f22d41178e23565c8f1df",
                                  "config": "853d6854752ed57cb56db296bf6b60611c69047614c30f78998e2ff8bb3a5485"}
+
+
+def test_the_config_digest_alone_is_the_one_in_digests_and_none_for_an_absent_file(tmp_path):
+    assert run_inputs.config_digest(tmp_path / "global.yaml") is None
+    first = digests(tmp_path)
+    assert run_inputs.config_digest(tmp_path / "global.yaml") == first["config"]

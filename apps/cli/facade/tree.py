@@ -11,17 +11,21 @@ DISPLAYED_DIGEST = 12
 
 @dataclass(frozen=True)
 class Node:
-    """holder: the node whose file names this one, None at the root and for a packaged catalog, which nothing names."""
+    """holder: the node whose file names this one, None at the root and for a packaged catalog, which nothing names; digest_by: the digest a
+    kind of file is known by, its bytes' sha256 without one."""
     key: str
     path: object
     kind: str
     side: str
     holder: object = None
     status: str = ""
+    digest_by: object = None
 
     @property
     def digest(self):
-        return byte_digest(self.path.read_bytes()) if self.path.is_file() else None
+        if not self.path.is_file():
+            return None
+        return self.digest_by(self.path) if self.digest_by else byte_digest(self.path.read_bytes())
 
 
 def _ancestors(node):

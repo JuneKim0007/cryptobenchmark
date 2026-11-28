@@ -61,5 +61,6 @@ def _device_config(g: Guide, device: bool) -> dict:
     if not device:
         return {}
     config = device_config(g)
+    # bytes, not run_inputs: a static-only check never needs the config's test set
     return {"benchmarkConfig": file_digest(config) if config else None}
 

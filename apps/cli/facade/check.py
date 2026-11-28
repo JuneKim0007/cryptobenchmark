@@ -7,6 +7,7 @@ from perfrepair.guide.settings_tree import llm_tree, packaged_catalogs
 from cryptobench.shared.settings.config_check import ConfigCheckError, parse_all
 
 from cryptobench.shared import paths
+from cryptobench.shared.results import run_inputs
 from facade import tree as settings_tree
 from facade.index import Index, SettingsIndexError, read_index
 from facade.tree import CATALOG, CRYPTO, LLM, OVERRIDDEN, PACKAGED, ROOT_SIDE, Node
@@ -36,9 +37,9 @@ def _results_parent(node, problems):
 
 
 def _crypto(index, root, checked):
-    held = [Node("crypto.config", index.crypto_config, "config", CRYPTO, root)]
+    held = [Node("crypto.config", index.crypto_config, "config", CRYPTO, root, digest_by=run_inputs.config_digest)]
     if index.harness_config:
-        held.append(Node("crypto.harnessConfig", index.harness_config, "config", CRYPTO, root))
+        held.append(Node("crypto.harnessConfig", index.harness_config, "config", CRYPTO, root, digest_by=run_inputs.config_digest))
     present = [node for node in held if _exists(node, checked.problems)]
     checked.nodes += held
     if not present:
@@ -49,6 +50,9 @@ def _crypto(index, root, checked):
         checked.problems.append(f"config_invalid: {e}")
         return
     for node, one in zip(present, parsed):
+        # sources ends with the file itself; a composition lists its layers before it
+        checked.nodes += [Node(f"layers[{at}]", paths.beside(node.path, layer["path"]), "config", CRYPTO, node)
+                          for at, layer in enumerate(one["sources"][:-1])]
         checked.nodes.append(Node("selection.testSet", pathlib.Path(one["testSet"]).resolve(), "config", CRYPTO, node))
 
 

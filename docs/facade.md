@@ -53,6 +53,7 @@ Runs first on every facade run; `--check` stops after it. No app build, no devic
 | targets file, screening catalog, prompts | `listed_entries` and `resolve_targets`, `load_catalog`, `PromptLibrary.load` |
 | catalogs | every packaged `*.yaml` with path, digest, `packaged`; a set one `overridden` in its place |
 
+- A `global.yaml` node's digest is its run input digest (`lib/cryptobench/cryptobench/shared/results/run_inputs.py` `config_digest`); a composition lists each layer as `layers[<n>]` under it; every other file's digest is the sha256 of its bytes.
 - The tree and each file's digest are stored under `settings` in `runs/run_<id>.json` through `RunRecord`.
 - `pipeline.py` runs the same parse-only step before any build, `--identify` excepted.
 
