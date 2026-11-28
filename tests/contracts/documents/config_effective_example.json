@@ -23,7 +23,7 @@
   "layers": [
    {
     "path": "config_global_example.yaml",
-    "sha256": "0ce59c78ce89b72a58c97bd85545aceb833f6eb10035303d50f569b10c4a92b6"
+    "sha256": "dd355ec24052162446252761e7fb50bf27b1d4499d33bb83b7a8a64664f2c0fd"
    }
   ],
   "settings": {
@@ -56,9 +56,12 @@
    "run.thermalGate.startMargin.cleanRunsToRecover": "layer 1 config_global_example.yaml",
    "run.thermalGate.startMargin.recoveryCelsius": "layer 1 config_global_example.yaml",
    "run.passes.timing.samples": "layer 1 config_global_example.yaml",
+   "run.passes.timing.betweenSamples": "default",
    "run.passes.allocation.samples": "layer 1 config_global_example.yaml",
+   "run.passes.allocation.betweenSamples": "default",
    "run.passes.energy.samples": "layer 1 config_global_example.yaml",
    "run.passes.energy.minWindowSeconds": "layer 1 config_global_example.yaml",
+   "run.passes.energy.betweenSamples": "layer 1 config_global_example.yaml",
    "run.passes.energy.thermalGate.temperatureKeptCelsius": "layer 1 config_global_example.yaml",
    "run.passes.energy.thermalGate.pollSeconds": "layer 1 config_global_example.yaml via run.thermalGate",
    "run.passes.energy.thermalGate.pollTerminateSeconds": "layer 1 config_global_example.yaml via run.thermalGate",
@@ -149,14 +152,17 @@
   },
   "passes": {
    "timing": {
-    "samples": 50
+    "samples": 50,
+    "betweenSamples": "gcAndFinalizers"
    },
    "allocation": {
-    "samples": 10
+    "samples": 10,
+    "betweenSamples": "gcAndFinalizers"
    },
    "energy": {
     "samples": 100,
     "minWindowSeconds": 5,
+    "betweenSamples": "finalizers",
     "thermalGate": {
      "temperatureKeptCelsius": 35.0,
      "pollSeconds": 10,

@@ -144,7 +144,8 @@ class GlobalDocumentTest {
         assertEquals(run, GlobalDocument.parse(codec.load(YamlCodec.DOCUMENT.dump(GlobalDocument.of(global(text))))).run)
         @Suppress("UNCHECKED_CAST")
         val passes = (GlobalDocument.of(global(text))["run"] as Map<String, Any>)["passes"] as Map<String, Map<String, Any>>
-        assertEquals(listOf(listOf("samples"), listOf("samples", "minWindowSeconds", "thermalGate", "caseCooldownSeconds")), passes.values.map { it.keys.toList() })
+        assertEquals(listOf(listOf("samples", "betweenSamples"), listOf("samples", "minWindowSeconds", "betweenSamples", "thermalGate", "caseCooldownSeconds")),
+            passes.values.map { it.keys.toList() })
         assertEquals(ThermalGate.GATE.names, (passes.getValue("energy")["thermalGate"] as Map<*, *>).keys.toList())
     }
 
@@ -179,7 +180,28 @@ class GlobalDocumentTest {
         assertEquals(listOf(5, 8), listOf("", ", minWindowSeconds: 8").map { run("run: {passes: {energy: {samples: 5$it}}}\n").passes.single().minWindowSeconds })
         val written = GlobalDocument.of(global("run: {passes: {energy: {samples: 5}}}\n"))
         @Suppress("UNCHECKED_CAST")
-        assertEquals(mapOf("energy" to mapOf("samples" to 5, "minWindowSeconds" to 5)), (written["run"] as Map<String, Any>)["passes"])
+        assertEquals(mapOf("energy" to mapOf("samples" to 5, "minWindowSeconds" to 5, "betweenSamples" to "finalizers")), (written["run"] as Map<String, Any>)["passes"])
+    }
+
+    /** Between samples the energy pass waits for the finalizers only and every other pass forces a GC first; any pass may set any of the three, written either way. */
+    @Test
+    fun eachPassKeepsItsOwnBetweenSamplesUnlessSet() {
+        val defaults = run("run: {metrics: [TIME, ALLOCATION], passes: {timing: {samples: 5}, energy: {samples: 5}, allocation: {samples: 5}}}\n").passes
+        assertEquals(listOf("gcAndFinalizers", "finalizers", "gcAndFinalizers"), defaults.map { it.betweenSamples })
+        val set = run("run: {passes: {timing: {samples: 5, betweenSamples: none}, energy: {samples: 5, betweenSamples: gcAndFinalizers}}}\n")
+        assertEquals(listOf("none", "gcAndFinalizers"), set.passes.map { it.betweenSamples })
+        @Suppress("UNCHECKED_CAST")
+        val written = (GlobalDocument.of(global("run: {passes: {timing: {samples: 5}}}\n"))["run"] as Map<String, Any>)["passes"]
+        assertEquals(mapOf("timing" to mapOf("samples" to 5, "betweenSamples" to "gcAndFinalizers")), written)
+        assertEquals(set, GlobalDocument.parse(codec.load(YamlCodec.DOCUMENT.dump(GlobalDocument.of(global("").copy(run = set))))).run)
+        listOf(
+            "run: {passes: {energy: {samples: 5, betweenSamples: gc}}}\n" to "invalid: run.passes.energy.betweenSamples gc",
+            "run: {passes: {energy: {samples: 5, betweenSamples: off}}}\n" to "invalid: betweenSamples false",
+            "run: {passes: {energy: {samples: 5, betweenSamples: 1}}}\n" to "wrong_type: betweenSamples expects text",
+        ).forEach { (text, code) ->
+            val message = assertThrows(text, IllegalArgumentException::class.java) { run(text) }.message!!
+            assertTrue(message, message.startsWith(code))
+        }
     }
 
     /** No charts line means every chart; naming some turns the rest off; an empty list writes the summary only. */
