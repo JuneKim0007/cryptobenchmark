@@ -116,7 +116,10 @@ def test_a_transport_lost_mid_step_is_waited_out_and_the_whole_step_runs_again(n
     lost, again = phone.calls[:instrumented[0] + 1], phone.calls[instrumented[0] + 1:]
     # the clears ran again before the second attempt; nothing was pulled from the lost one
     assert not [c for c in lost[lost.index(next(c for c in lost if c.startswith("instrument"))):] if c.startswith("pull")]
-    assert [c for c in again if c.startswith("shell rm")] == [c for c in lost if c.startswith("shell rm")]
+    removed = lambda calls: [c for c in calls if c.startswith("shell rm")]
+    cleared_again = removed(again[:next(n for n, c in enumerate(again) if c.startswith("instrument"))])
+    # the push's run-start clear comes before the step and is not run again
+    assert cleared_again and removed(lost)[-len(cleared_again):] == cleared_again
     assert "device:    back after" in capsys.readouterr().out
 
 

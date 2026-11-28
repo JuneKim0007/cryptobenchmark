@@ -20,7 +20,7 @@ from cryptobench.stages.measurement.validation import expectation, report
 from cryptobench.stages.measurement import case_files
 from cryptobench.stages.measurement.measuring import (Measuring, convert, energy_end, energy_preflight, gate_opened, pass_arguments, pull_pins, record, session_arguments,
                                                          singles, thermal_flag, timed_hooks)
-from cryptobench.shared.device.plan import clear_outputs, pull_plan, push, recorded_skips, warn_suppressed
+from cryptobench.shared.device.plan import pull_plan, push, recorded_skips, warn_suppressed
 from cryptobench.pipeline.took import elapsed
 from cryptobench.shared.document.document import read_yaml
 
@@ -174,7 +174,7 @@ def device_cases(run, document, plan_files, captures, benchmark, preparation, in
     energy = next((one for one in chosen if one.captures(captures) - {"none"}), None)
     energy_step = (lambda: energy_preflight(run, energy.gate)) if energy else None
     warn_suppressed(run.options)
-    run.reconnect.retried(lambda: push(run.device, plan_files, energy_step), "the plan push")
+    run.reconnect.retried(lambda: push(run.device, plan_files, energy_step, run.problems), "the plan push")
     run.reconnect.retried(lambda: warm_up(run, document, preparation), "the warm-up")
     boot = lambda: run.reconnect.retried(run.device.boot_id, "the boot id read")
     redo, pass_blocks = [], {}
@@ -196,8 +196,6 @@ def warm_up(run, document, preparation):
     if warmup.off(document):
         return
     arguments = session_arguments(run)
-    # a skipped.yaml an earlier run left must not answer this listing's refusal
-    clear_outputs(run.device, (paths.PREPARED, paths.SKIPPED))
     planned = case_isolation.planned(run.device, "CryptoBenchmark", arguments, lambda: pulled_skips(run.device, preparation))
     pull_plan(run.device, preparation)
     cases = read_yaml(paths.Preparation(preparation).prepared).get("cases") or []

@@ -1254,6 +1254,7 @@ codes:
   oracle_failed: {kind: outcome}
   order_mismatch: {kind: error}
   orphan_vector: {kind: outcome}
+  output_kept: {kind: warning}
   out_of_range: {kind: error}
   output_differs: {kind: outcome}
   overlapping_edits: {kind: outcome}

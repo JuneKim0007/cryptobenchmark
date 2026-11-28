@@ -1,6 +1,8 @@
 push_files <tmp>/effective.yaml <tmp>/probe.yaml <tmp>/trial.yaml <tmp>/plan.yaml
 shell cmd package compile -f -m speed io.github.junekim0007.cryptobench
 shell cmd package compile -f -m speed io.github.junekim0007.cryptobench.test
+shell pidof perfetto tracebox || true
+shell rm -f /media/*-benchmarkData.json /media/*.perfetto-trace /media/*.trace /data/misc/perfetto-traces/trace_output.pb /data/local/tmp/temporaryScript_* /media/temporaryScript_* /plan/prepared.yaml /plan/skipped.yaml /plan/cpu-pins.yaml 2>&1; true
 shell rm -f /plan/interop.yaml
 instrument InteropCheck
 pull /plan/interop.yaml <tmp>/out.yaml

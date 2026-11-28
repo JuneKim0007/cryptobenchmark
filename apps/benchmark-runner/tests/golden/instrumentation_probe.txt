@@ -1,4 +1,4 @@
 shell rm -rf /plan
-shell rm -f /media/*-benchmarkData.json
+shell rm -f /media/*-benchmarkData.json /media/*.perfetto-trace /media/*.trace /data/misc/perfetto-traces/trace_output.pb /data/local/tmp/temporaryScript_* /media/temporaryScript_* /plan/cpu-pins.yaml
 instrument DeviceProbe -e hostMillis <ms> -e bundled x
 pull /plan/. <tmp>/discovery

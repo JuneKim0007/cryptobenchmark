@@ -75,7 +75,7 @@ def once(device, test_class, arguments, selected, iterations, gate, left_out, sk
         output, failed = error.output, device.report(error.output)
     except (DeviceError, timeouts.StepTimeout) as error:
         device.force_stop()
-        clear_outputs(device)
+        clear_outputs(device, problems=problems)
         failed = str(error)
     found = {case: code for case, code in skipped().items() if case in selected} if failed else {}
     after = thermal.read(device)

@@ -17,7 +17,7 @@ from cryptobench.shared.document.dump import dump_yaml
 from cryptobench.shared.document.write import write_text
 
 THROTTLE_SLEEP = "androidx.benchmark.thermalThrottle.sleepDurationSeconds"
-# Jetpack's per-case clean-up would stop the rails session; EnergySession.cleared stops the stale ones instead
+# Jetpack's per-case clean-up would stop the rails session; clear_outputs before the hooks and EnergySession.cleared before each case stop the stale ones instead
 KEEP_RECORDINGS = ["-e", "androidx.benchmark.killExistingPerfettoRecordings", "false"]
 IDLE_GATE, START_IDLE, END_IDLE = "energy idle", "the start idle reading", "the end idle reading"
 SPAN_SHARE = 0.9  # an idle trace whose samples span less of its configured length is recorded

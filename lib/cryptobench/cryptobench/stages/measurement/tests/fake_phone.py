@@ -43,6 +43,7 @@ class Phone(device_module.Device):
     def __init__(self, folder, cases=("a", "b"), crash=(), hang=(), thermal=None, refuse=None):
         super().__init__(pathlib.Path(folder), False, False)
         self.files, self.media, self.data = "/plan", "/media", "/media/data.json"
+        self.jetpack_trace = str(device_module.paths.DeviceDirs(RUNTIME["sdkInt"]).jetpack_trace)
         self.cases, self.crash, self.hang = list(cases), set(crash), set(hang)
         # case id -> the skipped.yaml record DevicePlan writes when its preparation refuses the case
         self.refuse, self.skips = dict(refuse or {}), []
@@ -108,6 +109,8 @@ class Phone(device_module.Device):
             return self.thermal
         elif command.startswith(f"rm -f {self.data}"):
             self.written = []
+        elif command.startswith(f"rm -f {device_module.paths.DeviceDirs.TRACES}/"):
+            self.log.append("trace removed")
         elif command.startswith("rm -f"):
             self.written = []
             if "skipped.yaml" in command:

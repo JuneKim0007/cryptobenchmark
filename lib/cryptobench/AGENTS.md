@@ -57,15 +57,16 @@ cryptobench/shared/document/write.py : write_text, a file replaced whole through
 cryptobench/shared/device/__init__.py : package of the host's device steps, importing no app
 cryptobench/shared/device/adb.py : the adb transport of a --device run: require_adb, connect, identity by getprop, the boot id, install, instrument and its OK line and report, push, pull, force-stop; a lost transport as DeviceLost, adb get-state
 cryptobench/shared/device/aliases.py : the user's devices.yaml: alias to device key, one alias per key; no file is no aliases
+cryptobench/shared/device/captures.py : perfetto and tracebox processes on the device stopped but those a caller still runs; one another user runs is a notice
 cryptobench/shared/device/capture.py : a capture's runtime block, its schema version checked; the guide's platform name for it
 cryptobench/shared/device/clocks.py : per-core cpufreq over adb; clocks.yaml and cpuLocked
 cryptobench/shared/device/gradle_runner.py : runs one command of apps/benchmark/cli by its main class; its failure is the tool's error lines (error: or a code codes.yaml calls an error), never a warning; passed-on lines logged at their own level
 cryptobench/shared/device/identity.py : device id from a capture's runtime block
 cryptobench/shared/device/instrumentation.py : Instrumented, one instrumentation step's row (test class, clears before or after, pass rule, pulls); once() runs it, Failed when it did not pass; run() waits out a lost transport and runs it again
-cryptobench/shared/device/plan.py : the device plan: pushed and AOT-compiled, prepared and skipped pulled back, the skips recorded so far, per-run outputs cleared; a run's push and the energy pre-flight's files; the androidx suppressErrors arguments and their warning
+cryptobench/shared/device/plan.py : the device plan: pushed and AOT-compiled, prepared and skipped pulled back, the skips recorded so far, per-run outputs (Jetpack's capture and scripts included) cleared after stale captures stop, a file kept a warning; a run's push and the energy pre-flight's files; the androidx suppressErrors arguments and their warning
 cryptobench/shared/device/probe.py : DeviceRow; adb transports classified ready or not with a coded fix, keyed by ro.serialno or emulator:<avd>, unstable_id otherwise; kind and form from their signal tables; the --devices listing
 cryptobench/shared/device/reconnect.py : a lost adb transport: adb get-state polled through until, the step or case again, DeviceGone past the bound; Off for no wait
-cryptobench/shared/device/tests/ : pytest tests of the device listing and the alias file, from hand-written adb, getprop and pm list features text
+cryptobench/shared/device/tests/ : pytest tests of the device listing, the alias file and the output clear, from hand-written adb, getprop, pm list features and shell text
 cryptobench/shared/device/timeouts.py : ceilings of the host's subprocess steps (adb, features, install, instrument, case, gradle, compile, energy, analysis); expiry is one coded error
 cryptobench/shared/digest/__init__.py : package of the digests over bytes
 cryptobench/shared/digest/imports.py : closure, the cryptobench modules some Python files import, transitively, with the package __init__s those imports run
@@ -95,7 +96,7 @@ cryptobench/shared/log/text_log.py : the crypto.log view: `<UTC time> [<level>] 
 cryptobench/shared/log/tty.py : the tty target: crypto_log lines and plain records at its threshold, errors on stderr, the rest on its info stream; set_tty_level(); wanted(), the level test against every target; relay(), a captured child's line at this process's threshold
 cryptobench/shared/log/warn.py : warn(line, problems): crypto_log at WARN of a `code: detail` line
 cryptobench/shared/paths/__init__.py : one interface to every path the Python modules use: `from cryptobench.shared import paths`
-cryptobench/shared/paths/device_dirs.py : DeviceDirs(sdk): folders on a device per API level, POSIX paths
+cryptobench/shared/paths/device_dirs.py : DeviceDirs(sdk): folders on a device per API level and Jetpack's capture and script files, POSIX paths
 cryptobench/shared/paths/host.py : the user's and host's locations: home, the user's global.yaml and devices.yaml, the Android SDK and its platform-tools, the per-phone and host locks under the user cache
 cryptobench/shared/paths/imports.py : the apps' source folders on the import path, for the facade's process and its children; in shared/paths because tools/paths_check.py allows sys.path and PYTHONPATH edits nowhere else
 cryptobench/shared/paths/names.py : the file and folder names of a results folder, litter (desktop files no listing of a run counts), and CONTRACT: those shared with Kotlin
@@ -166,7 +167,7 @@ cryptobench/stages/measurement/benchmark.py : the plain run's benchmark: device 
 cryptobench/stages/measurement/case_files.py : process-N/cases/<case>.json: the path of a case's pulled benchmarkData, the folder made per process, benchmarkData.json merged from the files; process-N/order.txt, the launch order
 cryptobench/stages/measurement/energy/__init__.py : package of the energy steps of a --device run on the host
 cryptobench/stages/measurement/energy/install.py : an energy source's packages installed on first use into a venv per source and requirements digest under the user cache
-cryptobench/stages/measurement/energy/session.py : Perfetto sessions on the device: start, stop, pull
+cryptobench/stages/measurement/energy/session.py : Perfetto sessions on the device: start, stop, pull then remove; stale sessions stopped before each reading
 cryptobench/stages/measurement/energy/sources/ : one adapter per energy.source on the host; how the host runs apps/benchmark-runner/energy
 cryptobench/stages/measurement/energy/steps.py : energy steps of a --device run: capture selection, the run's energy source
 cryptobench/stages/measurement/measuring.py : what a run's device sessions share: the Measuring context, the thermal gate's start, the androidx arguments of a session and a pass, timed hooks, ConvertKt, per-process files and core pins; the energy pre-flight and the end idle reading with its reconversion

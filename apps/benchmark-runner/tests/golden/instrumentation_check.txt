@@ -1,7 +1,9 @@
 push_files <tmp>/effective.yaml <tmp>/guide.yaml <tmp>/probe.yaml <tmp>/trial.yaml <tmp>/known.yaml
 shell cmd package compile -f -m speed io.github.junekim0007.cryptobench
 shell cmd package compile -f -m speed io.github.junekim0007.cryptobench.test
-shell rm -f /media/*-benchmarkData.json /media/*.perfetto-trace /media/*.trace /plan/check.yaml /plan/cpu-pins.yaml
+shell pidof perfetto tracebox || true
+shell rm -f /media/*-benchmarkData.json /media/*.perfetto-trace /media/*.trace /data/misc/perfetto-traces/trace_output.pb /data/local/tmp/temporaryScript_* /media/temporaryScript_* /plan/prepared.yaml /plan/skipped.yaml /plan/cpu-pins.yaml 2>&1; true
+shell rm -f /media/*-benchmarkData.json /media/*.perfetto-trace /media/*.trace /data/misc/perfetto-traces/trace_output.pb /data/local/tmp/temporaryScript_* /media/temporaryScript_* /plan/check.yaml /plan/cpu-pins.yaml
 instrument EndToEndCheck -e androidx.benchmark.profiling.mode None -e androidx.benchmark.dryRunMode.enable true
 pull /plan/check.yaml <tmp>/check/check.yaml
 pull /plan/prepared.yaml <tmp>/check/preparation/prepared.yaml

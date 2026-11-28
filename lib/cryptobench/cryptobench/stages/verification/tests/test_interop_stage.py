@@ -17,11 +17,11 @@ RESULT = {"schemaVersion": 1, "pairs": [
 class FakeDevice(Device):
 
     def __init__(self, output):
-        self.output, self.calls, self.files = output, [], FILES
+        self.output, self.calls, self.files, self.media, self.jetpack_trace = output, [], FILES, "/sdcard/media", "/traces/trace_output.pb"
 
     def shell(self, command):
         self.calls.append(("shell", command))
-        return "Success"
+        return "Success" if command.startswith("cmd package compile") else ""
 
     def run(self, *arguments):
         self.calls.append(("run", *arguments))
@@ -51,7 +51,8 @@ def test_the_device_check_pushes_compiles_runs_and_pulls(tmp_path):
     interop_stage.on_device(device, Off(), "e.yaml", "p.yaml", "t.yaml", "interop_plan.yaml", tmp_path / "interop.yaml")
     assert device.calls[0] == ("run", "push", "e.yaml", "p.yaml", "t.yaml", "interop_plan.yaml", f"{FILES}/")
     assert [c[1].split()[:3] for c in device.calls[1:3]] == [["cmd", "package", "compile"]] * 2
-    assert device.calls[3:] == [("shell", f"rm -f {FILES}/interop.yaml"), ("instrument", "InteropCheck"),
+    assert device.calls[3][1].startswith("pidof") and device.calls[4][1].startswith("rm -f /sdcard/media/")
+    assert device.calls[5:] == [("shell", f"rm -f {FILES}/interop.yaml"), ("instrument", "InteropCheck"),
                                 ("pull", f"{FILES}/interop.yaml", str(tmp_path / "interop.yaml"))]
 
 

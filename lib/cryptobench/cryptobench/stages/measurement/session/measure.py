@@ -139,6 +139,9 @@ def one_process(device, plan, process, hooks, repetitions, problems):
     process.into.mkdir(parents=True, exist_ok=True)
     started = []
     try:
+        if plan.timed:
+            # before the hooks: no session or case of this run runs yet, so every perfetto is stale
+            plan.reconnect.retried(lambda: clear_outputs(device, plan.cleared, problems), "the clearing of the device's outputs")
         # a hook that fails here may have opened part of its step, so it is abandoned with those before it
         for hook in hooks:
             started.append(hook)
@@ -195,7 +198,6 @@ def closed(process, hooks, waits):
 
 def measure(device, plan, process, hooks):
     print(f"measure:   {plan.test_class} on the device" + ("" if device.stream else "; --stream shows each case"))
-    plan.reconnect.retried(lambda: clear_outputs(device, plan.cleared), "the clearing of the device's outputs")
     for stale in (process.data, *plan.stale):
         stale.unlink(missing_ok=True)
     each_case(device, plan, process, hooks)

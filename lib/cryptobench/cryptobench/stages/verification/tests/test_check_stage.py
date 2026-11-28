@@ -19,12 +19,12 @@ RESULT = {"schemaVersion": 1, "summary": {"cases": 3, "outcomes": {"pass": 1, "f
 class FakeDevice:
 
     def __init__(self, output):
-        self.output, self.calls, self.files, self.media = output, [], FILES, "/sdcard/media"
+        self.output, self.calls, self.files, self.media, self.jetpack_trace = output, [], FILES, "/sdcard/media", "/traces/trace_output.pb"
 
     def shell(self, command):
         if command.startswith("rm -f"):
-            self.calls.append(("clear", command.split()[-1]))
-        return "Success"
+            self.calls.append(("clear", command))
+        return "Success" if command.startswith("cmd package compile") else ""
 
     def push_files(self, *files):
         self.calls.append(("push", *map(str, files)))
@@ -41,11 +41,12 @@ def test_the_device_check_runs_every_case_in_one_dry_run_process_and_pulls_its_r
     device = FakeDevice("OK (12 tests)\n")
     check.on_device(device, OPTIONS, "e.yaml", "p.yaml", "t.yaml", "k.yaml", tmp_path)
     assert device.calls[0] == ("push", "e.yaml", str(pathlib.Path("e.yaml").with_name("guide.yaml")), "p.yaml", "t.yaml", "k.yaml")
-    assert device.calls[1][0] == "clear"
-    test_class, *arguments = device.calls[2][1:]
+    # the push's clear, then the check's own, which also removes a stale result
+    assert [c[0] for c in device.calls[1:3]] == ["clear", "clear"] and f"{FILES}/check.yaml" in device.calls[2][1]
+    test_class, *arguments = device.calls[3][1:]
     assert test_class == "EndToEndCheck"
     assert " ".join(check.DRY_RUN) in " ".join(arguments) and "EMULATOR,UNLOCKED" in arguments
-    assert device.calls[3] == ("pull", f"{FILES}/check.yaml", str(tmp_path / "check.yaml"))
+    assert device.calls[4] == ("pull", f"{FILES}/check.yaml", str(tmp_path / "check.yaml"))
 
 
 def test_a_failed_device_check_is_an_error(tmp_path):

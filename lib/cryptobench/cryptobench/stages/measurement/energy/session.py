@@ -2,10 +2,9 @@
 import contextlib
 
 from cryptobench.shared import paths
-from cryptobench.shared.device import instrumentation, reconnect
+from cryptobench.shared.device import captures, instrumentation, reconnect
 from cryptobench.shared.device.adb import NO_DEFAULT_PROFILER, DeviceError
 from cryptobench.shared.device.plan import plan_pulls
-from cryptobench.shared.log.crypto_log import process_log
 
 TRACES, SCRATCH = paths.DeviceDirs.TRACES, paths.DeviceDirs.SCRATCH
 
@@ -27,29 +26,42 @@ class EnergySession:
                 self.device.pull(f"{self.device.media}/{name}", into / name)
         return len(list(into.glob("*.perfetto-trace")))
 
-    def record(self, config, remote, busy=False):
+    def perfetto(self, config, remote):
+        """config pushed to the scratch folder; the command that records it into remote, before its options."""
         self.device.run("push", str(config), f"{SCRATCH}/{config.name}")
-        session = f"cat {SCRATCH}/{config.name} | perfetto --txt -c - -o {remote} >/dev/null 2>&1"
+        return f"cat {SCRATCH}/{config.name} | perfetto --txt -c - -o {remote}"
+
+    def record(self, config, remote, busy=None):
+        """busy: the reading's seconds, one spinner per core for them; each ends by itself at twice that if the shell dies before its kill."""
+        session = f"{self.perfetto(config, remote)} >/dev/null 2>&1"
         if busy:
-            session = ("pids=; for i in $(seq $(nproc)); do (while :; do :; done) & pids=\"$pids $!\"; done; "
+            session = (f"pids=; for i in $(seq $(nproc)); do (end=$((SECONDS + {2 * busy})); while [ $SECONDS -lt $end ]; do :; done) & pids=\"$pids $!\"; done; "
                        f"{session}; kill $pids")
         self.device.shell(session)
 
-    def reading(self, config, local, busy=False):
+    def reading(self, config, local, busy=None):
+        """No session of this run runs beside an idle or busy reading."""
         remote = f"{TRACES}/{local.name}"
+        self.cleared()
         self.record(config, remote, busy=busy)
+        self.fetched(remote, local)
+
+    def fetched(self, remote, local):
+        """A finished session's trace pulled, then removed from the device."""
         self.device.pull(remote, local)
+        self.device.shell(f"rm -f {remote}")
 
     def dry_pass(self, config, trace, calls, preparation, test_class="EnergyDryBenchmark"):
         """No Jetpack trace runs in this pass, so none kills the host session; the instrumentation's output."""
         remote, dry = f"{TRACES}/{trace.name}", f"{self.device.files}/{paths.ENERGY_DRY}"
-        row = instrumentation.Instrumented(test_class, cleared=(dry,), pulled=((remote, trace), (dry, calls), *plan_pulls(self.device, preparation)))
-        return instrumentation.run(self.device, self.waits, row, *NO_DEFAULT_PROFILER, during=lambda: self.traced(config, remote))
+        row = instrumentation.Instrumented(test_class, cleared=(dry,), pulled=((dry, calls), *plan_pulls(self.device, preparation)))
+        output = instrumentation.run(self.device, self.waits, row, *NO_DEFAULT_PROFILER, during=lambda: self.traced(config, remote))
+        self.waits.retried(lambda: self.fetched(remote, trace), "the dry trace pull")
+        return output
 
     @contextlib.contextmanager
     def traced(self, config, remote):
-        self.device.run("push", str(config), f"{SCRATCH}/{config.name}")
-        printed = self.device.shell(f"cat {SCRATCH}/{config.name} | perfetto --txt -c - -o {remote} --background-wait")
+        printed = self.device.shell(f"{self.perfetto(config, remote)} --background-wait")
         started = next((token for token in reversed(printed.split()) if token.isdigit()), None)
         if started is None:
             raise DeviceError(f"perfetto did not start: {printed.strip()}")
@@ -58,17 +70,8 @@ class EnergySession:
             yield
         finally:
             self.running.discard(started)
-            self.stopped([started])
+            captures.stopped(self.device, [started])
 
     def cleared(self):
-        """Every perfetto session but those traced runs, as Jetpack's own clean-up would: a crashed case's or run's session is stopped."""
-        stale = [pid for pid in self.device.shell("pidof perfetto tracebox || true").split() if pid.isdigit() and pid not in self.running]
-        if not stale:
-            return
-        self.stopped(stale)
-        # kill -0 fails on another user's process too, so the wait ends while it still runs
-        for pid in self.device.shell(" ".join(f"[ -d /proc/{pid} ] && echo {pid};" for pid in stale) + " true").split():
-            process_log.crypto_log(None, "stale_session_kept", f"perfetto {pid} is not the shell user's; it runs on beside the case")
-
-    def stopped(self, pids):
-        self.device.shell(f"kill {' '.join(pids)}; " + "; ".join(f"while kill -0 {pid} 2>/dev/null; do sleep 0.2; done" for pid in pids))
+        """Every perfetto session but those traced runs."""
+        captures.stale_stopped(self.device, self.running)

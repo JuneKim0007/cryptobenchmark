@@ -4,7 +4,7 @@ import shutil
 from cryptobench.shared.device import gradle_runner, instrumentation
 from cryptobench.shared import paths
 from cryptobench.shared.device.adb import ONE_PASSED
-from cryptobench.shared.device.plan import push_plan
+from cryptobench.shared.device.plan import push
 from cryptobench.shared.document.document import read_yaml
 from cryptobench.shared.settings import bundled
 from cryptobench.shared.log.crypto_log import INFO_LINE
@@ -27,7 +27,7 @@ def on_host(effective, capture, trial, plan, out, stacktrace, stream):
 
 
 def on_device(device, waits, effective, capture, trial, plan, out):
-    waits.retried(lambda: push_plan(device, effective, capture, trial, plan), "the plan push")
+    waits.retried(lambda: push(device, [effective, capture, trial, plan]), "the plan push")
     result = f"{device.files}/{paths.INTEROP_RESULT}"
     instrumentation.run(device, waits, instrumentation.Instrumented("InteropCheck", cleared=(result,), passed=ONE_PASSED, pulled=((result, out),)))
 

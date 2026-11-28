@@ -17,7 +17,7 @@ def _last_line(text):
 
 class ManafaSource:
     MODULE = "manafa"
-    # before each measured case the runner stops every perfetto but the rails session, manafa's too, so only dry is covered
+    # before each measured case and each timed process the runner stops every perfetto but the rails session, manafa's too, so only dry is covered
     CAPTURES = ("dry",)
     REQUIREMENTS = ("requirements.txt", "requirements-manafa.txt")
 

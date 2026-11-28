@@ -83,8 +83,8 @@ MEASURED = {"harness": {"energy": {"capture": "measured"}}, "passes": {"energy":
 
 def test_measured_capture_runs_inside_the_window_with_a_preflight_first(tmp_path, monkeypatch):
     phone, files, _problems, results = measured(tmp_path, monkeypatch, MEASURED)
-    assert steps(phone)[:5] == ["adb push effective.yaml guide.yaml probe_1.yaml trial_1.yaml", "compile cryptobench", "compile test", "preflight",
-                             "adb push energy.yaml"]
+    assert steps(phone)[:6] == ["adb push effective.yaml guide.yaml probe_1.yaml trial_1.yaml", "compile cryptobench", "compile test", "clear",
+                                "preflight", "adb push energy.yaml"]
     closing = len(steps(phone)) - 1 - steps(phone)[::-1].index("pull traces")
     assert "window open" in steps(phone) and steps(phone)[closing:closing + 4] == ["pull traces", "window close", "joules", "convert"]
     assert files["energyCapability"] == results / "discovery/energy.yaml"
@@ -403,7 +403,8 @@ class UnevenPhone(Phone):
 
     def pulled(self, remote, local, check):
         if remote == self.data and self.written:
-            ns = self.ns[self.log.count("clear") - 1]
+            # the run's push clears once, then each process before its hooks
+            ns = self.ns[self.log.count("clear") - 2]
             cases = [{**jetpack_case(c), "metrics": {"timeNs": {"runs": [ns] * self.samples}}} for c in self.written]
             pathlib.Path(local).write_text(json.dumps({"context": {"build": {"model": "fake"}}, "benchmarks": cases}))
             return OK

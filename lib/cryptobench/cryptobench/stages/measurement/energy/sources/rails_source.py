@@ -32,7 +32,7 @@ class RailsSource:
         for config, seconds in ((at.idle_rails_config, self.idle_seconds), (at.busy_rails_config, BUSY_SECONDS)):
             config.write_text(RAILS_CONFIG.replace("{millis}", str(seconds * 1000)))
         skin = held(lambda: session.reading(at.idle_rails_config, at.idle_trace))
-        session.reading(at.busy_rails_config, at.busy_trace, busy=True)
+        session.reading(at.busy_rails_config, at.busy_trace, busy=BUSY_SECONDS)
         capability = at.energy
         self.host.tool("preflight.py", at.idle_trace, at.busy_trace, self.idle_seconds, BUSY_SECONDS, capability,
                        *(["--accept-unresponsive"] if accept_unresponsive else []), "--skin", json.dumps(skin))
@@ -55,11 +55,9 @@ class RailsSource:
         at.traces.mkdir(parents=True, exist_ok=True)
         at.rails_config.write_text(RAILS_CONFIG.replace("{millis}", str(WINDOW_SECONDS * 1000)))
         remote = f"{paths.DeviceDirs.TRACES}/{paths.RAILS_TRACE}"
-        session.cleared()
         with session.traced(at.rails_config, remote):
             yield
-        session.device.pull(remote, at.rails_trace)
-        session.device.shell(f"rm -f {remote}")
+        session.fetched(remote, at.rails_trace)
 
     def joules(self, *case_paths):
         self.host.tool("energy.py", *case_arguments(*case_paths))

@@ -1,19 +1,11 @@
-"""The device plan: pushed and AOT-compiled, prepared and skipped pulled back, the skips recorded so far, the per-run outputs cleared; a run's push with
-the energy settle's files; the androidx suppressErrors arguments and their warning."""
+"""The device plan: pushed and AOT-compiled with the run's stale captures and leftovers cleared, prepared and skipped pulled back, the skips
+recorded so far, the per-run outputs cleared; a run's push with the energy settle's files; the androidx suppressErrors arguments and their warning."""
 from cryptobench.shared import paths
+from cryptobench.shared.device import captures
 from cryptobench.shared.device.adb import PACKAGE, DeviceError
 from cryptobench.shared.document.document import read_yaml
 from cryptobench.shared.log.crypto_log import process_log
-
-
-def push_plan(device, *files):
-    device.push_files(*files)
-    # Without androidx.benchmark's gradle plugin nothing AOT-compiles the APKs, and Jetpack fails
-    # every case with NOT-AOT-COMPILED.
-    for package in (PACKAGE, f"{PACKAGE}.test"):
-        compiled = device.shell(f"cmd package compile -f -m speed {package}")
-        if "Success" not in compiled:
-            raise DeviceError(f"AOT compile {package}: {compiled.strip()}")
+from cryptobench.shared.log.warn import warn
 
 
 def plan_pulls(device, preparation):
@@ -35,13 +27,18 @@ def recorded_skips(device, local):
 
 
 def outputs(device, plan_files=()):
-    """androidx's outputs and the plan directory's per-run files, so nothing of an earlier process is pulled as this one's."""
-    return (f"{device.media}/*-benchmarkData.json", f"{device.media}/*.perfetto-trace", f"{device.media}/*.trace",
-            *(f"{device.files}/{name}" for name in (*plan_files, paths.CPU_PINS)))
+    """androidx's outputs, Jetpack's capture and scripts by exact path (the rails trace is written beside the capture), the plan's per-run files."""
+    scripts = paths.DeviceDirs.JETPACK_SCRIPTS
+    return (f"{device.media}/*-benchmarkData.json", f"{device.media}/*.perfetto-trace", f"{device.media}/*.trace", device.jetpack_trace,
+            f"{paths.DeviceDirs.SCRATCH}/{scripts}", f"{device.media}/{scripts}", *(f"{device.files}/{name}" for name in (*plan_files, paths.CPU_PINS)))
 
 
-def clear_outputs(device, plan_files=()):
-    device.shell(f"rm -f {' '.join(outputs(device, plan_files))}")
+def clear_outputs(device, plan_files=(), problems=None):
+    """Only while no session or case of this run runs: stale captures stop before their files go; one the shell cannot remove is a warning."""
+    captures.stale_stopped(device)
+    for kept in device.shell(f"rm -f {' '.join(outputs(device, plan_files))} 2>&1; true").splitlines():
+        if kept.strip():
+            warn(f"output_kept: {kept.strip()}", problems)
 
 
 def suppress_arguments(suppress):
@@ -54,8 +51,16 @@ def warn_suppressed(options):
         process_log.crypto_log(None, "errors_suppressed", f"suppressErrors {options.suppress_errors}: these numbers are not comparable to an unsuppressed run")
 
 
-def push(device, plan, energy=None):
+def push(device, plan, energy=None, problems=None):
     """dex2oat runs in the AOT compile, so the idle reading comes after it, never before; energy.yaml follows the reading."""
-    push_plan(device, *plan)
+    device.push_files(*plan)
+    # Without androidx.benchmark's gradle plugin nothing AOT-compiles the APKs, and Jetpack fails
+    # every case with NOT-AOT-COMPILED.
+    for package in (PACKAGE, f"{PACKAGE}.test"):
+        compiled = device.shell(f"cmd package compile -f -m speed {package}")
+        if "Success" not in compiled:
+            raise DeviceError(f"AOT compile {package}: {compiled.strip()}")
+    # a skipped.yaml an earlier run left must not answer this run's first listing
+    clear_outputs(device, (paths.PREPARED, paths.SKIPPED), problems)
     if energy:
         device.push_files(energy())
