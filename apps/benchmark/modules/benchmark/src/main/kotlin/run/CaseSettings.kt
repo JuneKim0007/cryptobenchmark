@@ -13,9 +13,23 @@ data class CaseSettings(
     val metrics: Set<Metric>,
     val energy: Energy = Energy.NONE,
     val cpu: CpuSettings? = null,
+    val betweenSamples: BetweenSamples = BetweenSamples.of(null, energy),
 ) {
 
     enum class Profiling { NONE, METHOD_TRACING, STACK_SAMPLING }
+
+    // Paired with config's MeasurePass.BETWEEN_SAMPLES; the host's SampleCleaning always runs GC_AND_FINALIZERS.
+    enum class BetweenSamples(val word: String) {
+        GC_AND_FINALIZERS("gcAndFinalizers"), FINALIZERS("finalizers"), NONE("none");
+
+        companion object {
+            /** The pass's word, or without one (no pass, warm-up, dry run, check) none only where energy is measured. */
+            fun of(word: String?, energy: Energy): BetweenSamples = when (word) {
+                null -> if (energy.capture == Energy.Capture.MEASURED) NONE else GC_AND_FINALIZERS
+                else -> entries.firstOrNull { it.word == word } ?: throw IllegalArgumentException("invalid: betweenSamples $word, expected one of ${entries.map { it.word }}")
+            }
+        }
+    }
 
     companion object {
 

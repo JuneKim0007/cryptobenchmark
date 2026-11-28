@@ -59,6 +59,7 @@ Harness settings as plain values, no androidx type.
 | `profiling` | null or `none`: `NONE`; `MethodTracing`: `METHOD_TRACING`; `StackSampling`: `STACK_SAMPLING`; else `invalid: profiling <name>` |
 | `energy` | `Energy.of(harness.energy)`; default `Energy.NONE` |
 | `cpu` | `harness.cpu` |
+| `betweenSamples` | `BetweenSamples.of(word, energy)`: `gcAndFinalizers`, `finalizers`, `none` (a pass's `run.passes.<p>.betweenSamples`), else `invalid: betweenSamples <word>`; without a word `NONE` when `energy` is `MEASURED`, else `GC_AND_FINALIZERS`; the host ignores it |
 | `metrics` | the case's `metrics` (`run.metrics`); `TIME` always present |
 
 ## benchmark.json
