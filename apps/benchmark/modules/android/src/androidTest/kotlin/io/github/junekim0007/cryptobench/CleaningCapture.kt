@@ -4,10 +4,11 @@ import android.os.Debug
 import androidx.benchmark.ExperimentalBenchmarkConfigApi
 import androidx.benchmark.MetricCapture
 import io.github.junekim0007.cryptobench.benchmark.report.MetricSamples
+import io.github.junekim0007.cryptobench.benchmark.run.CaseSettings.BetweenSamples
 
-/** Garbage collection between samples. androidx reads the stop time before captureStop and the start time before captureStart, so captureStop is outside every sample. */
+/** A forced GC and the finalizers, or the finalizers alone, between samples. androidx reads the stop time before captureStop and the start time before captureStart, so captureStop is outside every sample. */
 @OptIn(ExperimentalBenchmarkConfigApi::class)
-class CleaningCapture : MetricCapture(listOf(MetricSamples.GC_PAUSE, MetricSamples.GC_COUNT, MetricSamples.GC_BLOCKING)) {
+class CleaningCapture(private val mode: BetweenSamples) : MetricCapture(listOf(MetricSamples.GC_PAUSE, MetricSamples.GC_COUNT, MetricSamples.GC_BLOCKING)) {
 
     private var collections = 0L
     private var blocking = 0L
@@ -20,8 +21,13 @@ class CleaningCapture : MetricCapture(listOf(MetricSamples.GC_PAUSE, MetricSampl
         output[offset + 1] = stat(COLLECTIONS) - collections
         output[offset + 2] = stat(BLOCKING) - blocking
         val start = System.nanoTime()
-        Runtime.getRuntime().gc()
-        System.runFinalization()
+        if (mode == BetweenSamples.GC_AND_FINALIZERS) {
+            Runtime.getRuntime().gc()
+            System.runFinalization()
+        } else {
+            // System.runFinalization may first run a GC once one was requested; Runtime's waits for the queued finalizers only.
+            Runtime.getRuntime().runFinalization()
+        }
         output[offset] = System.nanoTime() - start
         collections = stat(COLLECTIONS)
         blocking = stat(BLOCKING)

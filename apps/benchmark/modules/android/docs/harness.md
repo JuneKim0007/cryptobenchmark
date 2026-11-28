@@ -73,6 +73,7 @@ Every loop repeats `Invocation.step`: a case with an `Invocation.afterCall` (a `
 | `warmupIterations` | `warmupCount` |
 | `iterations` | `measurementCount`; a pass's `cryptobench.samples` replaces it |
 | a pass (`-e cryptobench.pass timing\|energy\|allocation`) | `PassArguments`: energy capture `none` outside the energy pass; the allocation pass adds `SampledAllocations` to the timed phase's metrics |
+| `betweenSamples` (`-e cryptobench.betweenSamples`, `run.passes.<p>.betweenSamples`) | `CleaningCapture(betweenSamples)` in the timed phase's metrics; `NONE` adds none |
 
 `BenchmarkRule` is androidx's public rule; its `measureRepeated` always runs every phase, whatever `run.metrics` says:
 
@@ -124,4 +125,4 @@ Result conversion to `benchmark.json`: `apps/benchmark/modules/benchmark/docs/me
 
 ## Collection between samples
 
-`CleaningCapture`, added by `JetpackConfig.of` to every pass but energy, forces a GC and finalization in `captureStop`, which androidx calls after it reads the stop time and before the next start time. GC is not disabled: `gcCount` reports any collection that still landed inside a sample. `tools/module-isolation/layers.yaml` `owned` lets only `JetpackConfig.kt` and `JetpackCase.kt` name androidx's config, rule and loop, and `ConvertKt` refuses a row without the fields unless given `--uncleaned` (the energy pass).
+`CleaningCapture`, added by `JetpackConfig.of` unless `CaseSettings.betweenSamples` is `NONE`, runs in `captureStop`, which androidx calls after it reads the stop time and before the next start time: `GC_AND_FINALIZERS` calls `Runtime.getRuntime().gc()` then `System.runFinalization()`; `FINALIZERS` calls `Runtime.getRuntime().runFinalization()` alone, which induces no collection and waits for the finalizers already queued. `PassArguments` sets it from `-e cryptobench.betweenSamples`; a launch without it (no pass, the warm-up, the end-to-end check) is `NONE` for a measured energy case and `GC_AND_FINALIZERS` otherwise. androidx also runs one `captureStop` before the first sample, whose wait covers what its warm-up queued, outside the energy window; in the energy pass every later wait but the one after the last sample is inside the window. GC is not disabled: `gcCount` reports any collection that still landed inside a sample. `tools/module-isolation/layers.yaml` `owned` lets only `JetpackConfig.kt` and `JetpackCase.kt` name androidx's config, rule and loop, and `ConvertKt` refuses a row without the fields unless given `--uncleaned` (a pass with `betweenSamples: none`).

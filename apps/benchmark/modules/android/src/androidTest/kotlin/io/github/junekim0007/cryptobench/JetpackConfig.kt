@@ -13,7 +13,7 @@ internal object JetpackConfig {
 
     val METRICS: Set<Metric> = Metric.entries.toSet()
 
-    // Only the energy pass measures energy (PassArguments.applied), and it alone keeps the trace and skips the collection between samples.
+    // Only the energy pass measures energy (PassArguments.applied), and it alone keeps the trace.
     fun measuresEnergy(settings: CaseSettings): Boolean = settings.energy.capture == Energy.Capture.MEASURED
 
     // An allocation pass adds its own capture beside the time capture.
@@ -24,7 +24,7 @@ internal object JetpackConfig {
             CaseSettings.Profiling.STACK_SAMPLING -> ProfilerConfig.StackSampling()
         }
         val captures = if (PassArguments.countsAllocations) listOf(TimeCapture(), SampledAllocations()) else MicrobenchmarkConfig().metrics
-        val cleaning = if (measuresEnergy(settings)) emptyList() else listOf(CleaningCapture())
+        val cleaning = if (settings.betweenSamples == CaseSettings.BetweenSamples.NONE) emptyList() else listOf(CleaningCapture(settings.betweenSamples))
         return MicrobenchmarkConfig(metrics = captures + cleaning, profiler = profiler,
             warmupCount = settings.warmupIterations, measurementCount = settings.iterations)
     }
