@@ -175,7 +175,7 @@ def test_a_host_run_with_only_a_pass_gate_says_it_cannot_poll_once(tmp_path, mon
 def test_each_gate_scope_opens_with_its_own_line_and_an_unset_scope_is_off(monkeypatch, capsys):
     Heat(monkeypatch)
     own = {**GATE, "temperatureKeptCelsius": 35.0}
-    gate = dynamic_temperature.opened(None, {"run": {"passes": {"energy": {"samples": 2, "betweenSamples": "finalizers", "thermalGate": own}, "timing": {"samples": 2, "betweenSamples": "gcAndFinalizers"}}}}, [])
+    gate = dynamic_temperature.opened(None, {"run": {"passes": {"energy": {"samples": 2, "betweenSamples": "none", "thermalGate": own}, "timing": {"samples": 2, "betweenSamples": "gcAndFinalizers"}}}}, [])
     out = capsys.readouterr().out
     assert "TEMPERATURE GATE SET for run.passes.energy.thermalGate: kept 35.0 C" in out and out.count("TEMPERATURE GATE SET") == 1
     assert isinstance(gate.session("warm-up"), dynamic_temperature.Off)

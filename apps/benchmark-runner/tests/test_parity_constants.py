@@ -70,7 +70,7 @@ def test_pass_names():
 
 
 def test_the_metrics_each_pass_measures():
-    document = {"run": {"metrics": ["TIME", "ALLOCATION"], "caseCooldownSeconds": 0, "passes": {"timing": {"samples": 3, "betweenSamples": "gcAndFinalizers"}, "energy": {"samples": 2, "minWindowSeconds": 5, "betweenSamples": "finalizers"},
+    document = {"run": {"metrics": ["TIME", "ALLOCATION"], "caseCooldownSeconds": 0, "passes": {"timing": {"samples": 3, "betweenSamples": "gcAndFinalizers"}, "energy": {"samples": 2, "minWindowSeconds": 5, "betweenSamples": "none"},
                                                                          "allocation": {"samples": 4, "betweenSamples": "gcAndFinalizers"}}}}
     python = {p.name: p.metrics for p in passes.pass_views(RunView(document), {"measured"})}
     branches = kotlin(AT / "PassArguments.kt", r"metrics\s*=\s*when\s*\(named\)\s*\{(.*?)\n\s*\}", re.S)

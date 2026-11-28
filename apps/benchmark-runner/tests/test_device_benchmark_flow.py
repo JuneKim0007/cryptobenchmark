@@ -78,7 +78,7 @@ def test_repetitions_each_write_their_folder_and_merge(tmp_path, monkeypatch):
     assert (results / "benchmark/process-1/benchmark.json").is_file() and (results / "benchmark/process-2/benchmark.json").is_file()
 
 
-MEASURED = {"harness": {"energy": {"capture": "measured"}}, "passes": {"energy": {"samples": 3, "minWindowSeconds": 5, "betweenSamples": "finalizers"}, "timing": {"samples": 3, "betweenSamples": "gcAndFinalizers"}}}
+MEASURED = {"harness": {"energy": {"capture": "measured"}}, "passes": {"energy": {"samples": 3, "minWindowSeconds": 5, "betweenSamples": "none"}, "timing": {"samples": 3, "betweenSamples": "gcAndFinalizers"}}}
 
 
 def test_measured_capture_runs_inside_the_window_with_a_preflight_first(tmp_path, monkeypatch):
@@ -326,14 +326,15 @@ def test_every_case_failing_stops_the_run(tmp_path, monkeypatch):
 
 def test_each_pass_is_its_own_session_and_every_metric_comes_from_its_pass(tmp_path, monkeypatch):
     run = {"metrics": ["TIME", "ALLOCATION"], "harness": {"energy": {"capture": "measured"}},
-           "passes": {"timing": {"samples": 300, "betweenSamples": "gcAndFinalizers"}, "energy": {"samples": 3, "minWindowSeconds": 5, "betweenSamples": "finalizers"}, "allocation": {"samples": 100, "betweenSamples": "gcAndFinalizers"}}}
+           "passes": {"timing": {"samples": 300, "betweenSamples": "gcAndFinalizers"}, "energy": {"samples": 3, "minWindowSeconds": 5, "betweenSamples": "none"}, "allocation": {"samples": 100, "betweenSamples": "gcAndFinalizers"}}}
     phone, files, _problems, results = measured(tmp_path, monkeypatch, run)
     named = [args[args.index("cryptobench.pass") + 1] + ":" + args[args.index("cryptobench.samples") + 1] for args in phone.arguments]
     # the fake phone's 3 samples are a 0.3 s window, short of 5 s: each energy case is launched once more with 3 x 1.5 x 5 / 0.3 samples
     assert named == ["timing:300", "timing:300", "energy:3", "energy:75", "energy:3", "energy:75", "allocation:100", "allocation:100"]
     assert steps(phone).count("window open") == 1 and steps(phone).index("window open") > steps(phone).index("instrument CryptoBenchmark b")
-    # the energy pass converts again after the end idle reading, which follows the last pass; every pass waits for finalizers, so none is --uncleaned
-    assert [c.split("--metrics=")[1].split(" --thermal")[0] for c in phone.converted] == ["TIME", "TIME", "TIME,ALLOCATION", "TIME"]
+    # the energy pass converts again after the end idle reading, which follows the last pass
+    assert [c.split("--metrics=")[1].split(" --thermal")[0] for c in phone.converted] == ["TIME", "TIME --uncleaned", "TIME,ALLOCATION",
+                                                                                         "TIME --uncleaned"]
     merged = json.loads((results / "benchmark/benchmark.json").read_text())["cases"][0]["metrics"]
     assert merged == {"timeNs": {"runs": [1.0]}, "energyJ": {"runs": [2.0]}, "allocationCount": {"runs": [3.0]}}
     assert len(files["clocks"]) == 3 and files["clocks"][0] == results / "benchmark/timing/clocks.yaml"
@@ -352,15 +353,15 @@ KEEP_PERFETTO = "-e androidx.benchmark.killExistingPerfettoRecordings false"
 
 
 def test_each_pass_names_what_runs_between_its_samples_and_only_none_converts_uncleaned(tmp_path, monkeypatch):
-    """Characterization against 5e12ee93: each pass launch gains `-e cryptobench.betweenSamples <value>` after its samples, and the energy
-    pass loses --uncleaned; the warm-up and the single pass launch and convert as before."""
+    """Each pass launch names its betweenSamples after its samples; only energy's none converts --uncleaned; the warm-up and the single
+    pass launch and convert without it."""
     run = {"metrics": ["TIME", "ALLOCATION"], "harness": {"energy": {"capture": "measured"}}, "warmup": {"iterations": 10, "jobs": [], "cases": 1},
            "passes": {"timing": {"samples": 300, "betweenSamples": "gcAndFinalizers"},
-                      "energy": {"samples": 3, "minWindowSeconds": 5, "betweenSamples": "finalizers"},
+                      "energy": {"samples": 3, "minWindowSeconds": 5, "betweenSamples": "none"},
                       "allocation": {"samples": 100, "betweenSamples": "gcAndFinalizers"}}}
     phone, *_ = measured(tmp_path, monkeypatch, run)
     timing, allocation = "-e cryptobench.betweenSamples gcAndFinalizers", "-e cryptobench.betweenSamples gcAndFinalizers"
-    energy = f"{PROFILING} {KEEP_PERFETTO} -e cryptobench.pass energy -e cryptobench.samples %d -e cryptobench.betweenSamples finalizers -e case %s"
+    energy = f"{PROFILING} {KEEP_PERFETTO} -e cryptobench.pass energy -e cryptobench.samples %d -e cryptobench.betweenSamples none -e case %s"
     assert launches(phone) == [
         f"{PROFILING} -e case a -e cryptobench.pass warmup -e cryptobench.samples 10",
         f"{PROFILING} -e cryptobench.pass timing -e cryptobench.samples 300 {timing} -e case a",
@@ -369,7 +370,7 @@ def test_each_pass_names_what_runs_between_its_samples_and_only_none_converts_un
         f"{PROFILING} -e cryptobench.pass allocation -e cryptobench.samples 100 {allocation} -e case a",
         f"{PROFILING} -e cryptobench.pass allocation -e cryptobench.samples 100 {allocation} -e case b",
     ]
-    assert flags(phone) == ["--metrics=TIME", "--metrics=TIME", "--metrics=TIME,ALLOCATION", "--metrics=TIME"]
+    assert flags(phone) == ["--metrics=TIME", "--metrics=TIME --uncleaned", "--metrics=TIME,ALLOCATION", "--metrics=TIME --uncleaned"]
     single, *_ = measured(tmp_path / "single", monkeypatch, {})
     assert launches(single) == [f"{PROFILING} -e case a", f"{PROFILING} -e case b"] and flags(single) == [""]
 
@@ -410,7 +411,7 @@ class UnevenPhone(Phone):
 
 
 def test_every_energy_process_holds_the_count_the_first_sized_so_the_runs_merge_as_equals(tmp_path, monkeypatch):
-    run = {"harness": {"energy": {"capture": "measured"}}, "passes": {"energy": {"samples": 3, "minWindowSeconds": 5, "betweenSamples": "finalizers"}}, "processRepetitions": 2}
+    run = {"harness": {"energy": {"capture": "measured"}}, "passes": {"energy": {"samples": 3, "minWindowSeconds": 5, "betweenSamples": "none"}}, "processRepetitions": 2}
     phone = UnevenPhone(tmp_path, (1e7, 2e8))
     _phone, _files, problems, results = measured(tmp_path, monkeypatch, run, phone=phone)
     asked = [int(a[a.index("cryptobench.samples") + 1]) for a in phone.arguments]
