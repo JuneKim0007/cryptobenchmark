@@ -62,3 +62,22 @@ def test_the_config_digest_alone_is_the_one_in_digests_and_none_for_an_absent_fi
     assert run_inputs.config_digest(tmp_path / "global.yaml") is None
     first = digests(tmp_path)
     assert run_inputs.config_digest(tmp_path / "global.yaml") == first["config"]
+
+
+def test_pass_order_is_digested_in_its_order_and_a_pass_it_leaves_out_is_not(tmp_path):
+    run = "run: {{passes: {{timing: {{samples: 1}}, energy: {{samples: {energy}}}}}{order}}}\n"
+    flat = BASE.replace("run: {seed: 1, phases: [WARM]}\n", "")
+    first = digests(tmp_path, flat + run.format(energy=2, order=", passOrder: [timing, energy]"))["config"]
+    assert digests(tmp_path, flat + run.format(energy=2, order=", passOrder: [energy, timing]"))["config"] != first
+    only = digests(tmp_path, flat + run.format(energy=2, order=", passOrder: [timing]"))["config"]
+    assert digests(tmp_path, flat + run.format(energy=9, order=", passOrder: [timing]"))["config"] == only
+    assert digests(tmp_path, flat + run.format(energy=9, order=""))["config"] != digests(tmp_path, flat + run.format(energy=2, order=""))["config"]
+
+
+def test_identity_names_run_passes_when_the_same_passes_change_order():
+    from cryptobench.shared.results import identity
+    a, b = {"samples": 1}, {"samples": 2}
+    before = {"run": {"seed": 1, "passes": {"timing": a, "energy": b}}}
+    assert identity.changed(before, {"run": {"seed": 1, "passes": {"energy": b, "timing": a}}}) == ["run.passes"]
+    assert identity.changed(before, {"run": {"seed": 1, "passes": {"timing": a, "energy": b}}}) == []
+    assert identity.changed(before, {"run": {"seed": 1, "passes": {"timing": a, "energy": a}}}) == ["run.passes.energy.samples"]

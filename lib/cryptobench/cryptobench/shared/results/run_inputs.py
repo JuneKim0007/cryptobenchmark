@@ -6,6 +6,8 @@ from cryptobench.shared.settings import authored
 from cryptobench.shared.errors.failures import CommandError
 from cryptobench.shared.document.document import read_yaml
 
+PASSES, PASS_ORDER = "passes", "passOrder"
+
 
 def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, default=str).encode()).hexdigest()
@@ -28,6 +30,10 @@ def _config(given):
     document = copy.deepcopy(given.document)
     document.pop("analysis", None)
     (document.get("providers") or {}).pop("bundled", None)
+    run = document.get("run")
+    # a list, so its order is digested; a pass it leaves out measures nothing; :config refused a bad list before any digest
+    if isinstance(run, dict) and PASS_ORDER in run:
+        run[PASSES] = {name: entry for name, entry in (run.get(PASSES) or {}).items() if name in (run[PASS_ORDER] or [])}
     path = given.test_set
     if path and not path.is_file():
         raise CommandError(f"missing_file: {path} (selection.testSet)")

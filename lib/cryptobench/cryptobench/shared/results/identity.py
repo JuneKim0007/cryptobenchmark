@@ -12,6 +12,8 @@ SCHEMA = 3
 # a new probe restamps runId and generatedFrom; analysis only shows results
 UNSTAMPED = ("runId", "generatedFrom", "analysis")
 DETAILED = ("run", "code", "device")
+# mappings whose key order is data: the passes run in the order written
+ORDERED = ("run.passes",)
 ORIGIN = "from"
 
 
@@ -58,14 +60,30 @@ def device(capture):
 
 
 def changed(before, after, prefix=""):
-    """The fields that differ, a run or device key by its dotted name, nested ones too."""
+    """The fields that differ, a run or device key by its dotted name, nested ones too; an ORDERED mapping whose shared keys moved is its name."""
     names = []
     for field in sorted(set(before) | set(after)):
         old, new = before.get(field), after.get(field)
-        if old == new:
+        if prefix + field in ORDERED and _moved(old, new):
+            names.append(prefix + field)
+            continue
+        if old == new and not any(_moved(_at(old, name, prefix + field), _at(new, name, prefix + field)) for name in ORDERED):
             continue
         if (prefix or field in DETAILED) and isinstance(old, dict) and isinstance(new, dict):
             names += changed(old, new, f"{prefix}{field}.")
         else:
             names.append(prefix + field)
     return names
+
+
+def _moved(old, new):
+    return isinstance(old, dict) and isinstance(new, dict) and [key for key in old if key in new] != [key for key in new if key in old]
+
+
+def _at(value, name, path):
+    """The value at the ORDERED name below path, None when name is not below it."""
+    if not name.startswith(f"{path}."):
+        return None
+    for key in name[len(path) + 1:].split("."):
+        value = value.get(key) if isinstance(value, dict) else None
+    return value

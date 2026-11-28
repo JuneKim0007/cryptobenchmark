@@ -312,6 +312,17 @@ def test_passes_resume_each_pass_from_its_own_first_unfinished_block(tmp_path, m
     assert sorted(p.name for p in benchmark.glob("process-*")) == ["process-1", "process-2", "process-3"]
 
 
+def test_the_same_passes_in_another_order_start_fresh(tmp_path, monkeypatch, capsys):
+    timing, allocation = ({"samples": 3, "betweenSamples": "gcAndFinalizers"},) * 2
+    run = {"processRepetitions": 3, "resumeBlockRuns": 1, "metrics": ["TIME", "ALLOCATION"], "passes": {"timing": timing, "allocation": allocation}}
+    rerun = Rerun(tmp_path, monkeypatch)
+    stopped(rerun, run, launch=2 * 3 + 2 * 1 + 1)
+    capsys.readouterr()
+    rerun({**run, "passes": {"allocation": allocation, "timing": timing}})
+    assert lines(capsys, "notice: identity_changed") == ["notice: identity_changed: run.passes; starting fresh"]
+    assert not lines(capsys, "notice: resumed:")
+
+
 def test_a_kept_run_brings_its_problem_lines_so_the_manifest_equals_an_uninterrupted_one(tmp_path, monkeypatch):
     (tmp_path / "resumed").mkdir()
     (tmp_path / "whole").mkdir()
