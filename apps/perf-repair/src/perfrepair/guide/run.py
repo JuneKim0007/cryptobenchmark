@@ -20,7 +20,7 @@ from .state import Guide
 
 @dataclass(frozen=True)
 class Stopped:
-    """halts: the provider failed, so every later app would fail the same way."""
+    """halts: the provider failed or the spend cap is reached, so every later app would fail the same way."""
     step: str
     code: str
     detail: str

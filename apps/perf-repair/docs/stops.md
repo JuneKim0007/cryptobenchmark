@@ -101,6 +101,7 @@ Exit: the code's class in `codes.yaml` (`class:`) and its number, which `failure
 | `escapes_root` | `stop` | fixed: the input is unusable | 1 (failed) | remove the link that leaves the app folder |
 | `too_large` | `stop` | fixed: the input is unusable | 1 (failed) | pass a smaller project root |
 | `over_budget` | `stop` | fixed: the input is unusable | 78 (config) | raise the budget the message names in perfrepair.yaml, or find why the item's message grew |
+| `spend_cap_reached` | `stop` | fixed: every later model call would pass the cap too | 78 (config) | raise <role>.spendCap in perfrepair.yaml, or rerun the guide, which resumes where the cap stopped it |
 | `bundled_catalog_yaml` | `stop` | fixed: the input is unusable | 1 (failed) | fix the catalog file the message names |
 | `interchange_component` | `stop` | fixed: the input is unusable | 1 (failed) | fix the catalog file the message names |
 | `interchange_key` | `stop` | fixed: the input is unusable | 1 (failed) | fix the catalog file the message names |

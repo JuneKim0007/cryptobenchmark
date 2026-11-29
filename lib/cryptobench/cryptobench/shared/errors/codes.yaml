@@ -590,6 +590,14 @@ codes:
       settable: []
       next: "raise the budget the message names in perfrepair.yaml, or find why the item's message grew"
       why: "the input is unusable"
+  spend_cap_reached:
+    kind: error
+    class: config
+    default: stop
+    stops:
+      settable: []
+      next: "raise <role>.spendCap in perfrepair.yaml, or rerun the guide, which resumes where the cap stopped it"
+      why: "every later model call would pass the cap too"
   bundled_catalog_yaml:
     kind: error
     default: stop

@@ -4,7 +4,7 @@ from dataclasses import dataclass, replace
 
 import pytest
 import yaml
-from helpers import LIBRARY, logged
+from helpers import LIBRARY, captured_events, logged
 
 from perfrepair.ai.attempt.escalate import next_tier
 from perfrepair.ai.job import Job
@@ -15,7 +15,8 @@ from perfrepair.ai.review.job import ReviewJob
 from cryptobench.shared.errors.failures import AgentFailed
 from perfrepair.ai.runtime.agent import ScriptedConversations
 from perfrepair.ai.runtime.engine.ask import Limits
-from perfrepair.ai.runtime.engine.budget import Budget, OverBudget
+from perfrepair.ai.runtime.engine.budget import Budget, SpendCapReached
+from cryptobench.shared.log.event import END
 from perfrepair.ai.runtime.engine.outbox import active_outbox
 from perfrepair.ai.runtime.gateway.claude import GATEWAY as CLAUDE, MODELS as CLAUDE_MODELS
 from perfrepair.ai.runtime.gateway.spawn import Spawned
@@ -289,7 +290,7 @@ def test_another_model_keeps_the_outbox_and_asks_no_decided_item_again(tmp_path)
 def test_a_spend_cap_stops_the_job_after_logging_the_attempt(tmp_path):
     budget = Budget("apps.replace.budget", 100000, spend=5)
     j = job_of(Pick, tmp_path, budget=budget, things=("a", "b"), usage={"input": 4, "output": 4})
-    with pytest.raises(OverBudget, match="spendCap is 5"):
+    with pytest.raises(SpendCapReached, match="^spend_cap_reached: .*spendCap is 5"):
         j.run()
     assert len(logged(tmp_path, "pick")) == 1
 
@@ -306,10 +307,30 @@ def test_one_command_shares_one_spend_count_across_the_job_its_reviewer_and_cach
     j = Pick(s, LIBRARY, AttemptLog(tmp_path, "pick", Where("test", "pick"), echo=lambda _: None), registry,
              store=tmp_path / "pick", reviewer=reviewer)
     # the reviewer's 80 cached and uncached tokens, then the job's 80 on the same count, pass 150
-    with pytest.raises(OverBudget, match=r"used 160 tokens \(\$0.5000"):
+    with pytest.raises(SpendCapReached, match=r"used 160 tokens \(\$0.5000"):
         j.run()
     assert budget.used == 160 and len(logged(tmp_path, "review")) == len(logged(tmp_path, "pick")) == 1
     assert active_outbox(tmp_path / "pick").records() == []
+
+
+def test_a_cap_already_passed_stops_before_any_model_call_and_halts_like_a_provider_failure(tmp_path):
+    asked = []
+    budget = Budget("apps.replace.budget", 100000, spend=5, used=6)
+    with pytest.raises(SpendCapReached) as stopped:
+        job(tmp_path, lambda *a: asked.append(a) or submit("red"), budget=budget).run()
+    assert asked == [] and logged(tmp_path, "pick") == [] and isinstance(stopped.value, AgentFailed)
+
+
+@pytest.mark.parametrize("raised, outcome", [(AgentFailed("claude_cli_failed", "usage limit"), "failed"), (KeyboardInterrupt(), "interrupted")])
+def test_the_job_s_end_names_its_outcome(tmp_path, raised, outcome):
+    def broken(*_):
+        raise raised
+    with captured_events() as events, pytest.raises(type(raised)):
+        job(tmp_path, broken).run()
+    assert [e.outcome for e in events if e.event == END] == [outcome]
+    with captured_events() as events:
+        job(tmp_path / "ok", lambda *_: submit("red")).run()
+    assert [e.outcome for e in events if e.event == END] == ["ok"]
 
 
 def test_a_failure_past_the_cap_raises_the_failure_not_the_cap(tmp_path):

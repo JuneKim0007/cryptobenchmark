@@ -67,7 +67,7 @@
 
 - A role section takes the keys `gateway`, `model`, `effort`, `webSearch`, `budget`, `spendCap`. Its `gateway` is an error when bad; the others warn.
 - `webSearch` (`true`, `false`, default `false`): the tier may search the web; also a key of the gateway's block.
-- `spendCap`: the real tokens one command may use, its jobs, reviewer and every tier together, cache reads and writes included; unset is no cap.
+- `spendCap`: the real tokens one command may use, its jobs, reviewer and every tier together, cache reads and writes included; unset is no cap; past it the command stops with `spend_cap_reached` and runs no later app.
 - `budget` is read from the file only, a positive integer: tokens by chars/4 of the system prompt plus one task message. The engine checks it before each item's first call: [decisions.md](decisions.md).
 - `auth` and `binary` belong to the gateway's block; in a role section they are unknown keys, warned about and never read.
 - The `dry-run` gateway has no keys and ignores `--auth`, `--model`, `--effort`; each role answers with its own stand-in.

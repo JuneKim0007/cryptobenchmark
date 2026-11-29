@@ -149,7 +149,7 @@ class Job:
         emit(w.stage, w.step, START, kind="model", app=w.app,
              data={"job": self.name, "pending": len(pending) if limit is None else min(len(pending), limit),
                    "committed": len(records), "tier": str(self.spawned.tier)})
-        asked = 0
+        asked, outcome = 0, "ok"
         try:
             for item in pending[:limit]:
                 settled = self._item(item)
@@ -162,8 +162,11 @@ class Job:
                 records.append(record)
                 self.apply(item, record)
                 asked += 1
+        except BaseException as e:
+            outcome = FAILED if isinstance(e, Exception) else INTERRUPTED
+            raise
         finally:
-            emit(w.stage, w.step, END, kind="model", app=w.app, outcome="ok", durationMs=elapsed_ms(started),
+            emit(w.stage, w.step, END, kind="model", app=w.app, outcome=outcome, durationMs=elapsed_ms(started),
                  data={"job": self.name, "asked": asked, "left": len(pending) - asked})
         self.finish()
         return asked
@@ -177,6 +180,8 @@ class Job:
         tier, repass, attempt, steps = self.spawned.tier, Repass([]), 0, 0
         while True:
             attempt += 1
+            if self.spawned.budget is not None:
+                self.spawned.budget.check()
             ctx, verdict, reason, decider, turns = Context(self.name, self.key(item)), None, None, None, []
             started = time.monotonic()
             try:
