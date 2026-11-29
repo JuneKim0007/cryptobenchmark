@@ -75,6 +75,7 @@ def every_tier():
     process_log.progress("measure", "one process per case")
     process_log.progress("gate", "a poll", CRYPTO_DEBUG)
     process_log.data(RESULTS, "/r")
+    process_log.adopt("warning: reuse_refused: key differs\nreused: probe.yaml\n")
 
 
 def files(folder):
@@ -95,11 +96,12 @@ def flagged(*argv):
     (("-q",), ["error: refused_plan: the failure", "results:   /r"]),
     (("--log-level", "warn"), ["error: refused_plan: the failure", "warning: output_kept: f: permission denied", "results:   /r"]),
     ((), ["error: refused_plan: the failure", "warning: output_kept: f: permission denied", "notice: short_window: a: 1 s",
-          "notice: run_superseded: x moved", "an uncoded line", "measure:   one process per case", "results:   /r"]),
+          "notice: run_superseded: x moved", "an uncoded line", "measure:   one process per case", "results:   /r",
+          "notice: reuse_refused: key differs", "reused: probe.yaml"]),
     (("-v",), ["error: refused_plan: the failure", "warning: output_kept: f: permission denied", "notice: short_window: a: 1 s",
                "notice: run_superseded: x moved",
                "debug: worker_started: pipeline.py", "an uncoded line", "debug: an uncoded debug line", "measure:   one process per case",
-               "debug: gate:      a poll", "results:   /r"]),
+               "debug: gate:      a poll", "results:   /r", "notice: reuse_refused: key differs", "reused: probe.yaml"]),
 ])
 def test_the_flag_moves_the_terminal_and_never_the_files_or_the_problems(tmp_path, capsys, argv, shown):
     flagged(*argv)
@@ -112,9 +114,10 @@ def test_the_flag_moves_the_terminal_and_never_the_files_or_the_problems(tmp_pat
     text, events = files(tmp_path)
     assert text == ["[error] refused_plan: the failure", "[warn] output_kept: f: permission denied", "[notice] short_window: a: 1 s",
                     "[notice] run_superseded: x moved",
-                    "[debug] worker_started: pipeline.py", "[info] an uncoded line", "[debug] an uncoded debug line", "[info] results:   /r"]
+                    "[debug] worker_started: pipeline.py", "[info] an uncoded line", "[debug] an uncoded debug line", "[info] results:   /r",
+                    "[notice] reuse_refused: key differs", "[info] reused: probe.yaml"]
     assert [e["data"]["code"] for e in events] == ["refused_plan", "output_kept", "short_window", "run_superseded", "worker_started", None, None,
-                                                   "results"]
+                                                   "results", "reuse_refused", "reused"]
     assert problems == ["refused_plan: the failure", "output_kept: f: permission denied", "short_window: a: 1 s"]
 
 
