@@ -8,7 +8,7 @@ import sys
 from .emit import EVENT_ATTR, LINE_ATTR, LOGGER, SHOWN_ATTR
 from .levels import CRYPTO_DEBUG, CRYPTO_ERROR, CRYPTO_INFO
 from .stdout import level_in, tty_line
-from .tiers import CORE, TIER_ATTR, VERY_IMPORTANT
+from .tiers import LAST_COPY, TIER_ATTR
 
 
 def _write(stream, text: str) -> None:
@@ -36,7 +36,7 @@ class Tty(logging.Handler):
 
     def last_copy(self, record: logging.LogRecord) -> None:
         """Once the log files failed, a core or very_important line the threshold hid goes to stderr: the terminal is its only copy."""
-        if getattr(record, LINE_ATTR, False) and getattr(record, TIER_ATTR, None) in (CORE, VERY_IMPORTANT) \
+        if getattr(record, LINE_ATTR, False) and getattr(record, TIER_ATTR, None) in LAST_COPY \
                 and not getattr(record, SHOWN_ATTR, False):
             setattr(record, SHOWN_ATTR, True)
             try:

@@ -8,6 +8,8 @@ from .levels import CRYPTO_ERROR, CRYPTO_INFO
 CORE, VERY_IMPORTANT, IMPORTANT, SLIGHTLY_DECORATIVE, DECORATIVE = (
     "core", "very_important", "important", "slightly_decorative", "decorative")
 STORED = frozenset({CORE, VERY_IMPORTANT, IMPORTANT})
+# what the terminal still shows once the log files failed
+LAST_COPY = frozenset({CORE, VERY_IMPORTANT})
 KIND_TIERS = {"error": VERY_IMPORTANT, "warning": VERY_IMPORTANT, "notice": IMPORTANT, "outcome": IMPORTANT, "debug": IMPORTANT}
 # a notice or outcome that says a number is excluded, degraded or untrustworthy
 VERY_IMPORTANT_CODES = frozenset({

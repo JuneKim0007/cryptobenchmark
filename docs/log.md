@@ -49,7 +49,8 @@ flowchart LR
 | `decorative` | `progress()` at debug | level against the threshold | no | no |
 
 - A code's tier is its kind's, or `very_important` for a name in `VERY_IMPORTANT_CODES` (`lib/cryptobench/cryptobench/shared/log/tiers.py`); codes.yaml holds no tier.
-- No flag removes a stored record from a file or from problems; the tier never changes what the terminal shows.
+- No flag removes a stored record from a file or from problems; the terminal follows the level alone, except a data line (always shown) and, once the log files failed, a core or very_important line (`LAST_COPY`).
+- A finding without an action (a rejected edit's) prints on the terminal and goes to events.jsonl, not to crypto.log.
 - A structured event without a line stays off the terminal; a `terminate()` warning or skip is its line at warn (`warning: <subject>: <code>: <detail>; next: <next step>`) and its `[warn]` line in crypto.log, a stop the Halt's error line alone.
 
 ## Targets
