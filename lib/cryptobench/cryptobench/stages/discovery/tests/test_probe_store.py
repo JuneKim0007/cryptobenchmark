@@ -1,6 +1,7 @@
 """--discovery verify on a fake device: the first build probes and stores its capture+trial, the same build reuses them unchanged with the
 device's older pair removed, and any change or unreadable key part probes again, saying why."""
 import itertools
+import logging
 import os
 import types
 
@@ -8,6 +9,8 @@ import pytest
 import yaml
 
 from cryptobench.stages.discovery import build_versions, discover, probe_store
+from cryptobench.shared.log.emit import LOGGER
+from cryptobench.shared.log.tiers import IMPORTANT, TIER_ATTR
 from fake_phone import RUNTIME
 
 APEX = '<apex-info moduleName="com.android.conscrypt" versionCode="2" isActive="true"/><apex-info moduleName="com.android.art" versionCode="1" isActive="true"/>'
@@ -95,12 +98,15 @@ def test_the_first_build_probes_and_stores_then_the_same_build_reuses_the_pair_u
     assert (tmp_path / "results/discovery/probe_20260101T000000Z.yaml").read_bytes() == (entries[0] / "probe_20260101T000000Z.yaml").read_bytes()
 
 
-def test_a_changed_apex_probes_again_and_says_which_part_differs(run, capsys):
+def test_a_changed_apex_probes_again_and_says_which_part_differs(run, capsys, caplog):
     run(Device())
     changed = Device(apex=APEX.replace('versionCode="2"', 'versionCode="3"'))
-    run(changed)
+    with caplog.at_level(logging.DEBUG, logger=LOGGER.name):
+        run(changed)
     assert changed.log == ["install", "probe 20260101T000000Z"]
     assert "of this fingerprint differs in device.apex.com.android.conscrypt\n" in capsys.readouterr().out
+    # why the full probe ran is kept in the log files
+    assert any("differs in device.apex" in r.getMessage() and getattr(r, TIER_ATTR) == IMPORTANT for r in caplog.records)
 
 
 def test_the_reason_names_the_nested_fields_that_differ_from_the_newest_entry_of_the_same_fingerprint(run, tmp_path, capsys):

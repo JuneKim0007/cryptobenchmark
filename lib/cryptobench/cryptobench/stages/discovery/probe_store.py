@@ -12,9 +12,12 @@ from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared.errors.line import one_line
 from cryptobench.shared.results import identity
 from cryptobench.stages.discovery import capture_files
-from cryptobench.shared.log.crypto_log import process_log
+from cryptobench.shared.log.crypto_log import INFO_LINE, process_log
+from cryptobench.shared.log.stdout import label
 
 KEY = "key.yaml"
+# why a full probe ran is recorded nowhere else, so these lines are kept
+VERIFY = f"{label('discovery')}verify: "
 
 
 def trio(capture):
@@ -106,23 +109,23 @@ def verified(device, discovery, shipped, store, build):
     """(the reused capture copied into discovery, or None when the probe must run; the key, or None when it is incomplete)."""
     value, missing = key(device, shipped, build)
     if missing:
-        process_log.progress("discovery", f"verify: full probe: the key is incomplete: {missing}")
+        INFO_LINE(f"{VERIFY}full probe: the key is incomplete: {missing}")
         return None, None
     entry = store / named(value)
     capture, damaged = stored(entry, value)
     if damaged:
-        process_log.progress("discovery", f"verify: full probe: stored entry {entry.name} is damaged: {damaged}")
+        INFO_LINE(f"{VERIFY}full probe: stored entry {entry.name} is damaged: {damaged}")
         return None, value
     if capture is None:
-        process_log.progress("discovery", f"verify: full probe: no stored capture for key {entry.name}; {differences(store, value)}")
+        INFO_LINE(f"{VERIFY}full probe: no stored capture for key {entry.name}; {differences(store, value)}")
         return None, value
     if not has_plan_directory(device):
-        process_log.progress("discovery", f"verify: full probe: key {entry.name} matches, but the device has no plan directory; only the probe makes the app create it")
+        INFO_LINE(f"{VERIFY}full probe: key {entry.name} matches, but the device has no plan directory; only the probe makes the app create it")
         return None, value
     for source in trio(capture):
         shutil.copy2(source, discovery / source.name)
     forget_captures(device)
-    process_log.progress("discovery", f"verify: reused {capture}: key {entry.name} matches (device build and apex versions, installed APKs, providers.bundled); probe skipped")
+    INFO_LINE(f"{VERIFY}reused {capture}: key {entry.name} matches (device build and apex versions, installed APKs, providers.bundled); probe skipped")
     return discovery / capture.name, value
 
 
@@ -141,6 +144,6 @@ def keep(store, value, capture):
         (staging / KEY).write_text(dump_yaml({"key": value, "files": {p.name: digest(p) for p in trio(staging / capture.name)}}))
         shutil.rmtree(entry, ignore_errors=True)
         staging.rename(entry)
-        process_log.progress("discovery", f"verify: stored {entry / capture.name} under key {entry.name}")
+        INFO_LINE(f"{VERIFY}stored {entry / capture.name} under key {entry.name}")
     except OSError as error:
         process_log.coded(f"probe_store_failed: {entry}: {type(error).__name__}: {one_line(error)}")
