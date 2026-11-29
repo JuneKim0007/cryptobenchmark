@@ -7,7 +7,7 @@ from pathlib import Path
 
 from cryptobench.shared.paths import RunTree
 from ..log.watch import watch
-from ..failure import error_line
+from cryptobench.shared.stop.exit_line import exit_line
 from cryptobench.shared.log.flags import LogParser
 
 
@@ -23,8 +23,7 @@ def main(argv: list[str] | None = None) -> int:
         print(file=sys.stdout)
         return 130
     except ValueError as e:
-        error_line(e)
-        return 1
+        return exit_line(e)
 
 
 if __name__ == "__main__":

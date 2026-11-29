@@ -1,10 +1,12 @@
-"""SIGTERM and SIGHUP stop a run as Ctrl-C does: the case on the device is force-stopped, then the hooks are abandoned."""
+"""SIGTERM and SIGHUP stop a run as Ctrl-C does: the case on the device is force-stopped, then the hooks are abandoned; the Interrupted
+names its signal."""
 import signal
 
 import pytest
 
 import pipeline
-from cryptobench.shared.stop.child import STOP_SIGNALS, stop_like_ctrl_c
+from cryptobench.shared.stop import child
+from cryptobench.shared.stop.child import STOP_SIGNALS, Interrupted, stop_like_ctrl_c
 from cryptobench.stages.measurement.session import measure as measure_session
 from fake_phone import listed, UNGATED, Phone
 from cryptobench.stages.measurement.validation.expectation import Expectation
@@ -31,9 +33,9 @@ def test_a_stop_signal_during_a_case_force_stops_the_device_like_ctrl_c(tmp_path
             signal.raise_signal(getattr(signal, name))
         return measured(test_class, *arguments, step=step)
     monkeypatch.setattr(phone, "instrument", signalled)
-    with pytest.raises(KeyboardInterrupt):
+    with pytest.raises(Interrupted) as stopped:
         measure_session.run_session(phone, measure_session.Plan("CryptoBenchmark", (), listed, **UNGATED, unit=tmp_path, expectation=Expectation(None, None)), 1, [], lambda _repetition: tmp_path / "benchmark", [])
-    assert phone.log[-1] == "force-stop"
+    assert phone.log[-1] == "force-stop" and stopped.value.signum == getattr(signal, name)
     assert (tmp_path / "benchmark/cases/a.json").is_file()
 
 
@@ -46,4 +48,4 @@ def test_main_maps_the_stop_signals_before_reading_its_options(monkeypatch, rest
     monkeypatch.setattr(pipeline, "parse_options", options)
     with pytest.raises(SystemExit):
         pipeline.main()
-    assert STOP_SIGNALS and all(signal.getsignal(stop) is signal.default_int_handler for stop in STOP_SIGNALS)
+    assert STOP_SIGNALS and all(signal.getsignal(stop) is child.interrupt for stop in STOP_SIGNALS)

@@ -32,10 +32,10 @@ def test_a_pattern_that_matches_nothing_is_one_coded_error(tmp_path):
         code_digest.digest(tmp_path, (*patterns, "moved/*.py"))
 
 
-def test_the_run_reports_it_as_its_own_line():
-    import pipeline
-    error = code_digest.CodeDigestError("missing_file: moved/*.py matches nothing")
-    assert pipeline.failure_line(error) == "missing_file: moved/*.py matches nothing"
+def test_the_run_reports_it_as_its_own_line(capsys):
+    from cryptobench.shared.stop.exit_line import exit_line
+    assert exit_line(code_digest.CodeDigestError("missing_file: moved/*.py matches nothing")) == 66
+    assert capsys.readouterr().err == "error: missing_file: moved/*.py matches nothing\n"
 
 
 def test_the_digest_of_a_fixed_tree_is_this_value(tmp_path):

@@ -1,0 +1,60 @@
+"""exit_line(): the one failure line a command ends with, and its exit: a coded error its code's class, a failed child subprocess_failed,
+an interrupt `interrupted` with its signal, anything else a bug with its traceback in the record."""
+from __future__ import annotations
+
+import signal
+import subprocess
+import traceback
+
+from cryptobench.shared.errors.coded import Coded, code_in, code_of
+from cryptobench.shared.errors.glossary import codes, exit_of
+from cryptobench.shared.errors.line import one_line
+from cryptobench.shared.log.attach import bug_log
+from cryptobench.shared.log.crypto_log import coded_parts, process_log
+from cryptobench.shared.log.event import BUG, LOG
+from cryptobench.shared.log.levels import CRYPTO_ERROR
+from cryptobench.shared.log.tty import dump
+
+INTERRUPTED, BUG_CODE, SUBPROCESS_FAILED = "interrupted", "bug", "subprocess_failed"
+
+
+def coded(error: BaseException) -> bool:
+    """An error that declares its code (Coded, a Halt, a `.code` field) or starts with a glossary code is its own line."""
+    return isinstance(error, Coded) or hasattr(error, "code") and not isinstance(error, SystemExit) or code_in(str(error)) in codes()
+
+
+def signal_name(signum: int) -> str:
+    return signal.Signals(signum).name
+
+
+def exit_line(error: BaseException, *, event: str = LOG, trace: bool | None = False) -> int:
+    """Logs the line once at ERROR and returns the exit; trace: a bug's traceback also on stderr, None when no bug.log holds it."""
+    if isinstance(error, KeyboardInterrupt):
+        signum = getattr(error, "signum", signal.SIGINT)
+        process_log.crypto_log(CRYPTO_ERROR, INTERRUPTED, f"stopped by {signal_name(signum)}; next: {codes()[INTERRUPTED]['next']}",
+                               event=event, stage="run", step="error", data={"signal": signal_name(signum)})
+        return exit_of(INTERRUPTED, signum)
+    if isinstance(error, subprocess.CalledProcessError):
+        process_log.crypto_log(CRYPTO_ERROR, SUBPROCESS_FAILED, f"{' '.join(map(str, error.cmd))[:300]} exited {error.returncode}",
+                               event=event, stage="run", step="error")
+        return exit_of(SUBPROCESS_FAILED)
+    if coded(error):
+        code, detail = coded_parts(str(error))
+        own = code_of(error)
+        # a code the failure carries apart from its words is the record's
+        if own and own != code:
+            code, detail = None, str(error)
+        process_log.crypto_log(CRYPTO_ERROR, code, detail, event=event, stage="run", step="error", data={"code": own} if own else None)
+        return getattr(error, "exit", None) or exit_of(own or code)
+    return bug_line(error, trace=trace)
+
+
+def bug_line(error: BaseException, *, trace: bool | None = False) -> int:
+    """An uncoded failure: `bug: <Type>: <message>`, its traceback in the record and in bug.log where the command keeps one."""
+    text = "".join(traceback.format_exception(error))
+    where = bug_log()
+    process_log.crypto_log(CRYPTO_ERROR, BUG_CODE, f"{type(error).__name__}: {one_line(error)}" + (f"; traceback in {where}" if where else ""),
+                           event=BUG, stage="run", step="bug", data={"traceback": text})
+    if trace or trace is None and where is None:
+        dump(text)
+    return exit_of(BUG_CODE)

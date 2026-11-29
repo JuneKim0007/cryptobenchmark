@@ -1,4 +1,4 @@
-"""pipeline.py's refused flag combinations as the command reports them: exit 1 and exactly one error line on stderr."""
+"""pipeline.py's refused flag combinations as the command reports them: the parser's exit 2 and exactly one error line on stderr."""
 import os, pathlib, subprocess, sys
 
 import pytest
@@ -37,9 +37,9 @@ def test_the_refusal_table_has_its_rows_in_this_order():
 
 
 @pytest.mark.parametrize("flags, message", REFUSALS, ids=[" ".join(f) for f, _m in REFUSALS])
-def test_a_refused_combination_exits_1_with_its_one_line(flags, message):
+def test_a_refused_combination_exits_2_with_its_one_line(flags, message):
     done = command(*flags)
-    assert (done.returncode, done.stdout, done.stderr) == (1, "", f"error: {message}\n")
+    assert (done.returncode, done.stdout, done.stderr) == (2, "", f"error: {message}\n")
 
 
 def test_the_first_refusal_that_matches_is_the_one_reported():
@@ -56,7 +56,7 @@ def test_bench_with_device_is_refused_by_argparse_with_exit_2():
 def test_a_stop_under_stacktrace_is_one_error_line_without_a_traceback(tmp_path):
     missing = tmp_path / "absent.yaml"
     done = command("--config", str(missing), "--bench", "--stacktrace")
-    assert (done.returncode, done.stderr) == (1, f"error: missing_file: {missing} (--config)\n")
+    assert (done.returncode, done.stderr) == (66, f"error: missing_file: {missing} (--config)\n")
 
 
 def test_audit_runs_alone_before_any_config_and_writes_only_audit_yaml(tmp_path):

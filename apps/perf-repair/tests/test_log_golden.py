@@ -67,5 +67,5 @@ def snapshot(folder: Path, err: str) -> dict:
 
 def test_a_fake_run_writes_the_golden_events_status_and_stderr(tmp_path, logger, capsys, monkeypatch):
     monkeypatch.setattr(sys, "argv", ["/x/perfrepair/app/__main__.py", "--app", "a"])
-    assert fake_run(tmp_path) == 1
+    assert fake_run(tmp_path) == 66
     assert snapshot(tmp_path, capsys.readouterr().err) == json.loads(GOLDEN.read_text())

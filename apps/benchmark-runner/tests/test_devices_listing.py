@@ -33,7 +33,7 @@ def test_devices_lists_before_any_config(tmp_path):
 
 def test_a_missing_adb_is_one_coded_line(tmp_path):
     done = listed(tmp_path, adb=None)
-    assert done.returncode == 1 and done.stderr.strip().startswith("error: missing_file: ") and done.stderr.strip().endswith("(set ANDROID_HOME)")
+    assert done.returncode == 66 and done.stderr.strip().startswith("error: missing_file: ") and done.stderr.strip().endswith("(set ANDROID_HOME)")
 
 
 def test_a_bad_alias_file_stops_the_listing(tmp_path):

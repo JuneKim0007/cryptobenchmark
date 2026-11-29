@@ -15,4 +15,4 @@ def global_config(argument):
     if found:
         return found
     repository = paths.repo()
-    raise CommandError(f"no global.yaml: pass --config, set CRYPTOBENCH_CONFIG, or keep {repository.default_global.relative_to(repository.root)}")
+    raise CommandError(f"no_global_config: no global.yaml; pass --config, set CRYPTOBENCH_CONFIG, or keep {repository.default_global.relative_to(repository.root)}")

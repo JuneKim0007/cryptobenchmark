@@ -7,7 +7,6 @@ import facade  # noqa: F401  first: it names a missing library and puts the benc
 # isort: split
 import dependencies  # noqa: F401  next: it reports a missing PyYAML, which everything below needs
 from cryptobench.shared import paths
-from cryptobench.shared.device import timeouts
 from facade import tree
 from facade.check import check
 from facade.phases import run_phases, said
@@ -18,6 +17,7 @@ from cryptobench.shared.log.flags import LogParser
 from cryptobench.shared.log.levels import CRYPTO_ERROR, known_level
 from cryptobench.shared.log.tty import answer
 from cryptobench.shared.stop.child import stop_like_ctrl_c
+from cryptobench.shared.stop.exit_line import exit_line
 
 
 def problem_parts(problem):
@@ -65,8 +65,7 @@ def main():
 
 if __name__ == "__main__":
     try:
-        sys.exit(main())
-    except (OSError, timeouts.StepTimeout) as error:
-        code, detail = coded_parts(one_line(error))
-        process_log.derive(process="facade").crypto_log(None, code or "facade_failed", detail)
-        sys.exit(1)
+        code = main()
+    except (Exception, KeyboardInterrupt) as error:
+        code = exit_line(error)
+    sys.exit(code)

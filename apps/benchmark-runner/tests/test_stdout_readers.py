@@ -4,7 +4,7 @@ import collections, io, pathlib, signal, sys, types
 
 import pytest
 
-import failure
+from cryptobench.shared.stop.exit_line import exit_line
 import pipeline
 from cryptobench.pipeline.orchestrator.worker import Outcome, Worker
 from cryptobench.shared.errors.halt import Halt
@@ -29,15 +29,9 @@ def transcript(rerun, monkeypatch, **flags):
     monkeypatch.setattr(sys, "stderr", out)
     code = 0
     try:
-        try:
-            with failure.reported():
-                rerun(**flags)
-        except Exception as error:
-            failure.fail(pipeline.failure_line(error))
-    except SystemExit as stop:
-        code = stop.code
-    except KeyboardInterrupt:
-        code = -signal.SIGTERM
+        rerun(**flags)
+    except (Exception, KeyboardInterrupt) as error:
+        code = exit_line(error)
     monkeypatch.undo()
     return out.getvalue().splitlines(), code
 
@@ -111,12 +105,13 @@ def test_a_run_killed_after_a_survived_energy_step_is_not_blamed_on_it(tmp_path,
     assert "energy_failed" not in failed_line(lines[:-3], -signal.SIGKILL)
 
 
-def test_a_stopped_run_prints_no_error_line_and_its_last_wrote_line_is_the_partial_manifest(tmp_path, monkeypatch):
+def test_a_stopped_run_ends_in_its_interrupted_line_and_its_last_wrote_line_is_the_partial_manifest(tmp_path, monkeypatch):
     rerun = routed(tmp_path, monkeypatch)
     stopped_at(rerun.phone, monkeypatch, "b", KeyboardInterrupt())
     lines, code = transcript(rerun, monkeypatch)
-    assert not [line for line in lines if line.startswith("error")]
-    assert outcome(tmp_path, lines, code, stopped=True) == Outcome("stopped", f"subprocess_failed: pipeline.py exited {code}", str(rerun.device))
+    errors = [line for line in lines if line.startswith("error")]
+    assert code == 130 and len(errors) == 1 and errors[0].startswith("error: interrupted: stopped by SIGINT; next: ")
+    assert outcome(tmp_path, lines, code, stopped=True) == Outcome("stopped", errors[0].removeprefix("error: "), str(rerun.device))
     assert streamed(lines) == rerun.device / "manifest.yaml"
 
 

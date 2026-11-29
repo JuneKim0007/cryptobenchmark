@@ -34,10 +34,29 @@ flowchart LR
 | `progress(name, text, level)` | a progress line a data file already holds | `level` (info) | slightly_decorative (info), decorative (debug) |
 | `echo(level)`, `INFO_LINE`, `DEBUG_LINE` | a step's line printer | `level` | important |
 
-- Error is the failure line alone: `failure.fail`, perf-repair's `error_line` and bug line, a failed check, a Kotlin `error:` line, a `terminate()` stop's Halt.
+- Error is the failure line alone: `exit_line()` (`lib/cryptobench/cryptobench/shared/stop/exit_line.py`) for `pipeline.py`, perf-repair and the facade, the bootstrap `failure.fail`, a failed check, a Kotlin `error:` line, a `terminate()` stop's Halt.
 - `answer(text)` and `dump(text)` (`lib/cryptobench/cryptobench/shared/log/tty.py`) are not records: a command's output on stdout whatever the threshold (a listing, the explain table, the facade tree, the analysis summary when analyze.py runs alone (under pipeline.py it follows the threshold), a perf-repair command's result), and a `--stacktrace` dump on stderr.
 - A plain `logging` record under a command's root reaches the same targets, the tty once; no module logs that way.
 - `--log-level` takes the names above; `warning` is refused with the list.
+
+## Stops
+| class | exit | codes |
+|---|---|---|
+| ok | 0 | `all_cases_skipped` |
+| failed | 1 | every code without a `class:` in `codes.yaml` |
+| usage | 2 | an argument parser's refusal, a refused flag combination, `log_level_invalid` |
+| data | 65 | `unreadable_yaml`, `invalid_json`, `unsupported_schema_version`, `missing_field` |
+| no_input | 66 | `missing_file`, `not_readable` |
+| device | 69 | `no_device` and the other device codes, `missing_dependency` |
+| bug | 70 | `bug`: an uncoded exception |
+| cannot_create | 73 | none yet |
+| busy | 75 | `device_busy`, `timeout` |
+| config | 78 | `unknown_keys`, `wrong_type`, `invalid`, `no_global_config` and the other config refusals |
+| interrupted | 128 + signal | `interrupted`: SIGINT 130, SIGTERM 143, SIGHUP 129 |
+
+- A code's class is its `class:` beside `kind:` in `codes.yaml`; `glossary.exit_of` gives the number.
+- The failure line is `exit_line(error)`: a coded error its own text, a failed child `subprocess_failed: <command> exited <n>`, an interrupt `interrupted: stopped by <signal>; next: <step>`, anything else `bug: <type>: <message>` with the traceback in the record's `data.traceback` (and in `log/bug.log` where perf-repair keeps one; on stderr under `--stacktrace`).
+- A `SystemExit` (an argument parser's, `failure.fail`'s) passes through untouched.
 
 ## Tiers
 | tier | a record of it | terminal | `crypto.log`, `log/events.jsonl`, perf-repair views | problems |

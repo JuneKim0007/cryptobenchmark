@@ -12,11 +12,11 @@ def test_a_named_config_that_is_missing_is_refused_by_where_it_was_named(tmp_pat
     monkeypatch.setenv("CRYPTOBENCH_CONFIG", str(absent))
     with pytest.raises(SystemExit) as stopped, reported():
         global_file.global_config(None)
-    assert stopped.value.code == 1
+    assert stopped.value.code == 66
     assert f"missing_file: {absent} (CRYPTOBENCH_CONFIG)" in capsys.readouterr().err
     with pytest.raises(SystemExit) as stopped, reported():
         global_file.global_config(str(absent))
-    assert stopped.value.code == 1
+    assert stopped.value.code == 66
     assert f"missing_file: {absent} (--config)" in capsys.readouterr().err
 
 
@@ -31,7 +31,7 @@ def test_the_argument_comes_before_the_environment_which_comes_before_the_defaul
     monkeypatch.setattr(global_file.paths, "repo", lambda: global_file.paths.Repo(tmp_path / "repo"))
     with pytest.raises(SystemExit) as stopped, reported():
         global_file.global_config(None)
-    assert stopped.value.code == 1
+    assert stopped.value.code == 78
 
 
 def test_a_named_config_expands_the_home_folder(tmp_path, monkeypatch):

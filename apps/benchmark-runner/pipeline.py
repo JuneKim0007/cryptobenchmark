@@ -1,20 +1,19 @@
 #!/usr/bin/env python3
 """Runs the host pipeline in order and reports one readable failure."""
-import contextlib, json, os, pathlib, subprocess, sys, traceback
+import contextlib, json, os, pathlib, sys
 
 import dependencies  # first: it reports a missing PyYAML, which the imports below need
 from cryptobench.shared.device import aliases, probe
 from cryptobench.shared.device.adb import Device
 from cryptobench.shared.device.identity import device_id
-from failure import fail, reported
-from cryptobench.shared.errors.line import one_line
-from cryptobench.shared.errors.coded import Coded
+from failure import reported
+from cryptobench.shared.errors.failures import UsageError
 from cryptobench.shared.log.attach import LIBRARY_ROOT, attach, command_run
 from cryptobench.shared.log import problems as run_problems
 from cryptobench.shared.log.flags import LogParser
 from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.shared.log.stdout import IDENTITY, WROTE
-from cryptobench.shared.log.tty import answer, dump
+from cryptobench.shared.log.tty import answer
 from cryptobench.pipeline.orchestrator import plan as session_plan
 from cryptobench.pipeline.orchestrator import run as session_run
 from cryptobench.pipeline.stage import Stage, StageContext
@@ -26,6 +25,7 @@ from cryptobench.shared.results.lock import DeviceLock
 from cryptobench.shared.settings import config_check
 from cryptobench.shared.results.manifest import manifest
 from cryptobench.shared.stop.child import stop_like_ctrl_c
+from cryptobench.shared.stop.exit_line import exit_line
 from cryptobench.stages.verification.scope import code_digest
 from cryptobench.stages.analysis import not_measured
 from cryptobench.stages.analysis.scripts import analyse
@@ -45,7 +45,7 @@ def parse_options():
     options = parser().parse_args()
     for refused, message in REFUSED:
         if refused(options):
-            fail(message)
+            raise UsageError(message)
     options.discovery = options.discovery or "overwrite"
     return options
 
@@ -280,27 +280,16 @@ def main():
         return stage(StageContext(options, configuration, device, checked, suite))
 
 
-def failure_line(error):
-    """Every error the run did not survive, as one coded line; --stacktrace adds the traceback."""
-    if isinstance(error, Coded):
-        return str(error)
-    if isinstance(error, subprocess.CalledProcessError):
-        return f"subprocess_failed: {' '.join(map(str, error.cmd))[:300]} exited {error.returncode}"
-    return f"internal_error: {type(error).__name__}: {one_line(error)}"
-
-
 def logged():
-    """main inside one log run, so its failure line still reaches the run's folder before the run ends."""
+    """main inside one log run, so its failure line still reaches the run's folder before the run ends; --stacktrace adds a bug's traceback."""
     attach(LIBRARY_ROOT, ())
     with command_run() as run:
         try:
-            with reported():
-                main()
+            main()
             run.outcome = "ok"
-        except Exception as error:
-            if "--stacktrace" in sys.argv:
-                dump(traceback.format_exc())
-            fail(failure_line(error))
+        except (Exception, KeyboardInterrupt) as error:
+            run.outcome = "interrupted" if isinstance(error, KeyboardInterrupt) else "failed"
+            sys.exit(exit_line(error, trace="--stacktrace" in sys.argv))
 
 
 if __name__ == "__main__":

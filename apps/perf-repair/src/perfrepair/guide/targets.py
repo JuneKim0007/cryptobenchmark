@@ -6,7 +6,7 @@ from pathlib import Path
 
 from ..device.missing_rows import measured_rows, site_rows
 from cryptobench.shared.log.event import END
-from ..failure import record_bug
+from cryptobench.shared.stop.exit_line import bug_line
 from cryptobench.shared.log.emit import emit
 from ..run_dir.run_record import FAILED, STOPPED
 from cryptobench.shared.stop.terminate import halt_of
@@ -80,7 +80,7 @@ def _one(base: Guide, root: Path, device: bool, reuse: bool) -> AppResult:
         return AppResult(g.app_id, STOP, f"interrupted at {g.step or 'app'}", step=g.step, interrupted=True)
     except Exception as e:
         # no step codes this: a bug in this app's handling, logged with its traceback; the others still run
-        record_bug(e)
+        bug_line(e, trace=None)
         stopped = Stopped(g.step or "app", "bug", f"{type(e).__name__}: {e}")
         g.record.app_failed(g.app_id, stopped.step, f"bug: {stopped.detail}")
         return _stopped(g.app_id, stopped)

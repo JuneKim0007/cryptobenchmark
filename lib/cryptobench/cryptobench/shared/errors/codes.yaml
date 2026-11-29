@@ -980,7 +980,6 @@ codes:
   errors_suppressed: {kind: warning}
   exclude_matches_nothing: {kind: notice}
   extension_function: {kind: outcome}
-  facade_failed: {kind: error}
   facts_unknown: {kind: error}
   file_missing: {kind: outcome}
   files_differ: {kind: notice}
@@ -1008,7 +1007,7 @@ codes:
   instance_refused: {kind: outcome}
   instantiation_failed: {kind: outcome}
   instantiation_fails: {kind: outcome}
-  internal_error: {kind: error}
+  interrupted: {kind: error, class: interrupted, next: "rerun the same command; a measuring run resumes from its partial manifest"}
   invalid_alias: {kind: error}
   invalid_artifact: {kind: error}
   invalid_create: {kind: error}
@@ -1087,6 +1086,7 @@ codes:
   no_engine_read_back: {kind: outcome}
   no_estimate: {kind: outcome}
   no_frequencies: {kind: error}
+  no_global_config: {kind: error, class: config}
   no_harness_operation: {kind: outcome}
   no_init: {kind: outcome}
   no_iv: {kind: outcome}

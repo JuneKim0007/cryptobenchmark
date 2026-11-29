@@ -130,4 +130,4 @@ def test_every_command_takes_the_log_flags():
     from cryptobench.shared.log.levels import CRYPTO_ERROR
     from cryptobench.shared.log.tty import TTY
     from perfrepair.log.__main__ import main as log_summary
-    assert log_summary(["-q", "summary", "/no/such/device"]) == 1 and TTY.level == CRYPTO_ERROR
+    assert log_summary(["-q", "summary", "/no/such/device"]) == 66 and TTY.level == CRYPTO_ERROR

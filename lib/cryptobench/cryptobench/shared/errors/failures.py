@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from .coded import Coded, code_in
+from .glossary import EXITS, USAGE
 
 
 class AgentFailed(RuntimeError):
@@ -36,6 +37,11 @@ ALL_CASES_SKIPPED = "all_cases_skipped"
 class AllSkipped(Coded):
     """Every case of a process was a coded preparation skip: the run's outcome, exit 0, never a device failure; its line, starting
     ALL_CASES_SKIPPED, joins the manifest's problems."""
+
+
+class UsageError(Coded):
+    """An argument combination the parser cannot express: its one line, and the parser's exit."""
+    exit = EXITS[USAGE]
 
 
 class CommandError(Coded):

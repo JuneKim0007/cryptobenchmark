@@ -89,11 +89,11 @@ def hidden(monkeypatch):
     return names
 
 
-def test_a_bench_without_matplotlib_is_one_coded_line_and_exit_1(config, hidden, capsys):
+def test_a_bench_without_matplotlib_is_one_coded_line_and_exit_69(config, hidden, capsys):
     hidden.add("matplotlib")
     with pytest.raises(SystemExit) as stopped, reported():
         dependencies.check(options(bench=True), config({}))
-    assert stopped.value.code == 1
+    assert stopped.value.code == 69
     assert "missing_dependency: matplotlib" in capsys.readouterr().err
 
 
@@ -153,7 +153,7 @@ def test_a_missing_module_is_exactly_one_stderr_line_perf_repair_reads(config, h
     hidden.add("matplotlib")
     with pytest.raises(SystemExit) as stopped, reported():
         dependencies.check(options(bench=True), config({}))
-    assert stopped.value.code == 1
+    assert stopped.value.code == 69
     assert capsys.readouterr() == ("", "error: missing_dependency: matplotlib; pip install -r requirements.txt\n")
 
 
@@ -195,7 +195,7 @@ def command(script, *flags, library, root=ROOT):
 @pytest.mark.parametrize("script, flags, unchanged", [
     ("dependencies.py", (), (0, "", "")),
     ("pipeline.py", ("--probe", "--bench"),
-     (1, "", "error: --probe, --identify: no measuring, so neither goes with --bench, --harness or --interop\n")),
+     (2, "", "error: --probe, --identify: no measuring, so neither goes with --bench, --harness or --interop\n")),
 ])
 def test_cryptobench_from_another_place_is_refused_and_this_checkouts_runs_as_before(tmp_path, script, flags, unchanged):
     library = ROOT / "lib/cryptobench"

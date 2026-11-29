@@ -151,7 +151,7 @@ def test_a_report_after_paid_runs_does_not_hide_them(tmp_path, capsys):
 
 
 def test_a_summary_without_events_is_one_error_line(tmp_path, capsys):
-    assert log_main(["summary", str(tmp_path)]) == 1
+    assert log_main(["summary", str(tmp_path)]) == 66
     assert capsys.readouterr().err.startswith("error: missing_file: ")
 
 

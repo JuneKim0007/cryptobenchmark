@@ -112,7 +112,8 @@ def run_id() -> str:
 
 
 def bug_log() -> Path | None:
-    return SINK.path(BUG_LOG)
+    """The bound folder's bug.log, when this command's views keep one."""
+    return SINK.path(BUG_LOG) if any(name == BUG_LOG for name, _ in SINK.views) else None
 
 
 def _command() -> str:
