@@ -27,8 +27,10 @@ def summary(effective):
     INFO_LINE(line(label("effective"), f"{effective_view.entry_count(view['document'])} entries, {len(view['skipped'])} skipped"))
 
 
-def discover_in_place(options, configuration, device, results, shipped):
-    """Writes discovery/ and configuration/ straight into results; shipped is providers.bundled as the parse-only check read it."""
+def discover_in_place(options, configuration, device, results, shipped, located_in=None):
+    """Writes discovery/ and configuration/ straight into results; shipped is providers.bundled as the parse-only check read it; located_in
+    collects the capture once the probe has named it."""
+    located_in = [] if located_in is None else located_in
     discovery, configured = paths.RunTree(results).discovery.root, paths.RunTree(results).configuration.root
     if options.discovery in results_layout.REPLACING and discovery.exists():
         shutil.rmtree(discovery)
@@ -49,14 +51,23 @@ def discover_in_place(options, configuration, device, results, shipped):
             capture, trial = capture_files.added(discovery, before)
             if value:
                 probe_store.keep(store(options), value, capture)
+        located_in.append(capture)
         known = facts.gather(device, discovery, capture, build)
         written = gradle_runner.run(f"{capture} {trial} {configured} {configuration} --facts={known}", options.stacktrace, options.stream, main_class="ConfigureKt")
     else:
         reuse = " --reuse" if options.discovery == "reuse" else ""
         started, before = time.monotonic(), capture_files.stamped(discovery)
-        written = gradle_runner.run(f"{discovery} {configured} {configuration}{reuse}", options.stacktrace, options.stream, main_class="ProbeKt",
-                                    properties=bundled.gradle_properties(shipped))
+        try:
+            written = gradle_runner.run(f"{discovery} {configured} {configuration}{reuse}", options.stacktrace, options.stream, main_class="ProbeKt",
+                                        properties=bundled.gradle_properties(shipped))
+        except BaseException:
+            # ProbeKt probes and configures in one JVM: a refused configure still leaves the capture it added
+            added = capture_files.stamped(discovery) - before
+            if len(added) == 1:
+                located_in.append(discovery / added.pop())
+            raise
         capture, trial = capture_files.printed(written, discovery)
+        located_in.append(capture)
         if reuse:
             capture_files.reprobed(before, capture)
     for path in written:
@@ -101,11 +112,11 @@ def seed_reuse(options, root, stage, suite=None):
         results_layout.merge_folder(existing, paths.RunTree(stage).discovery.root)
 
 
-def discover_staged(options, configuration, device, root, stage, shipped, suite=None):
+def discover_staged(options, configuration, device, root, stage, shipped, suite=None, located_in=None):
     """Everything stays in stage; the caller publishes it."""
     if options.discovery == "reuse":
         seed_reuse(options, root, stage, suite)
-    return discover_in_place(options, configuration, device, stage, shipped)
+    return discover_in_place(options, configuration, device, stage, shipped, located_in)
 
 
 def keep_nothing(_effective, _capture, _target):
@@ -113,10 +124,17 @@ def keep_nothing(_effective, _capture, _target):
 
 
 def discover_published(options, configuration, device, root, shipped, kept=keep_nothing, suite=None):
-    """A failed probe or configure leaves nothing; from here on the folder has its real name and no manifest until the run ends. kept(effective,
-    capture, folder) names the paths of the earlier unit the publish leaves in place."""
+    """A failed probe leaves nothing, a failed configure its stage under <unit>/failed/<stamp>/; from here on the folder has its real name and no
+    manifest until the run ends. kept(effective, capture, folder) names the paths of the earlier unit the publish leaves in place."""
     with results_layout.staged(root) as stage:
-        found = discover_staged(options, configuration, device, root, stage, shipped, suite)
+        located_in = []
+        try:
+            found = discover_staged(options, configuration, device, root, stage, shipped, suite, located_in)
+        except BaseException:
+            # once the probe named its capture, the capture and the configure's report outlive the failure
+            if located_in:
+                results_layout.kept_failed(stage, results_layout.unit_folder(root, capture_id(located_in[0]), suite))
+            raise
         results = results_layout.unit_folder(root, capture_id(found.capture), suite)
         results_layout.publish(stage, results, options.discovery, kept(found.effective, found.capture, results))
     results_layout.announce(results)

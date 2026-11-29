@@ -38,7 +38,7 @@ class Rerun:
 
     def __call__(self, run=None, **flags):
         settings = {**flow.RUN, **(run or {})}
-        self.monkeypatch.setattr(discover, "discover_in_place", lambda _o, _c, _d, stage, _s: probed(stage, settings))
+        self.monkeypatch.setattr(discover, "discover_in_place", lambda _o, _c, _d, stage, _s, _located=None: probed(stage, settings))
         options = {**vars(flow.OPTIONS), **FLAGS, "results": str(self.root), **flags}
         self.monkeypatch.setattr(pipeline, "parse_options", lambda: argparse.Namespace(**options))
         return pipeline.main()

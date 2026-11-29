@@ -243,6 +243,7 @@ class RunTree:
     scoped = property(lambda self: Scoped(self.root / n.SCOPED))
     scoped_plan_failed = property(lambda self: self.root / n.SCOPED_PLAN_FAILED)
     superseded = property(lambda self: self.root / n.SUPERSEDED)
+    failed = property(lambda self: self.root / n.FAILED)
     rejected = property(lambda self: self.root / n.REJECTED)
     validation = property(lambda self: self.root / n.VALIDATION)
 

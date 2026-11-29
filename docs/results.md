@@ -7,7 +7,7 @@
 
 ```
 <results root>/<device_id>/
-  discovery/ configuration/ preparation/ benchmark/ analysis/ chart/ check/ interop/ manifest.yaml validation.yaml superseded/ rejected/ crypto.log log/
+  discovery/ configuration/ preparation/ benchmark/ analysis/ chart/ check/ interop/ manifest.yaml validation.yaml superseded/ rejected/ failed/ crypto.log log/
   rows.json measurements.json run_log.json primitives.tsv grouping/ summary.json summary.md
   <path_id>/ sites.json app.json ... harness.yaml checked/ report.json report.md
 ```
@@ -21,7 +21,7 @@ perf-repair writes the second and third lines: [artifacts.md](../apps/perf-repai
 | `--per-suite` | the run's folder is `<root>/<device_id>/<suite>/`, `<suite>` the file stem of `selection.testSet`; laid out as this table's device folder; a session's workers pass it ([sessions.md](sessions.md)) |
 | `<root>/.lock` | `--interop`, `--check` and every measuring or probing run hold it from the temporary-folder warning to the manifest (`lib/cryptobench/cryptobench/shared/results/lock.py`, `fcntl.flock`, the holder's pid); a second run on the root stops with `device_busy: <root> is in use by another run (pid <n>); ...` before it writes anything |
 | `$XDG_CACHE_HOME/cryptobench/locks/<serial>`, `locks/host` (default `~/.cache`) | a run of the plain, `--probe`, `--check`, `--interop` or `--harness` kind holds its phone's from right after the device connects, or with no `--device` the host's (a session's host worker and perf-repair's `--bench` and configure children too), to the end, the root's `.lock` inside it; the serial is `ANDROID_SERIAL`, else `adb get-serialno`; a second run on the phone or host stops with `device_busy: phone <serial> is in use by another run (pid <n>); ...` or `device_busy: host is in use ...` before it writes anything; a blank or `unknown` serial prints `warning: unstable_id: ...` and takes no phone lock; `--identify`, `--devices`, `--session` and `--check-session` take none (a session's workers do) |
-| staging | discovery and configure run in `<root>/.staging-*`, then move in; a run that fails there removes it and changes nothing |
+| staging | discovery and configure run in `<root>/.staging-*`, then move in; a run that fails there before the probe named its capture removes it and changes nothing; after it, the stage moves whole to `<device_id>/failed/<UTC stamp>[-<n>]/` (the capture, `configuration/report.yaml`, the run's `crypto.log`), the earlier unit untouched; never pruned, nothing reads it |
 | a finished device | a folder whose `manifest.yaml` has no top-level `partial:` (`lib/cryptobench/cryptobench/shared/paths/results.py` `finished`); every reader that lists devices or decides "beside a finished run" asks it |
 | unit | `manifest.yaml`, `configuration/`, `preparation/`, `benchmark/`, `analysis/`, `chart/`, `check/`, `interop/`, `validation.yaml`; `discovery/` too under `--discovery overwrite` |
 | a publish | the unit already in the folder, finished or not, is renamed whole (but for a resumed run's kept blocks, [below](#resuming-a-stopped-run)) into `superseded/<UTC stamp>[-<n>]/` (manifest first), one line `warning: run_superseded: <folder>: <names> moved to <path>`; then the staged folders move in; nothing is deleted |
