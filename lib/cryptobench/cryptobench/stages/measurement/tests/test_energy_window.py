@@ -168,8 +168,7 @@ def test_a_rails_trace_that_does_not_come_back_is_one_recorded_line_and_joules_s
     plan = measure_session.Plan("CryptoBenchmark", (), listed, **UNGATED, unit=tmp_path, expectation=Expectation(None, None), timed=True)
     with kept_in(problems):
         measure_session.run_session(phone, plan, 1, [hook], lambda _r: tmp_path / "benchmark", problems)
-    assert [line for line in problems if line.startswith("energy_failed")] == [
-        "energy_failed: adb pull /data/misc/perfetto-traces/rails.pftrace: device offline"]
+    assert problems == ["energy_failed: adb pull /data/misc/perfetto-traces/rails.pftrace: device offline"]
     assert "joules" in phone.log
 
 
@@ -251,6 +250,5 @@ def test_an_untimed_dry_process_clears_nothing_before_its_window_so_a_manafa_ses
 def test_a_file_the_process_clear_cannot_remove_is_recorded_and_the_process_still_measures(tmp_path):
     phone, problems = Perfetto(tmp_path, kept="rm: /data/misc/perfetto-traces/trace_output.pb: Permission denied\n"), []
     processes = rails_process(tmp_path, phone, problems=problems)
-    assert [line for line in problems if not line.startswith("trace_not_pulled")] == [
-        "output_kept: rm: /data/misc/perfetto-traces/trace_output.pb: Permission denied"]
+    assert problems == ["output_kept: rm: /data/misc/perfetto-traces/trace_output.pb: Permission denied"]
     assert processes[0].cases == ["a", "b"] and not processes[0].failures

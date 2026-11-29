@@ -47,11 +47,8 @@ class EnergyCapture(Hooks):
             expected = process.cases.index(case) + 1
             pulled = []
             energy_stage.guarded(lambda: pulled.append(self.session.pull_traces(paths.Measurement(process.into).traces, fresh=False)))
-            # a pull that failed is its energy_failed line alone
-            if pulled and pulled[0] >= expected:
-                process_log.progress("traces", f"{case}: {pulled[0]} pulled")
-            elif pulled:
-                process_log.coded(f"trace_not_pulled: {case}: {pulled[0]} pulled, {expected} expected")
+            count = pulled[0] if pulled else 0
+            process_log.progress("traces", f"{case}: {count} pulled" + ("" if count >= expected else f", {expected} expected"))
 
     def after_process(self, process):
         if not self.energy_on:

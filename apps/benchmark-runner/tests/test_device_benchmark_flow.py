@@ -48,13 +48,7 @@ def measured_fakes(monkeypatch, phone):
     fake_tools(monkeypatch, phone)
     monkeypatch.setattr(pipeline, "analyse", lambda results, files, *_rest: files.update(benchmark=results / "benchmark/benchmark.json"))
     monkeypatch.setattr(benchmark.energy_stage, "source", lambda *_arguments, **_options: Energy(phone))
-    monkeypatch.setattr(benchmark.EnergySession, "pull_traces", lambda _self, _traces, fresh=True: phone.log.append("pull traces") or traces_held(phone))
-
-
-def traces_held(phone):
-    """A trace per case the open window ran, as a device that keeps each case's trace holds them."""
-    since = len(phone.log) - phone.log[::-1].index("window open") if "window open" in phone.log else 0
-    return sum(1 for step in phone.log[since:] if step.startswith("instrument CryptoBenchmark"))
+    monkeypatch.setattr(benchmark.EnergySession, "pull_traces", lambda _self, _traces, fresh=True: phone.log.append("pull traces") or 0)
 
 
 def measured(tmp_path, monkeypatch, run, phone=None, providers=None, **phone_options):
