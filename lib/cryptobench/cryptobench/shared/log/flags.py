@@ -1,4 +1,4 @@
-"""--log-level and -q for every entry point (LogParser): the tty threshold, set for this process and, by LEVEL_ENV, for each child that shares
+"""--log-level, -q and -v for every entry point (LogParser): the tty threshold, set for this process and, by LEVEL_ENV, for each child that shares
 the terminal; a child whose output its parent captures logs every level, and the parent's own threshold filters what it relays."""
 from __future__ import annotations
 
@@ -13,18 +13,20 @@ LEVEL_ENV = "CRYPTOBENCH_LOG_LEVEL"
 
 
 class _Level(argparse.Action):
-    """--log-level or -q, each clearing the other: across a parser and its subcommand the last one given wins."""
+    """--log-level, -q or -v, each clearing the others: across a parser and its subcommand the last one given wins."""
 
     def __call__(self, parser, namespace, value, option=None):
-        namespace.log_level, namespace.quiet = (None, True) if self.dest == "quiet" else (value, False)
+        namespace.log_level, namespace.quiet = (None, True) if self.dest == "quiet" else (self.const or value, False)
 
 
 def add_log_flags(parser: argparse.ArgumentParser, unset=None) -> None:
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--log-level", choices=tuple(BY_NAME), default=unset, action=_Level,
-                       help=f"the lowest level the terminal shows (default: {LEVEL_ENV}, else info); crypto.log keeps every level")
+                       help=f"the lowest level the terminal shows (default: {LEVEL_ENV}, else info); no flag changes what the log files keep")
     group.add_argument("-q", "--quiet", nargs=0, default=False if unset is None else unset, action=_Level,
                        help="the terminal shows errors only: --log-level error")
+    group.add_argument("-v", "--verbose", dest="log_level", nargs=0, const=NAMES[CRYPTO_DEBUG], default=unset, action=_Level,
+                       help="the terminal shows every level: --log-level debug")
 
 
 class _Subcommand(argparse.ArgumentParser):

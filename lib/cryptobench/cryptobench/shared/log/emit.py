@@ -7,22 +7,27 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from .event import END, START
+from .tiers import TIER_ATTR
 from cryptobench.shared.digest.tree import file_digest
 
 EVENT_ATTR = "cryptobench_event"
 # a record crypto_log made: the tty renders it, though it carries an event
 LINE_ATTR = "cryptobench_line"
+# a record already printed (a data line, or a handler on a root above the library logger): the tty skips it
+SHOWN_ATTR = "cryptobench_shown"
 LOGGER = logging.getLogger("cryptobench.event")
 
 
 def emit(stage: str, step: str, event: str, *, kind: str = "static", item: str | None = None, app: str | None = None,
          outcome: str | None = None, durationMs: int | None = None, tokens: dict | None = None,
          costUsd: float | None = None, ref: str | None = None, detail: str = "", data: dict | None = None,
-         level: int = logging.INFO, line: str | None = None) -> None:
+         level: int = logging.INFO, line: str | None = None, tier: str | None = None, shown: bool = False) -> None:
+    """tier: tiers.TIER_ATTR on the record (none: a structured event, stored); shown: the tty already printed it."""
     fields = {"stage": stage, "step": step, "event": event, "kind": kind, "item": item, "app": app, "outcome": outcome,
               "durationMs": durationMs, "tokens": tokens, "costUsd": costUsd, "ref": ref, "detail": detail,
               "data": dict(data or {})}
-    extra = {EVENT_ATTR: fields, **({LINE_ATTR: True} if line is not None else {})}
+    extra = {EVENT_ATTR: fields, **({LINE_ATTR: True} if line is not None else {}), **({TIER_ATTR: tier} if tier else {}),
+             **({SHOWN_ATTR: True} if shown else {})}
     LOGGER.log(level, line if line is not None else detail or f"{stage} {step} {event}", extra=extra)
 
 

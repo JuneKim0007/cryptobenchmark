@@ -18,6 +18,7 @@ from cryptobench.shared.log.flags import LEVEL_ENV, add_log_flags, apply_log_fla
 from cryptobench.shared.log.levels import CRYPTO_DEBUG, CRYPTO_ERROR, CRYPTO_INFO, CRYPTO_NOTICE, CRYPTO_WARN, KIND_LEVELS, level_of
 from cryptobench.shared.log.tty import TTY, set_tty_level
 from cryptobench.shared.paths import UNIT_CRYPTO_LOG
+from cryptobench.shared.log.problems import kept_in
 
 ROOT = log_attach.LIBRARY_ROOT
 LINE = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z \[(debug|info|notice|warn|error)\] .+")
@@ -91,11 +92,13 @@ def test_without_the_variable_the_level_is_info_and_an_invalid_one_is_refused(mo
         apply_log_flags(flags())
 
 
-def test_problems_get_the_line_whatever_the_threshold(capsys):
+def test_a_bound_problems_list_gets_each_very_important_line_whatever_the_threshold(capsys):
     set_tty_level(CRYPTO_ERROR)
-    problems = []
-    process_log.crypto_log(CRYPTO_WARN, "plan_not_pulled", "adb lost", problems=problems)
-    assert problems == ["plan_not_pulled: adb lost"] and capsys.readouterr() == ("", "")
+    with kept_in([]) as problems:
+        process_log.coded("energy_failed: adb lost")
+        process_log.coded("plan_not_pulled: adb lost")
+    process_log.coded("energy_failed: after the block")
+    assert problems == ["energy_failed: adb lost"] and capsys.readouterr() == ("", "")
 
 
 def test_run_log_holds_every_level_one_flushed_line_each_with_the_context(tmp_path, capsys):

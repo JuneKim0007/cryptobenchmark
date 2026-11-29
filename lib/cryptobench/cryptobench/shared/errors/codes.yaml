@@ -1,4 +1,4 @@
-# Every code once. kind: error | warning (the run goes on, a person should act) | notice | outcome (a stored verdict or reason); default: the action today, where a reader resolves it.
+# Every code once. kind: error | warning (the run goes on, a person should act) | notice | outcome (a stored verdict or reason) | debug (kept in the log files, hidden on the terminal by default); default: the action today, where a reader resolves it.
 # stops: perf-repair's stops.<code> entry, in its table's order: the actions it may choose, exit, next step, why.
 schemaVersion: 1
 codes:
@@ -1022,13 +1022,14 @@ codes:
   bundled_name_taken: {kind: error}
   bundled_not_a_provider: {kind: error}
   bundled_not_installed: {kind: error}
-  bundled_still_missing: {kind: warning}
   call_failed: {kind: outcome}
   call_moved: {kind: outcome}
   case_extra: {kind: notice}
   case_failed: {kind: error}
   case_missing: {kind: notice}
+  case_retried: {kind: notice}
   case_skipped: {kind: outcome}
+  chart_group_missing: {kind: notice}
   charts_failed: {kind: notice}
   # E11: Kotlin: one case's check threw, so the case is skipped (RunnablePlan.kt); runner: checked cases failed, exit 1 (cryptobench/stages/verification/check.py)
   android_serial_ignored: {kind: notice}
@@ -1047,6 +1048,7 @@ codes:
   dangling_vector: {kind: error}
   decrypt_without_ciphertext: {kind: error}
   decrypts_differently: {kind: outcome}
+  device_back: {kind: notice}
   device_id_bad_java_version: {kind: error}
   device_id_bad_sdk: {kind: error}
   device_id_empty_slug: {kind: error}
@@ -1057,6 +1059,7 @@ codes:
   device_not_booted: {kind: error}
   device_offline: {kind: error}
   device_unauthorized: {kind: error}
+  device_waiting: {kind: notice}
   different_case: {kind: error}
   different_parameters: {kind: error}
   different_variant: {kind: error}
@@ -1073,10 +1076,13 @@ codes:
   empty_rule: {kind: error}
   empty_window: {kind: outcome}
   energy_capability_unknown: {kind: error}
+  energy_case_flagged: {kind: notice}
+  energy_case_invalid: {kind: notice}
   energy_failed: {kind: notice}
   energy_install_failed: {kind: error}
   energy_kinds_differ: {kind: error}
   energy_not_joined: {kind: notice}
+  energy_pass_skipped: {kind: notice}
   energy_sources_differ: {kind: error}
   errors_suppressed: {kind: warning}
   exclude_matches_nothing: {kind: notice}
@@ -1131,16 +1137,21 @@ codes:
   miscalibrated: {kind: notice}
   no_data: {kind: notice}
   parallel_unavailable: {kind: notice}
+  parser_missing: {kind: notice}
   result_mismatch: {kind: notice}
   sample_count: {kind: notice}
   session_incomplete: {kind: error}
+  session_started: {kind: debug}
+  setting_defaulted: {kind: debug}
   setup_rerun: {kind: notice}
   setup_unchecked: {kind: notice}
   sites_not_on_device: {kind: warning}
+  statistics_differ: {kind: notice}
   suppress_errors_by_kind: {kind: notice}
   target_conflict: {kind: error}
   target_root_skipped: {kind: warning}
   temperature_discarded: {kind: notice}
+  temperature_unpollable: {kind: notice}
   unstable_id: {kind: notice}
   library_outside_checkout: {kind: error, default: stop}
   log_level_invalid: {kind: error}
@@ -1377,4 +1388,6 @@ codes:
   warmup_near_cap: {kind: notice}
   warmup_skipped: {kind: notice}
   window_uncovered: {kind: outcome}
+  worker_ended: {kind: debug}
+  worker_started: {kind: debug}
   wrong_type: {kind: error}

@@ -21,10 +21,6 @@ def line(label: str, value) -> str:
     return f"{label}{value}"
 
 
-def say(label: str, value, file=None) -> None:
-    print(line(label, value), file=file)
-
-
 def last(label: str, lines) -> str | None:
     """The value of the last line that starts with label, None without one."""
     found = [text[len(label):].strip() for text in lines if text.startswith(label)]

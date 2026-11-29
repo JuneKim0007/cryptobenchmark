@@ -1,4 +1,5 @@
-"""The five log levels on stdlib logging, their names, and a coded line's level from its code's kind in codes.yaml."""
+"""The five log levels on stdlib logging, their names, and a coded line's level from its code's kind in codes.yaml; a line that goes on is
+capped at warn, so error is the failure line alone."""
 from __future__ import annotations
 
 import logging
@@ -10,7 +11,7 @@ CRYPTO_DEBUG, CRYPTO_INFO, CRYPTO_NOTICE, CRYPTO_WARN, CRYPTO_ERROR = logging.DE
 logging.addLevelName(CRYPTO_NOTICE, "NOTICE")
 NAMES = {CRYPTO_DEBUG: "debug", CRYPTO_INFO: "info", CRYPTO_NOTICE: "notice", CRYPTO_WARN: "warn", CRYPTO_ERROR: "error"}
 BY_NAME = {name: level for level, name in NAMES.items()}
-KIND_LEVELS = {"error": CRYPTO_ERROR, "warning": CRYPTO_WARN, "notice": CRYPTO_NOTICE, "outcome": CRYPTO_INFO}
+KIND_LEVELS = {"error": CRYPTO_ERROR, "warning": CRYPTO_WARN, "notice": CRYPTO_NOTICE, "outcome": CRYPTO_INFO, "debug": CRYPTO_DEBUG}
 
 
 def name_of(level: int) -> str:
@@ -35,3 +36,7 @@ def level_of(code: str) -> int:
     if level is None:
         raise KeyError(f"{code}: not in codes.yaml, so it has no level")
     return level
+
+
+def going_on(level: int) -> int:
+    return min(level, CRYPTO_WARN)

@@ -1,4 +1,5 @@
-"""EventSink: every log record under a command's root logger as one Event line in events.jsonl, then the line crypto.log and each view render."""
+"""EventSink: every stored log record under a command's root logger (tiers.STORED, whatever its level) as one Event line in events.jsonl, then the
+line crypto.log and each view render."""
 from __future__ import annotations
 
 import dataclasses
@@ -17,6 +18,8 @@ from .event import FINDING, LOG, Event
 from .levels import CRYPTO_ERROR, name_of
 from .text_log import text_line
 from .stdout import tty_line
+from .tiers import CORE, STORED, TIER_ATTR
+from .tty import TTY
 
 # records logged before the device folder is known; a command that never names one drops them
 BUFFER_LIMIT = 10000
@@ -44,6 +47,7 @@ class EventSink(logging.Handler):
 
     def __init__(self, views: Views):
         super().__init__(logging.DEBUG)
+        self.addFilter(lambda record: getattr(record, TIER_ATTR, CORE) in STORED)
         self.views = views
         self.folder: Path | None = None
         self.run: str | None = None
@@ -76,6 +80,8 @@ class EventSink(logging.Handler):
         return None if self.folder is None else self.folder / name
 
     def emit(self, record: logging.LogRecord) -> None:
+        if self.failed:
+            TTY.last_copy(record)
         if self.run is None or self.failed:
             return
         try:
