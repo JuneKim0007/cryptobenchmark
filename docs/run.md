@@ -19,7 +19,7 @@ The command for both sides is `apps/cli/facade.py` ([facade.md](facade.md)); thi
 python3 apps/benchmark-runner/pipeline.py [--config PATH] [--results DIR] [--discovery overwrite|keep|reuse|verify] [--probe-store DIR]
                             [--bench | --device] [--suppress-errors ERRORS] [--energy-python PYTHON]
                             [--energy-accept-unresponsive] [--reconnect-wait-minutes M] [--reconnect-poll-seconds S]
-                            [--stacktrace] [--stream] [--log-level LEVEL | -q] [--harness HARNESS_YAML] [--interop PLAN_YAML] [--probe] [--identify] [--devices] [--check-session SESSION_YAML] [--audit RESULTS] [--session SESSION_YAML] [--per-suite]
+                            [--stacktrace] [--stream] [--log-level LEVEL | -q | -v] [--harness HARNESS_YAML] [--interop PLAN_YAML] [--probe] [--identify] [--devices] [--check-session SESSION_YAML] [--audit RESULTS] [--session SESSION_YAML] [--per-suite]
 ```
 
 | flag | default | effect |
@@ -38,8 +38,8 @@ python3 apps/benchmark-runner/pipeline.py [--config PATH] [--results DIR] [--dis
 | `--energy-python PYTHON` | `sys.executable`, else the source's cached venv ([energy.md](energy.md)) | interpreter with `apps/benchmark-runner/energy/requirements.txt` installed; `requirements-manafa.txt` too for `energy.source: manafa` |
 | `--energy-accept-unresponsive` | off | run energy cases on unresponsive rails, see [energy.md](energy.md#pre-flight); part of the run record ([results.md](results.md#resuming-a-stopped-run)) |
 | `--reconnect-wait-minutes M`, `--reconnect-poll-seconds S` | 60, 10 (`lib/cryptobench/cryptobench/shared/device/reconnect.py`) | `--device`: how long a lost adb transport is waited for before the run stops, and how often `adb get-state` is asked meanwhile ([device-session.md](device-session.md#lost-device)); without `--device` or negative fails |
-| `--stacktrace`, `--stream` | off | print the tool's full output on failure; show each tool's progress |
-| `--log-level LEVEL`, `-q` | `CRYPTOBENCH_LOG_LEVEL`, else `info` | the lowest level the terminal shows; `-q` is `error`; `crypto.log` keeps every level ([log.md](log.md)) |
+| `--stacktrace`, `--stream` | off | print the tool's full output on failure; show each tool's progress while it runs, the log the same ([log.md](log.md)) |
+| `--log-level LEVEL`, `-q`, `-v` | `CRYPTOBENCH_LOG_LEVEL`, else `info` | the lowest level the terminal shows; `-q` is `error`, `-v` `debug`; no flag changes what `crypto.log` keeps ([log.md](log.md)) |
 | `--harness HARNESS_YAML` | off | with `--device`: generate, compile, install and interop-check perf-repair's scopes, original against patched, instead of the plan's cases; nothing is timed, see [scoped.md](../apps/benchmark/modules/android/docs/scoped.md) |
 | `--interop PLAN_YAML` | off | with `--bench` or `--device`: discover, then check perf-repair's `interop_plan.yaml` pairs instead of measuring, see [interop.md](../apps/benchmark/modules/preparation/docs/interop.md) |
 

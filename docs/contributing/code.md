@@ -36,7 +36,7 @@
 - output: a progress, notice, warning or error line goes through `crypto_log` (`lib/cryptobench/cryptobench/shared/log/crypto_log.py`), a coded one with its code; text without a code only at DEBUG or INFO; never a bare `print`.
 - output: a line's label comes from `stdout.label()`; never a hand-padded literal.
 - output: data a program reads (YAML, JSON, written paths, `results:`, `wrote:`, `identity:`, `took:`) and a child's relayed output stay plain stdout.
-- output: an entry point parses `--log-level` and `-q` through `lib/cryptobench/cryptobench/shared/log/flags.py`; it never sets `CRYPTOBENCH_LOG_LEVEL` itself.
+- output: an entry point parses `--log-level`, `-q` and `-v` through `lib/cryptobench/cryptobench/shared/log/flags.py`; it never sets `CRYPTOBENCH_LOG_LEVEL` itself.
 - comments: none by default; a kept comment is at most two lines and names a non-obvious trap or constraint.
 - comments: no KDoc or docstring essays, no author, date, ticket or changelog comments.
 - comments: a change updates or deletes every comment it made untrue.

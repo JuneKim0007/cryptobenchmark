@@ -13,10 +13,10 @@ How a `--device` run measures: one session, its passes, its processes. Flags and
 | hooks | around the session, each process and each case: the cool-down (`lib/cryptobench/cryptobench/stages/measurement/session/cooldown_hook.py`), the clock state (`lib/cryptobench/cryptobench/stages/measurement/session/clocks_hook.py`), the energy window (`lib/cryptobench/cryptobench/stages/measurement/session/energy_hook.py`), the temperature with the thermal gate's history (`lib/cryptobench/cryptobench/stages/measurement/session/thermal_hook.py`, `lib/cryptobench/cryptobench/stages/measurement/session/gate_history.py`, [Thermal gate](#thermal-gate)); the gate itself is held only by the launch loop |
 | a case hook fails | an `Exception` in a hook's `before_case` or `after_case` costs that case only: `case_failed: <id>: hook_failed: <Hook>.<step>: <Type>: <message>` in `problems`, the case left out of the process's data; a failed `before_case` starts no instrumentation, the hooks that started it still run `after_case` |
 | a process hook fails to start | the hooks whose `before_process` ran, the failing one included, are abandoned in reverse (the energy window closes); the error ends the run as before |
-| a process hook fails to close | every other hook's `after_process` still runs (later failures print `warning: hook_failed: ...`), the pulled data is converted to `benchmark.json`, then the first error ends the run |
+| a process hook fails to close | every other hook's `after_process` still runs (later failures print `notice: hook_failed: ...`), the pulled data is converted to `benchmark.json`, then the first error ends the run |
 | Ctrl-C, SIGTERM, SIGHUP | the signals map to Ctrl-C (`shared/stop/child.py` `stop_like_ctrl_c`; SIGHUP where the platform has it); the interrupt kills `adb`, not the test it started, so the session force-stops the app on the device before abandoning the hooks; the run then ends as an interrupt |
 | lost device | [Lost device](#lost-device) |
-| any stop inside a process | after the hooks are abandoned, `prepared.yaml`, `skipped.yaml` and `cpu-pins.yaml` are pulled once more (a failed pull: `warning: plan_not_pulled: ...`); the process's `case_failed` lines join `problems`; the manifest is written marked `partial` ([results.md](results.md#manifestyaml)) |
+| any stop inside a process | after the hooks are abandoned, `prepared.yaml`, `skipped.yaml` and `cpu-pins.yaml` are pulled once more (a failed pull: `notice: plan_not_pulled: ...`); the process's `case_failed` lines are already in `problems`; the manifest is written marked `partial` ([results.md](results.md#manifestyaml)) |
 
 ## Lost device
 
@@ -98,10 +98,10 @@ Why: a phone's power controller starts capping CPU frequency once skin reaches a
 |---|---|
 | on | `run.thermalGate` or a `run.passes.<p>.thermalGate` set; a `--device` run only. One gate (`dynamic_temperature.py`) for every pass, energy included: a pass that needs other values overrides keys of the same gate, never a second path |
 | scope | a pass holds under `run.passes.<p>.thermalGate` when :config wrote one (merged key by key over `run.thermalGate`), else under `run.thermalGate`; the warm-up holds under `run.thermalGate`; a scope the run does not set is off. `effective_view.scoped` selects, never merges. One `TEMPERATURE GATE SET[ for <scope>]: ...` line per scope |
-| startup | once, before the build: `lib/cryptobench/cryptobench/stages/measurement/thermal.py` `capability`: live type-3 (SKIN) sensors, or one reason. Anything else prints `TEMPERATURE SET BUT DEVICE CAN'T POLL` and the run goes on |
+| startup | once, before the build: `lib/cryptobench/cryptobench/stages/measurement/thermal.py` `capability`: live type-3 (SKIN) sensors, or one reason. Anything else prints `notice: temperature_unpollable: <reason>; running without it`, in `problems`, and the run goes on |
 | start limit | `temperatureKeptCelsius` minus the start margin. `lib/cryptobench/cryptobench/stages/measurement/session/dynamic_temperature.py` is the facade; the arithmetic is in `lib/cryptobench/cryptobench/stages/measurement/start_margin.py` |
 | hold | before every launch of a run, the warm-up and the energy dry pass: read at once and pass when at or below the limit; else read the skin sensors every `pollSeconds` and pass at the first reading at or below it, one progress line a minute |
-| end | a run ending at or above `temperatureKeptCelsius` is discarded and measured again; the margin widens by `backoffFactor`, up to `maximumCelsius`; `cleanRunsToRecover` clean runs narrow it by `recoveryCelsius`, never below `initialCelsius` |
+| end | a run ending at or above `temperatureKeptCelsius` is discarded (`notice: temperature_discarded: <id>: ended at ...`) and measured again; the margin widens by `backoffFactor`, up to `maximumCelsius`; `cleanRunsToRecover` clean runs narrow it by `recoveryCelsius`, never below `initialCelsius` |
 | stop | still too hot after `pollTerminateSeconds`: the benchmark stops with `temperature_gate_timeout` |
 | limit | `discardLimit` discards of one run: `onDiscardLimit`, `nextCase` (the case fails, the next goes on) or `stop` (the benchmark stops); the vocabulary is `codes.yaml` `temperature_discard_limit` `values`, which :config's `ThermalGate.ON_DISCARD_LIMIT` matches (`test_thermal_gate.py`) |
 | read | every gate key through `effective_view.required` when the gate opens: an absent one is `missing_field: <scope>.<key> in effective.yaml`, an unknown `onDiscardLimit` `invalid: <scope>.onDiscardLimit ...`, both before the first case |
@@ -122,8 +122,8 @@ Why: a phone's power controller starts capping CPU frequency once skin reaches a
 | samples | `iterations` (10) per case, as `-e cryptobench.pass warmup`: no energy capture |
 | output | deleted on the device right after; never pulled, never converted, never in `benchmark.json` |
 | printed | `warm-up:   <n> cases x <i> samples in <s>s, a pre-flight check, not measured; skin <sensor> <c> C before, <c> C after; CPU <c> C before, <c> C after`, unavailable sides as per pass |
-| failure | `warning: warmup_failed: <reason>; measuring anyway`, in the manifest's `problems`; the app is force-stopped and the session goes on |
-| skipped | `warning: warmup_skipped: run.warmup.jobs select no planned case[ that prepares]; measuring without a warm-up`, or `warning: warmup_skipped: temperature_unreadable; measuring without a warm-up` when the gate cannot read the temperature; in the manifest's `problems` |
+| failure | `notice: warmup_failed: <reason>; measuring anyway`, in the manifest's `problems`; the app is force-stopped and the session goes on |
+| skipped | `notice: warmup_skipped: run.warmup.jobs select no planned case[ that prepares]; measuring without a warm-up`, or `notice: warmup_skipped: temperature_unreadable; measuring without a warm-up` when the gate cannot read the temperature; in the manifest's `problems` |
 | off | `iterations: 0` |
 | cost | one process: about 2 s of start, the plan's preparation, and about 1 s per case at 10 samples |
 
@@ -144,5 +144,5 @@ Each pulled case file is held against the result rules: [validation.md](validati
 
 - Why: a provider that leaks native memory across calls can abort its process (seen: a bundled provider's HMAC throwing `std::bad_alloc` after many `doFinal` calls on one reused `Mac`). In one process that ends every case after it; with a process per case the OS reclaims the memory when the case's process exits, and only that case is lost.
 - Cost: each case pays an instrumentation start, about 1–2 s against about 60 s of measuring, and the device lists the plan again in every process without calling a provider, then prepares only its own case.
-- A case whose process fails (`Process crashed.`, a failed test, no `benchmarkData.json`) or passes the `case` ceiling ([Timeouts](timeouts.md); the app is force-stopped before the next case) prints `case_failed: <id>: <reason>`, goes to `manifest.yaml` `problems`, and the run goes on; every case failing raises, unless every one is `case_skipped` ([Thermal gate](#thermal-gate) table, `all skipped`).
+- A case whose process fails (`Process crashed.`, a failed test, no `benchmarkData.json`) or passes the `case` ceiling ([Timeouts](timeouts.md); the app is force-stopped before the next case) prints `warning: case_failed: <id>: <reason>`, goes to `manifest.yaml` `problems`, and the run goes on; every case failing raises, unless every one is `case_skipped` ([Thermal gate](#thermal-gate) table, `all skipped`).
 - Energy: the rails pre-flight runs once per run, after the plan push and AOT compile, never per process; `measured` keeps one Jetpack trace per case; `EnergyDryBenchmark`, `ScopedInterop`, `InteropCheck` and `DeviceProbe` stay one process each.

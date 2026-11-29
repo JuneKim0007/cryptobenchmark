@@ -4,48 +4,75 @@
 
 ```mermaid
 flowchart LR
-    C[crypto_log level code detail] -- level test --> R[one record]
+    C[crypto_log level code detail] -- level test --> R[one record: level and tier]
     P[a plain logging record] --> R
-    R --> T[tty: threshold from --log-level or -q]
-    R --> F[crypto.log: every level, a line per record]
-    R --> E[log/events.jsonl: the structured record]
+    R --> T[tty: level against -q, --log-level or -v]
+    R --> F[crypto.log: stored tiers, a line per record]
+    R --> E[log/events.jsonl: stored tiers, the structured record]
+    R --> M[problems: very_important, while the measured route runs]
 ```
 
 ## Levels
 | level | name | tty label | a code's kind in `codes.yaml` that takes it |
 |---|---|---|---|
-| `CRYPTO_DEBUG` | `debug` | `debug: ` | none |
+| `CRYPTO_DEBUG` | `debug` | `debug: ` | `debug` |
 | `CRYPTO_INFO` | `info` | none | `outcome` |
 | `CRYPTO_NOTICE` | `notice` | `notice: ` | `notice` |
 | `CRYPTO_WARN` | `warn` | `warning: ` | `warning` |
 | `CRYPTO_ERROR` | `error` | `error: ` | `error` |
 
-- `crypto_log(level, code, detail, *, problems=None)` (`lib/cryptobench/cryptobench/shared/log/crypto_log.py`) tests the level before it builds the record; `level` None takes the code's kind; a code `codes.yaml` lacks has no level.
-- `problems` gets the line whatever the thresholds.
+- `crypto_log(level, code, detail)` (`lib/cryptobench/cryptobench/shared/log/crypto_log.py`) tests the level before it builds the record; `level` None takes the code's kind; a code `codes.yaml` lacks has no level.
 - A log object carries context (`target`, `suite`, `pass`, `process`); `derive()` adds to it; the context is the record's subject.
-- A coded line's level is its code's kind; a code used both to stop and to go on is two codes (`invalid` and `invalid_ignored`, `setup_mismatch` and `setup_rerun`, `bundled_missing` and `bundled_still_missing`).
-- A failure line (`failure.fail`, perf-repair's `error_line` and bug line) is `CRYPTO_ERROR` whatever its code; `warn(line, problems)` is `crypto_log` at `CRYPTO_WARN` of a `code: detail` line, the runner code's warning call.
+- The forms on a log object:
+
+| call | for | level | tier |
+|---|---|---|---|
+| `crypto_log(level, code, detail)` | a line whose code is its own argument; a failure line names `CRYPTO_ERROR` | `level`, else the code's kind | the code's, else important |
+| `coded("code: detail")` | a line the run goes on after | the code's kind capped at warn; text without a known code warn | the code's |
+| `adopt(output)` | each line a child printed | the code's kind, else the line's level label, else info, capped at warn | the code's, else important |
+| `data(label, value)` | `results:`, `wrote:`, `identity:`, `took:`, `summary:`, `index:` | info, printed whatever the threshold | core |
+| `progress(name, text, level)` | a progress line a data file already holds | `level` (info) | slightly_decorative (info), decorative (debug) |
+| `echo(level)`, `INFO_LINE`, `DEBUG_LINE` | a step's line printer | `level` | important |
+
+- Error is the failure line alone: `failure.fail`, perf-repair's `error_line` and bug line, a failed check, a Kotlin `error:` line, a `terminate()` stop's Halt.
+- `answer(text)` and `dump(text)` (`lib/cryptobench/cryptobench/shared/log/tty.py`) are not records: a command's output on stdout whatever the threshold (a listing, the explain table, the facade tree, the analysis summary, a perf-repair command's result), and a `--stacktrace` dump on stderr.
 - A plain `logging` record under a command's root reaches the same targets, the tty once; no module logs that way.
 - `--log-level` takes the names above; `warning` is refused with the list.
+
+## Tiers
+| tier | a record of it | terminal | `crypto.log`, `log/events.jsonl`, perf-repair views | problems |
+|---|---|---|---|---|
+| `core` | a data line; a structured event (`emit()`, run start and end) | level against the threshold; a data line always | yes | no |
+| `very_important` | a code of kind `error` or `warning`; the notices and outcomes in `VERY_IMPORTANT_CODES`; a failure line | level against the threshold; on stderr whatever the threshold once the log files failed | yes | yes |
+| `important` | any other code; an uncoded line | level against the threshold | yes | no |
+| `slightly_decorative` | `progress()` at info | level against the threshold | no | no |
+| `decorative` | `progress()` at debug | level against the threshold | no | no |
+
+- A code's tier is its kind's, or `very_important` for a name in `VERY_IMPORTANT_CODES` (`lib/cryptobench/cryptobench/shared/log/tiers.py`); codes.yaml holds no tier.
+- No flag removes a stored record from a file or from problems; the tier never changes what the terminal shows.
+- A structured event without a line stays off the terminal; a `terminate()` warning or skip is its line at warn (`warning: <subject>: <code>: <detail>`) and its `[warn]` line in crypto.log, a stop the Halt's error line alone.
 
 ## Targets
 | target | threshold | line |
 |---|---|---|
-| tty | `--log-level debug\|info\|notice\|warn\|error`, `-q` (error); else `CRYPTOBENCH_LOG_LEVEL`; else `info` | `<label><subject>: <code>: <detail>`; errors on stderr, the rest on stdout (perf-repair commands: stderr) |
-| `crypto.log` beside the `manifest.yaml` a standalone `pipeline.py` run binds (a unit, a harness `checked/`, a session folder); `log/crypto.log` in a perf-repair command's device folder, which every `pipeline.py` joined to its run appends to | every level | `<UTC time> [<level>] <code>: <subject>: <detail>`, appended and flushed per line |
-| `log/events.jsonl` | every level | one Event, schema 1 ([run-log.md](../apps/perf-repair/docs/run-log.md)) |
+| tty | `--log-level debug\|info\|notice\|warn\|error`, `-q` (error), `-v` (debug); else `CRYPTOBENCH_LOG_LEVEL`; else `info` | `<label><subject>: <code>: <detail>`; errors on stderr, the rest on stdout (perf-repair commands: stderr) |
+| `crypto.log` beside the `manifest.yaml` a standalone `pipeline.py` run binds (a unit, a harness `checked/`, a session folder); `log/crypto.log` in a perf-repair command's device folder, which every `pipeline.py` joined to its run appends to | the stored tiers, every level | `<UTC time> [<level>] <code>: <subject>: <detail>`, appended and flushed per line |
+| `log/events.jsonl` | the stored tiers, every level | one Event, schema 1 ([run-log.md](../apps/perf-repair/docs/run-log.md)) |
+| problems: the run's manifest `problems` and each block record's run `problems` | `very_important`, every level, while `pipeline.py`'s measured route runs (`problems.kept_in`) | `<code>: <subject>: <detail>` |
 
-- The flags go before or after a subcommand; the last one given wins, `-q` and `--log-level` alike.
+- The flags go before or after a subcommand; across a parser and its subcommand the last one given wins; two on one parser are the parser's refusal, exit 2.
 - Every entry point's parser is `LogParser` (`lib/cryptobench/cryptobench/shared/log/flags.py`): `pipeline.py`, `apps/cli/facade.py` and every `perfrepair` command; each sets `CRYPTOBENCH_LOG_LEVEL`, which a child sharing the terminal inherits.
 - A child whose output its parent captures logs every level: a session worker writes them to its target log, which the session reads (`last(ERROR)`, `last(RESULTS)`) and relays nothing of; perf-repair relays a `pipeline.py` child's lines at its own threshold, on its own tty streams, flushed per line.
 - An invalid `CRYPTOBENCH_LOG_LEVEL` is `log_level_invalid: CRYPTOBENCH_LOG_LEVEL: <value> is not one of debug, info, notice, warn, error`, the parser's refusal, exit 2.
-- A file the log cannot write is one `error: log_unwritable: <file>: <reason>; the run goes on without its log files` line on stderr; the run goes on and its files take no more records.
-- Records before the folder is known are kept in order; a run that never names a folder writes neither file.
+- A file the log cannot write is one `error: log_unwritable: <file>: <reason>; the run goes on without its log files` line on stderr; the run goes on, its files take no more records, and each later core or very_important line the threshold hides goes to stderr.
+- Records before the folder is known are kept in order, a progress line never among them; a run that never names a folder writes neither file.
+- A closed stdout ends no run: the line is lost, the records are written.
 - Each run in a text log sits between its `run <id> started: <command>` and `run <id> ended: <outcome> in <s>s` lines; one process writes a file at a time.
 - A unit's `crypto.log` holds that unit's runs: its measuring run and any `--check` or `--interop` run published beside it; it moves aside with the unit's manifest when the next run replaces the unit ([results.md](results.md#device-folder)). A session folder's and a harness `checked/` crypto.log gain each rerun the same way.
 - `log/crypto.log` holds perf-repair's runs and the records of every `pipeline.py` joined to them, whatever folder the child binds (the device folder, `delta/results/<id>/`, `<app>/checked/`); it and `log/events.jsonl` never move.
 - No log file is pruned or rotated by the code; trimming them is left outside, as nginx leaves rotation to logrotate.
 - `pipeline.py` binds the folder a unit is published to (`results:`), a harness run's `checked/` and a session's folder.
 - `CRYPTOBENCH_LOG_RUN` is `<run id> <parent pid> <parent's text log>`; perf-repair sets it for each `pipeline.py` it starts. A child whose parent pid is its live parent joins that run: no `run_start` or `run_end` of its own, its text lines appended to the parent's file. Any other value is ignored with one debug line, and the child is a run of its own.
-- A process's own `results:`, `wrote:`, `identity:` and `took:` lines are data lines on stdout; no threshold hides them. Relayed by perf-repair they are INFO lines, hidden at `-q`; perf-repair reads them from the pipe and the transcript, not the terminal.
-- A relayed line is printed as the child wrote it; the gradle tool's passed-on lines are logged at their own level instead.
+- A process's own data lines are on stdout and in its log files; no threshold hides them. Relayed by perf-repair they are INFO lines, hidden at `-q`; perf-repair reads them from the pipe and the transcript, not the terminal.
+- A child that logs on its own (a joined `pipeline.py`) is relayed: printed as it wrote it at this process's threshold, never stored here. A child that cannot log (the gradle tool, the energy scripts, the analysis scripts) is adopted: its lines join this process's log once it has exited; the gradle tool's error lines are the failure, worded by the caller.
+- `--stream` changes only the terminal: the tool's stderr and the instrumentation status lines are relayed while it runs, both pipes drained at once, and the records are the ones a run without it logs, written after the tool exits.
