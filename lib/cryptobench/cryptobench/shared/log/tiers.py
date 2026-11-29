@@ -18,7 +18,7 @@ VERY_IMPORTANT_CODES = frozenset({
     "miscalibrated", "no_data", "no_metrics", "not_converted", "not_merged", "partial_manifest_failed", "result_mismatch", "runtime_differs",
     "sample_count", "setup_drift", "setup_rerun", "setup_unchecked", "short_window", "suppress_errors_by_kind", "warmup_failed",
     "warmup_skipped", "temperature_unpollable", "energy_pass_skipped", "energy_case_invalid", "energy_case_flagged",
-    "case_skipped", "all_cases_skipped", "not_measured", "trace_not_pulled", "rails_buffer_full",
+    "case_skipped", "all_cases_skipped", "not_measured", "trace_not_pulled", "rails_buffer_full", "charts_failed", "statistics_differ",
 })
 TIER_ATTR = "cryptobench_tier"
 

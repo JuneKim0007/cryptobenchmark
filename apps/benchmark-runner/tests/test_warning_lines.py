@@ -87,6 +87,8 @@ def test_a_failed_chart_script(tmp_path, monkeypatch, capsys):
     tools = tmp_path / "apps/benchmark-runner/analysis"
     tools.mkdir(parents=True)
     (tools / "analyze.py").write_text("import sys; print('broken input', file=sys.stderr); raise SystemExit(3)\n")
+    for later in ("run_counts.py", "credibility.py", "charts.py"):
+        (tools / later).write_text("pass\n")
     monkeypatch.setattr(scripts.paths, "repo", lambda: scripts.paths.Repo(tmp_path))
     scripts.analyse(tmp_path, {}, tmp_path / "effective.yaml", tmp_path / "preparation", tmp_path / "benchmark", [], 1)
     lines = capsys.readouterr().out.splitlines()

@@ -152,7 +152,7 @@ cryptobench/shared/wait/until.py : until(check, done, every, within, clock): che
 cryptobench/stages/__init__.py : package of the run's stages, one package each, importing none of them
 cryptobench/stages/analysis/__init__.py : package of the analysis stage
 cryptobench/stages/analysis/not_measured.py : planned timed cases the final benchmark.json lacks: one not_measured line each, recorded in the manifest
-cryptobench/stages/analysis/scripts.py : the analysis scripts over a measured benchmark.json, by path; the first that fails is one charts_failed warning
+cryptobench/stages/analysis/scripts.py : the analysis scripts over a measured benchmark.json, by path, each on its own; each that fails is its own charts_failed line
 cryptobench/stages/analysis/tests/ : pytest tests of the analysis stage
 cryptobench/stages/configuration/__init__.py : package of the configuration stage
 cryptobench/stages/configuration/global_file.py : the global.yaml a run reads: --config, CRYPTOBENCH_CONFIG, the user's, the repository's
