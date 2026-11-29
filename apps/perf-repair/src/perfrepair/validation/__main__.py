@@ -12,6 +12,7 @@ from ..failure import reported
 from ..log import attach
 from ..screen.catalog import Catalog, screening_catalog
 from cryptobench.shared.log.flags import LogParser
+from cryptobench.shared.log.tty import answer
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -38,9 +39,9 @@ def _validate(parser: argparse.ArgumentParser, args: argparse.Namespace, setting
 
 def _print(report: dict[str, list[str]]) -> int:
     for artifact, problems in report.items():
-        print(f"{artifact}: {'ok' if not problems else f'{len(problems)} problem(s)'}")
+        answer(f"{artifact}: {'ok' if not problems else f'{len(problems)} problem(s)'}")
         for p in problems:
-            print(f"  - {p}")
+            answer(f"  - {p}")
     return 1 if any(report.values()) else 0
 
 

@@ -15,7 +15,7 @@ from ..dto.dossier import NOT_ON_DEVICE_ABSENT, NOT_ON_DEVICE_STEP, not_on_devic
 from ..dto.site import SITES_SCHEMA_VERSION
 from ..config.device_results import add_device_results_arg, fill_device_results
 from ..failure import error_line, reported
-from cryptobench.shared.log.crypto_log import INFO_LINE, process_log
+from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.shared.document.json_dump import write_json
 from ..log import attach
 from cryptobench.shared.log.emit import step
@@ -36,6 +36,7 @@ from .facts.path_id import path_id, unit_id
 from .facts.sdk import sdk_levels
 from .find.sources import build_files
 from cryptobench.shared.log.flags import LogParser
+from cryptobench.shared.log.tty import answer
 
 
 
@@ -106,12 +107,12 @@ def write_unit(name: str, pid: str, app: AppRoot, out_dir: Path, found: Detectio
         write_json(AppTree.at(out_dir).scopes, scopes)
         s.count(scopes=len(scoping.scopes), unscoped=len(scoping.unscoped), lifecycle=scoping.statuses())
         s.wrote(AppTree.at(out_dir).sites, AppTree.at(out_dir).facts, AppTree.at(out_dir).scopes)
-    print(f"{out_dir}: {len(found.sites)} sites in {found.files} files ({found.testFiles} test files not scanned), "
+    answer(f"{out_dir}: {len(found.sites)} sites in {found.files} files ({found.testFiles} test files not scanned), "
           f"{len(found.dropped)} dropped by import, {found.folded} folded from constants, "
           f"{len(scoping.scopes)} scopes, {len(scoping.unscoped)} without a function; lifecycle "
           + (", ".join(f"{k} {n}" for k, n in scoping.statuses().items()) or "none"))
     if any(s.lifecycle is not None and "parser_missing" in s.lifecycle.reasons for s in scoping.scopes):
-        INFO_LINE("lifecycle unsupported: parser_missing; install the scope extra: pip install -e 'apps/perf-repair[scope]'")
+        process_log.coded("parser_missing: lifecycle unsupported; install the scope extra: pip install -e 'apps/perf-repair[scope]'")
     _write_units(name, app, out_dir, scoping)
     # after every file is written, so a stop leaves a whole app folder
     for missing, n, absent in not_on_device_sites(found.sites, shipped_names(facts)):

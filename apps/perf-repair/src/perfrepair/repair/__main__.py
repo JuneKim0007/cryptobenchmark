@@ -32,6 +32,7 @@ from .inputs import read_effective
 from cryptobench.shared.document.dump import dump_yaml
 from cryptobench.shared.log.flags import LogParser
 from cryptobench.shared.log.crypto_log import process_log
+from cryptobench.shared.log.tty import answer
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -90,7 +91,7 @@ def _edit(_ap: argparse.ArgumentParser, a: argparse.Namespace) -> int:
         s.count(replacements=len(doc["edits"]), applied=applied,
                 rejected=dict(Counter(e["reason"] for e in doc["edits"] if e["status"] != "applied")))
         s.wrote(paths.edits)
-    print(f"{paths.edits}: {applied} of {len(doc['edits'])} replacements applied")
+    answer(f"{paths.edits}: {applied} of {len(doc['edits'])} replacements applied")
     return 0
 
 
@@ -110,7 +111,7 @@ def _harness(_ap: argparse.ArgumentParser, a: argparse.Namespace) -> int:
         write_text(paths.harness, dump_yaml(doc))
         s.count(scopes=len(doc["scopes"]))
         s.wrote(paths.harness)
-    print(f"{paths.harness}: {len(doc['scopes'])} scopes")
+    answer(f"{paths.harness}: {len(doc['scopes'])} scopes")
     return 0
 
 

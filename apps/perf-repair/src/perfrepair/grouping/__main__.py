@@ -34,6 +34,7 @@ from ..ai.parse.grouping_assign import command as assign_cmd
 from .report.checks import report
 from cryptobench.shared.stop.child import stop_like_ctrl_c
 from cryptobench.shared.log.flags import LogParser
+from cryptobench.shared.log.tty import answer
 
 
 BUILD_MODEL_FLAGS = ("agent", "auth", "model", "effort", "prompts")
@@ -103,7 +104,7 @@ def _build(ap: argparse.ArgumentParser, step: argparse.ArgumentParser, args: arg
     elif given := [f"--{name}" for name in BUILD_MODEL_FLAGS if getattr(args, name) is not None]:
         step.error(f"{', '.join(given)} only apply with device.screening.aiReview; build alone calls no model")
     paths = build_stage(RunTree(args.device_results).manifest, args.device_results, screening_catalog(settings), reviewer)
-    print(f"wrote {paths.items}, {paths.profiles} and {paths.screen}")
+    answer(f"wrote {paths.items}, {paths.profiles} and {paths.screen}")
 
 
 def _file_step(ap: argparse.ArgumentParser, args: argparse.Namespace) -> None:
@@ -111,14 +112,14 @@ def _file_step(ap: argparse.ArgumentParser, args: argparse.Namespace) -> None:
     paths = GroupingTree(args.device_results)
     if args.step == "report":
         document = report(paths)
-        print(f"{len(document['groups'])} contract rows, {len(document['dropped'])} dropped -> {paths.groups}")
+        answer(f"{len(document['groups'])} contract rows, {len(document['dropped'])} dropped -> {paths.groups}")
     elif args.step == "interop-plan":
-        print(f"{len(write_plan(paths))} pairs -> {paths.interop_plan}")
+        answer(f"{len(write_plan(paths))} pairs -> {paths.interop_plan}")
     else:
         results = import_results(paths, args.results)
         counts = {r: sum(1 for p in results if p.result == r) for r in sorted({p.result for p in results})}
         document = report(paths)
-        print(f"{len(results)} pairs {counts} -> {paths.interop}; {len(document['groups'])} groups -> {paths.groups}")
+        answer(f"{len(results)} pairs {counts} -> {paths.interop}; {len(document['groups'])} groups -> {paths.groups}")
 
 
 if __name__ == "__main__":

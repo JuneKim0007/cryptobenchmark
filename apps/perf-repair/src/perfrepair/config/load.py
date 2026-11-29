@@ -42,8 +42,10 @@ class Loaded:
         picked = choose(key, [layers[layer] for layer in row.chain], check, row.invalid)
         value, source = (picked.value, picked.source) if picked else (None, "default")
         # shown: what a file or the environment chose; the rest stays in the log
-        quiet = source == CLI or source.startswith("default")
-        process_log.crypto_log(CRYPTO_DEBUG if quiet else CRYPTO_INFO, None, f"setting {key}: {value} ({source})")
+        if source.startswith("default"):
+            process_log.crypto_log(None, "setting_defaulted", f"{key}: {value} ({source})")
+        else:
+            process_log.crypto_log(CRYPTO_DEBUG if source == CLI else CRYPTO_INFO, None, f"setting {key}: {value} ({source})")
         self.sources[key] = source
         self.chosen[key, cli] = value
         return value

@@ -2,7 +2,6 @@
 no edit): `original/` and `patched/` of each changed file, and edits.json."""
 from __future__ import annotations
 
-import logging
 import shutil
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -14,7 +13,9 @@ from ...dto.replacement import Replacement
 from ...dto.site import EDITS_SCHEMA_VERSION, Scope
 from ...dto.unit import Unit, units_by_scope
 from ...files import write_text_making_parents
+from cryptobench.shared.log.crypto_log import tty_text
 from cryptobench.shared.log.emit import emit
+from cryptobench.shared.log.levels import CRYPTO_WARN
 from ...source.code import Code
 from .alone import write_alone
 from .plan import language, plan
@@ -116,8 +117,9 @@ def edit_app(scopes: dict[str, Scope], replacements: list[Replacement], root: Pa
     # a rejected edit is a finding: the status line and the run's events say it, not only edits.json
     for row in (r for r in rows if r["status"] == "rejected"):
         blocked = f" ({row['blockedBy']})" if row.get("blockedBy") else ""
-        emit("repair", "edit", FINDING, item=row["scope"], app=out.app, outcome=row["reason"],
-             detail=f"edit rejected: {row['reason']}{blocked}", level=logging.WARNING)
+        detail = f"edit rejected: {row['reason']}{blocked}"
+        emit("repair", "edit", FINDING, item=row["scope"], app=out.app, outcome=row["reason"], detail=detail, level=CRYPTO_WARN,
+             line=tty_text(None, row["scope"], detail))
     for directory in (out.original, out.patched):
         shutil.rmtree(directory, ignore_errors=True)
     for file, splices in sorted(run.accepted.items()):

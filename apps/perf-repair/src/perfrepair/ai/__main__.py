@@ -19,6 +19,7 @@ from .runtime.prompt.args import add_prompt_args, load_prompts
 from .select import command as select_cmd
 from cryptobench.shared.stop.child import stop_like_ctrl_c
 from cryptobench.shared.log.flags import LogParser
+from cryptobench.shared.log.tty import answer
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -45,7 +46,7 @@ def _stage(ap: argparse.ArgumentParser, a: argparse.Namespace) -> None:
     library, limits = load_prompts(ap, a, settings), Limits(a.turns, a.sessions)
     app, spawned, review = app_id(a.device_results, a.app), spawn(a, settings, select_cmd.dry_run()), settings.read(APPS_REVIEW)
     upgraded = select_cmd.select_upgrades(a.device_results, app, spawned, library, limits, a.limit, review=review)
-    print(f"{app}: {select_cmd.upgrade_counts(upgraded)}")
+    answer(f"{app}: {select_cmd.upgrade_counts(upgraded)}")
     select_cmd.select_units(a.device_results, app, spawned, library, limits, a.limit, review=review)
 
 

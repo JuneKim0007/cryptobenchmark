@@ -9,6 +9,7 @@ from cryptobench.shared.document.write import write_text
 from ..finding import BLOCKING, blocking, counts
 from . import run_invariants
 from cryptobench.shared.log.flags import LogParser
+from cryptobench.shared.log.tty import answer
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -22,11 +23,11 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(f"not a directory: {args.device}")
     found = run_invariants(args.device, args.apps, args.against)
     for v in sorted(found, key=lambda v: (v.severity != BLOCKING, v.invariant, v.subject)):
-        print(v.line())
+        answer(v.line())
     table = counts(found)
     for name, by in table.items():
-        print(f"{name}: " + ", ".join(f"{n} {s}" for s, n in sorted(by.items())))
-    print(f"invariants: {len(blocking(found))} blocking, {len(found) - len(blocking(found))} other")
+        answer(f"{name}: " + ", ".join(f"{n} {s}" for s, n in sorted(by.items())))
+    answer(f"invariants: {len(blocking(found))} blocking, {len(found) - len(blocking(found))} other")
     if args.json:
         write_text(args.json, json_text({"counts": table, "findings": [v.to_json() for v in found]}) + "\n")
     return 1 if blocking(found) else 0

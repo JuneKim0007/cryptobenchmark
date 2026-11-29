@@ -1,7 +1,6 @@
 """The failures every command reports as one `error: ...` line and its code's exit, instead of a traceback."""
 from __future__ import annotations
 
-import sys
 import traceback
 from dataclasses import dataclass
 from typing import Callable
@@ -14,6 +13,7 @@ from cryptobench.shared.log.event import BUG, ERROR, LOG
 from cryptobench.shared.log.attach import bug_log, command_run, nested
 from cryptobench.shared.log.crypto_log import coded_parts, process_log
 from cryptobench.shared.log.levels import CRYPTO_ERROR
+from cryptobench.shared.log.tty import dump
 from cryptobench.shared.stop.codes import CODES
 
 # ValueError covers JSON and YAML parse errors and every coded error (InputError, CatalogMismatch, ...)
@@ -53,7 +53,7 @@ def record_bug(e: Exception) -> None:
     process_log.crypto_log(CRYPTO_ERROR, "bug", f"{type(e).__name__}: {e}" + (f"; traceback in {where}" if where else ""), event=BUG,
                            stage="run", step="bug", data={"traceback": trace})
     if where is None:
-        print(trace, file=sys.stderr, end="")
+        dump(trace)
 
 
 def _failed(e: Exception) -> int:

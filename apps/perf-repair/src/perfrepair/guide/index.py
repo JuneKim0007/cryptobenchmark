@@ -21,6 +21,7 @@ from cryptobench.shared.document.write import write_text
 from ..log import attach
 from ..log.read import read_events
 from cryptobench.shared.log.flags import LogParser
+from cryptobench.shared.log.tty import answer
 
 # the step an app reached: the last of an unbroken run of files in guide order, each no older than the one before
 STAGES = (("app", SCOPES), ("dossier", DOSSIERS), ("replace", REPLACEMENTS), ("edit", EDITS),
@@ -116,7 +117,7 @@ def main(argv: list[str] | None = None) -> int:
 
 def _index(ap: argparse.ArgumentParser, a: argparse.Namespace) -> None:
     fill_device_results(ap, a)
-    print(write_index(a.device_results))
+    answer(write_index(a.device_results))
 
 
 if __name__ == "__main__":

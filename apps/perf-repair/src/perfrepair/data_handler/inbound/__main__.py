@@ -10,6 +10,7 @@ from ...device.inbound import write_inbound
 from ...failure import reported
 from ...log import attach
 from cryptobench.shared.log.flags import LogParser
+from cryptobench.shared.log.tty import answer
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -26,7 +27,7 @@ def _inbound(ap: argparse.ArgumentParser, a: argparse.Namespace) -> None:
     fill_device_results(ap, a, load_settings(ap, a))
     attach(a.device_results)
     for line in write_inbound(a.device_results):
-        print(line)
+        answer(line)
 
 
 if __name__ == "__main__":

@@ -10,15 +10,16 @@ from ..failure import reported
 from .score import score
 from .sheet import write_sheet
 from cryptobench.shared.log.flags import LogParser
+from cryptobench.shared.log.tty import answer
 
 
 def _sheet(ap: argparse.ArgumentParser, a: argparse.Namespace) -> None:
-    print(f"{len(write_sheet(a.device))} decisions")
+    answer(f"{len(write_sheet(a.device))} decisions")
 
 
 def _score(ap: argparse.ArgumentParser, a: argparse.Namespace) -> None:
     write_sheet(a.device)
-    print(json.dumps(score(a.device), indent=1))
+    answer(json.dumps(score(a.device), indent=1))
 
 
 COMMANDS = {"sheet": _sheet, "score": _score}
