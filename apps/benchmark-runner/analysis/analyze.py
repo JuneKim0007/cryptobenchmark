@@ -15,6 +15,8 @@ from cryptobench.shared.stats.units import number
 from outliers import split  # noqa: E402
 from cryptobench.shared import paths
 from cryptobench.shared.document.write import write_text
+from cryptobench.shared.log.crypto_log import INFO_LINE, process_log
+from cryptobench.shared.log.tty import answer
 
 NO_VALUE = "-"
 RUN_LEVEL = ("throughput", "latency", "stability")
@@ -49,7 +51,7 @@ def summary(rows, out, units, note=None):
                      f"| {number(r['latency'], NO_VALUE)} | {number(r['rate'], NO_VALUE)} | {r['cov']:.1%} | {r['removed']} | {_cleaning_cells(r)} |")
     write_text(paths.Analysis(out).summary, "\n".join(lines + (["", note] if note else [])) + "\n")
     if note:
-        print(f"note: {note}")
+        INFO_LINE(f"note: {note}")
 
 
 def build(benchmark_file, out, effective_file="", prepared_file=""):
@@ -57,8 +59,8 @@ def build(benchmark_file, out, effective_file="", prepared_file=""):
     cfg = chart_input.settings(effective)
     rows = [summarize(c, groups, cfg) for c in raw]
     if any(r["group"] == chart_input.UNIDENTIFIED[0] for r in rows):
-        print(f"warning: cases without a chartGroup in {prepared_file or 'no prepared.yaml'} are left off the group charts. "
-              "Pass prepared.yaml, from a preparation run that writes chartGroup.", file=sys.stderr)
+        process_log.coded(f"chart_group_missing: cases without a chartGroup in {prepared_file or 'no prepared.yaml'} are left off the group charts. "
+                          "Pass prepared.yaml, from a preparation run that writes chartGroup.")
     out = pathlib.Path(out)
     out.mkdir(parents=True, exist_ok=True)
     summary(rows, out, cfg["units"], estimated_note(raw))
@@ -84,11 +86,11 @@ def main():
         sys.exit("usage: analyze.py <benchmark.json> <out dir> [effective.yaml] [prepared.yaml]")
     rows, cfg, written = build(*sys.argv[1:5])
     unstable = [r for r in rows if r["noisy"]]
-    print(f"cases={len(rows)} unstable(CoV>{cfg['limit']:g}%)={len(unstable)}")
+    answer(f"cases={len(rows)} unstable(CoV>{cfg['limit']:g}%)={len(unstable)}")
     for r in sorted(unstable, key=lambda r: -r["cov"])[:5]:
-        print(f"  {r['id']}: CoV {r['cov']:.1%}, {number(r['latency'], NO_VALUE)} {cfg['units'].latency_label}, "
+        answer(f"  {r['id']}: CoV {r['cov']:.1%}, {number(r['latency'], NO_VALUE)} {cfg['units'].latency_label}, "
               f"{r['removed']} outliers removed")
-    print("wrote", ", ".join(sorted(["summary.md"] + [p.name for p in written])))
+    answer("wrote " + ", ".join(sorted(["summary.md"] + [p.name for p in written])))
 
 
 if __name__ == "__main__":

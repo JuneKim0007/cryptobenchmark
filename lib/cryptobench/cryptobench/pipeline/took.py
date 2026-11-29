@@ -1,8 +1,9 @@
 """The took: line of a timed step."""
 import time
 
-from cryptobench.shared.log.stdout import TOOK, say
+from cryptobench.shared.log.crypto_log import process_log
+from cryptobench.shared.log.stdout import TOOK
 
 
 def elapsed(label, started):
-    say(TOOK, f"{label} in {time.monotonic() - started:.1f}s")
+    process_log.data(TOOK, f"{label} in {time.monotonic() - started:.1f}s")

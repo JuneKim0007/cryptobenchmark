@@ -10,7 +10,8 @@ from cryptobench.shared.settings.effective_view import AnalysisView
 from cryptobench.shared.document.document import DocumentKind, found, parse_yaml, read_yaml
 from cryptobench.shared.document.dump import dump_yaml
 from cryptobench.shared.document.write import MANIFEST, write_text
-from cryptobench.shared.log.stdout import WROTE, say
+from cryptobench.shared.log.crypto_log import process_log
+from cryptobench.shared.log.stdout import WROTE
 
 ENGINE_OPERATIONS = paths.repo().engine_operations
 MANIFEST_DOC = DocumentKind("manifest", 1)
@@ -75,7 +76,7 @@ def manifest(results, mode, configuration, files, problems=(), partial=None, res
                    for count, (key, field) in counted.items() if key in files},
         "operations": operations(),
     } | units(files) | estimated_mark(files.get("energy")) | survived(problems) | ({"resumed": list(resumed)} if resumed else {}) | ({"partial": partial} if partial else {})
-    say(WROTE, write(results, document))
+    process_log.data(WROTE, write(results, document))
 
 
 def write(results, document):
@@ -86,4 +87,4 @@ def write(results, document):
 def add_to_manifest(results, added):
     document = MANIFEST_DOC.read(paths.RunTree(results).manifest)
     document["files"].update({key: value.relative_to(results).as_posix() for key, value in added.items()})
-    say(WROTE, write(results, document))
+    process_log.data(WROTE, write(results, document))

@@ -237,11 +237,11 @@ def report_cases(cases):
     invalid = {c: r["invalid"] for c, r in cases.items() if not r["valid"]}
     print(f"energy:    {len(cases)} cases, {len(cases) - len(invalid)} valid")
     for c, reasons in invalid.items():
-        print(f"invalid:   {c}: {', '.join(reasons)}")
+        print(f"energy_case_invalid: {c}: {', '.join(reasons)}")
     for c in (c for c, r in cases.items() if r.get("heatSleepAfterKeptRuns")):
-        print(f"flagged:   {c}: Jetpack slept for heat after its kept runs started; they may be hot")
+        print(f"energy_case_flagged: {c}: Jetpack slept for heat after its kept runs started; they may be hot")
     for c in (c for c, r in cases.items() if r.get("excludedHigh")):
-        print(f"flagged:   {c}: excluded rails {cases[c]['excludedShare']:.0%} of the summed load; the supply side carried load")
+        print(f"energy_case_flagged: {c}: excluded rails {cases[c]['excludedShare']:.0%} of the summed load; the supply side carried load")
     for capture in ("measured", "dry"):
         lost = lambda field: max((r.get(field) or 0 for r in cases.values() if r["capture"] == capture), default=0)
         if lost("railsPacketsSkipped"):

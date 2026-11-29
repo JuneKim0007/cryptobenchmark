@@ -7,6 +7,7 @@ from cryptobench.shared import paths
 from cryptobench.shared.results import select
 from cryptobench.shared.log.flags import LogParser
 from cryptobench.shared.log.stdout import label, line
+from cryptobench.shared.log.tty import answer
 from failure import reported
 from cryptobench.shared.document.document import read_yaml
 
@@ -43,10 +44,10 @@ def main():
         sys.exit(f"missing_file: {effective}")
     rows, entries, testset, run_id = explain(effective)
     width = max(len(dotted) for dotted, _, _ in rows)
-    print(line(label("run id"), run_id or "-"))
+    answer(line(label("run id"), run_id or "-"))
     for dotted, value, source in rows:
-        print(f"{dotted.ljust(width)}  {str(value):<40} {source}")
-    print(f"providers: {entries} entries, selected by {testset}")
+        answer(f"{dotted.ljust(width)}  {str(value):<40} {source}")
+    answer(f"providers: {entries} entries, selected by {testset}")
 
 
 if __name__ == "__main__":

@@ -48,7 +48,7 @@ class RunLevelCharts(unittest.TestCase):
 
     def test_cases_without_a_group_are_reported_not_hidden(self):
         captured = io.StringIO()
-        with contextlib.redirect_stderr(captured):
+        with contextlib.redirect_stdout(captured):
             analyze.build(FIXTURE, self.dir / "c", "", "")
         self.assertIn("without a chartGroup", captured.getvalue())
 

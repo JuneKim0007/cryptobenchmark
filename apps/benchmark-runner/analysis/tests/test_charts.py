@@ -98,7 +98,7 @@ class Charts(unittest.TestCase):
         import io
         (self.dir / "prepared.yaml").write_text(yaml.safe_dump({"cases": []}))
         captured = io.StringIO()
-        with contextlib.redirect_stderr(captured):
+        with contextlib.redirect_stdout(captured):
             self.run_charts()
         self.assertIn("5 of 5 cases have no chartGroup", captured.getvalue())
 
@@ -142,12 +142,12 @@ class AuditAgainstJetpack(unittest.TestCase):
         audit = self.manifest(self.build(self.truth))
         self.assertEqual((1, []), (audit["checked"], audit["mismatches"]))
 
-    def test_a_difference_is_named_in_the_manifest_and_on_stderr(self):
+    def test_a_difference_is_named_in_the_manifest_and_in_the_log(self):
         import contextlib
         import io
         wrong = dict(self.truth, coefficientOfVariation=self.truth["coefficientOfVariation"] * 1.01)
         captured = io.StringIO()
-        with contextlib.redirect_stderr(captured):
+        with contextlib.redirect_stdout(captured):
             audit = self.manifest(self.build(wrong))
         self.assertEqual(["c"], audit["mismatches"])
         self.assertAlmostEqual(0.01 / 1.01, audit["maxRelativeDifference"]["cov"], places=9)   # relative to the reported value

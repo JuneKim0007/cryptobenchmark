@@ -3,8 +3,8 @@ import pathlib, shutil, time
 
 from cryptobench.pipeline.took import elapsed
 from cryptobench.shared.log.attach import bind
-from cryptobench.shared.log.crypto_log import INFO_LINE
-from cryptobench.shared.log.stdout import WROTE, label, line, say
+from cryptobench.shared.log.crypto_log import INFO_LINE, process_log
+from cryptobench.shared.log.stdout import WROTE, label, line
 from cryptobench.shared import paths
 from cryptobench.shared.device import instrumentation, reconnect
 from cryptobench.shared.device.adb import ONE_PASSED
@@ -25,7 +25,7 @@ def generate_scopes(options, scoped):
     elapsed(f"generate and compile {len(compiled)} scopes", started)
     if not compiled:
         raise CommandError(f"nothing_to_check: no scope compiled, see {scoped.parent / paths.SCOPED_PLAN_FAILED}")
-    say(WROTE, plan)
+    process_log.data(WROTE, plan)
     return plan
 
 

@@ -16,6 +16,7 @@ from cryptobench.shared.errors.line import one_line
 from cryptobench.shared.log.crypto_log import coded_parts, process_log
 from cryptobench.shared.log.flags import LogParser
 from cryptobench.shared.log.levels import CRYPTO_ERROR, known_level
+from cryptobench.shared.log.tty import answer
 from cryptobench.shared.stop.child import stop_like_ctrl_c
 
 
@@ -30,7 +31,7 @@ def _report(checked):
     if not checked.problems:
         files = sum(n.kind != CATALOG for n in checked.nodes)
         catalogs = len(checked.nodes) - files
-        print("\n".join(tree.lines(checked.nodes)))
+        answer("\n".join(tree.lines(checked.nodes)))
         said("check", "check_ok", f"{files} nodes, {catalogs} catalogs")
         return 0
     for problem in checked.problems[1:]:

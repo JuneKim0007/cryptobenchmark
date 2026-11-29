@@ -13,16 +13,15 @@ from cryptobench.shared.settings import bundled
 from cryptobench.stages.discovery import build_versions, capture_files, facts, probe_store
 from cryptobench.stages.discovery.probe import probe
 from cryptobench.pipeline.took import elapsed
-from cryptobench.shared.log.warn import warn
-from cryptobench.shared.log.stdout import WROTE, label, line, say
+from cryptobench.shared.log.stdout import WROTE, label, line
 from cryptobench.shared.document.document import parse_yaml
-from cryptobench.shared.log.crypto_log import INFO_LINE
+from cryptobench.shared.log.crypto_log import INFO_LINE, process_log
 
 
 def summary(effective):
     view = effective_view.read(effective)
     for warning in view["warnings"]:
-        warn(warning)
+        process_log.coded(warning)
     for skip in view["skipped"]:
         INFO_LINE(line(label("skipped"), skipped.line(skip)))
     INFO_LINE(line(label("effective"), f"{effective_view.entry_count(view['document'])} entries, {len(view['skipped'])} skipped"))
@@ -61,7 +60,7 @@ def discover_in_place(options, configuration, device, results, shipped):
         if reuse:
             capture_files.reprobed(before, capture)
     for path in written:
-        say(WROTE, path)
+        process_log.data(WROTE, path)
     effective = paths.Configuration(configured).effective
     if not effective.is_file():
         raise CommandError(f"missing_file: {effective}")

@@ -1,9 +1,12 @@
-"""StatusBoard: one status line per target the orchestrator renders; redrawn in place on a terminal, else printed when a line changes."""
+"""StatusBoard: one status line per target the orchestrator renders; redrawn in place on a terminal, else printed when a line changes; a live view,
+never stored, drawn while the terminal shows info."""
 from __future__ import annotations
 
 import sys
 
+from cryptobench.shared.log.levels import CRYPTO_INFO
 from cryptobench.shared.log.stdout import label
+from cryptobench.shared.log.tty import TTY
 
 WIDTH = 160
 TARGET = label("target")
@@ -19,7 +22,7 @@ class StatusBoard:
 
     def update(self, target: str, status: str) -> None:
         line = f"{TARGET}{target}: {status}"[:WIDTH]
-        if self.lines.get(target) == line:
+        if self.lines.get(target) == line or TTY.level > CRYPTO_INFO:
             return
         self.lines[target] = line
         if self.live:

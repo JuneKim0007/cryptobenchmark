@@ -2,7 +2,6 @@
 skip or failure ends only its own run and is logged in the session's crypto.log, the target log and the summary; a stop reaches the running worker."""
 from __future__ import annotations
 
-import datetime
 import os
 import re
 import sys
@@ -21,9 +20,11 @@ from cryptobench.shared.device import probe
 from cryptobench.shared.document.append import append_line
 from cryptobench.shared.errors.failures import CommandError
 from cryptobench.shared.log.attach import bind
-from cryptobench.shared.log.crypto_log import INFO_LINE, coded_parts, process_log
-from cryptobench.shared.log.levels import CRYPTO_DEBUG, CRYPTO_INFO
-from cryptobench.shared.log.stdout import label, say
+from cryptobench.shared.log.crypto_log import INFO_LINE, process_log
+from cryptobench.shared.log.levels import CRYPTO_INFO
+from cryptobench.shared.log.sink import timestamp
+from cryptobench.shared.log.stdout import label
+from cryptobench.shared.log.tty import answer
 from cryptobench.shared.results.lock import DeviceLock
 from cryptobench.shared.session import targets as session_targets
 from cryptobench.shared.session.document import HOST
@@ -56,14 +57,13 @@ class Session:
     def __init__(self, folder: Path, name: str):
         self.folder, self.name = folder, name
 
-    def log(self, text: str, target: str | None = None, suite: str | None = None, level: int = CRYPTO_DEBUG) -> None:
-        process_log.derive(target=target, suite=suite).crypto_log(level, None, text)
+    def log(self, code: str, detail: str, target: str | None = None, suite: str | None = None) -> None:
+        process_log.derive(target=target, suite=suite).crypto_log(None, code, detail)
         if target is not None:
-            self.to_target(target, suite, text)
+            self.to_target(target, suite, f"{code}: {detail}")
 
     def to_target(self, target: str, suite: str | None, text: str) -> None:
-        stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        append_line(self.target_log(target, suite), f"{stamp} session: {text}")
+        append_line(self.target_log(target, suite), f"{timestamp(time.time())} session: {text}")
 
     def target_log(self, target: str, suite: str | None) -> Path:
         return self.folder / folder_name(target) / f"{suite or 'target'}.log"
@@ -86,7 +86,7 @@ def run_session(session_file: Path, results: Path, config: Callable[[], Path], p
 
 
 def orchestrated(session, resolved, log: Session, results, passed, command, board) -> list[Row]:
-    log.log(f"session {session.name}: {session.path}")
+    log.log("session_started", f"{session.name}: {session.path}")
     if SERIAL in os.environ:
         notice(log, f"android_serial_ignored: {SERIAL} is set; each device target gets its own serial")
     for line in session_plan.notices(resolved):
@@ -120,8 +120,8 @@ def orchestrated(session, resolved, log: Session, results, passed, command, boar
 
 
 def notice(log: Session, line: str, target: str | None = None) -> None:
-    """A coded line at its code's level, for a target's notice also in its target log."""
-    process_log.crypto_log(None, *coded_parts(line))
+    """A coded line that goes on, for a target's notice also in its target log."""
+    process_log.coded(line)
     if target is not None:
         log.to_target(target, None, f"notice: {line}")
 
@@ -130,7 +130,7 @@ def ran(target: TargetSpec, suite: Path, log: Session, results: Path, passed, co
     """One suite on one target; its config generated, its worker started, watched and its outcome logged."""
     config = suite_config.written(target.config, suite, log.config(target.name, suite.stem))
     worker = Worker(command(target, config, results, passed), target.transport, target.kind, log.target_log(target.name, suite.stem))
-    log.log(f"start: {' '.join(worker.command)}", target.name, suite.stem)
+    log.log("worker_started", " ".join(worker.command), target.name, suite.stem)
     worker.start()
     try:
         while worker.poll() is None:
@@ -141,7 +141,7 @@ def ran(target: TargetSpec, suite: Path, log: Session, results: Path, passed, co
     outcome = worker.outcome()
     status = outcome.state if outcome.line is None else f"{outcome.state}: {outcome.line}"
     board.update(target.name, f"{suite.stem}: {status}")
-    log.log(f"{outcome.state}: {outcome.line or outcome.results or ''}".rstrip(": "), target.name, suite.stem)
+    log.log("worker_ended", f"{outcome.state}: {outcome.line or outcome.results or ''}".rstrip(": "), target.name, suite.stem)
     return Row(target.name, suite.stem, outcome.state, outcome.code, outcome.results)
 
 
@@ -149,10 +149,7 @@ def finish(log: Session, summary: list[Row], board: StatusBoard | None = None) -
     if board:
         board.done()
     path = written(summary, log.folder / paths.SESSION_SUMMARY)
-    say(label("summary"), path)
+    process_log.data(label("summary"), path)
     for row in table(summary):
-        print(f"  {row}")
-    log.log(f"summary: {path}")
-    listed = index.written(log.name, summary, log.folder / paths.INDEX)
-    say(label("index"), listed)
-    log.log(f"index: {listed}")
+        answer(f"  {row}")
+    process_log.data(label("index"), index.written(log.name, summary, log.folder / paths.INDEX))

@@ -15,6 +15,7 @@ from cryptobench.shared.paths.names import VARIANT_FIXED, VARIANT_NOT_FIXED
 from cryptobench.shared.stats import descriptive, inference
 from cryptobench.shared.stats.equations import median_ranks
 from cryptobench.shared.stats.units import number
+from cryptobench.shared.log.tty import answer
 
 METRICS = {TIME: "ns/op", ENERGY: "J/op"}
 MIN_WITHIN_NORMALITY = 8        # fewer samples in a process make its own Q-Q score mean little
@@ -172,9 +173,9 @@ def main():
         sys.exit("usage: credibility.py <out dir> <benchmark.json of each process>...")
     rows, pairs = write(sys.argv[1], sys.argv[2:])
     flagged = [r for r in rows if r["driftFlag"]]
-    print(f"cases={len({r['case'] for r in rows})} pairs={len({p['pair'] for p in pairs})} drifting={len(flagged)}")
+    answer(f"cases={len({r['case'] for r in rows})} pairs={len({p['pair'] for p in pairs})} drifting={len(flagged)}")
     for r in flagged:
-        print(f"  drift: {r['case']} {r['metric']}: {r['drifting']} of {r['driftChecked']} processes")
+        answer(f"  drift: {r['case']} {r['metric']}: {r['drifting']} of {r['driftChecked']} processes")
 
 
 if __name__ == "__main__":

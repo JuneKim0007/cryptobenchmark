@@ -56,15 +56,24 @@ def lines(path):
 LOG_ROOT = log_attach.LIBRARY_ROOT
 
 
+WORKER = {"worker_started": "start: ", "worker_ended": ""}
+
+
 def logged(folder, word):
-    """The session's crypto.log records whose text starts with word, as `<word> <target suite>: <rest>`; a notice is `notice: <its line>`."""
+    """The session's crypto.log records whose text starts with word, as `<word> <target suite>: <rest>`; a worker's start is `start:`, its end its
+    state; a notice is `notice: <its line>`."""
     found = []
     for text in lines(folder / "crypto.log"):
         level, rest = re.match(r"\S+ \[(\w+)\] (.*)", text).groups()
         if word == "notice:":
             found += [f"notice: {rest}"] if level == "notice" else []
             continue
-        subject, said = rest.split(": ", 1) if f": {word} " in f": {rest}" and not rest.startswith(word) else (None, rest)
+        code, _, after = rest.partition(": ")
+        if code in WORKER:
+            subject, said = after.split(": ", 1)
+            said = WORKER[code] + said
+        else:
+            subject, said = rest.split(": ", 1) if f": {word} " in f": {rest}" and not rest.startswith(word) else (None, rest)
         if said.startswith(word):
             found.append(f"{word} {subject}: {said[len(word) + 1:]}" if subject else said)
     return found
@@ -99,7 +108,7 @@ def test_a_failed_or_skipped_target_never_holds_the_next_group(session):
     assert logged(folder, "skipped:") == ["skipped:   R58N00000001: device_unauthorized: R58N00000001 is unauthorized; unlock it"]
     assert logged(folder, "failed:") == ["failed: 56301AAAA00001 fails: device_lost: adb shell: error: closed"]
     assert lines(folder / "R58N00000001/target.log")[-1].endswith("session: skipped: device_unauthorized: R58N00000001 is unauthorized; unlock it")
-    assert lines(folder / "56301AAAA00001/fails.log")[-1].endswith("session: failed: device_lost: adb shell: error: closed")
+    assert lines(folder / "56301AAAA00001/fails.log")[-1].endswith("session: worker_ended: failed: device_lost: adb shell: error: closed")
 
 
 def test_a_run_whose_every_case_is_a_coded_skip_is_an_all_skipped_row_and_the_session_completes(session):

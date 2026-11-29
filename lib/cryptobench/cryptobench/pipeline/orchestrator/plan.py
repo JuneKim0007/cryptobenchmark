@@ -3,7 +3,8 @@ from cryptobench.pipeline.orchestrator.worker import suppression_notice
 from cryptobench.shared import paths
 from cryptobench.shared.device import aliases, probe
 from cryptobench.shared.device.adb import Device
-from cryptobench.shared.log.crypto_log import coded_parts, process_log
+from cryptobench.shared.log.crypto_log import process_log
+from cryptobench.shared.log.tty import answer
 from cryptobench.shared.log.stdout import label, line
 from cryptobench.shared.session import document, targets
 from cryptobench.shared.session.document import HOST
@@ -57,11 +58,11 @@ def check(session_file, results, config):
     """--check-session: the plan, then each skip; runs nothing and writes nothing."""
     session, rows, known, plan = resolved(session_file, config)
     for text in probe.listing(rows, known) + lines(session, plan, results):
-        print(text)
+        answer(text)
     for text in notices(plan) + [text for _, text in suppressions(plan)]:
-        process_log.crypto_log(None, *coded_parts(text))
+        process_log.coded(text)
     for name, text in plan.skipped:
-        print(skip_line(name, text))
+        answer(skip_line(name, text))
     stop = targets.nothing_to_measure(plan)
     if stop:
         raise stop

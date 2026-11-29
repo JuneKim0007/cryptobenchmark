@@ -1,16 +1,17 @@
 """The analysis scripts over a measured benchmark.json, each a subprocess by path; a failed one is a warning and ends the rest."""
-import subprocess, sys, time
+import os, sys, time
 
 from cryptobench.pipeline.took import elapsed
-from cryptobench.shared.log.warn import warn
-from cryptobench.shared.log.stdout import WROTE, say
+from cryptobench.shared.log.crypto_log import process_log
+from cryptobench.shared.log.stdout import WROTE
 from cryptobench.shared import paths
 from cryptobench.shared.device import timeouts
 from cryptobench.shared.errors.line import one_line
+from cryptobench.shared.log.flags import captured
 
 
 def analyse(results, files, effective, preparation, benchmark, written, repetitions):
-    say(WROTE, paths.Measurement(benchmark).json)
+    process_log.data(WROTE, paths.Measurement(benchmark).json)
     files["benchmark"] = paths.Measurement(benchmark).json
     if repetitions > 1:
         files["processes"] = written
@@ -24,19 +25,19 @@ def analyse(results, files, effective, preparation, benchmark, written, repetiti
               or drawing_failed("analysis/credibility.py", analysis, *processes)
               or drawing_failed("analysis/charts.py", data, prepared, str(effective), str(results)))
     if failed:
-        warn(f"charts_failed: {failed}")
+        process_log.coded(f"charts_failed: {failed}")
     elapsed("analyse", started)
 
 
 def drawing_failed(script, *arguments):
-    """The reason this analysis script failed, else None; what it says on stderr still reaches the run's output."""
+    """The reason this analysis script failed, else None; each line it printed joins the log."""
     try:
-        done = timeouts.run("analysis", [sys.executable, str(paths.repo().runner / script), *arguments], stderr=subprocess.PIPE, text=True, check=False)
+        done = timeouts.run("analysis", [sys.executable, str(paths.repo().runner / script), *arguments], capture_output=True, text=True, check=False,
+                            env=captured(dict(os.environ)))
     except timeouts.StepTimeout as error:
         return one_line(error)
+    process_log.adopt(done.stdout + done.stderr)
     if done.returncode == 0:
-        if done.stderr:
-            print(done.stderr, end="", file=sys.stderr)
         return None
     last = done.stderr.strip().splitlines()[-1:] or [f"exit {done.returncode}"]
     return one_line(f"{script}: {last[0]}")

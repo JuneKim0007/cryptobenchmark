@@ -18,6 +18,8 @@ import chart_input  # noqa: E402
 import chart_model  # noqa: E402
 import chart_report  # noqa: E402
 from cryptobench.shared import paths
+from cryptobench.shared.log.crypto_log import process_log
+from cryptobench.shared.log.tty import answer
 
 
 def build(benchmark_file, prepared_file, effective_file, results):
@@ -26,12 +28,12 @@ def build(benchmark_file, prepared_file, effective_file, results):
     cases = [chart_model.summarize_case(c, groups, cfg) for c in raw]
     ungrouped = sum(1 for c in cases if c["group"] == chart_input.UNIDENTIFIED[0])
     if ungrouped:
-        print(f"warning: {ungrouped} of {len(cases)} cases have no chartGroup in {prepared_file}; they are drawn as group 0. "
-              "Run preparation again: groups come from the service type, not from this script.", file=sys.stderr)
+        process_log.coded(f"chart_group_missing: {ungrouped} of {len(cases)} cases have no chartGroup in {prepared_file}; they are drawn as group 0. "
+                          "Run preparation again: groups come from the service type, not from this script.")
     mismatches = chart_report.audit_summary(cases)["mismatches"]
     if mismatches:
-        print(f"warning: {len(mismatches)} cases disagree with the statistics androidx reported for the same runs "
-              f"(first: {mismatches[0]}); see auditAgainstJetpack in manifest.yaml", file=sys.stderr)
+        process_log.coded(f"statistics_differ: {len(mismatches)} cases disagree with the statistics androidx reported for the same runs "
+                          f"(first: {mismatches[0]}); see auditAgainstJetpack in manifest.yaml")
     root = pathlib.Path(cfg["dir"].replace("<run-id>", cfg["run_id"])) if cfg["dir"] else paths.RunTree(pathlib.Path(results)).charts / cfg["run_id"]
     root.mkdir(parents=True, exist_ok=True)
     written = []
@@ -57,7 +59,7 @@ def main():
     if len(sys.argv) != 5:
         sys.exit("usage: charts.py <benchmark.json> <prepared.yaml> <effective.yaml> <results>")
     root, written = build(*sys.argv[1:5])
-    print(f"charts: {len(written)} written to {root}")
+    answer(f"charts: {len(written)} written to {root}")
 
 
 if __name__ == "__main__":
