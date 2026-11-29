@@ -13,7 +13,6 @@ from ..dto.bundled import APPLY, OFF, BundledPolicy, Suggestions
 from cryptobench.shared.log.event import END
 from cryptobench.shared.document.write import write_text
 from cryptobench.shared.log.emit import emit, step
-from cryptobench.shared.stop.codes import CODES
 from cryptobench.shared.stop.terminate import terminate
 from cryptobench.shared.errors.validation import require
 from ..validation.bundled import validate_suggestions
@@ -23,7 +22,7 @@ from .bundled_suggest import suggest
 from .missing_rows import ONLY_DEVICE_BUILDS, bundled_rows
 from .primitives_missing import MissingList
 from cryptobench.shared.document.dump import dump_yaml
-from cryptobench.shared.log.crypto_log import INFO_LINE, process_log
+from cryptobench.shared.log.crypto_log import INFO_LINE
 
 CATALOG = f"catalog/{BUNDLED_PROVIDERS.name}"
 
@@ -70,6 +69,5 @@ def check_bundled(folder: Path, apps: list[str], base: Path, policy: BundledPoli
     left = found.left()
     if left:
         detail = "; ".join(m.text() for m in left)
-        action = terminate("bundled_missing", detail, stage="device", step="bundled", data={"items": [m.provider for m in left]})
-        process_log.derive(process="device").crypto_log(None, "bundled_still_missing", f"{action}: {detail}; {CODES['bundled_missing'].next}")
+        terminate("bundled_missing", detail, stage="device", step="bundled", data={"items": [m.provider for m in left]})
     return [a.entry for a in found.applied]

@@ -1,11 +1,15 @@
-"""terminate(): where a coded stop, warning or skip is decided: one event, then a Halt or the action to take."""
+"""terminate(): where a coded stop, warning or skip is decided: one event, then a Halt or the action to take; a warning or skip is also its line at
+warn, as a failure line is error whatever its code."""
 from __future__ import annotations
 
 from cryptobench.shared.errors import policy
 from cryptobench.shared.errors.glossary import STOP
 from cryptobench.shared.errors.halt import Halt
 from cryptobench.shared.log.event import FINDING
+from cryptobench.shared.log.crypto_log import tty_text
 from cryptobench.shared.log.emit import emit
+from cryptobench.shared.log.levels import CRYPTO_WARN
+from cryptobench.shared.log.tiers import tier_of
 from .codes import CODES
 
 
@@ -18,7 +22,9 @@ def terminate(code: str, detail: str, *, stage: str, step: str, item: str | None
     chosen = policy.action(c)
     next_step = next_step or c.next
     fields = {**(data or {}), "code": code, "action": chosen, "next": next_step, **({"inner": inner} if inner else {})}
-    emit(stage, step, FINDING, item=item, app=app, outcome=chosen, ref=ref, detail=detail, data=fields)
+    # a stop's record is the Halt's error line
+    going_on = {} if chosen == STOP else {"level": CRYPTO_WARN, "line": tty_text(code, item, detail), "tier": tier_of(code)}
+    emit(stage, step, FINDING, item=item, app=app, outcome=chosen, ref=ref, detail=detail, data=fields, **going_on)
     if chosen == STOP:
         raise Halt(code, detail + trace, next_step, c.exit, inner)
     return chosen

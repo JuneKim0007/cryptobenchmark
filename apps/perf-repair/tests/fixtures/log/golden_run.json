@@ -194,8 +194,9 @@
   "[info] run RUN started: app --app a",
   "[debug] setting a: 1 (default)",
   "[info] missing_input: an input line",
+  "[warn] not_on_device: P: P is not on the device",
   "[error] missing_file: x",
   "[info] run RUN ended: error in Ns"
  ],
- "stderr": "an input line\nerror: missing_file: x\n"
+ "stderr": "an input line\nwarning: P: not_on_device: P is not on the device\nerror: missing_file: x\n"
 }

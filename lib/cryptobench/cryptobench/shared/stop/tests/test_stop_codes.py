@@ -1,4 +1,4 @@
-"""cryptobench.shared.stop: the code table from the glossary, and halt_of on a fixed stop only."""
+"""cryptobench.shared.stop: the code table from the glossary, halt_of on a fixed stop only, and the line terminate gives a warning or skip."""
 import pytest
 
 from cryptobench.shared.errors.glossary import STOP
@@ -17,3 +17,18 @@ def test_halt_of_hands_back_a_fixed_stop_and_refuses_any_other_code():
     assert halt.code == fixed.code and halt.next_step == fixed.next
     with pytest.raises(ValueError):
         halt_of(other.code, "d", stage="s", step="t")
+
+
+def test_a_warning_or_skip_is_one_warn_line_and_a_stop_is_left_to_its_error_line(capsys):
+    from cryptobench.shared.errors import policy
+    from cryptobench.shared.errors.halt import Halt
+    from cryptobench.shared.stop.terminate import terminate
+    try:
+        policy.install(lambda code: "warn")
+        assert terminate("not_on_device", "P is not on the device", stage="device", step="s", item="P") == "warn"
+        policy.install(lambda code: "stop")
+        with pytest.raises(Halt):
+            terminate("not_on_device", "P is not on the device", stage="device", step="s", item="P")
+    finally:
+        policy.reset()
+    assert capsys.readouterr() == ("warning: P: not_on_device: P is not on the device\n", "")
