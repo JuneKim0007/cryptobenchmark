@@ -1,4 +1,4 @@
-"""The exact text of the runner's warning: and check: lines reachable without a device, as owner scripts and compare.py read them."""
+"""The exact text of the runner's go-on lines (each at its code's kind, capped at warning:) and check: lines reachable without a device."""
 import pytest
 
 from cryptobench.shared.log.problems import kept_in

@@ -82,8 +82,8 @@ def test_a_session_s_debug_lines_reach_its_run_log(tmp_path, monkeypatch, restor
 
     def main():
         log_attach.bind(tmp_path)
-        Session(tmp_path, "s").log("worker_started", "pipeline.py --bench", "host", "tier1")
-        Session(tmp_path, "s").log("worker_ended", "finished: results/dev-host/tier1", "host", "tier1")
+        Session(tmp_path, "s").log("worker_started: pipeline.py --bench", "host", "tier1")
+        Session(tmp_path, "s").log("worker_ended: finished: results/dev-host/tier1", "host", "tier1")
 
     monkeypatch.setattr(pipeline, "main", main)
     pipeline.logged()

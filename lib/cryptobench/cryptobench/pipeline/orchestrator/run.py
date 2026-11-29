@@ -57,10 +57,11 @@ class Session:
     def __init__(self, folder: Path, name: str):
         self.folder, self.name = folder, name
 
-    def log(self, code: str, detail: str, target: str | None = None, suite: str | None = None) -> None:
-        process_log.derive(target=target, suite=suite).crypto_log(None, code, detail)
+    def log(self, line: str, target: str | None = None, suite: str | None = None, *, subject: bool = True) -> None:
+        """A coded line that goes on; subject: the target and suite are its subject, else only its target log names them."""
+        process_log.derive(**({"target": target, "suite": suite} if subject else {})).coded(line)
         if target is not None:
-            self.to_target(target, suite, f"{code}: {detail}")
+            self.to_target(target, suite, line)
 
     def to_target(self, target: str, suite: str | None, text: str) -> None:
         append_line(self.target_log(target, suite), f"{timestamp(time.time())} session: {text}")
@@ -86,13 +87,13 @@ def run_session(session_file: Path, results: Path, config: Callable[[], Path], p
 
 
 def orchestrated(session, resolved, log: Session, results, passed, command, board) -> list[Row]:
-    log.log("session_started", f"{session.name}: {session.path}")
+    log.log(f"session_started: {session.name}: {session.path}")
     if SERIAL in os.environ:
-        notice(log, f"android_serial_ignored: {SERIAL} is set; each device target gets its own serial")
+        log.log(f"android_serial_ignored: {SERIAL} is set; each device target gets its own serial")
     for line in session_plan.notices(resolved):
-        notice(log, line)
+        log.log(line)
     for name, line in session_plan.suppressions(resolved):
-        notice(log, line, name)
+        log.log(line, name, subject=False)
     summary = []
     for name, line in resolved.skipped:
         process_log.crypto_log(CRYPTO_INFO, None, session_plan.skip_line(name, line))
@@ -119,18 +120,11 @@ def orchestrated(session, resolved, log: Session, results, passed, command, boar
     return summary
 
 
-def notice(log: Session, line: str, target: str | None = None) -> None:
-    """A coded line that goes on, for a target's notice also in its target log."""
-    process_log.coded(line)
-    if target is not None:
-        log.to_target(target, None, f"notice: {line}")
-
-
 def ran(target: TargetSpec, suite: Path, log: Session, results: Path, passed, command, board) -> Row:
     """One suite on one target; its config generated, its worker started, watched and its outcome logged."""
     config = suite_config.written(target.config, suite, log.config(target.name, suite.stem))
     worker = Worker(command(target, config, results, passed), target.transport, target.kind, log.target_log(target.name, suite.stem))
-    log.log("worker_started", " ".join(worker.command), target.name, suite.stem)
+    log.log(f"worker_started: {' '.join(worker.command)}", target.name, suite.stem)
     worker.start()
     try:
         while worker.poll() is None:
@@ -141,7 +135,7 @@ def ran(target: TargetSpec, suite: Path, log: Session, results: Path, passed, co
     outcome = worker.outcome()
     status = outcome.state if outcome.line is None else f"{outcome.state}: {outcome.line}"
     board.update(target.name, f"{suite.stem}: {status}")
-    log.log("worker_ended", f"{outcome.state}: {outcome.line or outcome.results or ''}".rstrip(": "), target.name, suite.stem)
+    log.log(f"worker_ended: {outcome.state}: {outcome.line or outcome.results or ''}".rstrip(": "), target.name, suite.stem)
     return Row(target.name, suite.stem, outcome.state, outcome.code, outcome.results)
 
 

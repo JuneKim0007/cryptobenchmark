@@ -197,7 +197,7 @@ def test_emulator_suppression_follows_each_device_targets_kind_and_the_host_gets
         changed = set(filter(None, map(str.strip, given.split(",")))) != set(filter(None, value.split(",")))
         assert (f"notice: {line}" in out) == changed
         target_log = folder / f"{name.replace(':', '-')}/target.log"
-        assert any(entry.endswith(f"session: notice: {line}") for entry in (lines(target_log) if target_log.is_file() else [])) == changed
+        assert any(entry.endswith(f"session: {line}") for entry in (lines(target_log) if target_log.is_file() else [])) == changed
         assert out.count(line) == changed
     assert "suppress_errors_by_kind: host" not in out
 
