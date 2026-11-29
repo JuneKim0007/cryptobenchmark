@@ -35,7 +35,7 @@ flowchart LR
 | `echo(level)`, `INFO_LINE`, `DEBUG_LINE` | a step's line printer | `level` | important |
 
 - Error is the failure line alone: `failure.fail`, perf-repair's `error_line` and bug line, a failed check, a Kotlin `error:` line, a `terminate()` stop's Halt.
-- `answer(text)` and `dump(text)` (`lib/cryptobench/cryptobench/shared/log/tty.py`) are not records: a command's output on stdout whatever the threshold (a listing, the explain table, the facade tree, the analysis summary, a perf-repair command's result), and a `--stacktrace` dump on stderr.
+- `answer(text)` and `dump(text)` (`lib/cryptobench/cryptobench/shared/log/tty.py`) are not records: a command's output on stdout whatever the threshold (a listing, the explain table, the facade tree, the analysis summary when analyze.py runs alone (under pipeline.py it follows the threshold), a perf-repair command's result), and a `--stacktrace` dump on stderr.
 - A plain `logging` record under a command's root reaches the same targets, the tty once; no module logs that way.
 - `--log-level` takes the names above; `warning` is refused with the list.
 
