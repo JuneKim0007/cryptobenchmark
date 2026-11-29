@@ -10,9 +10,11 @@ from failure import fail, reported
 from cryptobench.shared.errors.line import one_line
 from cryptobench.shared.errors.coded import Coded
 from cryptobench.shared.log.attach import LIBRARY_ROOT, attach, command_run
+from cryptobench.shared.log import problems as run_problems
 from cryptobench.shared.log.flags import LogParser
-from cryptobench.shared.log.warn import warn
-from cryptobench.shared.log.stdout import IDENTITY, WROTE, say
+from cryptobench.shared.log.crypto_log import process_log
+from cryptobench.shared.log.stdout import IDENTITY, WROTE
+from cryptobench.shared.log.tty import answer, dump
 from cryptobench.pipeline.orchestrator import plan as session_plan
 from cryptobench.pipeline.orchestrator import run as session_run
 from cryptobench.pipeline.stage import Stage, StageContext
@@ -130,9 +132,9 @@ def list_devices():
     adb.require_adb()
     rows = probe.enumerate_devices(adb.raw)
     for line in probe.listing(rows, aliases.read(paths.user_devices())):
-        print(line)
+        answer(line)
     if not rows:
-        warn("no_device: adb lists no device; attach one or start an emulator")
+        process_log.coded("no_device: adb lists no device; attach one or start an emulator")
 
 
 def worker_options(options):
@@ -145,7 +147,7 @@ def identify(options, configuration, device):
     runtime = device.identity() if device else host_runtime(options)
     identity = {"deviceId": device_id(runtime), "mode": "device" if device else "host", "config": str(configuration),
                 "inputs": run_inputs.digests(configuration), "harness": code_digest.digest(), "code": run_identity.code()}
-    say(IDENTITY, json.dumps(identity, sort_keys=True))
+    process_log.data(IDENTITY, json.dumps(identity, sort_keys=True))
 
 
 def results_root(options):
@@ -213,7 +215,7 @@ def measured(context):
         run = resume.record(found.effective, found.capture, options)
         if measuring:
             stopped = lambda record, pulled: manifest(results, mode, configuration, files | pulled, context.problems, partial=record, resumed=resumed, run=run)
-            with partial.kept(results, stopped):
+            with run_problems.kept_in(context.problems), partial.kept(results, stopped):
                 benchmarked(options, device, results, found, context.problems, run, redo)
         manifest(results, mode, configuration, files, context.problems, resumed=resumed, run=run)
         results_layout.report_superseded(results)
@@ -224,7 +226,7 @@ def benchmarked(options, device, results, found, problems, run, redo):
     timed, written, repetitions = measure_cases(options, device, results, found, problems, dependencies.require_energy, run, redo)
     if timed:
         benchmark, preparation = paths.RunTree(results).benchmark.root, paths.RunTree(results).preparation.root
-        not_measured.report(paths.Preparation(preparation).prepared, paths.Measurement(benchmark).json, problems)
+        not_measured.report(paths.Preparation(preparation).prepared, paths.Measurement(benchmark).json)
         analyse(results, found.files, found.effective, preparation, benchmark, written, repetitions)
 
 
@@ -243,7 +245,7 @@ def target_held(device):
         return
     serial = device.serial()
     if not serial:
-        warn("unstable_id: adb reports no serial for this device; a second run on it is not refused")
+        process_log.coded("unstable_id: adb reports no serial for this device; a second run on it is not refused")
         yield
         return
     with DeviceLock.take_key(paths.phone_lock(serial), f"phone {serial}"):
@@ -263,7 +265,7 @@ def main():
     if options.check_session:
         return session_plan.check(options.check_session, results_root(options), lambda: global_config(None))
     if options.audit:
-        return say(WROTE, audit.written(pathlib.Path(options.audit).expanduser().resolve()))
+        return process_log.data(WROTE, audit.written(pathlib.Path(options.audit).expanduser().resolve()))
     configuration = global_config(options.config)
     # before any build; --identify runs no stage and starts no Gradle
     checked = None if options.identify else config_check.parsed(configuration)
@@ -296,7 +298,7 @@ def logged():
             run.outcome = "ok"
         except Exception as error:
             if "--stacktrace" in sys.argv:
-                traceback.print_exc()
+                dump(traceback.format_exc())
             fail(failure_line(error))
 
 

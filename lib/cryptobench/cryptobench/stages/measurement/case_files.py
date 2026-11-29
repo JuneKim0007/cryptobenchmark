@@ -5,6 +5,7 @@ import json
 from cryptobench.shared import paths
 from cryptobench.shared.document.json_dump import json_text
 from cryptobench.shared.document.write import write_text
+from cryptobench.shared.log.crypto_log import process_log
 
 
 def path(into, case):
@@ -19,7 +20,7 @@ def opened(into):
 def ordered(into, cases):
     """The order this process launches its cases in, one id per line."""
     write_text(paths.Measurement(into).order, "".join(f"{case}\n" for case in cases))
-    print(f"order:     {paths.Measurement(into).order}")
+    process_log.progress("order", paths.Measurement(into).order)
 
 
 def merge(into, cases, data):

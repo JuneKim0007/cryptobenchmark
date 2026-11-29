@@ -14,6 +14,7 @@ from cryptobench.stages.measurement import benchmark, resume  # noqa: E402
 from cryptobench.stages.discovery import discover  # noqa: E402
 from cryptobench.stages.measurement.session import blocks, skips  # noqa: E402
 from failure import reported  # noqa: E402
+from cryptobench.shared.log.problems import kept_in  # noqa: E402
 from fake_phone import MISSING, NOT_PREPARED, OK, PROBE, Energy, Phone, fake_tools, jetpack_case  # noqa: E402
 
 OPTIONS = types.SimpleNamespace(stream=False, suppress_errors="", stacktrace=False, energy_python="python3", energy_accept_unresponsive=False,
@@ -47,7 +48,13 @@ def measured_fakes(monkeypatch, phone):
     fake_tools(monkeypatch, phone)
     monkeypatch.setattr(pipeline, "analyse", lambda results, files, *_rest: files.update(benchmark=results / "benchmark/benchmark.json"))
     monkeypatch.setattr(benchmark.energy_stage, "source", lambda *_arguments, **_options: Energy(phone))
-    monkeypatch.setattr(benchmark.EnergySession, "pull_traces", lambda _self, _traces, fresh=True: phone.log.append("pull traces") or 0)
+    monkeypatch.setattr(benchmark.EnergySession, "pull_traces", lambda _self, _traces, fresh=True: phone.log.append("pull traces") or traces_held(phone))
+
+
+def traces_held(phone):
+    """A trace per case the open window ran, as a device that keeps each case's trace holds them."""
+    since = len(phone.log) - phone.log[::-1].index("window open") if "window open" in phone.log else 0
+    return sum(1 for step in phone.log[since:] if step.startswith("instrument CryptoBenchmark"))
 
 
 def measured(tmp_path, monkeypatch, run, phone=None, providers=None, **phone_options):
@@ -55,8 +62,9 @@ def measured(tmp_path, monkeypatch, run, phone=None, providers=None, **phone_opt
     measured_fakes(monkeypatch, phone)
     results, effective, capture, trial = layout(tmp_path, run, providers)
     files, problems = {"effective": effective}, []
-    pipeline.benchmarked(OPTIONS, phone, results, discover.Discovered(results / "discovery", effective, capture, trial, files), problems,
-                         {"identity": "of this run", "run": yaml.safe_load(effective.read_text())["run"]}, resume.NOTHING)
+    with kept_in(problems):
+        pipeline.benchmarked(OPTIONS, phone, results, discover.Discovered(results / "discovery", effective, capture, trial, files), problems,
+                             {"identity": "of this run", "run": yaml.safe_load(effective.read_text())["run"]}, resume.NOTHING)
     return phone, files, problems, results
 
 
@@ -306,7 +314,8 @@ def test_a_plan_whose_every_case_the_check_refused_is_all_cases_skipped(tmp_path
     _phone, files, problems, _results = measured(tmp_path, monkeypatch, run, phone=phone)
     out = capsys.readouterr().out.splitlines()
     assert [line for line in out if line.startswith("case_skipped: ")] == ["case_skipped: a: no_power_rails", "case_skipped: b: no_power_rails"]
-    assert problems == ["all_cases_skipped: every case of CryptoBenchmark is refused by the plan check: 2 skips, listed in skipped.yaml"]
+    assert problems == ["case_skipped: a: no_power_rails", "case_skipped: b: no_power_rails",
+                        "all_cases_skipped: every case of CryptoBenchmark is refused by the plan check: 2 skips, listed in skipped.yaml"]
     assert [r["code"] for r in yaml.safe_load(files["skipped"].read_text())["skipped"]] == ["no_power_rails"] * 2
     assert yaml.safe_load(files["prepared"].read_text())["cases"] is None and "benchmark" not in files
     assert not [s for s in steps(phone) if s.startswith("instrument ")]
@@ -548,7 +557,8 @@ def test_an_all_refused_run_exits_0_and_its_manifest_counts_the_skips(tmp_path, 
     rerun = Rerun(tmp_path, monkeypatch, RefusingPhone(tmp_path))
     assert rerun() in (None, 0)
     written = manifest_of(rerun.device)
-    assert written["problems"] == ["all_cases_skipped: every case of CryptoBenchmark is refused by the plan check: 2 skips, listed in skipped.yaml"]
+    assert written["problems"] == ["case_skipped: a: no_power_rails", "case_skipped: b: no_power_rails",
+                                   "all_cases_skipped: every case of CryptoBenchmark is refused by the plan check: 2 skips, listed in skipped.yaml"]
     assert written["counts"] == {"prepared": 0, "skipped": 2}
 
 

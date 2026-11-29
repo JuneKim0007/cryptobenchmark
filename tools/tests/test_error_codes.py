@@ -13,7 +13,7 @@ KOTLIN = "apps/benchmark"
 HOLE = "\ue000"
 # a text's leading word, `{...}` as a hole, before a colon, a semicolon or the end; a code when underscored, or one word
 LEADING = re.compile(rf"^([a-z{HOLE}][a-z0-9_{HOLE}]*)([:;]|$)")
-REPORTERS = {"fail", "warn", "guarded", "terminate", "halt", "halt_of", "warning", "exit"}
+REPORTERS = {"fail", "coded", "terminate", "halt", "halt_of", "warning", "exit"}
 PREFIX = re.compile(r"^(?:warning|error|skipped|facade(?: [a-z]+)?): ")
 KOTLIN_LITERAL = re.compile(r'"((?:[^"\\$]|\\.|\$\{[^}]*\}|\$)*)"')
 KOTLIN_TEMPLATE = re.compile(r"\$\{[^}]*\}|\$[A-Za-z_]\w*")
@@ -115,3 +115,29 @@ def test_every_glossary_code_is_written_somewhere_or_is_a_stored_outcome():
     written = {p for p in python()[1] | set(kotlin()) if "[" not in p}
     unused = [c for c, e in codes().items() if e["kind"] != "outcome" and c not in written and not guide_step(c, e)]
     assert unused == []
+
+
+def calls(name):
+    """(path:line, first argument's literal text) of each call to name in the Python sources; None for an argument built at run time."""
+    for root in PYTHON:
+        for path in tracked(root, "*.py"):
+            if "tests" in path.relative_to(REPO).parts or path.name.startswith("test_") or not path.is_file():
+                continue
+            for node in ast.walk(ast.parse(path.read_text())):
+                if isinstance(node, ast.Call) and getattr(node.func, "attr", getattr(node.func, "id", "")) == name and node.args:
+                    yield f"{path.relative_to(REPO)}:{node.lineno}", literal(node.args[0])
+
+
+def test_a_go_on_line_starts_with_its_code():
+    # a line whose code is run-time data starts with a hole
+    assert [site for site, text in calls("coded") if text and not text.startswith(HOLE) and not (leading(text) and known(leading(text)))] == []
+
+
+# the bootstrap line before any import; the energy scripts run in their own venv without cryptobench
+HAND_LABELLED_OK = ("apps/benchmark-runner/failure.py", "apps/benchmark-runner/energy/")
+
+
+def test_a_script_that_can_log_never_prints_a_level_label_by_hand():
+    labelled = re.compile(r"^(warning|error|notice|note): ")
+    found = [site for site, text in calls("print") if text and labelled.match(text) and not site.startswith(HAND_LABELLED_OK)]
+    assert found == []

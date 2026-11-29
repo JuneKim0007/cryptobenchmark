@@ -17,6 +17,6 @@ def missing(prepared, benchmark):
     return [case for case in timed(prepared) if case not in measured]
 
 
-def report(prepared, benchmark, problems):
+def report(prepared, benchmark):
     for case in missing(prepared, benchmark):
-        process_log.crypto_log(None, "not_measured", case, problems=problems)
+        process_log.crypto_log(None, "not_measured", case)

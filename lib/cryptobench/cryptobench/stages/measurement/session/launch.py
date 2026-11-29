@@ -6,7 +6,7 @@ from cryptobench.shared.errors.line import one_line
 from cryptobench.stages.measurement.session import case_isolation, dynamic_temperature, skips
 from cryptobench.stages.measurement.validation import rejected, rules
 from cryptobench.stages.measurement import start_margin as eq
-from cryptobench.shared.log.warn import warn
+from cryptobench.shared.log.crypto_log import process_log
 
 
 def hooked_case(process, case, hooks, run_case):
@@ -89,7 +89,7 @@ def attempts(device, plan, process, case, hooks, pulled, short):
         failed = rules.failed(findings)
         if not failure and not failed:
             for finding in findings:
-                print(f"note: {finding.code}: {finding.detail}")
+                process_log.coded(f"{finding.code}: {finding.detail}")
             more = plan.sizing.sized(process, case, pulled, asked, relaunched) if plan.sizing else None
             if more:
                 short.append(pulled.read_bytes())
@@ -107,4 +107,4 @@ def attempts(device, plan, process, case, hooks, pulled, short):
             return reason
         retries -= 1
         again(failed[0].code if failed else code_in(reason.split(f"{case}: ", 1)[-1]) or "case_failed")
-        warn(f"{one_line(reason)}; measuring the case again, {retries} retries left")
+        process_log.coded(f"case_retried: {one_line(reason)}; {retries} retries left")

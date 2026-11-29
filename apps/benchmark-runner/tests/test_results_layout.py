@@ -60,7 +60,7 @@ def test_overwrite_moves_the_earlier_unit_aside_whole_and_nothing_of_perf_repair
     assert sorted(p.name for p in aside.iterdir()) == ["benchmark", "configuration", "discovery", "manifest.yaml", "preparation"]
     assert (aside / "benchmark/process-1/cases/a.json").read_text() == "measured" and (aside / "configuration/effective.yaml").read_text() == "old"
     assert (aside / layout.paths.MANIFEST).read_text() == "old manifest" and (aside / "discovery/probe_old.yaml").is_file()
-    assert f"warning: run_superseded: {target}: manifest.yaml, configuration, preparation, benchmark, discovery moved to {aside}" in capsys.readouterr().out
+    assert f"notice: run_superseded: {target}: manifest.yaml, configuration, preparation, benchmark, discovery moved to {aside}" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("mode", ["keep", "reuse"])
@@ -102,7 +102,7 @@ def test_the_superseded_report_counts_units_and_bytes_and_is_silent_without_the_
         layout.supersede(target, "overwrite")
     capsys.readouterr()
     layout.report_superseded(target)
-    assert capsys.readouterr().out == f"warning: superseded_kept: {target / 'superseded'}: 2 earlier units, 1.0 MB; never pruned, remove by hand\n"
+    assert capsys.readouterr().out == f"notice: superseded_kept: {target / 'superseded'}: 2 earlier units, 1.0 MB; never pruned, remove by hand\n"
 
 
 def test_interop_beside_a_finished_run_keeps_its_configuration_and_adds_to_its_manifest(tmp_path):
@@ -149,7 +149,7 @@ def test_a_root_with_no_finished_run_says_so(tmp_path, capsys):
 
 def test_a_temporary_root_warns_and_any_other_does_not(tmp_path, capsys):
     layout.warn_if_temp(tmp_path)
-    assert capsys.readouterr().out.startswith("warning: results_in_temp: ")
+    assert capsys.readouterr().out.startswith("notice: results_in_temp: ")
     layout.warn_if_temp(paths.code_root() / "results" / "x")
     assert capsys.readouterr().out == ""
 

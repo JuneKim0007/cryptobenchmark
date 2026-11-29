@@ -3,7 +3,7 @@ settings -> margin -> start limit -> hold -> run -> verdict -> next margin -> re
 import dataclasses, itertools
 
 from cryptobench.stages.measurement import thermal
-from cryptobench.shared.log.warn import warn
+from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.stages.measurement.session.gate_history import GateHistory
 from cryptobench.stages.measurement import start_margin as eq
 from cryptobench.shared.errors.coded import Coded
@@ -18,10 +18,6 @@ UNREADABLE = "unreadable"
 
 class Terminated(Coded):
     """Ends the whole benchmark; never a DeviceError, which the warm-up and the energy steps catch."""
-
-
-def say(line):
-    print(f"gate:      {line}")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -68,8 +64,8 @@ class Off:
 class DynamicTemperature:
     """One session's start margin, shared by every case; a pass builds its own."""
 
-    def __init__(self, device, settings, sensors, problems, label, base=RUN_GATE):
-        self.device, self.settings, self.problems, self.label = device, settings, problems, label
+    def __init__(self, device, settings, sensors, label, base=RUN_GATE):
+        self.device, self.settings, self.label = device, settings, label
         self.margin, self.started = eq.first_margin(settings.rule), None
         self.history = GateHistory(label, {"sensors": list(sensors), "kept": settings.kept, "from": base})
 
@@ -95,14 +91,14 @@ class DynamicTemperature:
         self.started, clock = None, waiting.SYSTEM
         began, reading, limit = clock.monotonic(), self.readable(thermal.read), self.limit()
         if not reading.skin:
-            warn(f"temperature_unreadable: {case}: {reading.reason or 'no skin sensor in this reading'}", self.problems)
+            process_log.coded(f"temperature_unreadable: {case}: {reading.reason or 'no skin sensor in this reading'}")
             return False
         if self.cool(reading):
             self.history.passed(case, limit, 0.0)
             self.started = reading
             return True
         poll = self.settings.poll
-        say(f"{case}: {reading.skin[1]:.1f} C, start limit {limit:.2f} C => waiting, reading it every {poll} s")
+        process_log.progress("gate", f"{case}: {reading.skin[1]:.1f} C, start limit {limit:.2f} C => waiting, reading it every {poll} s")
 
         def readings():
             """The hot reading first, then a poll per call; a progress line at most once a minute."""
@@ -112,14 +108,14 @@ class DynamicTemperature:
                 latest = self.readable(thermal.poll)
                 if clock.monotonic() - said >= SECONDS_PER_MINUTE and not self.cool(latest):
                     said = clock.monotonic()
-                    say(f"{case}: poll {count}: " + (f"{latest.skin[1]:.1f} C, waiting" if latest.skin else "unreadable, not a pass, waiting"))
+                    process_log.progress("gate", f"{case}: poll {count}: " + (f"{latest.skin[1]:.1f} C, waiting" if latest.skin else "unreadable, not a pass, waiting"))
                 yield latest
         stream, spent = readings(), clock.monotonic() - began
         waited = waiting.until(lambda: next(stream), self.cool, poll, max(0.0, self.settings.terminate - spent), clock)
         seconds = spent + waited.seconds
         if not waited.met:
             raise Terminated(f"temperature_gate_timeout: {case}: {self.label}: still above {limit:.2f} C after {seconds:.0f} s; benchmark stopped")
-        say(f"{case}: passed at {waited.value.skin[1]:.1f} C after {seconds:.0f} s")
+        process_log.progress("gate", f"{case}: passed at {waited.value.skin[1]:.1f} C after {seconds:.0f} s")
         self.history.passed(case, limit, seconds)
         return True
 
@@ -132,13 +128,14 @@ class DynamicTemperature:
         an unreadable end says nothing about heat."""
         reading = end if end is not None and end.skin else self.readable(thermal.poll)
         if not reading.skin:
-            warn(f"temperature_unreadable: {case}: after the run; run discarded, moving to the next case", self.problems)
+            process_log.coded(f"temperature_unreadable: {case}: after the run; run discarded, moving to the next case")
             return UNREADABLE
         outcome = eq.HOT if reading.skin[1] >= self.settings.kept else eq.CLEAN
         self.margin = eq.next_margin(self.margin, outcome, self.settings.rule)
         if outcome == eq.HOT:
             self.history.discarded(case)
-            say(f"{case}: discarded, ended at {reading.skin[1]:.1f} C, at or above {self.settings.kept:.1f} C; start margin now {self.margin.celsius:.2f} C; measuring again")
+            process_log.coded(f"temperature_discarded: {case}: ended at {reading.skin[1]:.1f} C, at or above {self.settings.kept:.1f} C; start margin now "
+                              f"{self.margin.celsius:.2f} C; measuring again")
         return outcome
 
     @property
@@ -149,7 +146,7 @@ class DynamicTemperature:
         line = f"temperature_discard_limit: {case}: {self.settings.discard_limit} runs discarded"
         if self.settings.on_discard_limit == STOP:
             raise Terminated(line + "; benchmark stopped")
-        warn(line + "; moving to the next case", self.problems)
+        process_log.coded(line + "; moving to the next case")
         return f"case_failed: {line}"
 
 
@@ -159,26 +156,25 @@ class Gate:
     device: object
     settings: dict
     sensors: tuple
-    problems: list
 
     def session(self, label, base=RUN_GATE):
         """base: the scope effective_view.scoped chose; a scope the run does not set is Off."""
         settings = self.settings.get(base)
-        return DynamicTemperature(self.device, settings, self.sensors, self.problems, label, base) if settings else Off()
+        return DynamicTemperature(self.device, settings, self.sensors, label, base) if settings else Off()
 
 
-def opened(device, document, problems):
+def opened(device, document):
     """The one startup decision, one line per gate scope; a device that cannot report temperature still runs."""
     scopes = gate_scopes(document)
     if not scopes:
-        say(f"TEMPERATURE GATE OFF: {RUN_GATE} not set")
-        return Gate(device, {}, (), problems)
+        process_log.progress("gate", f"TEMPERATURE GATE OFF: {RUN_GATE} not set")
+        return Gate(device, {}, ())
     capability = thermal.capability(device)
     if not capability.available:
-        warn(f"TEMPERATURE SET BUT DEVICE CAN'T POLL: {capability.reason}; running without it", problems)
-        return Gate(device, {}, (), problems)
+        process_log.coded(f"temperature_unpollable: {capability.reason}; running without it")
+        return Gate(device, {}, ())
     settings = {base: Settings.of(document, base) for base in scopes}
     for base, one in settings.items():
         scope = "" if base == RUN_GATE else f" for {base}"
-        say(f"TEMPERATURE GATE SET{scope}: kept {one.kept:.1f} C on {', '.join(capability.sensors)}; a run starts at or below {eq.start_limit(one.kept, eq.first_margin(one.rule)):.2f} C, is discarded if it ends at or above {one.kept:.1f} C")
-    return Gate(device, settings, capability.sensors, problems)
+        process_log.progress("gate", f"TEMPERATURE GATE SET{scope}: kept {one.kept:.1f} C on {', '.join(capability.sensors)}; a run starts at or below {eq.start_limit(one.kept, eq.first_margin(one.rule)):.2f} C, is discarded if it ends at or above {one.kept:.1f} C")
+    return Gate(device, settings, capability.sensors)

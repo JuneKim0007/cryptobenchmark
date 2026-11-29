@@ -5,7 +5,7 @@ import dataclasses, json, math
 from cryptobench.shared.document.document import DocumentKind, read_yaml
 from cryptobench.shared.document.dump import dump_yaml
 from cryptobench.shared.document.write import write_text
-from cryptobench.shared.log.warn import warn
+from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.stages.measurement.validation.rules import asked_samples
 
 ENERGY_SAMPLES_DOC = DocumentKind("energySamples", 1)
@@ -42,19 +42,19 @@ class MinWindow:
             self.decided[case] = asked
             if window < self.minimum:
                 process.samples[case]["shortWindow"] = True
-                warn(f"short_window: {case}: {window:.2f} s with {asked} samples, below {self.minimum} s")
+                process_log.coded(f"short_window: {case}: {window:.2f} s with {asked} samples, below {self.minimum} s")
             return None
         process.samples[case] = {"samples": asked, "windowSeconds": round(window, 3)}
         if case in self.decided:
             if window < self.minimum:
                 process.samples[case]["shortWindow"] = True
-                warn(f"short_window: {case}: {window:.2f} s with {asked} samples, below {self.minimum} s; sized by an earlier process")
+                process_log.coded(f"short_window: {case}: {window:.2f} s with {asked} samples, below {self.minimum} s; sized by an earlier process")
             return None
         if window >= self.minimum:
             self.decided[case] = asked
             return None
         more = math.ceil(asked * MARGIN * self.minimum / window) if window > 0 else asked * 2
-        print(f"window:    {case}: {window:.2f} s below {self.minimum} s; launching again with {more} samples")
+        process_log.progress("window", f"{case}: {window:.2f} s below {self.minimum} s; launching again with {more} samples")
         return more
 
     def kept_short(self, process, case, failure):
@@ -62,7 +62,7 @@ class MinWindow:
         process.samples[case]["shortWindow"] = True
         entry = process.samples[case]
         self.decided[case] = entry["samples"]
-        warn(f"short_window: {case}: {entry['windowSeconds']:.2f} s with {entry['samples']} samples kept, below {self.minimum} s; "
+        process_log.coded(f"short_window: {case}: {entry['windowSeconds']:.2f} s with {entry['samples']} samples kept, below {self.minimum} s; "
              f"its relaunch failed: {failure}")
 
     def seeded(self, path):

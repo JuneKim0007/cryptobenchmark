@@ -10,12 +10,13 @@ from cryptobench.stages.measurement.session import measure as measure_session  #
 from cryptobench.stages.measurement.session import variant_order  # noqa: E402
 from fake_phone import jetpack_case, listed, UNGATED, UNGATED, OK, Phone  # noqa: E402
 from cryptobench.stages.measurement.validation.expectation import Expectation
+from cryptobench.shared.log.problems import kept_in
 
 
 def session(phone, tmp_path, problems=None):
     plan = measure_session.Plan("CryptoBenchmark", ("-e", "x", "y"), listed, **UNGATED, unit=tmp_path, expectation=Expectation(None, None))
-    return measure_session.run_session(phone, plan, 1, [], lambda _repetition: tmp_path / "benchmark",
-                                       [] if problems is None else problems)
+    with kept_in([] if problems is None else problems) as lines:
+        return measure_session.run_session(phone, plan, 1, [], lambda _repetition: tmp_path / "benchmark", lines)
 
 
 def test_a_case_that_kills_its_process_loses_only_itself(tmp_path):
@@ -116,7 +117,8 @@ def test_a_case_that_fails_a_rule_once_its_plan_is_pulled_is_rejected_and_launch
         prepared.parent.mkdir(exist_ok=True)
         prepared.write_text("cases:\n- {id: a, harness: {iterations: 2}}\n- {id: b}\n")
     plan = measure_session.Plan("CryptoBenchmark", (), listed, **UNGATED, unit=tmp_path, expectation=Expectation(None, None), pull_plan=pulled_plan)
-    process, = measure_session.run_session(phone, plan, 1, [], lambda _r: tmp_path / "benchmark", problems)
+    with kept_in(problems):
+        process, = measure_session.run_session(phone, plan, 1, [], lambda _r: tmp_path / "benchmark", problems)
     assert [named for _test, named in phone.ran] == ["a", "b", "a"]
     assert problems == ["case_failed: a: sample_count: 1 samples, 2 expected"]
     assert process.relaunched == [{"case": "a", "attempt": 1, "code": "sample_count"}]

@@ -84,7 +84,7 @@ def test_a_transport_lost_inside_am_instrument_is_waited_out_and_the_same_case_r
     assert [b["name"] for b in json.loads((results / "benchmark/benchmarkData.json").read_text())["benchmarks"]] == [
         "measure[a]", "measure[b]", "measure[c]", "measure[d]"]
     out = capsys.readouterr().out
-    assert "device:    back after 30 s; the hold and launch of b again" in out and "device_lost: adb shell " in out
+    assert "notice: device_back: after 30 s; the hold and launch of b again" in out and "device_lost: adb shell " in out
 
 
 def test_a_device_still_gone_past_the_bound_stops_the_run_and_keeps_the_cases_before(tmp_path, monkeypatch):

@@ -1,6 +1,7 @@
 """Session hook: run.caseCooldownSeconds of host sleep before every measured case but a session's first; one line per pass."""
 from cryptobench.shared.wait import until
 from cryptobench.stages.measurement.session.measure import Hooks
+from cryptobench.shared.log.crypto_log import process_log
 
 
 class Cooldown(Hooks):
@@ -20,4 +21,4 @@ class Cooldown(Hooks):
 
     def after_session(self, _processes):
         if self.seconds:
-            print(f"cool-down: {self.label}: {self.gaps} x {self.seconds} s = {self.gaps * self.seconds} s between cases")
+            process_log.progress("cool-down", f"{self.label}: {self.gaps} x {self.seconds} s = {self.gaps * self.seconds} s between cases")

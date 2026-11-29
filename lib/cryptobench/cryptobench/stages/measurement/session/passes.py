@@ -6,7 +6,7 @@ from cryptobench.shared.settings import effective_view
 from cryptobench.shared.errors.failures import CommandError
 from cryptobench.stages.measurement.session.measure import process_folder
 from cryptobench.shared import paths
-from cryptobench.shared.log.warn import warn
+from cryptobench.shared.log.crypto_log import process_log
 
 PASS_ARGUMENT = "cryptobench.pass"        # PassArguments.PASS
 SAMPLES_ARGUMENT = "cryptobench.samples"  # PassArguments.SAMPLES
@@ -104,7 +104,7 @@ def pass_views(view, captures):
 def without_idle_energy(configured, captures):
     if ENERGY not in configured or "measured" in captures:
         return configured
-    warn("run.passes.energy: no case sets harness.energy.capture measured; the energy pass is skipped")
+    process_log.coded("energy_pass_skipped: run.passes.energy: no case sets harness.energy.capture measured; the energy pass is skipped")
     return {name: value for name, value in configured.items() if name != ENERGY}
 
 
@@ -123,7 +123,7 @@ def run_all(chosen, repetitions, root, measure_one, options, finish=None):
         if repetitions > 1 and written:
             merge_runs(into, written, options)
         results[one] = (paths.Measurement(into).json, written)
-        print(f"pass:      {one.label}: {repetitions} process{'es' if repetitions > 1 else ''}, {duration(time.monotonic() - started)} on the device")
+        process_log.progress("pass", f"{one.label}: {repetitions} process{'es' if repetitions > 1 else ''}, {duration(time.monotonic() - started)} on the device")
     for one in finish() if finish else ():
         if repetitions > 1 and results[one][1]:
             merge_runs(one.folder(root), results[one][1], options)

@@ -12,7 +12,7 @@ from cryptobench.stages.measurement.validation import rejected, rules
 from cryptobench.shared.device.adb import DeviceError, DeviceLost
 from cryptobench.shared.device.plan import clear_outputs
 from cryptobench.shared import paths
-from cryptobench.shared.log.warn import warn
+from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.shared.document.document import read_yaml
 
 COUNTED = re.compile(r"^Tests run: (\d+),\s+Failures: (\d+)", re.M)
@@ -108,7 +108,7 @@ def process_folder(root, repetition, repetitions):
 
 def process_line(repetition, repetitions):
     if repetitions > 1:
-        print(f"process:   {repetition} of {repetitions}")
+        process_log.progress("process", f"{repetition} of {repetitions}")
 
 
 def run_session(device, plan, repetitions, hooks, folder, problems):
@@ -158,9 +158,7 @@ def one_process(device, plan, process, hooks, repetitions, problems):
             hook.abandon(process)
         if plan.timed:
             salvaged(plan, process)
-        problems += process.failures
         raise
-    problems += process.failures
     failed = closed(process, hooks, plan.reconnect)
     plan.after_process(process)
     if failed:
@@ -173,14 +171,14 @@ def salvaged(plan, process):
     try:
         plan.pull_plan(process)
     except (DeviceError, timeouts.StepTimeout, reconnect.DeviceGone) as error:
-        warn(f"plan_not_pulled: {one_line(error)}")
+        process_log.coded(f"plan_not_pulled: {one_line(error)}")
 
 
 def stopped(device):
     try:
         device.force_stop()
     except DeviceLost as lost:
-        warn(f"device_lost: the app could not be force-stopped; {str(lost).split(': ', 1)[-1]}")
+        process_log.coded(f"device_lost: the app could not be force-stopped; {str(lost).split(': ', 1)[-1]}")
 
 
 def closed(process, hooks, waits):
@@ -191,13 +189,13 @@ def closed(process, hooks, waits):
             waits.retried(lambda hook=hook: hook.after_process(process), f"{type(hook).__name__}.after_process")
         except Exception as error:
             if failed:
-                warn(f"hook_failed: {type(hook).__name__}.after_process: {type(error).__name__}: {one_line(error)}")
+                process_log.coded(f"hook_failed: {type(hook).__name__}.after_process: {type(error).__name__}: {one_line(error)}")
             failed = failed or error
     return failed
 
 
 def measure(device, plan, process, hooks):
-    print(f"measure:   {plan.test_class} on the device" + ("" if device.stream else "; --stream shows each case"))
+    process_log.progress("measure", f"{plan.test_class} on the device" + ("" if device.stream else "; --stream shows each case"))
     for stale in (process.data, *plan.stale):
         stale.unlink(missing_ok=True)
     each_case(device, plan, process, hooks)
@@ -206,20 +204,20 @@ def measure(device, plan, process, hooks):
 def each_case(device, plan, process, hooks):
     if process.redo:
         process.cases = paths.Measurement(process.into).order.read_text().split()
-        print(f"measure:   {len(process.redo)} of {len(process.cases)} cases of a kept run launched again")
+        process_log.progress("measure", f"{len(process.redo)} of {len(process.cases)} cases of a kept run launched again")
         again(device, plan, process, hooks, rejected.run_of(plan.unit, process.into, process.repetition), process.redo)
         return
     process.cases = plan.order(process.repetition, plan.reconnect.retried(
         lambda: case_isolation.planned(device, plan.test_class, plan.arguments, plan.plan_skips), "the case listing"))
-    print(f"measure:   one process per case ({len(process.cases)} cases)")
+    process_log.progress("measure", f"one process per case ({len(process.cases)} cases)")
     case_files.opened(process.into)
     case_files.ordered(process.into, process.cases)
     measured = []
     for number, case in enumerate(process.cases, 1):
         failure = launch.run_of_case(device, plan, process, case, hooks, case_files.path(process.into, case))
-        print(f"case:      {number} of {len(process.cases)} {case} {verdict(failure)}")
+        process_log.progress("case", f"{number} of {len(process.cases)} {case} {verdict(failure)}")
         if failure:
-            print(failure)
+            process_log.coded(failure)
             process.failures.append(failure)
         else:
             measured.append(case)
@@ -247,9 +245,9 @@ def again(device, plan, process, hooks, run, failed):
         rejected.moved(plan.unit, rules.Result(run, case, case_files.path(process.into, case)), attempt, found)
         process.relaunched.append({"case": case, "attempt": attempt, "code": found[0].code})
         failure = launch.run_of_case(device, plan, process, case, hooks, case_files.path(process.into, case))
-        print(f"case:      {case} launched again ({found[0].code}) {verdict(failure)}")
+        process_log.progress("case", f"{case} launched again ({found[0].code}) {verdict(failure)}")
         if failure:
-            print(failure)
+            process_log.coded(failure)
             process.failures.append(failure)
     if failed:
         case_files.merge(process.into, [case for case in process.cases if case_files.path(process.into, case).is_file()], process.data)

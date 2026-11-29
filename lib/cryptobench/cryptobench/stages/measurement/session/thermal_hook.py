@@ -7,6 +7,7 @@ from cryptobench.stages.measurement.session.measure import Hooks
 from cryptobench.shared import paths
 from cryptobench.shared.document.json_dump import json_text
 from cryptobench.shared.document.write import write_text
+from cryptobench.shared.log.crypto_log import process_log
 
 SCHEMA_VERSION = 1
 
@@ -59,17 +60,17 @@ class Thermal(Hooks):
         write_text(paths.Measurement(process.into).thermal, json_text(document))
 
     def after_session(self, _processes):
-        print(summary(self.label, [c for cases in self.cases.values() for c in cases.values()],
-                      [r for readings in self.readings.values() for r in readings.values()],
-                      [s for paused in self.paused.values() for s in paused.values()]))
+        process_log.progress("thermal", summary(self.label, [c for cases in self.cases.values() for c in cases.values()],
+                                    [r for readings in self.readings.values() for r in readings.values()],
+                                    [s for paused in self.paused.values() for s in paused.values()]))
         line = self.history.summary()
         if line:
-            print(f"gate:      {line}")
+            process_log.progress("gate", line)
 
 
 def summary(label, records, readings, paused):
     throttled = sum(1 for r in records if (r["endStatus"] or 0) > 0)
     heat = (thermal.extremes([s for s, _ in readings], [e for _, e in readings], ("at a case start", "at an end"))
             or "temperature unavailable: " + next((r["note"] for r in records if r.get("note")), "no case measured"))
-    return (f"thermal:   {label}: {heat}; {sum(1 for s in paused if s)} pauses, {sum(paused)} s paused; "
+    return (f"{label}: {heat}; {sum(1 for s in paused if s)} pauses, {sum(paused)} s paused; "
             f"{throttled} case{'' if throttled == 1 else 's'} ended throttled (status > 0)")

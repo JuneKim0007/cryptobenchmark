@@ -2,7 +2,7 @@
 from cryptobench.shared.device import timeouts
 from cryptobench.shared.device.adb import DeviceError, DeviceLost
 from cryptobench.shared.errors.line import one_line
-from cryptobench.shared.log.warn import warn
+from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.shared import paths
 
 from cryptobench.stages.measurement.energy.sources import SOURCES
@@ -20,11 +20,11 @@ def source(view, python, idle_seconds, stacktrace=False):
     return adapter(Host(python, stacktrace, paths.platform_tools(), timeouts.SECONDS["energy"]), idle_seconds)
 
 
-def guarded(problems, step):
+def guarded(step):
     """An energy step that fails costs this process its energy, never its timing: one warning, recorded."""
     try:
         step()
     except DeviceLost:
         raise
     except (EnergyError, DeviceError, timeouts.StepTimeout) as error:
-        warn("energy_failed: " + one_line(error), problems)
+        process_log.coded("energy_failed: " + one_line(error))

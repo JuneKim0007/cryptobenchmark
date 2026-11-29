@@ -1,6 +1,6 @@
 """After effective.yaml says what runs: picks exactly those items from the implementation guide, beside it, for preparation."""
 
-from cryptobench.shared.log.warn import warn
+from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.shared import paths
 from cryptobench.shared.catalogue.guide_items import guide_items
 from cryptobench.shared.document.document import read_yaml
@@ -24,6 +24,6 @@ def write(effective, capture):
     runtime = read_runtime(capture)
     document = guide_items(read_yaml(effective), platform(runtime))
     for line in fallbacks(document):
-        warn(line)
+        process_log.coded(line)
     written = paths.Configuration.holding(effective).guide
     return write_text(written, dump_yaml(document))

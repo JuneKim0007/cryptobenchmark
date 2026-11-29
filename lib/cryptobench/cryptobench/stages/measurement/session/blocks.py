@@ -7,7 +7,7 @@ from cryptobench.shared.digest.tree import file_digest
 from cryptobench.shared.document.document import DocumentKind, read_yaml
 from cryptobench.shared.document.dump import dump_yaml
 from cryptobench.shared.document.write import write_text
-from cryptobench.shared.log.warn import warn
+from cryptobench.shared.log.crypto_log import process_log
 
 SCHEMA = 3
 RECORD_DOC = DocumentKind("block record", SCHEMA)
@@ -83,7 +83,7 @@ def measured(blocks, folder, measure, keep, redo, problems):
             runs.append(run_entry(blocks, folder, repetition, problems[before:], relaunched))
         for run in runs:
             run["findings"] = blocks.check(run)
-        write(blocks, block, (first, last), runs, (start, blocks.boot()), problems)
+        write(blocks, block, (first, last), runs, (start, blocks.boot()))
 
 
 def run_entry(blocks, folder, repetition, lines, relaunched):
@@ -92,12 +92,12 @@ def run_entry(blocks, folder, repetition, lines, relaunched):
             "files": run_files(into, blocks.folder)}
 
 
-def write(blocks, block, span, runs, boot, problems):
+def write(blocks, block, span, runs, boot):
     """Durable and exclusive: a stop before it leaves the block unfinished, and no record is ever replaced."""
     outcome = FINISHED if boot[0] == boot[1] else BOOT_CHANGED
     if outcome == BOOT_CHANGED:
-        warn(f"boot_changed: {where(blocks.folder, blocks.label, block)}: the device restarted during runs {span[0]}-{span[1]}; a rerun measures them again",
-             problems)
+        process_log.coded(f"boot_changed: {where(blocks.folder, blocks.label, block)}: the device restarted during runs {span[0]}-{span[1]}; "
+                          "a rerun measures them again")
     record = {"schemaVersion": SCHEMA, "pass": blocks.label, "block": block, "runs": {"first": span[0], "last": span[1]},
               "repetitions": blocks.repetitions, "size": blocks.size, "identity": blocks.identity, "runId": blocks.run_id, "bootId": {"start": boot[0], "end": boot[1]},
               "outcome": outcome, "processes": runs}

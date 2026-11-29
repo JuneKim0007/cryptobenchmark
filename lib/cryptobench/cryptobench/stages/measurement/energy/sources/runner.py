@@ -2,6 +2,8 @@
 import dataclasses, os, pathlib, subprocess
 from cryptobench.shared import paths
 from cryptobench.shared.errors.failures import EnergyError
+from cryptobench.shared.log.crypto_log import process_log
+from cryptobench.shared.log.tty import dump
 
 TOOLS = paths.repo().energy
 
@@ -28,9 +30,9 @@ class Host:
                 raise EnergyError(f"missing_module: {result.stderr.strip().splitlines()[-1]}; "
                                   f"pip install -r apps/benchmark-runner/energy/requirements.txt into {self.python}, or pass --energy-python")
             if self.stacktrace:
-                print(result.stdout + result.stderr)
+                dump(result.stdout + result.stderr)
             raise EnergyError(f"apps/benchmark-runner/energy/{script}: {(result.stderr or result.stdout).strip().splitlines()[-1]}")
-        print(result.stdout.rstrip())
+        process_log.adopt(result.stdout)
 
     def adb_environment(self):
         """A tool that calls a bare adb finds the one the pipeline uses."""

@@ -8,8 +8,8 @@ from cryptobench.shared.settings.effective_view import EnergyView, RunView
 from cryptobench.shared.device import gradle_runner
 from cryptobench.stages.measurement.energy import steps as energy_stage
 from cryptobench.stages.measurement.energy.session import EnergySession
-from cryptobench.shared.log.warn import warn
-from cryptobench.shared.log.stdout import WROTE, say
+from cryptobench.shared.log.crypto_log import process_log
+from cryptobench.shared.log.stdout import WROTE
 from cryptobench.shared.errors.line import one_line
 from cryptobench.shared.errors.failures import ALL_CASES_SKIPPED, AllSkipped, CommandError
 from cryptobench.shared import paths
@@ -37,8 +37,8 @@ def measure_on_device(run, one, captures, preparation, repetitions, folder, writ
     hooks = timed_hooks(run, one, gate) if timed else []
     energy = None
     if captures - {"none"}:
-        dry = lambda into, guarded: gate.hold("energy dry pass") and dry_pass(run.session, into, preparation, run.problems, guarded)
-        energy = energy_hook.EnergyCapture(run.source, run.session, captures, run.discovery, preparation, run.problems, dry, bool(timed),
+        dry = lambda into, guarded: gate.hold("energy dry pass") and dry_pass(run.session, into, preparation, guarded)
+        energy = energy_hook.EnergyCapture(run.source, run.session, captures, run.discovery, preparation, dry, bool(timed),
                                            one.min_window)
         hooks.insert(0, energy)
 
@@ -99,16 +99,16 @@ def pulled_skips(device, preparation):
     return read_yaml(paths.Preparation(preparation).skipped)
 
 
-def dry_pass(session, into, preparation, problems, guarded):
+def dry_pass(session, into, preparation, guarded):
     """Beside a timed run its failure costs only energy; alone it is the whole measurement."""
-    print("measure:   EnergyDryBenchmark inside a host trace session")
+    process_log.progress("measure", "EnergyDryBenchmark inside a host trace session")
     at = paths.Measurement(into)
     step = lambda: dry_skips(session.dry_pass(paths.repo().energy_trace_config, at.dry_trace, at.energy_dry, preparation), at.energy_dry, preparation,
-                             problems, alone=not guarded)
-    energy_stage.guarded(problems, step) if guarded else step()
+                             alone=not guarded)
+    energy_stage.guarded(step) if guarded else step()
 
 
-def dry_skips(output, calls, preparation, problems, alone):
+def dry_skips(output, calls, preparation, alone):
     """A dry case the device's preparation skipped with a final code is one case_skipped line; alone, a pass that measured none and skipped every
     case is AllSkipped."""
     measured = read_yaml(calls) or {}
@@ -116,8 +116,7 @@ def dry_skips(output, calls, preparation, problems, alone):
     cases = list(dict.fromkeys(DRY_CASE.findall(output)))
     skipped = [case for case in cases if case not in measured and case in final]
     for case in skipped:
-        print(skips.line(case, final[case]))
-        problems.append(skips.line(case, final[case]))
+        process_log.coded(skips.line(case, final[case]))
     if alone and not measured and skipped and len(skipped) == len(cases):
         raise AllSkipped(f"{ALL_CASES_SKIPPED}: every case of EnergyDryBenchmark is a coded preparation skip: {len(skipped)} cases, listed in {paths.SKIPPED}")
 
@@ -145,23 +144,22 @@ def measure_cases(options, device, results, found, problems, require_energy, rec
     order = variant_order.chosen(view.order_seed)[0]
     if device:
         waits = reconnect.Reconnect.of(device, options)
-        print(waits.line())
+        process_log.progress("device", waits.line())
         source = energy_stage.source(energy, options.energy_python, view.energy_idle_seconds, options.stacktrace)
         run = Measuring(device, EnergySession(device, waits), source, options, discovery, files, problems, order,
-                        view.throttle_sleep, gate_opened(device, document, problems, waits), view.launch_retries, waits, results, record)
+                        view.throttle_sleep, gate_opened(device, document, waits), view.launch_retries, waits, results, record)
         try:
             written, processes = device_cases(run, document, [effective, paths.Configuration.holding(effective).guide, capture, trial], captures, benchmark,
                                               preparation, in_blocks)
         except AllSkipped as outcome:
             # nothing to measure is the run's outcome: the manifest keeps the plan files and the reason, no benchmark.json, exit 0
-            print(outcome)
-            problems.append(str(outcome))
+            process_log.coded(str(outcome))
             files.update(prepared=paths.Preparation(preparation).prepared, skipped=paths.Preparation(preparation).skipped)
             return False, [], repetitions
     else:
         written, processes = host_cases(options, document, capture, trial, effective, benchmark, preparation, files, problems,
                                         in_blocks(benchmark, None, lambda: None), order), repetitions
-    say(WROTE, paths.Preparation(preparation).prepared)
+    process_log.data(WROTE, paths.Preparation(preparation).prepared)
     elapsed("prepare and measure", started)
     collapse(files, preparation, processes)
     return timed, written, repetitions
@@ -209,12 +207,12 @@ def host_cases(options, document, capture, trial, effective, benchmark, preparat
     view = RunView(document)
     repetitions, written = view.process_repetitions, []
     if view.passes:
-        warn("run.passes: only a --device run measures in passes; this run measures once per process")
+        process_log.coded("ignored_on_host: run.passes: only a --device run measures in passes; this run measures once per process")
     if effective_view.gate_scopes(document):
-        warn("TEMPERATURE SET BUT DEVICE CAN'T POLL: host_runtime; running without it", problems)
+        process_log.coded("temperature_unpollable: host_runtime; running without it")
     for path in effective_view.ignored_on_host(document):
         if path not in OWN_LINES:
-            warn(f"ignored_on_host: {path} is set; only a --device run reads it")
+            process_log.coded(f"ignored_on_host: {path} is set; only a --device run reads it")
     folder = lambda repetition: measure_session.process_folder(benchmark, repetition, repetitions)
     properties = bundled.gradle_properties(document.get(bundled.KEY) or [])
 
@@ -230,7 +228,7 @@ def host_cases(options, document, capture, trial, effective, benchmark, preparat
         into.mkdir(parents=True, exist_ok=True)
         case_files.ordered(into, order(repetition, listed()))
         gradle_runner.run(f"{capture} {trial} {effective} {into} {preparation} {paths.Measurement(into).order}", options.stacktrace, options.stream,
-                          main_class="BenchKt", properties=properties, failed=lambda message: kept(into, message, problems))
+                          main_class="BenchKt", properties=properties, failed=lambda message: kept(into, message))
         held(into)
 
     def held(into):
@@ -243,11 +241,11 @@ def host_cases(options, document, capture, trial, effective, benchmark, preparat
     return written
 
 
-def kept(into, message, problems):
+def kept(into, message):
     """BenchKt writes each case's row as it finishes: when it dies, the rows it wrote are this run's, and its failure one problem line."""
     if not (paths.Measurement(into).json).is_file():
         raise CommandError(message)
-    warn(f"bench_failed: {one_line(message)}", problems)
+    process_log.coded(f"bench_failed: {one_line(message)}")
 
 
 def collapse(files, preparation, repetitions):

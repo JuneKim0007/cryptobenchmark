@@ -16,7 +16,7 @@ from cryptobench.shared.log import attach as log_attach
 from cryptobench.shared.log.emit import LOGGER
 from cryptobench.shared.log.flags import LEVEL_ENV
 from cryptobench.shared.log.tty import TTY
-from cryptobench.shared.log.warn import warn
+from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.shared.paths import UNIT_CRYPTO_LOG, KEPT_CRYPTO_LOG, RunTree
 from cryptobench.shared.results import layout
 
@@ -35,30 +35,30 @@ def restored(monkeypatch):
     TTY.level = kept[-1]
 
 
-def test_a_failed_run_logs_its_warning_and_its_error_line_beside_its_folder(tmp_path, monkeypatch, capsys, restored):
+def test_a_failed_run_logs_its_notice_its_data_line_and_its_error_line_beside_its_folder(tmp_path, monkeypatch, capsys, restored):
     def main():
-        warn("plan_not_pulled: adb lost")
+        process_log.coded("plan_not_pulled: adb lost")
         layout.announce(tmp_path)
         raise CommandError("refused_plan: metrics [ALLOCATION]")
 
     monkeypatch.setattr(pipeline, "main", main)
     with pytest.raises(SystemExit):
         pipeline.logged()
-    assert capsys.readouterr() == (f"warning: plan_not_pulled: adb lost\nresults:   {tmp_path}\n", "error: refused_plan: metrics [ALLOCATION]\n")
+    assert capsys.readouterr() == (f"notice: plan_not_pulled: adb lost\nresults:   {tmp_path}\n", "error: refused_plan: metrics [ALLOCATION]\n")
     lines = [line.split(" ", 1)[1] for line in (tmp_path / UNIT_CRYPTO_LOG).read_text().splitlines()]
-    assert re.fullmatch(r"\[info\] run \S+ started: .+", lines[0]) and lines[1:3] == ["[warn] plan_not_pulled: adb lost",
-                                                                                            "[error] refused_plan: metrics [ALLOCATION]"]
-    assert re.fullmatch(r"\[info\] run \S+ ended: failed in \d+\.\ds", lines[3]) and len(lines) == 4
+    assert re.fullmatch(r"\[info\] run \S+ started: .+", lines[0]) and lines[1:4] == [
+        "[notice] plan_not_pulled: adb lost", f"[info] results:   {tmp_path}", "[error] refused_plan: metrics [ALLOCATION]"]
+    assert re.fullmatch(r"\[info\] run \S+ ended: failed in \d+\.\ds", lines[4]) and len(lines) == 5
     events = [json.loads(line) for line in RunTree(tmp_path).log.events.read_text().splitlines()]
-    assert [e["event"] for e in events] == ["run_start", "log", "log", "run_end"] and events[-1]["outcome"] == "failed"
+    assert [e["event"] for e in events] == ["run_start", "log", "log", "log", "run_end"] and events[-1]["outcome"] == "failed"
 
 
 def test_a_run_whose_parent_names_its_run_joins_it(tmp_path, monkeypatch, restored):
     monkeypatch.setenv(log_attach.RUN_ENV, f"20260101T000000Z-abcdef {os.getppid()} ")
-    monkeypatch.setattr(pipeline, "main", lambda: layout.announce(tmp_path) or warn("plan_not_pulled: adb lost"))
+    monkeypatch.setattr(pipeline, "main", lambda: layout.announce(tmp_path) or process_log.coded("plan_not_pulled: adb lost"))
     pipeline.logged()
     events = [json.loads(line) for line in RunTree(tmp_path).log.events.read_text().splitlines()]
-    assert [(e["event"], e["run"]) for e in events] == [("log", "20260101T000000Z-abcdef")]
+    assert [(e["event"], e["run"]) for e in events] == [("log", "20260101T000000Z-abcdef")] * 2
 
 
 def run(tmp_path, *flags, env=None):
@@ -82,13 +82,14 @@ def test_a_session_s_debug_lines_reach_its_run_log(tmp_path, monkeypatch, restor
 
     def main():
         log_attach.bind(tmp_path)
-        Session(tmp_path, "s").log("start: pipeline.py --bench", "host", "tier1")
-        Session(tmp_path, "s").log("finished: results/dev-host/tier1", "host", "tier1")
+        Session(tmp_path, "s").log("worker_started", "pipeline.py --bench", "host", "tier1")
+        Session(tmp_path, "s").log("worker_ended", "finished: results/dev-host/tier1", "host", "tier1")
 
     monkeypatch.setattr(pipeline, "main", main)
     pipeline.logged()
     lines = [line.split(" ", 1)[1] for line in (tmp_path / UNIT_CRYPTO_LOG).read_text().splitlines()]
-    assert "[debug] host tier1: start: pipeline.py --bench" in lines and "[debug] host tier1: finished: results/dev-host/tier1" in lines
+    assert "[debug] worker_started: host tier1: pipeline.py --bench" in lines
+    assert "[debug] worker_ended: host tier1: finished: results/dev-host/tier1" in lines
 
 
 def test_a_rerun_moves_the_earlier_crypto_log_aside_with_its_unit(tmp_path, restored):
@@ -102,8 +103,8 @@ def test_a_rerun_moves_the_earlier_crypto_log_aside_with_its_unit(tmp_path, rest
 
 
 CHILD = ("import sys, pathlib; from cryptobench.shared.log.attach import LIBRARY_ROOT, attach, bind, command_run; "
-         "from cryptobench.shared.log.warn import warn; folder = pathlib.Path(sys.argv[1]); folder.mkdir(parents=True, exist_ok=True); "
-         "attach(LIBRARY_ROOT, ())\nwith command_run():\n    bind(folder); warn('plan_not_pulled: ' + folder.name)")
+         "from cryptobench.shared.log.crypto_log import process_log; folder = pathlib.Path(sys.argv[1]); folder.mkdir(parents=True, exist_ok=True); "
+         "attach(LIBRARY_ROOT, ())\nwith command_run():\n    bind(folder); process_log.coded('plan_not_pulled: ' + folder.name)")
 
 
 def child(folder, env):
@@ -119,7 +120,7 @@ def test_a_joined_child_appends_to_its_parent_s_log_whatever_folder_it_binds(bou
         log_attach.bind(device)
         child(device / bound, log_attach.joining_env())
     lines = (device / KEPT_CRYPTO_LOG).read_text().splitlines()
-    assert " started: " in lines[0] and lines[1].endswith(f"[warn] plan_not_pulled: {pathlib.Path(bound).name}") and " ended: " in lines[2]
+    assert " started: " in lines[0] and lines[1].endswith(f"[notice] plan_not_pulled: {pathlib.Path(bound).name}") and " ended: " in lines[2]
     assert not list((device / pathlib.Path(bound).parts[0]).rglob("crypto.log"))
 
 
@@ -127,4 +128,4 @@ def test_a_stale_run_variable_is_ignored_and_the_child_writes_its_own_unit_log(t
     child(tmp_path / "unit", {log_attach.RUN_ENV: f"20261126T100000Z-bbbbbb 1 {tmp_path / 'parent.log'}"})
     lines = [line.split(" ", 1)[1] for line in (tmp_path / "unit" / UNIT_CRYPTO_LOG).read_text().splitlines()]
     assert lines[0].startswith("[info] run ") and lines[1].startswith(f"[debug] {log_attach.RUN_ENV} '20261126T100000Z-bbbbbb 1 ")
-    assert lines[2] == "[warn] plan_not_pulled: unit" and not (tmp_path / "parent.log").exists()
+    assert lines[2] == "[notice] plan_not_pulled: unit" and not (tmp_path / "parent.log").exists()

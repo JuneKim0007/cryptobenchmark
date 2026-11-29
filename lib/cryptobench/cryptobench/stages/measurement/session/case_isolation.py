@@ -8,6 +8,7 @@ from cryptobench.shared.errors.line import one_line
 from cryptobench.shared.device.adb import ONE_PASSED, PASSED, DeviceError, DeviceLost
 from cryptobench.shared.results import skipped
 from cryptobench.stages.measurement.session import skips
+from cryptobench.shared.log.crypto_log import process_log
 
 CASE_ARGUMENT = "case"   # CaseFilter.ARGUMENT
 LISTED = re.compile(r"^INSTRUMENTATION_STATUS: test=measure\[(.+)\]\s*$", re.M)
@@ -29,7 +30,7 @@ def planned(device, test_class, arguments, plan_skips):
     records = skipped.records(recorded(plan_skips)) if REFUSED_PLAN in output else []
     if records and all(skips.coded(record) for record in records):
         for case, code in dict(skips.coded(record) for record in records).items():
-            print(skips.line(case, code))
+            process_log.coded(skips.line(case, code))
         raise AllSkipped(f"{ALL_CASES_SKIPPED}: every case of {test_class} is refused by the plan check: {len(records)} skips, listed in {paths.SKIPPED}")
     raise DeviceError(f"{test_class} planned no case on the device:\n{device.report(output)}")
 

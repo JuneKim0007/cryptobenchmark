@@ -46,7 +46,7 @@ def test_a_short_window_is_launched_once_with_samples_for_one_and_a_half_times_t
 def test_still_short_after_the_relaunch_is_flagged_and_kept_not_launched_again(tmp_path, monkeypatch, capsys):
     asked, process, outcome, _ = run(tmp_path, monkeypatch, [(1000, [2e5] * 10), (1000, [1e5] * 38)])
     assert (asked, outcome, process.samples["a"]["shortWindow"]) == (["10", "38"], None, True)
-    assert "warning: short_window: a: 3.80 s with 38 samples, below 5 s" in capsys.readouterr().out
+    assert "notice: short_window: a: 3.80 s with 38 samples, below 5 s" in capsys.readouterr().out
 
 
 def test_a_relaunch_that_fails_every_retry_keeps_the_short_window_flagged(tmp_path, monkeypatch, capsys):
@@ -69,7 +69,7 @@ def test_a_relaunch_that_fails_every_retry_keeps_the_short_window_flagged(tmp_pa
     assert process.samples == {"a": {"samples": 10, "windowSeconds": 2.0, "shortWindow": True}}
     assert [entry["code"] for entry in process.relaunched] == ["short_window", "case_failed"]
     assert sizing.decided == {"a": 10}
-    assert "warning: short_window: a: 2.00 s with 10 samples kept, below 5 s; its relaunch failed: case_failed: a: Process crashed." in capsys.readouterr().out
+    assert "notice: short_window: a: 2.00 s with 10 samples kept, below 5 s; its relaunch failed: case_failed: a: Process crashed." in capsys.readouterr().out
 
 
 def test_a_later_process_launches_the_count_the_first_decided_and_only_flags_a_short_window(tmp_path, monkeypatch, capsys):
@@ -78,7 +78,7 @@ def test_a_later_process_launches_the_count_the_first_decided_and_only_flags_a_s
     asked, second, outcome, _ = run(tmp_path, monkeypatch, [(1000, [1.2e5] * 38)], sizing, repetition=2)
     assert (asked, outcome) == (["38"], None)
     assert second.samples == {"a": {"samples": 38, "windowSeconds": 4.56, "shortWindow": True}}
-    assert "warning: short_window: a: 4.56 s with 38 samples, below 5 s; sized by an earlier process" in capsys.readouterr().out
+    assert "notice: short_window: a: 4.56 s with 38 samples, below 5 s; sized by an earlier process" in capsys.readouterr().out
     asked, third, _, _ = run(tmp_path, monkeypatch, [(1000, [1e6] * 38)], sizing, repetition=3)
     assert asked == ["38"] and third.samples == {"a": {"samples": 38, "windowSeconds": 38.0}}
 

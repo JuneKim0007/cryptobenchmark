@@ -3,8 +3,8 @@ import contextlib, datetime, itertools, os, pathlib, shutil, tempfile
 
 from cryptobench.shared import paths
 from cryptobench.shared.log.attach import bind
-from cryptobench.shared.log.stdout import RESULTS, say
-from cryptobench.shared.log.warn import warn
+from cryptobench.shared.log.stdout import RESULTS
+from cryptobench.shared.log.crypto_log import process_log
 
 STAGING_PREFIX = ".staging-"
 # one run's unit, manifest first; discovery/ joins it when the next run replaces discovery (overwrite)
@@ -19,13 +19,13 @@ def unit_folder(root, device_id, suite=None):
 
 def announce(results):
     """A published unit: its results: line, and the run's log bound there, beside its manifest."""
-    say(RESULTS, results)
+    process_log.data(RESULTS, results)
     bind(results)
 
 
 def warn_if_temp(path):
     if paths.in_temp(path):
-        warn(f"results_in_temp: {path} is under a temporary folder the system may wipe; keep results elsewhere")
+        process_log.coded(f"results_in_temp: {path} is under a temporary folder the system may wipe; keep results elsewhere")
 
 
 @contextlib.contextmanager
@@ -98,7 +98,7 @@ def supersede(target, discovery_mode, kept=()):
     into = aside(target)
     for name in present:
         moved(target, into, pathlib.PurePosixPath(name), kept)
-    warn(f"run_superseded: {target}: {', '.join(present)} moved to {into}")
+    process_log.coded(f"run_superseded: {target}: {', '.join(present)} moved to {into}")
     return into
 
 
@@ -129,7 +129,7 @@ def report_superseded(target):
     if not root.is_dir():
         return
     units = sum(1 for p in root.iterdir() if p.is_dir())
-    warn(f"superseded_kept: {root}: {units} earlier {'unit' if units == 1 else 'units'}, {held_bytes(root) / 1e6:.1f} MB; never pruned, remove by hand")
+    process_log.coded(f"superseded_kept: {root}: {units} earlier {'unit' if units == 1 else 'units'}, {held_bytes(root) / 1e6:.1f} MB; never pruned, remove by hand")
 
 
 def publish(stage, target, discovery_mode, kept=()):

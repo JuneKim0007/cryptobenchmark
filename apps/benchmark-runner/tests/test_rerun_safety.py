@@ -120,7 +120,7 @@ def test_a_rerun_reports_what_superseded_holds_at_its_end(tmp_path, monkeypatch,
     assert "superseded_kept" not in capsys.readouterr().out
     rerun()
     last = capsys.readouterr().out.splitlines()[-1]
-    assert last.startswith(f"warning: superseded_kept: {paths.RunTree(rerun.device).superseded}: 1 earlier unit, ")
+    assert last.startswith(f"notice: superseded_kept: {paths.RunTree(rerun.device).superseded}: 1 earlier unit, ")
 
 
 def test_a_partial_manifest_is_not_a_finished_device(tmp_path):

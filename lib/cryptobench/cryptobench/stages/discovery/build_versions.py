@@ -1,7 +1,7 @@
 """The device software a resumed run compares beside the capture's fingerprint: the security patch and the APEX modules the timed calls run on."""
 import re
 
-from cryptobench.shared.log.warn import warn
+from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.shared import paths
 
 SECURITY_PATCH = "ro.build.version.security_patch"
@@ -24,7 +24,7 @@ def security_patch(device):
     result = device.run("shell", f"getprop {SECURITY_PATCH}", check=False)
     patch = result.stdout.strip() if result.returncode == 0 else ""
     if not patch:
-        warn(f"facts_unknown: build.securityPatch: getprop {SECURITY_PATCH} printed nothing; facts.yaml records null")
+        process_log.coded(f"facts_unknown: build.securityPatch: getprop {SECURITY_PATCH} printed nothing; facts.yaml records null")
     return patch or None
 
 
@@ -38,7 +38,7 @@ def apex(device, sdk):
         listed = device.run("shell", PM_APEX, check=False)
         active = {name: int(code) for name, code in PM_LINE.findall(listed.stdout if listed.returncode == 0 else "")}
     if not active:
-        warn(f"facts_unknown: build.apex: neither {paths.DeviceDirs.APEX_INFO} nor '{PM_APEX}' names an active module; facts.yaml records null")
+        process_log.coded(f"facts_unknown: build.apex: neither {paths.DeviceDirs.APEX_INFO} nor '{PM_APEX}' names an active module; facts.yaml records null")
         return None
     return {module: active.get(module) for module in APEX_MODULES}
 

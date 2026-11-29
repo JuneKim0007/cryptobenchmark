@@ -4,6 +4,8 @@ import json, pathlib, subprocess
 from cryptobench.shared import paths
 from cryptobench.shared.errors.failures import EnergyError
 from .runner import TOOLS, case_arguments
+from cryptobench.shared.log.crypto_log import process_log
+from cryptobench.shared.log.tty import dump
 
 SESSION = TOOLS / "manafa_session.py"
 LOG = "manafa.log"
@@ -41,9 +43,9 @@ class ManafaSource:
             raise self.host.expired("manafa pre-flight") from None
         if result.returncode != 0:
             if self.host.stacktrace:
-                print(result.stderr)
+                dump(result.stderr)
             raise EnergyError(_last_line(result.stdout) or f"{CANNOT_START}: {_last_line(result.stderr)}")
-        print(result.stdout.rstrip())
+        process_log.adopt(result.stdout)
         return paths.Discovery(discovery).energy
 
     def idle_end(self, _session, _discovery, _held):
@@ -65,7 +67,7 @@ class ManafaSource:
             raise self.host.expired("manafa joules") from None
         if process.returncode != 0:
             raise EnergyError(_last_line(output) or f"manafa_failed: exit {process.returncode}")
-        print(output.rstrip())
+        process_log.adopt(output)
 
 
 class ManafaWindow:

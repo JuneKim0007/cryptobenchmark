@@ -85,12 +85,12 @@ def test_identify_on_a_device_reads_getprop_and_says_device(tmp_path, monkeypatc
 def test_a_tty_at_error_keeps_every_line_a_reader_needs(tmp_path, capsys):
     from cryptobench.shared.log.levels import CRYPTO_ERROR
     from cryptobench.shared.log.tty import TTY, set_tty_level
-    from cryptobench.shared.log.warn import warn
+    from cryptobench.shared.log.crypto_log import process_log
     from cryptobench.shared.results import layout as results_layout
     before = TTY.level
     set_tty_level(CRYPTO_ERROR)
     try:
-        warn("plan_not_pulled: adb lost")
+        process_log.coded("plan_not_pulled: adb lost")
         results_layout.announce(tmp_path)
         written(tmp_path, "host", layout(tmp_path, measured=False))
         took.elapsed("prepare and measure", time.monotonic())

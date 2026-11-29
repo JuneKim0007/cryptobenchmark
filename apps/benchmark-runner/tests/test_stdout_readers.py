@@ -97,7 +97,7 @@ def test_an_energy_step_the_run_survived_prints_a_warning_and_finishes(tmp_path,
     energy_refused(monkeypatch)
     rerun = routed(tmp_path, monkeypatch)
     lines, code = transcript(rerun, monkeypatch, run=MEASURED)
-    assert code == 0 and "warning: energy_failed: manafa_cannot_start: no session" in lines
+    assert code == 0 and "notice: energy_failed: manafa_cannot_start: no session" in lines
     assert not [line for line in lines if line.startswith("error")]
     assert outcome(tmp_path, lines, code) == Outcome("finished", None, str(rerun.device))
 

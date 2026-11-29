@@ -2,7 +2,7 @@
 resumed run's identity; nothing here decides."""
 import zipfile
 
-from cryptobench.shared.log.warn import warn
+from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.shared.device import capture as captured, clocks
 from cryptobench.shared.device.adb import PACKAGE
 from cryptobench.shared import paths
@@ -29,7 +29,7 @@ def installed_abi(device):
 def pinning(apk, abi):
     """None when the release APK is absent: unknown, never a false no_pinning."""
     if not apk.is_file():
-        warn(f"pinning_unknown: {apk} absent; facts.yaml records pinning null")
+        process_log.coded(f"pinning_unknown: {apk} absent; facts.yaml records pinning null")
         return None
     with zipfile.ZipFile(apk) as archive:
         return f"lib/{abi}/{NATIVE_LIBRARY}" in archive.namelist()

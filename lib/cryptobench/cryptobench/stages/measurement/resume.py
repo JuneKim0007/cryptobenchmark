@@ -8,7 +8,7 @@ from cryptobench.shared.results import run_record
 from cryptobench.shared.settings.effective_view import RunView
 from cryptobench.stages.measurement.session import blocks, variant_order
 from cryptobench.stages.measurement.validation import expectation, rules
-from cryptobench.shared.log.warn import warn
+from cryptobench.shared.log.crypto_log import process_log
 
 # a run whose energy capture spans the process is measured again whole, never by case
 ENERGY_FILES = (paths.ENERGY_JSON, paths.ENERGY_DRY, paths.ENERGY_SAMPLES)
@@ -47,7 +47,7 @@ def planned(effective, capture, target, options):
     earlier = next((record["identity"] for _, _, record in found if isinstance(record, dict) and isinstance(record.get("identity"), dict)), None)
     changed = run_record.changed(earlier, now) if earlier is not None else ["schema"]
     if changed:
-        warn(f"identity_changed: {', '.join(changed)}; starting fresh")
+        process_log.coded(f"identity_changed: {', '.join(changed)}; starting fresh")
         return NOTHING
     keep, cases, findings, order = [], {}, {}, list(now["run"].get("passes") or {})
     size = RunView(read_yaml(effective)).resume_block_runs
@@ -57,8 +57,8 @@ def planned(effective, capture, target, options):
     plan = paths.RunTree(target).preparation.root
     redo = RedoPlan(tuple(keep + ([relative(target, plan)] if keep and plan.is_dir() else [])), cases, findings)
     for (label, repetition), failed in cases.items():
-        print(f"redo:      {label + ' pass: ' if label else ''}run {repetition}: "
-              + ", ".join(f"{case} ({found[0].code})" for case, found in failed.items()))
+        process_log.progress("redo", f"{label + ' pass: ' if label else ''}run {repetition}: "
+                             + ", ".join(f"{case} ({found[0].code})" for case, found in failed.items()))
     return redo
 
 
@@ -86,7 +86,7 @@ def leading(target, folder, found, now, cases, findings, size):
         path, record = by_block[block]
         reason = unverified(record, block, now) or sized(record, last) or content(target, folder, record, cases, findings)
         if reason:
-            warn(f"block_unverified: {path}: {reason}; it and every later block of this pass are measured again")
+            process_log.coded(f"block_unverified: {path}: {reason}; it and every later block of this pass are measured again")
             break
         last = record
         for run in record["processes"]:
@@ -160,8 +160,8 @@ def resumed(last, configured):
     label, blocks_kept, runs, total = last["pass"], last["block"], last["runs"]["last"], last["repetitions"]
     then = f"restarting at run {runs + 1}" if runs < total else "every run of it measured"
     size = f"; blocks of {last['size']} runs as recorded, not run.resumeBlockRuns {configured}" if last["size"] != configured else ""
-    print(f"resumed:   {label + ' pass: ' if label else ''}kept block{'s' if blocks_kept > 1 else ''} {span(1, blocks_kept)} "
-          f"(run{'s' if runs > 1 else ''} {span(1, runs)}), {then}{size}")
+    process_log.coded(f"resumed: {label + ' pass: ' if label else ''}kept block{'s' if blocks_kept > 1 else ''} {span(1, blocks_kept)} "
+                      f"(run{'s' if runs > 1 else ''} {span(1, runs)}), {then}{size}")
 
 
 def note(target):

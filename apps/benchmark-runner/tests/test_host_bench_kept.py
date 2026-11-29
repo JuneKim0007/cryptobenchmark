@@ -7,6 +7,7 @@ import pytest
 from cryptobench.stages.measurement import benchmark  # noqa: E402
 from cryptobench.stages.measurement.session import blocks, variant_order  # noqa: E402
 from failure import reported  # noqa: E402
+from cryptobench.shared.log.problems import kept_in
 
 OPTIONS = types.SimpleNamespace(stacktrace=False, stream=False)
 DOCUMENT = {"run": {"processRepetitions": 1, "orderSeed": 1}}
@@ -35,8 +36,8 @@ def dying(rows):
 
 def test_rows_written_before_the_jvm_died_are_kept_and_the_death_is_a_problem(tmp_path, monkeypatch):
     monkeypatch.setattr(benchmark.gradle_runner, "run", dying([{"id": "a"}]))
-    problems = []
-    written = benchmark.host_cases(OPTIONS, DOCUMENT, "c", "t", "e", tmp_path, tmp_path, {}, problems, ONE_BLOCK(tmp_path), ORDER)
+    with kept_in([]) as problems:
+        written = benchmark.host_cases(OPTIONS, DOCUMENT, "c", "t", "e", tmp_path, tmp_path, {}, problems, ONE_BLOCK(tmp_path), ORDER)
     assert json.loads(written[0].read_text())["cases"] == [{"id": "a"}]
     assert problems == ["bench_failed: error: Execution failed for task ':run'"]
 

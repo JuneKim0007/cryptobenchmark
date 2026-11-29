@@ -2,6 +2,7 @@
 from cryptobench.shared.device import clocks
 from cryptobench.stages.measurement.session.measure import Hooks
 from cryptobench.shared import paths
+from cryptobench.shared.log.crypto_log import process_log
 
 
 class Clocks(Hooks):
@@ -23,4 +24,4 @@ class Clocks(Hooks):
         clocks.write(paths.Measurement(process.into).clocks, self.before, clocks.read(self.device), process.earlier(paths.Measurement(process.into).clocks) | self.cases)
         if self.cases:
             hit = sum(1 for c in self.cases.values() if c["start"] or c["end"])
-            print(f"clocks:    {hit} of {len(self.cases)} cases started or ended with a core capped below its maximum")
+            process_log.progress("clocks", f"{hit} of {len(self.cases)} cases started or ended with a core capped below its maximum")

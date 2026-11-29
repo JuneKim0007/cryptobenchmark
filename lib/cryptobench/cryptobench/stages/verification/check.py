@@ -12,10 +12,9 @@ from cryptobench.stages.verification import known_answers as answers
 from cryptobench.shared import paths
 from cryptobench.shared.catalogue import vectors
 from cryptobench.pipeline.took import elapsed
-from cryptobench.shared.log.warn import warn
 from cryptobench.shared.settings import bundled
 from cryptobench.shared.document.document import read_yaml
-from cryptobench.shared.log.crypto_log import INFO_LINE
+from cryptobench.shared.log.crypto_log import INFO_LINE, process_log
 from cryptobench.shared.log.stdout import label, line
 
 CHECK_LABEL = label("check")
@@ -82,5 +81,5 @@ def summary(result):
     for text in covered:
         INFO_LINE(line(CHECK_LABEL, text))
     if not compared:
-        warn("no_known_vector_applied: no case was compared with a known answer; list vectors in the guide entries")
+        process_log.coded("no_known_vector_applied: no case was compared with a known answer; list vectors in the guide entries")
     return len(bad)

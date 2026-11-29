@@ -52,7 +52,7 @@ class Heat:
 
 
 def gate_with(gate):
-    return dynamic_temperature.Gate(None, {dynamic_temperature.RUN_GATE: dynamic_temperature.Settings.of({"run": {"thermalGate": gate}})}, ("skin",), [])
+    return dynamic_temperature.Gate(None, {dynamic_temperature.RUN_GATE: dynamic_temperature.Settings.of({"run": {"thermalGate": gate}})}, ("skin",))
 
 
 def gate_of(results, case):
@@ -69,8 +69,8 @@ def test_a_device_that_cannot_report_runs_with_one_visible_line(tmp_path, monkey
     heat = Heat(monkeypatch, start=50.0, available=False, reason="simulated_device")
     _phone, _files, problems, _results = measured(tmp_path, monkeypatch, CASE)
     assert heat.slept == [] and len(heat.launches) == 2
-    assert capsys.readouterr().out.count("TEMPERATURE SET BUT DEVICE CAN'T POLL: simulated_device") == 1
-    assert problems == ["TEMPERATURE SET BUT DEVICE CAN'T POLL: simulated_device; running without it"]
+    assert capsys.readouterr().out.count("temperature_unpollable: simulated_device") == 1
+    assert problems == ["temperature_unpollable: simulated_device; running without it"]
 
 
 def test_a_cool_phone_starts_at_once(tmp_path, monkeypatch, capsys):
@@ -104,7 +104,7 @@ def test_a_run_ending_hot_is_discarded_measured_again_and_widens_the_margin(tmp_
     _phone, _files, problems, results = measured(tmp_path, monkeypatch, CASE)
     assert len(heat.launches) > 2 and problems == []
     out = capsys.readouterr().out
-    assert "discarded, ended at 36.1 C" in out and "start margin now 0.50 C" in out
+    assert "notice: temperature_discarded: a: ended at 36.1 C" in out and "start margin now 0.50 C" in out
     assert gate_of(results, "a")["discards"] == 1 and gate_of(results, "a")["target"] == 35.5
 
 
@@ -160,7 +160,7 @@ def test_a_host_run_says_it_cannot_poll_once(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(benchmark, "record", lambda *_a, **_k: None)
     benchmark.host_cases(types.SimpleNamespace(stacktrace=False, stream=False), document, "c", "t", "e", tmp_path / "b", tmp_path / "p", {}, problems,
                          blocks.Blocks(tmp_path / "b", 10, 1, {}, None, lambda _entry: [], {}), lambda _repetition, cases: cases)
-    assert capsys.readouterr().out.count("TEMPERATURE SET BUT DEVICE CAN'T POLL: host_runtime") == 1
+    assert capsys.readouterr().out.count("temperature_unpollable: host_runtime") == 1
 
 
 def test_a_host_run_with_only_a_pass_gate_says_it_cannot_poll_once(tmp_path, monkeypatch, capsys):
@@ -169,13 +169,13 @@ def test_a_host_run_with_only_a_pass_gate_says_it_cannot_poll_once(tmp_path, mon
     monkeypatch.setattr(benchmark, "record", lambda *_a, **_k: None)
     benchmark.host_cases(types.SimpleNamespace(stacktrace=False, stream=False), document, "c", "t", "e", tmp_path / "b", tmp_path / "p", {}, [],
                          blocks.Blocks(tmp_path / "b", 10, 1, {}, None, lambda _entry: [], {}), lambda _repetition, cases: cases)
-    assert capsys.readouterr().out.count("TEMPERATURE SET BUT DEVICE CAN'T POLL: host_runtime") == 1
+    assert capsys.readouterr().out.count("temperature_unpollable: host_runtime") == 1
 
 
 def test_each_gate_scope_opens_with_its_own_line_and_an_unset_scope_is_off(monkeypatch, capsys):
     Heat(monkeypatch)
     own = {**GATE, "temperatureKeptCelsius": 35.0}
-    gate = dynamic_temperature.opened(None, {"run": {"passes": {"energy": {"samples": 2, "betweenSamples": "none", "thermalGate": own}, "timing": {"samples": 2, "betweenSamples": "gcAndFinalizers"}}}}, [])
+    gate = dynamic_temperature.opened(None, {"run": {"passes": {"energy": {"samples": 2, "betweenSamples": "none", "thermalGate": own}, "timing": {"samples": 2, "betweenSamples": "gcAndFinalizers"}}}})
     out = capsys.readouterr().out
     assert "TEMPERATURE GATE SET for run.passes.energy.thermalGate: kept 35.0 C" in out and out.count("TEMPERATURE GATE SET") == 1
     assert isinstance(gate.session("warm-up"), dynamic_temperature.Off)

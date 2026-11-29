@@ -9,7 +9,7 @@ from cryptobench.shared.device import reconnect
 from cryptobench.stages.measurement import thermal
 from cryptobench.stages.measurement.session import clocks_hook, cooldown_hook, dynamic_temperature, thermal_hook
 from cryptobench.pipeline.took import elapsed
-from cryptobench.shared.log.warn import warn
+from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.shared.errors.line import one_line
 from cryptobench.shared import paths
 from cryptobench.shared.document.document import read_yaml
@@ -25,7 +25,7 @@ SPAN_SHARE = 0.9  # an idle trace whose samples span less of its configured leng
 
 @dataclasses.dataclass(frozen=True)
 class Measuring:
-    """What every device session of a run shares: the device, the energy source, the run's options, files and problems."""
+    """What every device session of a run shares: the device, the energy source, the run's options, files, and the problems list blocks and the output-kept check read."""
     device: Device
     session: EnergySession
     source: object
@@ -50,8 +50,8 @@ def convert(run, arguments):
     gradle_runner.run(arguments, run.options.stacktrace, run.options.stream, main_class="ConvertKt")
 
 
-def gate_opened(device, document, problems, waits):
-    return waits.retried(lambda: dynamic_temperature.opened(device, document, problems), "the thermal gate's start")
+def gate_opened(device, document, waits):
+    return waits.retried(lambda: dynamic_temperature.opened(device, document), "the thermal gate's start")
 
 
 def measure_arguments(suppress, throttle_sleep=None, measured=False):
@@ -103,18 +103,18 @@ def idle_held(run, reading, gate):
     return held
 
 
-def idle_span(problems, capability, key, reading):
+def idle_span(capability, key, reading):
     document = read_yaml(capability) or {}
     span, seconds = document.get(f"{key}SpanSeconds"), document.get(f"{key}WindowSeconds")
     if span is not None and span < SPAN_SHARE * seconds:
-        warn(f"idle_span_short: {reading}: rail samples span {span:.1f} of {seconds} s; idle power is over the span", problems)
+        process_log.coded(f"idle_span_short: {reading}: rail samples span {span:.1f} of {seconds} s; idle power is over the span")
 
 
 def energy_preflight(run, gate):
     started = time.monotonic()
     capability = run.source.preflight(run.session, run.discovery, run.options.energy_accept_unresponsive, idle_held(run, START_IDLE, gate))
     run.files["energyCapability"] = capability
-    idle_span(run.problems, capability, "idle", START_IDLE)
+    idle_span(capability, "idle", START_IDLE)
     elapsed("energy pre-flight", started)
     return capability
 
@@ -128,13 +128,13 @@ def energy_end(run, redo, gate):
     try:
         ended = run.reconnect.retried(lambda: run.source.idle_end(run.session, run.discovery, idle_held(run, END_IDLE, gate)), "the end idle reading")
     except Exception as error:  # hours of measured data stand on the start reading rather than stop here
-        warn(f"energy_failed: {END_IDLE}: {one_line(error) or type(error).__name__}", run.problems)
-        warn("idle_start_only: no end idle reading; energy.json keeps the start reading alone", run.problems)
+        process_log.coded(f"energy_failed: {END_IDLE}: {one_line(error) or type(error).__name__}")
+        process_log.coded("idle_start_only: no end idle reading; energy.json keeps the start reading alone")
         return {}
     if not ended:
         return {}
-    idle_span(run.problems, paths.Discovery(run.discovery).energy, "idleEnd", END_IDLE)
-    print(f"idle:      energy again for {len(redo)} process{'es' if len(redo) != 1 else ''} over the interpolated idle")
+    idle_span(paths.Discovery(run.discovery).energy, "idleEnd", END_IDLE)
+    process_log.progress("idle", f"energy again for {len(redo)} process{'es' if len(redo) != 1 else ''} over the interpolated idle")
     swaps, redone = [], {}
     try:
         for one, into, step in redo:
@@ -146,8 +146,8 @@ def energy_end(run, redo, gate):
                 raise FileNotFoundError(f"missing_file: {', '.join(missing)}")
             redone.setdefault(one, []).append(into)
     except Exception as error:  # one process failing leaves none redone: the run never mixes the two baselines
-        warn(f"energy_failed: energy again: {one_line(error) or type(error).__name__}", run.problems)
-        warn("idle_start_only: energy again failed; every energy.json keeps the start reading alone", run.problems)
+        process_log.coded(f"energy_failed: energy again: {one_line(error) or type(error).__name__}")
+        process_log.coded("idle_start_only: energy again failed; every energy.json keeps the start reading alone")
         return {}
     else:
         for staged, kept in swaps:
@@ -168,7 +168,7 @@ def record(files, into, captures, device):
             files.setdefault("cpuPins", []).append(paths.Measurement(into).cpu_pins)
             for case, pin in (read_yaml(paths.Measurement(into).cpu_pins)).items():
                 if "failed" in pin:
-                    warn(f"cpu_pin_failed: {case}: {pin['failed']}")
+                    process_log.coded(f"cpu_pin_failed: {case}: {pin['failed']}")
 
 
 def singles(files, repetitions):

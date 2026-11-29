@@ -5,7 +5,6 @@ from cryptobench.shared.device import captures
 from cryptobench.shared.device.adb import PACKAGE, DeviceError
 from cryptobench.shared.document.document import read_yaml
 from cryptobench.shared.log.crypto_log import process_log
-from cryptobench.shared.log.warn import warn
 
 
 def plan_pulls(device, preparation):
@@ -39,7 +38,7 @@ def clear_outputs(device, plan_files=(), problems=None):
     for kept in device.shell(f"rm -f {' '.join(outputs(device, plan_files))} 2>&1; true").splitlines():
         # once per file per run: the run's problems already hold one a retry or an earlier process reported
         if kept.strip() and f"output_kept: {kept.strip()}" not in (problems or ()):
-            warn(f"output_kept: {kept.strip()}", problems)
+            process_log.coded(f"output_kept: {kept.strip()}")
 
 
 def suppress_arguments(suppress):

@@ -120,7 +120,7 @@ def test_a_transport_lost_mid_step_is_waited_out_and_the_whole_step_runs_again(n
     cleared_again = removed(again[:next(n for n, c in enumerate(again) if c.startswith("instrument"))])
     # the push's run-start clear comes before the step and is not run again
     assert cleared_again and removed(lost)[-len(cleared_again):] == cleared_again
-    assert "device:    back after" in capsys.readouterr().out
+    assert "notice: device_back: after" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("route", [{"check": True}, {"interop": "plan"}])

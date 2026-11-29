@@ -1,6 +1,6 @@
 """The known answers a --check run checks against: the guide's vectors filled per provider, plus the vectors global.yaml's selection.knownVectors names, resolved against global.yaml."""
 
-from cryptobench.shared.log.warn import warn
+from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.shared import paths
 from cryptobench.shared.catalogue import vectors
 from cryptobench.shared.settings import authored
@@ -19,6 +19,6 @@ def write_known_answers(effective, capture, configuration):
     runtime = read_runtime(capture)
     document, warnings = vectors.filled(read_yaml(effective), platform(runtime), user_vectors(configuration))
     for line in warnings:
-        warn(line)
+        process_log.coded(line)
     written = paths.Configuration.holding(effective).known_answers
     return write_text(written, dump_yaml(document))

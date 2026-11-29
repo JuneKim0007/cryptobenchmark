@@ -6,6 +6,7 @@ import sys
 
 from cryptobench.shared import paths
 from cryptobench.stages.measurement.energy.sources import SOURCES
+from cryptobench.shared.log.crypto_log import process_log
 
 COMPLETE = ".complete"
 
@@ -38,7 +39,7 @@ def installed(source_name, run=subprocess.run):
         return str(python_of(folder))
     building = folder.parent / f"{folder.name}.building"
     shutil.rmtree(building, ignore_errors=True)
-    print(f"energy:    installing {source_name} packages into {folder}")
+    process_log.progress("energy", f"installing {source_name} packages into {folder}")
     steps = [[sys.executable, "-m", "venv", str(building)],
              [str(python_of(building)), "-m", "pip", "install", "-q", *[a for f in files(source_name) for a in ("-r", str(f))]]]
     for step in steps:
