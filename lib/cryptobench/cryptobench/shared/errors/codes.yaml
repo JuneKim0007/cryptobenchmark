@@ -1,5 +1,6 @@
 # Every code once. kind: error | warning (the run goes on, a person should act) | notice | outcome (a stored verdict or reason) | debug (kept in the log files, hidden on the terminal by default); default: the action today, where a reader resolves it.
-# stops: perf-repair's stops.<code> entry, in its table's order: the actions it may choose, exit, next step, why.
+# class: the exit a failure line of this code ends with (glossary.EXITS: sysexits.h names, usage the argument parser's 2, interrupted 128+signum); a code without one is class failed, exit 1.
+# stops: perf-repair's stops.<code> entry, in its table's order: the actions it may choose, next step, why.
 schemaVersion: 1
 codes:
   bundled_missing:
@@ -7,7 +8,6 @@ codes:
     default: warn
     stops:
       settable: [warn, stop]
-      exit: 1
       next: "add the providers to providers.bundled in global.yaml, or set device.bundled.fromApps"
       why: ""
   not_on_device:
@@ -15,7 +15,6 @@ codes:
     default: warn
     stops:
       settable: [warn, stop]
-      exit: 1
       next: "add it to providers.bundled in global.yaml and rerun the device stage"
       why: ""
   perf_mode_unmeasured:
@@ -23,7 +22,6 @@ codes:
     default: stop
     stops:
       settable: [stop, warn]
-      exit: 1
       next: "measure on a device (guide --device), or drop the metric from apps.perfMode"
       why: ""
   perf_mode_maybe_unmeasured:
@@ -31,7 +29,6 @@ codes:
     default: warn
     stops:
       settable: [warn, stop]
-      exit: 1
       next: "set run.harness.energy.capture: measured, or rely on the test set"
       why: ""
   energy_invalid:
@@ -39,7 +36,6 @@ codes:
     default: warn
     stops:
       settable: [warn, stop]
-      exit: 1
       next: "the case has no energy number; rerun it with a longer window or more operations"
       why: ""
   energy_unreadable:
@@ -47,7 +43,6 @@ codes:
     default: warn
     stops:
       settable: [warn, stop]
-      exit: 1
       next: "check the energy.json files the manifest lists"
       why: ""
   thermal_throttled_at_end:
@@ -55,7 +50,6 @@ codes:
     default: warn
     stops:
       settable: [warn, stop]
-      exit: 1
       next: "the case ended throttled; let the phone cool, or read its numbers with care"
       why: ""
   no_required_metric:
@@ -63,7 +57,6 @@ codes:
     default: skip
     stops:
       settable: [skip, stop]
-      exit: 1
       next: "the case has no required metric runs; check the benchmark transcript"
       why: ""
   variant_unrepaired:
@@ -71,7 +64,6 @@ codes:
     default: skip
     stops:
       settable: [skip, stop]
-      exit: 1
       next: "the case measures a path no call site pattern maps to; its numbers stay in benchmark.json, perf-repair leaves it out"
       why: ""
   invariant_undecided:
@@ -79,7 +71,6 @@ codes:
     default: warn
     stops:
       settable: [warn, stop]
-      exit: 1
       next: "the source does not decide a rule; run python3 -m perfrepair.validation.invariants on the device folder and check each undecided finding by hand"
       why: ""
   run_metrics_overridden:
@@ -87,15 +78,14 @@ codes:
     default: warn
     stops:
       settable: []
-      exit: 1
       next: "remove run.metrics from the run config; apps.perfMode decides what is measured"
       why: "a notice; nothing to choose"
   missing_dependency:
     kind: error
+    class: device
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "pip install -r requirements.txt"
       why: "the input is unusable"
   screening_catalog_mismatch:
@@ -103,7 +93,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "rerun grouping build, or set device.screening.catalog to the catalog screen.json names"
       why: "continuing would mix runs or devices"
   charter_mismatch:
@@ -111,7 +100,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "move the outbox aside or restore the prompts it was made with"
       why: "continuing would mix runs or devices"
   missing_device_stage:
@@ -119,7 +107,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "run the device stage once for this device, or leave --device-results unset"
       why: "continuing would mix runs or devices"
   outbox_unversioned:
@@ -127,7 +114,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "move the records into a fingerprint folder or remove them"
       why: "continuing would mix runs or devices"
   outbox_active_invalid:
@@ -135,7 +121,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "rewrite the active pointer to an existing fingerprint folder"
       why: "continuing would mix runs or devices"
   outbox_missing:
@@ -143,7 +128,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "restore the outbox folder the active pointer names, or remove the pointer"
       why: "continuing would mix runs or devices"
   outbox_fingerprint_invalid:
@@ -151,7 +135,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "the fingerprint is not a charter hash; remove the folder"
       why: "continuing would mix runs or devices"
   outbox_unkeyed:
@@ -159,7 +142,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "remove the records the current items do not key"
       why: "continuing would mix runs or devices"
   device_id_changed:
@@ -167,7 +149,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "the device changed between identify and probe; rerun on one device"
       why: "continuing would mix runs or devices"
   setup_mismatch:
@@ -175,7 +156,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "restore the setup the line names, or set device.benchmark.onSetupMismatch: rerun to measure the whole benchmark again"
       why: "continuing would mix runs or devices"
   not_benchmarked:
@@ -183,7 +163,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "measure the gaps the line lists: rerun the guide with its device stage, or read log/details/benchmark_coverage.yaml"
       why: "continuing would mix runs or devices"
   merge_refused:
@@ -191,7 +170,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "the stored benchmark is kept whole; rerun the guide"
       why: "continuing would mix runs or devices"
   device_not_in_results:
@@ -199,7 +177,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "pass --device-results or set device.id"
       why: "continuing would mix runs or devices"
   several_device_results:
@@ -207,7 +184,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "pass --device-results or set device.id"
       why: "continuing would mix runs or devices"
   no_device_results:
@@ -215,7 +191,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "run the device stage, or point --results-root at a results root"
       why: "continuing would mix runs or devices"
   not_device_results:
@@ -223,7 +198,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "pass a device folder cryptobenchmark wrote"
       why: "continuing would mix runs or devices"
   scoped_plan_mismatch:
@@ -231,15 +205,14 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "rerun the app's device step"
       why: "continuing would mix runs or devices"
   device_busy:
     kind: error
+    class: busy
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "wait for the other run on the device folder or phone to end"
       why: "continuing would mix runs or devices"
   missing_results:
@@ -247,7 +220,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "pass a device folder cryptobenchmark wrote"
       why: "nothing is left to run"
   several_project_roots:
@@ -255,7 +227,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "pass one of the project roots as --app"
       why: "nothing is left to run"
   no_options:
@@ -263,7 +234,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "see each scope's reason in dossiers.json noOptions"
       why: "nothing is left to run"
   no_replacement:
@@ -271,7 +241,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "every scope is kept; nothing to edit"
       why: "nothing is left to run"
   no_edit_applied:
@@ -279,7 +248,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "see each edit's reason in edits.json"
       why: "nothing is left to run"
   edit_invalid:
@@ -287,7 +255,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "read the lines the step printed above; fix and rerun the guide"
       why: "nothing is left to run"
   harness_invalid:
@@ -295,7 +262,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "read the lines the step printed above; fix and rerun the guide"
       why: "nothing is left to run"
   target_missing:
@@ -303,7 +269,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "fix the apps.targets entry; its earlier results stay"
       why: "nothing is left to run"
   run_exists:
@@ -311,7 +276,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "set onExisting to resume or overwrite, or name another run id"
       why: "nothing is left to run"
   no_targets:
@@ -319,7 +283,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "fix apps.targets: no entry is an app; the skip lines above say why"
       why: "nothing is left to run"
   prerequisites_failed:
@@ -327,7 +290,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "read the lines the step printed above; fix and rerun the guide"
       why: "nothing is left to run"
   targets_failed:
@@ -335,7 +297,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "read the lines the step printed above; fix and rerun the guide"
       why: "nothing is left to run"
   grouping_failed:
@@ -343,7 +304,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "read the lines the step printed above; fix and rerun the guide"
       why: "nothing is left to run"
   interop_failed:
@@ -351,7 +311,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "read the lines the step printed above; fix and rerun the guide"
       why: "nothing is left to run"
   app_failed:
@@ -359,7 +318,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "read the lines the step printed above; fix and rerun the guide"
       why: "nothing is left to run"
   dossier_failed:
@@ -367,7 +325,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "read the lines the step printed above; fix and rerun the guide"
       why: "nothing is left to run"
   upgrade_failed:
@@ -375,7 +332,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "read the lines the step printed above; fix and rerun the guide"
       why: "nothing is left to run"
   replace_failed:
@@ -383,7 +339,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "read the lines the step printed above; fix and rerun the guide"
       why: "nothing is left to run"
   edit_failed:
@@ -391,7 +346,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "read the lines the step printed above; fix and rerun the guide"
       why: "nothing is left to run"
   harness_failed:
@@ -399,7 +353,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "read the lines the step printed above; fix and rerun the guide"
       why: "nothing is left to run"
   device_failed:
@@ -407,7 +360,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "read the lines the step printed above; fix and rerun the guide"
       why: "nothing is left to run"
   report_failed:
@@ -415,7 +367,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "read the lines the step printed above; fix and rerun the guide"
       why: "nothing is left to run"
   summary_failed:
@@ -423,7 +374,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "read the lines the step printed above; fix and rerun the guide"
       why: "nothing is left to run"
   pipeline_failed:
@@ -431,7 +381,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "read the transcript line the status names"
       why: "nothing is left to run"
   pipeline_timeout:
@@ -439,7 +388,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "raise timeouts.pipeline, or check the device"
       why: "nothing is left to run"
   identify_failed:
@@ -447,7 +395,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "run apps/benchmark-runner/pipeline.py --identify by hand to see why"
       why: "nothing is left to run"
   claude_cli_failed:
@@ -455,7 +402,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "log in to the claude CLI, or check its binary and budget"
       why: "nothing is left to run"
   claude_cli_timeout:
@@ -463,7 +409,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "raise timeouts.claude, or check the claude CLI"
       why: "nothing is left to run"
   claude_api_failed:
@@ -471,7 +416,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "check ANTHROPIC_API_KEY and the API status"
       why: "nothing is left to run"
   claude_api_missing:
@@ -479,32 +423,31 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "pip install -e '.[api]'"
       why: "nothing is left to run"
   bug:
     kind: error
+    class: bug
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "the traceback is in log/bug.log; report it"
       why: "nothing is left to run"
   missing_file:
     kind: error
+    class: no_input
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "pass a file that exists"
       why: "the input is unusable"
   # E11: perf-repair: warn or stop by the value's source (inputs/resolve.py); runner harness and Kotlin config: stop; runner energy: a printed label (energy/energy.py)
   invalid:
     kind: error
+    class: config
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "fix the value in perfrepair.yaml, the environment or the flag the message names"
       why: "the input is unusable"
   invalid_yaml:
@@ -512,15 +455,14 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "fix the YAML of the file the message names"
       why: "the input is unusable"
   secret_key:
     kind: error
+    class: usage
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "move the secret to the environment or .env"
       why: "the input is unusable"
   # E11: perf-repair settings: stop; runner scope: the scope is skipped as not_compilable (scope/inputs.py)
@@ -529,7 +471,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "set the input, or restore its packaged default"
       why: "the input is unusable"
   unknown_gateway:
@@ -537,7 +478,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "name a registered gateway: claude or dry-run"
       why: "the input is unusable"
   missing_secret:
@@ -545,23 +485,22 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "set the secret in the environment or .env"
       why: "the input is unusable"
   missing_field:
     kind: error
+    class: data
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "rerun the step that writes the file the message names, or fix it"
       why: "the input is unusable"
   unsupported_schema_version:
     kind: error
+    class: data
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "rerun the step that writes the file the message names, or fix it"
       why: "the input is unusable"
   placeholder_missing:
@@ -569,7 +508,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "fix the prompts folder or prompts.yaml the message names"
       why: "the input is unusable"
   missing_directory:
@@ -577,7 +515,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "fix the prompts folder or prompts.yaml the message names"
       why: "the input is unusable"
   prompt_missing:
@@ -585,7 +522,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "fix the prompts folder or prompts.yaml the message names"
       why: "the input is unusable"
   prompt_unknown:
@@ -593,7 +529,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "fix the prompts folder or prompts.yaml the message names"
       why: "the input is unusable"
   value_mismatch:
@@ -601,7 +536,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "fix the prompts folder or prompts.yaml the message names"
       why: "the input is unusable"
   lifetime_mismatch:
@@ -609,7 +543,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "a conversation was started out of order; report it"
       why: "the input is unusable"
   not_a_directory:
@@ -617,15 +550,14 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "pass the app's source folder as --app"
       why: "the input is unusable"
   not_readable:
     kind: error
+    class: no_input
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "make the app folder readable"
       why: "the input is unusable"
   not_android_project:
@@ -633,7 +565,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "pass a folder holding an Android project root"
       why: "the input is unusable"
   escapes_root:
@@ -641,7 +572,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "remove the link that leaves the app folder"
       why: "the input is unusable"
   too_large:
@@ -649,15 +579,14 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "pass a smaller project root"
       why: "the input is unusable"
   over_budget:
     kind: error
+    class: config
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "raise the budget the message names in perfrepair.yaml, or find why the item's message grew"
       why: "the input is unusable"
   bundled_catalog_yaml:
@@ -665,7 +594,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "fix the catalog file the message names"
       why: "the input is unusable"
   interchange_component:
@@ -673,7 +601,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "fix the catalog file the message names"
       why: "the input is unusable"
   interchange_key:
@@ -681,7 +608,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "fix the catalog file the message names"
       why: "the input is unusable"
   names_catalog_duplicate:
@@ -689,7 +615,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "fix the catalog file the message names"
       why: "the input is unusable"
   names_oid_split:
@@ -697,23 +622,22 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "fix the catalog file the message names"
       why: "the input is unusable"
   names_schema:
     kind: error
+    class: data
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "fix the catalog file the message names"
       why: "the input is unusable"
   groups_invalid:
     kind: error
+    class: data
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "fix the catalog file the message names"
       why: "the input is unusable"
   screening_shape:
@@ -721,7 +645,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "fix the catalog file the message names"
       why: "the input is unusable"
   screening_yaml:
@@ -729,31 +652,30 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "fix the catalog file the message names"
       why: "the input is unusable"
   algorithms_invalid:
     kind: error
+    class: data
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "fix the catalog file the message names"
       why: "the input is unusable"
   recipes_invalid:
     kind: error
+    class: data
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "fix the catalog file the message names"
       why: "the input is unusable"
   deviations_invalid:
     kind: error
+    class: data
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "fix the catalog file the message names"
       why: "the input is unusable"
   glossary_unknown:
@@ -761,7 +683,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "fix the catalog file the message names"
       why: "the input is unusable"
   algorithm_unknown:
@@ -769,7 +690,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "name an algorithm or group id the catalogues hold"
       why: "the input is unusable"
   provider_build_unknown:
@@ -777,7 +697,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "name a build key of `algorithms/provider-builds.yaml`, or a name only one build carries"
       why: "the input is unusable"
   events_unreadable:
@@ -785,7 +704,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "move the unreadable events.jsonl aside"
       why: "the input is unusable"
   item_not_configured:
@@ -793,7 +711,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "rerun the device stage with the item in the run config"
       why: "the input is unusable"
   manifest_without_device_id:
@@ -801,7 +718,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "rerun the benchmark"
       why: "the input is unusable"
   missing_effective:
@@ -809,7 +725,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "rerun the device stage"
       why: "the input is unusable"
   missing_parameters:
@@ -817,7 +732,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "rerun the inbound stage (or the guide's device stage)"
       why: "the input is unusable"
   missing_probe:
@@ -825,7 +739,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "rerun the device stage"
       why: "the input is unusable"
   missing_step:
@@ -833,7 +746,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "run the app's earlier steps first"
       why: "the input is unusable"
   no_dossier:
@@ -841,7 +753,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "rerun repair dossier, then repair edit, for the app"
       why: "the input is unusable"
   artifact_invalid:
@@ -849,7 +760,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "read the problems the line lists; rerun the step that wrote the artifact"
       why: "the input is unusable"
   invariant_failed:
@@ -857,7 +767,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "run python3 -m perfrepair.validation.invariants on the device folder; fix each blocking finding it prints"
       why: "the input is unusable"
   no_benchmark:
@@ -865,7 +774,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "rerun the benchmark"
       why: "the input is unusable"
   delta_unconfigured:
@@ -873,7 +781,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "restore the stored benchmark's config the line names, or rerun the device stage"
       why: "the input is unusable"
   no_events:
@@ -881,7 +788,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "run a command against the device folder first"
       why: "the input is unusable"
   no_reports:
@@ -889,7 +795,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "run the guide with --device first"
       why: "the input is unusable"
   no_screen:
@@ -897,7 +802,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "rerun grouping build, assign and report"
       why: "the input is unusable"
   primitive_line_collision:
@@ -905,7 +809,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "rerun the inbound stage (or the guide's device stage)"
       why: "the input is unusable"
   primitive_not_screened:
@@ -913,7 +816,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "grouping/items.json and the benchmark are from different runs; rerun the device stage"
       why: "the input is unusable"
   review_verdict:
@@ -921,7 +823,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "fill the verdict column with one of the listed values"
       why: "the input is unusable"
   run_context:
@@ -929,7 +830,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "report it"
       why: "the input is unusable"
   run_unknown:
@@ -937,7 +837,6 @@ codes:
     default: stop
     stops:
       settable: []
-      exit: 1
       next: "name a run log summary lists"
       why: "the input is unusable"
   # E11: perf-repair settings: the key is ignored and the run goes on (inputs/resolve.py)
@@ -946,7 +845,6 @@ codes:
     default: warn
     stops:
       settable: []
-      exit: 1
       next: "remove the key, or fix its spelling"
       why: "a notice; nothing to choose"
   alias_conflict:
@@ -954,7 +852,6 @@ codes:
     default: warn
     stops:
       settable: []
-      exit: 1
       next: "nothing; a catalogued name keeps the catalog's function, any other is asked; settle the alias in name-index.yaml"
       why: "a notice; nothing to choose"
   perf_mode_extra:
@@ -962,7 +859,6 @@ codes:
     default: warn
     stops:
       settable: []
-      exit: 1
       next: "drop the measurement from the run config to save device time"
       why: "a notice; nothing to choose"
   append_repaired:
@@ -970,7 +866,6 @@ codes:
     default: warn
     stops:
       settable: []
-      exit: 1
       next: "nothing; the partial line stays and readers skip it"
       why: "a notice; nothing to choose"
   log_dropped:
@@ -978,7 +873,6 @@ codes:
     default: warn
     stops:
       settable: []
-      exit: 1
       next: "name the device folder earlier in the command"
       why: "a notice; nothing to choose"
   stop_fixed:
@@ -986,7 +880,6 @@ codes:
     default: warn
     stops:
       settable: []
-      exit: 1
       next: "remove the stops.<code> entry"
       why: "a notice; nothing to choose"
   interop_unverified:
@@ -994,13 +887,12 @@ codes:
     default: warn
     stops:
       settable: []
-      exit: 1
       next: "the option stays and a replace to it declares unverified_interop; only a line naming a missing device or config has a fix: make it and rerun the guide"
       why: "a notice; nothing to choose"
   agreement_needs_key_pairs: {kind: error}
   agrees_differently: {kind: outcome}
   algorithm_not_literal: {kind: outcome}
-  all_cases_skipped: {kind: outcome}
+  all_cases_skipped: {kind: outcome, class: ok}
   allocation_runs_changed: {kind: notice}
   ambiguous_call: {kind: outcome}
   ambiguous_init: {kind: outcome}
@@ -1037,7 +929,7 @@ codes:
   check_ok: {kind: outcome}
   check_problem: {kind: error}
   cipher_needs_a_key: {kind: error}
-  config_invalid: {kind: error}
+  config_invalid: {kind: error, class: config}
   constant_iv: {kind: outcome}
   consumption_failed: {kind: outcome}
   cpu_not_locked: {kind: outcome}
@@ -1053,12 +945,12 @@ codes:
   device_id_bad_sdk: {kind: error}
   device_id_empty_slug: {kind: error}
   device_id_fields_missing: {kind: error}
-  device_lost: {kind: error}
-  device_no_permissions: {kind: error}
-  device_not_attached: {kind: error}
-  device_not_booted: {kind: error}
-  device_offline: {kind: error}
-  device_unauthorized: {kind: error}
+  device_lost: {kind: error, class: device}
+  device_no_permissions: {kind: error, class: device}
+  device_not_attached: {kind: error, class: device}
+  device_not_booted: {kind: error, class: device}
+  device_offline: {kind: error, class: device}
+  device_unauthorized: {kind: error, class: device}
   device_waiting: {kind: notice}
   different_case: {kind: error}
   different_parameters: {kind: error}
@@ -1154,7 +1046,7 @@ codes:
   temperature_unpollable: {kind: notice}
   unstable_id: {kind: notice}
   library_outside_checkout: {kind: error, default: stop}
-  log_level_invalid: {kind: error}
+  log_level_invalid: {kind: error, class: usage}
   log_unwritable: {kind: error}
   mac_needs_a_secret_key: {kind: error}
   manafa_cannot_start: {kind: error}
@@ -1187,7 +1079,7 @@ codes:
   no_contract: {kind: outcome}
   no_core: {kind: error}
   no_declared_length: {kind: outcome}
-  no_device: {kind: error}
+  no_device: {kind: error, class: device}
   no_edits: {kind: outcome}
   no_encoding: {kind: outcome}
   no_engine_read_back: {kind: outcome}
@@ -1216,7 +1108,7 @@ codes:
   no_power_rails: {kind: error}
   no_rails: {kind: outcome}
   no_samples: {kind: outcome}
-  no_sdk: {kind: error}
+  no_sdk: {kind: error, class: device}
   no_signed_input: {kind: outcome}
   no_size_asked_or_read: {kind: outcome}
   no_size_bound: {kind: outcome}
@@ -1250,7 +1142,7 @@ codes:
   not_repeatable: {kind: error}
   not_reversed: {kind: outcome}
   not_runnable: {kind: outcome}
-  not_supported: {kind: error}
+  not_supported: {kind: error, class: config}
   not_timed: {kind: error}
   not_tried: {kind: outcome}
   not_whole: {kind: error}
@@ -1258,7 +1150,7 @@ codes:
   nothing_measured: {kind: error}
   nothing_merged: {kind: error}
   nothing_prepared: {kind: error}
-  nothing_selected: {kind: error}
+  nothing_selected: {kind: error, class: config}
   nothing_to_check: {kind: error}
   nothing_to_measure: {kind: error}
   operation_refused: {kind: outcome}
@@ -1321,12 +1213,12 @@ codes:
   setup_refused: {kind: outcome}
   shadowed_setting: {kind: notice}
   short_window: {kind: notice}
-  several_devices: {kind: error}
+  several_devices: {kind: error, class: device}
   signature_changed: {kind: outcome}
   signature_needs_a_key_pair: {kind: error}
   single_process: {kind: outcome}
   stale_session_kept: {kind: notice}
-  stopped_on_failure: {kind: error}
+  stopped_on_failure: {kind: error, class: config}
   strongbox_unavailable: {kind: outcome}
   subprocess_failed: {kind: error}
   superseded_kept: {kind: notice}
@@ -1339,7 +1231,7 @@ codes:
   thermal_throttle: {kind: outcome}
   thermal_unavailable: {kind: notice}
   timed_phases: {kind: outcome}
-  timeout: {kind: error}
+  timeout: {kind: error, class: busy}
   too_few_runs: {kind: outcome}
   trace_not_pulled: {kind: outcome}
   trace_unreadable: {kind: outcome}
@@ -1352,15 +1244,15 @@ codes:
   # facade index: exit 1 (facade/index.py); perf-repair settings tree; Kotlin: a key class the peer cannot map (PeerKey.kt)
   unknown_key: {kind: error}
   unknown_key_material: {kind: outcome}
-  unknown_keys: {kind: error}
+  unknown_keys: {kind: error, class: config}
   unknown_parameters: {kind: outcome}
   unknown_per_call: {kind: error}
   unknown_phase: {kind: error}
-  unknown_section: {kind: error}
+  unknown_section: {kind: error, class: config}
   unknown_status: {kind: outcome}
   unknown_variant: {kind: error}
   unparseable_signature: {kind: outcome}
-  unreadable_yaml: {kind: error}
+  unreadable_yaml: {kind: error, class: data}
   unsupported: {kind: error}
   unsupported_expression: {kind: outcome}
   unsupported_kind: {kind: outcome}
@@ -1390,4 +1282,4 @@ codes:
   window_uncovered: {kind: outcome}
   worker_ended: {kind: debug}
   worker_started: {kind: debug}
-  wrong_type: {kind: error}
+  wrong_type: {kind: error, class: config}

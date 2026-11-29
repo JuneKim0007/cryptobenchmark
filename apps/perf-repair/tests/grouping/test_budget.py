@@ -154,6 +154,6 @@ def test_spawn_hands_the_engine_the_roles_budget_and_a_stop_is_one_coded_line(tm
     config = tmp_path / "c.yaml"
     config.write_text("device: {grouping: {assign: {budget: 1}}}\n")
     conversations = spawned(load(config, {}, {}))
-    assert reported(lambda: ask(conversations, CHARTER, TaskPrompt("n", "x", "i"), lambda t: (None, []), Limits())) == 1
+    assert reported(lambda: ask(conversations, CHARTER, TaskPrompt("n", "x", "i"), lambda t: (None, []), Limits())) == 78
     assert capsys.readouterr().err.splitlines()[-1].startswith(
         "error: over_budget: device.grouping.assign.budget is 1, item i measures ")

@@ -264,7 +264,7 @@ def test_no_app_and_no_targets_is_a_usage_error(tmp_path, capsys):
 
 
 def test_a_string_target_is_a_targets_file_and_a_missing_one_is_a_coded_error(tmp_path, capsys):
-    assert guide_main(command(tmp_path, settings(tmp_path, targets="one"))) == 1
+    assert guide_main(command(tmp_path, settings(tmp_path, targets="one"))) == 66
     assert f"error: missing_file: apps.targets file {tmp_path.resolve() / 'one'}" in capsys.readouterr().err
 
 

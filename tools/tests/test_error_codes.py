@@ -5,7 +5,7 @@ import pathlib
 import re
 import subprocess
 
-from cryptobench.shared.errors.glossary import codes
+from cryptobench.shared.errors.glossary import CLASSES, codes
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 PYTHON = ("apps/benchmark-runner", "apps/perf-repair/src", "apps/cli", "lib/cryptobench")
@@ -115,6 +115,11 @@ def test_every_glossary_code_is_written_somewhere_or_is_a_stored_outcome():
     written = {p for p in python()[1] | set(kotlin()) if "[" not in p}
     unused = [c for c, e in codes().items() if e["kind"] != "outcome" and c not in written and not guide_step(c, e)]
     assert unused == []
+
+
+def test_a_code_s_exit_is_its_class_and_no_stops_entry_holds_one():
+    assert [c for c, e in codes().items() if e.get("class", "failed") not in CLASSES] == []
+    assert [c for c, e in codes().items() if "exit" in e.get("stops", {})] == []
 
 
 def calls(name):
