@@ -51,3 +51,25 @@ def watched(step, process, command):
         timer.cancel()
     if fired.is_set():
         raise expired(step, command)
+
+
+
+def streamed(step, command, out=None, err=None, **options):
+    """A process whose stdout lines go to out(line) and stderr lines to err(line) while it runs, both pipes drained at once so neither fills; at its
+    ceiling it is killed. Returns the CompletedProcess with both outputs collected, for a caller that logs them once the process has exited."""
+    process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, **options)
+    collected = {"stdout": [], "stderr": []}
+
+    def drain(name, relay):
+        for line in getattr(process, name):
+            collected[name].append(line)
+            if relay:
+                relay(line.rstrip("\n"))
+    readers = [threading.Thread(target=drain, args=pair, daemon=True) for pair in (("stdout", out), ("stderr", err))]
+    with watched(step, process, command):
+        for reader in readers:
+            reader.start()
+        for reader in readers:
+            reader.join()
+        process.wait()
+    return subprocess.CompletedProcess(command, process.returncode, "".join(collected["stdout"]), "".join(collected["stderr"]))

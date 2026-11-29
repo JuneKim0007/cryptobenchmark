@@ -1,10 +1,11 @@
 """The device half of pipeline.py --device: adb, the APK install, an instrumentation run and its report."""
-import os, re, subprocess
+import os, re
 from pathlib import Path
 
 from cryptobench.shared.device import timeouts
 from cryptobench.shared import paths
 from cryptobench.shared.errors.coded import Coded
+from cryptobench.shared.log.tty import dump, relay
 
 PACKAGE = paths.DeviceDirs.PACKAGE
 RUNNER = "androidx.benchmark.junit4.AndroidBenchmarkRunner"
@@ -13,6 +14,8 @@ RUNNER = "androidx.benchmark.junit4.AndroidBenchmarkRunner"
 NO_DEFAULT_PROFILER = ["-e", "androidx.benchmark.profiling.mode", "None"]
 PASSED = re.compile(r"^OK \(\d+ tests?\)", re.M)
 ONE_PASSED = re.compile(r"^OK \(1 test\)", re.M)
+# the instrumentation lines --stream shows, each once
+STATUS = ("INSTRUMENTATION_STATUS: test=", "INSTRUMENTATION_STATUS: stack=", "Tests run:", "OK (")
 
 
 class DeviceError(Coded):
@@ -141,15 +144,12 @@ class Device:
 
     def install(self, properties=()):
         command = [str(self.root / "gradlew"), "-p", str(self.root), *properties, ":android:installRelease", ":android:installReleaseAndroidTest"]
-        if self.stream:
-            if timeouts.run("install", command, env=self.environment).returncode != 0:
-                raise DeviceError("gradle install failed; rerun without --stream for a filtered message")
-            return
-        result = timeouts.run("install", command, capture_output=True, text=True, env=self.environment)
+        result = timeouts.streamed("install", command, relay, relay, env=self.environment) if self.stream \
+            else timeouts.run("install", command, capture_output=True, text=True, env=self.environment)
         if result.returncode != 0:
             output = (result.stdout + result.stderr).splitlines()
-            if self.stacktrace:
-                print("\n".join(output))
+            if self.stacktrace and not self.stream:
+                dump("\n".join(output))
             reason = output[output.index("* What went wrong:") + 1:] if "* What went wrong:" in output else output[-5:]
             raise DeviceError("gradle install failed:\n" + "\n".join(line for line in reason[:10] if line.strip() and not line.startswith("* Try:")))
 
@@ -162,20 +162,20 @@ class Device:
             said = result.stderr if result.returncode != 0 else ""
             output = result.stdout
         else:
-            process, lines, shown = subprocess.Popen(command, stdout=subprocess.PIPE, text=True), [], set()
-            with timeouts.watched(step, process, command):
-                for line in process.stdout:
-                    if line.startswith(("INSTRUMENTATION_STATUS: test=", "INSTRUMENTATION_STATUS: stack=", "Tests run:", "OK (")) and line not in shown:
-                        print(f"  {line.rstrip()}")
-                        shown.add(line)
-                    lines.append(line)
-                process.wait()
-            output = "".join(lines)
+            shown = set()
+
+            def status(line):
+                if line.startswith(STATUS) and line not in shown:
+                    relay(f"  {line}")
+                    shown.add(line)
+            result = timeouts.streamed(step, command, status, relay)
+            said = result.stderr if result.returncode != 0 else ""
+            output = result.stdout
         # a dropped transport cuts the output short; a failed test leaves the device attached
         passed = PASSED.search(output)
         self.confirm_attached(said, command[1:4], f"am instrument {test_class}", failed=not passed)
         if not passed and self.stacktrace:
-            print(output)
+            dump(output)
         return output
 
     def pull(self, remote, local):

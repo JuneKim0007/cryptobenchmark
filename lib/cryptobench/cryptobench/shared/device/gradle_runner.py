@@ -1,21 +1,20 @@
-"""Runs one command of the benchmark's CLI build and turns its failure into the few lines a person needs."""
+"""Runs one command of the benchmark's CLI build and turns its failure into the few lines a person needs; its coded lines join the log once it exits."""
 import re
-import subprocess
-import sys
 
 from cryptobench.shared.device import timeouts
 
 from cryptobench.shared.errors.line import one_line
 from cryptobench.shared.errors.failures import CommandError
 from cryptobench.shared import paths
-from cryptobench.shared.log.crypto_log import coded_parts, process_log
-from cryptobench.shared.log.levels import CRYPTO_ERROR, CRYPTO_INFO, known_level
+from cryptobench.shared.log.crypto_log import process_log
+from cryptobench.shared.log.levels import CRYPTO_ERROR
 from cryptobench.shared.log.stdout import level_in
+from cryptobench.shared.log.tty import dump, relay
 
 WRAPPER = paths.repo().gradlew
 CLI = paths.repo().benchmark_cli
-PASSED_ON = ("warning:", "skipped:", "reused:", "allocation_runs_changed:", "not_in_plan:", "no_metrics:",
-             "not_converted:", "not_merged:", "energy_not_joined:")
+# the tool's own words with no code: a left-out entry, a reused file
+TOOL_WORDS = ("skipped:", "reused:")
 # the wrapper prints these on stdout the first time it unpacks a distribution, before the tool runs
 BOOTSTRAP = ("Downloading https://services.gradle.org/", "Set executable permissions for:", "Unzipping ", "Welcome to Gradle")
 NOISE = ("FAILURE:", "BUILD FAILED", "* Try:", "* Get more help", "* What went wrong", "> Process 'command", "Run with --", "* Exception is:")
@@ -73,28 +72,19 @@ def run(arguments, stacktrace, stream=False, *, main_class, properties=(), faile
     if not WRAPPER.is_file():
         raise CommandError(f"missing_file: {WRAPPER}")
     command = _command(arguments, main_class, properties)
-    if stream:
-        result = timeouts.run("gradle", command, stdout=subprocess.PIPE, text=True)
-        if result.returncode != 0:
-            failed(f"{main_class} failed; rerun without --stream for a filtered message")
-            return []
-        return tool_lines(result.stdout)
-    result = timeouts.run("gradle", command, capture_output=True, text=True)
+    # streamed, stderr reaches the terminal while the tool runs and nothing is logged until it exits
+    result = timeouts.streamed("gradle", command, err=relay) if stream else timeouts.run("gradle", command, capture_output=True, text=True)
     output = (result.stdout + result.stderr).splitlines()
+    pass_on(result.stderr.splitlines())
     if result.returncode != 0:
-        if stacktrace:
-            print("\n".join(output), file=sys.stderr)
-        pass_on(output)
+        if stacktrace and not stream:
+            dump("\n".join(output))
         failed(failure_message(output))
         return []
-    pass_on(output)
     return tool_lines(result.stdout)
 
 
-def pass_on(output):
-    """Each passed-on line at its own level; a word codes.yaml does not know (skipped:, reused:) is plain text at INFO."""
-    for line in output:
-        if line.startswith(PASSED_ON):
-            level, text = level_in(line)
-            code, detail = coded_parts(text)
-            process_log.crypto_log(CRYPTO_INFO if level is None else level, *((code, detail) if known_level(code) else (None, text)))
+def pass_on(lines):
+    """The tool's stderr lines with a level label, a known code or a tool word, into the log; its error lines are the failure, worded by the caller."""
+    process_log.adopt("\n".join(line for line in lines if not line.startswith(" ")
+                                 and (line.startswith(TOOL_WORDS) or level_in(line)[0] not in (None, CRYPTO_ERROR))))
