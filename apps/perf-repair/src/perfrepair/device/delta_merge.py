@@ -9,7 +9,8 @@ from pathlib import Path
 from cryptobench.shared.paths import BENCHMARK, BENCHMARK_JSON, PROCESS_FORM, RunTree
 from ..data_handler.inbound import read_manifest
 from ..dto.dossier import SETUP_DRIFT
-from ..files import read_json, write_text_making_parents
+from ..files import write_text_making_parents
+from cryptobench.shared.document.document import read_json
 from cryptobench.shared.document.json_dump import json_text
 from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared.document.document import parse_yaml, read_yaml

@@ -10,7 +10,7 @@ from ..dto.lifecycle import (BINDINGS, OPEN_ORIGINS, ORIGINS, PARTIAL_REASONS,
 from ..dto.lifecycle import Lifecycle
 from ..dto.pattern import PATTERN_REASONS, PATTERNS
 from ..dto.site import APP_SCHEMA_VERSION, KEY_SOURCES, SCOPES_SCHEMA_VERSION, SINKS, Scope, scope_id
-from ..files import read_json
+from cryptobench.shared.document.document import read_json
 from ..scope.pattern import pattern_of
 from .units import validate_units
 

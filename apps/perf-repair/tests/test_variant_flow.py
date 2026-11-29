@@ -8,7 +8,7 @@ from test_device_flows import APP, F, Flow, run_targets
 from cryptobench.shared.paths import AppTree, RunTree
 from perfrepair.app.facts.path_id import path_id
 from perfrepair.dto.primitives import PrimitivesTable
-from perfrepair.files import read_json
+from cryptobench.shared.document.document import read_json
 
 GCM = 'javax.crypto.Cipher.getInstance("AES/GCM/NoPadding", "Slow")'
 SOURCE = f"""package demo;

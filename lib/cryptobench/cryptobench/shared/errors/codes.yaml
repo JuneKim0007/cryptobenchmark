@@ -450,8 +450,9 @@ codes:
       settable: []
       next: "fix the value in perfrepair.yaml, the environment or the flag the message names"
       why: "the input is unusable"
-  invalid_yaml:
+  unreadable_yaml:
     kind: error
+    class: data
     default: stop
     stops:
       settable: []
@@ -1014,6 +1015,7 @@ codes:
   invalid_group: {kind: error}
   invalid_ignored: {kind: warning}
   invalid_input_sizes: {kind: error}
+  invalid_json: {kind: error, class: data}
   invalid_keys: {kind: error}
   invalid_order: {kind: error}
   invocation_failed: {kind: outcome}
@@ -1252,7 +1254,6 @@ codes:
   unknown_status: {kind: outcome}
   unknown_variant: {kind: error}
   unparseable_signature: {kind: outcome}
-  unreadable_yaml: {kind: error, class: data}
   unsupported: {kind: error}
   unsupported_expression: {kind: outcome}
   unsupported_kind: {kind: outcome}

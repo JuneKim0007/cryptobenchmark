@@ -16,7 +16,7 @@ from cryptobench.shared.paths import AppTree, RunTree
 from perfrepair.ai.select.command import dry_run
 from perfrepair.app.facts.path_id import path_id
 from perfrepair.dto.perf_mode import PerfMode
-from perfrepair.files import read_json
+from cryptobench.shared.document.document import read_json
 from perfrepair.grouping.__main__ import main as grouping
 from perfrepair.guide import app_steps
 from perfrepair.guide.state import Guide

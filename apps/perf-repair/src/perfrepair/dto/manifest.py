@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from cryptobench.shared.catalogue.names import fold
+from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared.results.manifest import MANIFEST_DOC, MODES
 from cryptobench.shared.stats.units import DisplayUnits
 
@@ -73,8 +74,10 @@ class BenchmarkManifest:
     @classmethod
     def from_json(cls, doc: dict) -> "BenchmarkManifest":
         MANIFEST_DOC.check(doc)
+        if doc.get("mode") is None:
+            raise InputError("missing_field: manifest: mode")
         if doc.get("mode") not in MODES:
-            raise ValueError(f"manifest mode {doc.get('mode')!r} is not one of {MODES}")
+            raise InputError(f"invalid: manifest mode {doc.get('mode')!r}, one of {MODES}")
         if not doc.get("deviceId"):
             raise ValueError("manifest_without_device_id; rerun the benchmark")
         return cls(doc["mode"], doc.get("config", ""), doc.get("runtime") or {},

@@ -19,7 +19,7 @@ from ..dto.benchmark_coverage import (
 from cryptobench.shared.catalogue.grouping import read_items
 from ..dto.perf_mode import PerfMode
 from ..dto.used import UsedSet
-from ..files import read_json
+from cryptobench.shared.document.document import read_json
 from cryptobench.shared.log.attach import run_id
 from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.shared.log.emit import step

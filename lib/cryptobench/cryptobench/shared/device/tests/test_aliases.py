@@ -25,7 +25,7 @@ def test_aliases_name_keys(tmp_path):
     ("schemaVersion: 1\naliases: {a: ''}\n", "invalid_alias"),
     ("schemaVersion: 1\naliases: {a: X, b: X}\n", "duplicate_alias"),
     ("schemaVersion: 1\nalias: {a: X}\n", "unknown_keys"),
-    ("schemaVersion: 1\naliases: {a: [\n", "invalid_yaml"),
+    ("schemaVersion: 1\naliases: {a: [\n", "unreadable_yaml"),
 ])
 def test_a_bad_file_is_refused_with_its_code(tmp_path, text, code):
     with pytest.raises(InputError) as refused:

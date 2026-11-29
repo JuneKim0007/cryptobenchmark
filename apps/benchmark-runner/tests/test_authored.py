@@ -5,6 +5,7 @@ import pytest
 import yaml
 
 from cryptobench.shared import paths
+from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared.settings import authored, bundled, config_check
 
 # the cases Kotlin's BesideAuthoredParityTest reads too
@@ -54,8 +55,8 @@ def test_each_bundled_case_has_kotlins_code(case):
     assert code == case["code"]
 
 
-def test_a_missing_global_file_is_not_found(tmp_path):
-    with pytest.raises(FileNotFoundError):
+def test_a_missing_global_file_is_missing_file(tmp_path):
+    with pytest.raises(InputError, match=r"^missing_file: "):
         authored.read(tmp_path / "absent.yaml")
 
 

@@ -13,7 +13,7 @@ from ..ai.runtime.engine.outbox import OutboxError, active_outbox
 from ..dto.classify import read_batches
 from cryptobench.shared.catalogue.grouping import read_items
 from ..dto.grouping_state import Knowledge
-from ..files import read_json
+from cryptobench.shared.document.document import read_json
 from ..screen.catalog import Catalog
 from cryptobench.shared.errors.validation import ValidationFailed
 from ..validation.screen import validate_model_verdicts, validate_screen_document

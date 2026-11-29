@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from ...files import read_json
+from cryptobench.shared.document.document import read_json
 from cryptobench.shared.document.document import read_yaml
 
 import math

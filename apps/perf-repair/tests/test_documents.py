@@ -64,15 +64,15 @@ def test_read_versioned_loads_then_checks(tmp_path):
     assert read_versioned(SCOPES_DOC, path)["scopes"] == []
 
 
-def test_read_yaml_refuses_bad_yaml_and_a_non_mapping_with_invalid_yaml_at_its_line_and_column(tmp_path):
+def test_read_yaml_refuses_bad_yaml_and_a_non_mapping_with_unreadable_yaml_at_its_line_and_column(tmp_path):
     from cryptobench.shared.document.document import read_yaml
     bad = tmp_path / "bad.yaml"
     bad.write_text("a: 1\nb: [\n")
-    with pytest.raises(InputError, match=rf"^invalid_yaml: {bad}: .* at line 3 column 1$") as e:
+    with pytest.raises(InputError, match=rf"^unreadable_yaml: {bad}: .* at line 3 column 1$") as e:
         read_yaml(bad)
-    assert (code_of(e.value), e.value.path) == ("invalid_yaml", str(bad))
+    assert (code_of(e.value), e.value.path) == ("unreadable_yaml", str(bad))
     (tmp_path / "list.yaml").write_text("- a\n")
-    with pytest.raises(InputError, match=r"^invalid_yaml: "):
+    with pytest.raises(InputError, match=r"^unreadable_yaml: "):
         read_yaml(tmp_path / "list.yaml")
     from cryptobench.shared.document.document import parse_yaml
     assert read_yaml(tmp_path / "list.yaml", list) == ["a"] and parse_yaml("", "x") == {}

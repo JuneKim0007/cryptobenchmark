@@ -11,7 +11,7 @@ from ..ai.runtime.engine.outbox import active_outbox
 from ..dto.decision import OutboxRecord
 from ..dto.dossier import Dossier
 from cryptobench.shared.catalogue.grouping import read_items, read_profiles
-from ..files import read_json
+from cryptobench.shared.document.document import read_json
 from ..result.gain import option_label
 
 COLUMNS = ("kind", "app", "item", "pattern", "patternReason", "model", "facts", "pick", "reason", "verdict", "note")

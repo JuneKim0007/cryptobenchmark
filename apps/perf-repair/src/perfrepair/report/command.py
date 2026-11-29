@@ -6,7 +6,7 @@ from pathlib import Path
 
 from cryptobench.shared.paths import AppTree, RunTree
 from cryptobench.shared.paths import APP_REPORT, SUMMARY
-from ..files import read_json
+from cryptobench.shared.document.document import read_json
 from cryptobench.shared.document.json_dump import write_json
 from cryptobench.shared.document.write import write_text
 from cryptobench.shared.log.emit import step

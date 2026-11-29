@@ -10,7 +10,8 @@ from ..dto.screen import Verdict, read_screen, read_screen_catalog, read_screen_
 from ..dto.site import DOSSIERS_DOC, EDITS_DOC, SCOPES_DOC, SITES_DOC
 from ..dto.upgrade import Upgrade, read_upgrades
 from ..dto.used import UsedSet
-from ..files import read_json, read_versioned
+from ..files import read_versioned
+from cryptobench.shared.document.document import read_json
 from cryptobench.shared.digest.tree import file_digest
 
 

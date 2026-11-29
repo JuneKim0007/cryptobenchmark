@@ -82,7 +82,7 @@ Exit: the code's class in `codes.yaml` (`class:`) and its number, which `failure
 | `bug` | `stop` | fixed: nothing is left to run | 70 (bug) | the traceback is in log/bug.log; report it |
 | `missing_file` | `stop` | fixed: the input is unusable | 66 (no_input) | pass a file that exists |
 | `invalid` | `stop` | fixed: the input is unusable | 78 (config) | fix the value in perfrepair.yaml, the environment or the flag the message names |
-| `invalid_yaml` | `stop` | fixed: the input is unusable | 1 (failed) | fix the YAML of the file the message names |
+| `unreadable_yaml` | `stop` | fixed: the input is unusable | 65 (data) | fix the YAML of the file the message names |
 | `secret_key` | `stop` | fixed: the input is unusable | 2 (usage) | move the secret to the environment or .env |
 | `missing_input` | `stop` | fixed: the input is unusable | 1 (failed) | set the input, or restore its packaged default |
 | `unknown_gateway` | `stop` | fixed: the input is unusable | 1 (failed) | name a registered gateway: claude or dry-run |

@@ -9,7 +9,7 @@ from ... import run_dir as rd
 from ...dto.pattern import FIXED, INIT_AND_OPERATION
 from ...dto.site import Scope
 from ...dto.unit import read_units
-from ...files import read_json
+from cryptobench.shared.document.document import read_json
 from ..boundary import boundary_violations, stage_violations
 from ..finding import UNDECIDED, Violation
 from ..grouping.invariants import Grouping, grouping_invariants

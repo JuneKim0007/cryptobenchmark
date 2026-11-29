@@ -6,7 +6,7 @@ from pathlib import Path
 from cryptobench.shared.paths import AppTree, GroupingTree, RunTree
 from cryptobench.shared.paths import APP_REPORT, ROWS, SUMMARY
 from .. import run_dir as rd
-from ..files import read_json
+from cryptobench.shared.document.document import read_json
 from ..screen.catalog import Catalog
 from ..validation.grouping.output import read_groups
 from ..validation.app import validate_app_dir

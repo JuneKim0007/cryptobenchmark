@@ -11,7 +11,7 @@ from cryptobench.shared.catalogue.names import Names
 from ..catalog.types import types as type_catalog
 from ..data_handler.inbound.manifest import read_manifest
 from cryptobench.shared.catalogue.grouping import SEPARATOR, qualified
-from ..files import read_json
+from cryptobench.shared.document.document import read_json
 from .finding import ADVISORY, BLOCKING, Violation
 
 EVIDENCE = 8

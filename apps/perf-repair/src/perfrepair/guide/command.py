@@ -21,7 +21,7 @@ from ..dto.bundled import BundledPolicy
 from ..dto.change import CHANGES
 from ..dto.perf_mode import PerfMode
 from ..failure import last_failure, reported
-from ..files import read_json
+from cryptobench.shared.document.document import read_json
 from ..inputs.table import (
     APPS_LIMIT,
     APPS_MAX_CHANGE,

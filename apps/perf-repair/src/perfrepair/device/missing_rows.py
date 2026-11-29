@@ -32,7 +32,7 @@ from ..dto import run_log
 from ..dto.run_log import RunLog
 from ..dto.shipped import shipped, shipped_names
 from ..dto.used import UsedSet
-from ..files import read_json
+from cryptobench.shared.document.document import read_json
 from ..run_dir import read_sites
 from cryptobench.shared.stop.codes import CODES
 from cryptobench.shared.errors.glossary import STOP

@@ -11,7 +11,7 @@ from perfrepair.ai.runtime.agent import ScriptedConversations
 from perfrepair.ai.runtime.engine.decide import decide
 from perfrepair.ai.runtime.engine.outbox import active_fingerprint, active_outbox
 from cryptobench.shared.catalogue.grouping import Item, items_document, read_items, read_profiles, profiles_document
-from perfrepair.files import read_json
+from cryptobench.shared.document.document import read_json
 from cryptobench.shared.document.json_dump import write_json
 from perfrepair.grouping.report.checks import report
 from perfrepair.validation.parse.grouping_assign import validate_answer

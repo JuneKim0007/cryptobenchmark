@@ -8,7 +8,7 @@ from cryptobench.shared.paths import MEASUREMENTS, PRIMITIVES
 from .. import run_dir as rd
 from cryptobench.shared.catalogue.grouping import read_items
 from ..dto.primitives import SCHEMA_LINE, PrimitivesTable
-from ..files import read_json
+from cryptobench.shared.document.document import read_json
 from cryptobench.shared.digest.tree import file_digest
 from cryptobench.shared.document.write import write_text
 from cryptobench.shared.log.emit import step

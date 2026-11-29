@@ -14,7 +14,7 @@ from perfrepair.ai.select.command import select_units
 from perfrepair.config.load import load
 from perfrepair.dto.change import PairDiff
 from perfrepair.dto.dossier import Estimate, Option
-from perfrepair.files import read_json
+from cryptobench.shared.document.document import read_json
 from perfrepair.inputs.table import APPS_REVIEW
 
 EXAMPLE = paths.repo().perfrepair_example

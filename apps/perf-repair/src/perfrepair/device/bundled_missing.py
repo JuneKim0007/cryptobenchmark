@@ -9,7 +9,7 @@ from cryptobench.shared.paths import AppTree
 from ..dto.bundled import Coordinate, MissingProvider
 from ..dto.dossier import NOT_ON_DEVICE
 from ..dto.shipped import shipped as app_shipped
-from ..files import read_json
+from cryptobench.shared.document.document import read_json
 from ..run_dir import read_sites
 
 

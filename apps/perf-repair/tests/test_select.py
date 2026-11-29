@@ -17,7 +17,7 @@ from perfrepair.dto.dossier import Estimate, Option
 from perfrepair.dto.replacement import read_replacements, required_risks
 from perfrepair.dto.perf_mode import GENERIC_MODE, PerfMode
 from perfrepair.dto.unit import PairInterop, Stay, UnitDossiers
-from perfrepair.files import read_json
+from cryptobench.shared.document.document import read_json
 from cryptobench.shared.errors.validation import ValidationFailed
 
 A = dossier()

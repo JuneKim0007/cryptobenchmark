@@ -94,14 +94,14 @@
 | `missing_secret: <VAR>: gateway <name> ...` | the gateway's secret is in neither the environment nor `.env` |
 | `invalid: <key> <value>, <expected> (<source>)` | a bad flag, or a bad value of an `OnInvalid.ERROR` row |
 | `secret_key: <path>` | a key that names an API key, token, secret or password, or a value shaped like an Anthropic key; anywhere in the file, lists and unknown keys included |
-| `invalid_yaml: <file>` | the file is not YAML |
+| `unreadable_yaml: <file>` | the file is not YAML |
 | `missing_file: <file> (<origin>)` | the flag or `PERFREPAIR_CONFIG` names no file |
 | `missing_file: <input>: <value> (<source>)` | a set `device.screening.catalog` does not load |
 | `several_device_results`, `device_not_in_results`, `no_device_results`, `not_device_results` | `--results-root` does not name one device: [artifacts.md](artifacts.md#folders) |
 | `placement: <key> is no perfrepair.yaml key; set <place>` | `paths.results`, `device.benchmark.config`, `apps.benchmarkConfig`, `run.id` or `run.onExisting` has a value: exit 2 on every command |
 
 - A key no row knows is one warning, `unknown_key_ignored: <key>, known [...] (<file>)`; a block's key is checked at spawn.
-- `secret_key`, `invalid_yaml` and a named file that is missing exit 2 through the command's argument parser, the first two ending with ` (<file>)`.
+- `secret_key`, `unreadable_yaml` and a named file that is missing exit 2 through the command's argument parser, the first two ending with ` (<file>)`.
 - A gateway's block is checked at spawn, against that gateway's settings class, every block on each spawn; errors at spawn print one `error: ...` line and exit 1 before the command does any work.
 - Each error and warning from a resolved value names the role's key and ends with the value's source: `invalid: device.grouping.assign.effort hgh, one of [...]; using the default low (env PERFREPAIR_EFFORT)`.
 

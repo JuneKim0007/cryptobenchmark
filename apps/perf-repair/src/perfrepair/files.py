@@ -5,16 +5,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from cryptobench.shared.document.document import DocumentKind, read_yaml
+from cryptobench.shared.document.document import DocumentKind, read_json, read_yaml
 from cryptobench.shared.document.write import write_text
 
 
 def read_text(path: Path) -> str:
     return Path(path).read_text()
-
-
-def read_json(path: Path) -> dict:
-    return json.loads(read_text(path))
 
 
 def read_document(path: Path) -> dict:

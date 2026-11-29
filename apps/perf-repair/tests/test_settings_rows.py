@@ -111,6 +111,6 @@ def test_a_catalog_that_is_no_path_stops_the_step(tmp_path, capsys):
 
 def test_a_malformed_setting_warns_and_the_command_proceeds(tmp_path, capsys):
     config = write(tmp_path, "device: {grouping: {turns: abc}}\n")
-    assert grouping(["assign", "--device-results", str(tmp_path), "--agent", "dry-run", "--perfrepair-config", str(config)]) == 1
+    assert grouping(["assign", "--device-results", str(tmp_path), "--agent", "dry-run", "--perfrepair-config", str(config)]) == 66
     err = capsys.readouterr().err
     assert "invalid_ignored: device.grouping.turns" in err and "invalid" not in err.splitlines()[-1]

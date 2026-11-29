@@ -11,7 +11,7 @@ from ..dto import Measurements
 from ..dto.pattern import VARIANTS
 from ..dto.primitive import ROWS_SCHEMA_VERSION
 from cryptobench.shared.paths import VARIANTS as MEASURED_VARIANTS
-from ..files import read_json
+from cryptobench.shared.document.document import read_json
 from cryptobench.shared.document.json_dump import write_json
 from cryptobench.shared.log.emit import step
 from cryptobench.shared.errors.validation import require

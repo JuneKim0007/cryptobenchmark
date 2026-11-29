@@ -7,7 +7,7 @@ from cryptobench.shared.catalogue.grouping import Item, read_items, read_profile
 from ....dto.grouping_state import Knowledge
 from ....dto.prompt import Charter, TaskPrompt
 from ....dto.screen import Verdict
-from ....files import read_json
+from cryptobench.shared.document.document import read_json
 from ....probe.identified import identified
 from ....run_dir import load_used
 from ....screen.groups import code_groups, reserved_catalog_groups

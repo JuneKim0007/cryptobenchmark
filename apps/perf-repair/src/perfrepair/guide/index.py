@@ -16,7 +16,7 @@ from ..dto.change import CHANGES, TRACKS
 from cryptobench.shared.log.event import END
 from ..dto.pattern import PATTERNS, UNKNOWN_DEFAULT
 from ..failure import reported
-from ..files import read_json
+from cryptobench.shared.document.document import read_json
 from cryptobench.shared.document.write import write_text
 from ..log import attach
 from ..log.read import read_events

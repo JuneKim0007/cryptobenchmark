@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 
 from cryptobench.shared.paths import AppTree, RunTree
-from ...files import read_json
+from cryptobench.shared.document.document import read_json
 from cryptobench.shared.digest.tree import byte_digest
 
 _UNSAFE = re.compile(r"[^A-Za-z0-9._-]+")

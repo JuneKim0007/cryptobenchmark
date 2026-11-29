@@ -16,7 +16,7 @@ from perfrepair.ai.select.command import dry_run
 from perfrepair.app.facts.path_id import path_id
 from perfrepair.app.facts.target_set import resolve_targets
 from cryptobench.shared.errors.failures import BenchmarkRunError
-from perfrepair.files import read_json
+from cryptobench.shared.document.document import read_json
 from perfrepair.guide import app_steps as guide_steps, finished
 from perfrepair.dto.perf_mode import PerfMode
 from perfrepair.guide.command import main as guide_main

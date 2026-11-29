@@ -19,7 +19,7 @@ from ..dto.perf_mode import NO_EVIDENCE, PerfMode
 from ..dto.site import Scope
 from ..dto.dossier import reason_code
 from ..dto.unit import read_units
-from ..files import read_json
+from cryptobench.shared.document.document import read_json
 from cryptobench.shared.document.json_dump import write_json
 from cryptobench.shared.log.emit import step
 from ..screen.catalog import Catalog

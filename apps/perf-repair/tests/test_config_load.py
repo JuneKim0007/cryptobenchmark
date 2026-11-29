@@ -3,6 +3,9 @@ from dataclasses import fields
 
 import pytest
 
+from cryptobench.shared.errors.glossary import exit_of
+from cryptobench.shared.log.crypto_log import coded_parts
+
 from perfrepair.ai.runtime.gateway.args import add_agent_args
 from perfrepair.ai.runtime.gateway.claude import ClaudeSettings
 from perfrepair.config import load as load_module
@@ -62,7 +65,7 @@ def test_file_errors_name_the_file(tmp_path):
     bad = write(tmp_path / "c.yaml", "aiGateway: 3\n")
     with pytest.raises(ConfigError, match=r"^invalid: aiGateway 3, .*c.yaml\)$"):
         load(bad, {}, {})
-    with pytest.raises(ConfigError, match=r"^invalid_yaml: .*y.yaml: .* at line \d+ column \d+\s*\Z") as e:
+    with pytest.raises(ConfigError, match=r"^unreadable_yaml: .*y.yaml: .* at line \d+ column \d+\s*\Z") as e:
         load(write(tmp_path / "y.yaml", "agent: [\n"), {}, {})
     assert "\n" not in str(e.value)
 
@@ -121,7 +124,9 @@ def test_every_grouping_step_takes_the_device_from_the_results_root(tmp_path, ca
     assert e.value.code == 2 and "--device-results (or --results-root)" in capsys.readouterr().err
     (tmp_path / "there" / "only-device").mkdir(parents=True)
     write(tmp_path / "there" / "only-device" / "manifest.yaml", "schemaVersion: 1\n")
-    assert grouping_main([*step, "--results-root", str(tmp_path / "there")]) == 1
+    code = grouping_main([*step, "--results-root", str(tmp_path / "there")])
+    [line] = [line for line in capsys.readouterr().err.splitlines() if line.startswith("error: ")]
+    assert code == exit_of(coded_parts(line.removeprefix("error: "))[0]) != 70
 
 
 def test_fill_keeps_cli_values_then_file_then_code_default_and_records_the_source(tmp_path):

@@ -8,7 +8,7 @@ from cryptobench.shared.catalogue.names import same_engine
 from cryptobench.shared.catalogue.grouping import KEY_APP_HELD, KEY_PROVIDER_HELD, Profile, read_profiles
 from ..dto.interop import NOT_CHECKABLE, PairResult, PlannedPair, plan_document
 from ..dto.screen import Verdict
-from ..files import read_json
+from cryptobench.shared.document.document import read_json
 from cryptobench.shared.document.write import write_text
 from cryptobench.shared.errors.validation import require
 from ..validation.grouping.interop import validate_plan

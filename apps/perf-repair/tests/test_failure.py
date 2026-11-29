@@ -3,6 +3,9 @@ from pathlib import Path
 
 import pytest
 
+from cryptobench.shared.errors.glossary import EXITS, exit_of
+from cryptobench.shared.log.crypto_log import coded_parts
+
 from perfrepair.ai.__main__ import main as ai
 from perfrepair.app.__main__ import main as app
 from perfrepair.data_handler.inbound.__main__ import main as inbound
@@ -38,12 +41,14 @@ def _commands(d: Path):
 
 
 @pytest.mark.parametrize("n", range(len(_commands(Path(".")))))
-def test_a_bad_input_is_one_error_line_and_exit_1(n, tmp_path, capsys):
+def test_a_bad_input_is_one_error_line_and_its_class_s_exit(n, tmp_path, capsys):
     (tmp_path / "run").mkdir()
     command, argv = _commands(tmp_path)[n]
-    assert command(argv) == 1
+    code = command(argv)
     err = capsys.readouterr().err
     assert "Traceback" not in err and sum(line.startswith("error: ") for line in err.splitlines()) == 1, err
+    [line] = [line for line in err.splitlines() if line.startswith("error: ")]
+    assert code == exit_of(coded_parts(line.removeprefix("error: "))[0]) != EXITS["bug"]
 
 
 def test_a_malformed_rows_json_is_a_reported_problem(tmp_path, capsys):
