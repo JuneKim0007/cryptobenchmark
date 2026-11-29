@@ -24,7 +24,7 @@ def text_line(e: Event) -> str | None:
     if e.event == RUN_END:
         return f"{e.ts} [info] run {e.run} ended: {e.outcome}{_seconds(e.durationMs)}"
     if e.event == FINDING and e.data.get("action") in GOING_ON:
-        return f"{e.ts} [{NAMES[CRYPTO_WARN]}] {coded_text(e)}"
+        return f"{e.ts} [{NAMES[CRYPTO_WARN]}] {coded_text(e)}" + (f"; next: {e.data['next']}" if e.data.get("next") else "")
     if e.event not in (LOG, ERROR, BUG):
         return None
     return f"{e.ts} [{e.outcome}] {coded_text(e)}"

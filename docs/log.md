@@ -50,7 +50,7 @@ flowchart LR
 
 - A code's tier is its kind's, or `very_important` for a name in `VERY_IMPORTANT_CODES` (`lib/cryptobench/cryptobench/shared/log/tiers.py`); codes.yaml holds no tier.
 - No flag removes a stored record from a file or from problems; the tier never changes what the terminal shows.
-- A structured event without a line stays off the terminal; a `terminate()` warning or skip is its line at warn (`warning: <subject>: <code>: <detail>`) and its `[warn]` line in crypto.log, a stop the Halt's error line alone.
+- A structured event without a line stays off the terminal; a `terminate()` warning or skip is its line at warn (`warning: <subject>: <code>: <detail>; next: <next step>`) and its `[warn]` line in crypto.log, a stop the Halt's error line alone.
 
 ## Targets
 | target | threshold | line |

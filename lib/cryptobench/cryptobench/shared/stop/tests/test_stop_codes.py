@@ -31,4 +31,4 @@ def test_a_warning_or_skip_is_one_warn_line_and_a_stop_is_left_to_its_error_line
             terminate("not_on_device", "P is not on the device", stage="device", step="s", item="P")
     finally:
         policy.reset()
-    assert capsys.readouterr() == ("warning: P: not_on_device: P is not on the device\n", "")
+    assert capsys.readouterr() == (f"warning: P: not_on_device: P is not on the device; next: {CODES['not_on_device'].next}\n", "")

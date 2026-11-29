@@ -23,7 +23,8 @@ def terminate(code: str, detail: str, *, stage: str, step: str, item: str | None
     next_step = next_step or c.next
     fields = {**(data or {}), "code": code, "action": chosen, "next": next_step, **({"inner": inner} if inner else {})}
     # a stop's record is the Halt's error line
-    going_on = {} if chosen == STOP else {"level": CRYPTO_WARN, "line": tty_text(code, item, detail), "tier": tier_of(code)}
+    said = detail + (f"; next: {next_step}" if next_step else "")
+    going_on = {} if chosen == STOP else {"level": CRYPTO_WARN, "line": tty_text(code, item, said), "tier": tier_of(code)}
     emit(stage, step, FINDING, item=item, app=app, outcome=chosen, ref=ref, detail=detail, data=fields, **going_on)
     if chosen == STOP:
         raise Halt(code, detail + trace, next_step, c.exit, inner)
