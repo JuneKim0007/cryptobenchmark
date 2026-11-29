@@ -634,3 +634,21 @@ def test_every_dry_case_skipped_beside_a_timed_case_keeps_the_processes_measured
     assert json.loads((results / "benchmark/energy.json").read_text()) == {"cases": {"a": {"joules": 1.0}}}
     assert (results / "benchmark/energy-dry.yaml").read_text() == "" and "benchmark" in files
     assert [s for s in steps(phone) if s.startswith("instrument ")] == ["instrument CryptoBenchmark a", "instrument EnergyDryBenchmark"]
+
+
+class CrashesOnce(Phone):
+    """The crash cases crash at their first launch only."""
+
+    def instrument(self, test_class, *arguments, step="instrument"):
+        output = super().instrument(test_class, *arguments, step=step)
+        named = arguments[arguments.index("case") + 1] if "case" in arguments else None
+        self.crash.discard(named)
+        return output
+
+
+def test_a_case_retried_then_measured_leaves_no_line_resume_reads_as_given_up(tmp_path, monkeypatch, capsys):
+    from cryptobench.stages.measurement.validation import rules
+    phone = CrashesOnce(tmp_path, cases=("a", "flaky", "b"), crash=("flaky",))
+    _phone, _files, problems, _results = measured(tmp_path, monkeypatch, {"launchRetries": 1}, phone=phone)
+    assert "notice: case_retried: case_failed: flaky: " in capsys.readouterr().out
+    assert [line for line in problems if line.startswith(rules.GAVE_UP)] == []

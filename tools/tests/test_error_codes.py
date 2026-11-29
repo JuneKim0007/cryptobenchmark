@@ -141,3 +141,13 @@ def test_a_script_that_can_log_never_prints_a_level_label_by_hand():
     labelled = re.compile(r"^(warning|error|notice|note): ")
     found = [site for site, text in calls("print") if text and labelled.match(text) and not site.startswith(HAND_LABELLED_OK)]
     assert found == []
+
+
+def test_no_log_call_writes_a_line_resume_reads_as_given_up():
+    # rules.GAVE_UP: only measure.py's failure path, whose text is run-time data, may log case_failed or case_skipped
+    gave_up = ("case_failed", "case_skipped")
+    written = [site for name in ("coded", "INFO_LINE", "DEBUG_LINE") for site, text in calls(name) if text and text.startswith(gave_up)]
+    coded = [site for root in PYTHON for path in tracked(root, "*.py") if "tests" not in path.relative_to(REPO).parts and path.is_file()
+             for node in ast.walk(ast.parse(path.read_text())) if isinstance(node, ast.Call) and getattr(node.func, "attr", "") == "crypto_log"
+             and len(node.args) > 1 and literal(node.args[1]) in gave_up for site in [f"{path.relative_to(REPO)}:{node.lineno}"]]
+    assert written + coded == []

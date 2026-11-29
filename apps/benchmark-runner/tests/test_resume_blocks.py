@@ -11,7 +11,7 @@ import test_rerun_safety
 from cryptobench.shared import paths
 from cryptobench.shared.results import identity, run_record
 from cryptobench.stages.measurement.session import variant_order
-from fake_phone import PROBE, Energy, Phone
+from fake_phone import OK, PROBE, Energy, Phone
 from test_device_benchmark_flow import MEASURED
 from test_rerun_safety import Rerun, manifest_of
 
@@ -502,6 +502,27 @@ def test_a_kept_block_s_problem_lines_are_its_runs_and_a_resume_replays_them_int
     rerun({"processRepetitions": 3, "resumeBlockRuns": 2})
     shown = {**kept, "block-2": [run["problems"] for run in record(rerun.device, 2)["processes"]], "manifest": manifest_of(rerun.device)["problems"]}
     golden = pathlib.Path(__file__).with_name("golden") / "blocks_resumed.yaml"
+    if os.environ.get("UPDATE_GOLDEN"):
+        golden.write_text(yaml.safe_dump(shown, sort_keys=False, width=200))
+    assert shown == yaml.safe_load(golden.read_text())
+
+
+class UnpinnedPhone(Phone):
+    """Case a's core pin failed in every process."""
+
+    def pulled(self, remote, local, check):
+        if remote.endswith(paths.CPU_PINS):
+            pathlib.Path(local).write_text("a: {failed: sched_setaffinity EINVAL}\n")
+            return OK
+        return super().pulled(remote, local, check)
+
+
+def test_a_block_s_problem_lines_mix_failures_and_notices_in_the_order_they_were_logged(tmp_path, monkeypatch):
+    rerun = Rerun(tmp_path, monkeypatch, UnpinnedPhone(tmp_path, cases=("a", "crash", "b"), crash=("crash",)))
+    rerun({"processRepetitions": 2, "resumeBlockRuns": 1})
+    shown = {f"block-{block}": [entry["problems"] for entry in record(rerun.device, block)["processes"]] for block in (1, 2)}
+    shown["manifest"] = manifest_of(rerun.device)["problems"]
+    golden = pathlib.Path(__file__).with_name("golden") / "blocks_mixed.yaml"
     if os.environ.get("UPDATE_GOLDEN"):
         golden.write_text(yaml.safe_dump(shown, sort_keys=False, width=200))
     assert shown == yaml.safe_load(golden.read_text())

@@ -1,0 +1,9 @@
+all_refused:
+- 'all_cases_skipped: every case of CryptoBenchmark is refused by the plan check: 2 skips, listed in skipped.yaml'
+crash_unpinned:
+- 'case_failed: crash: INSTRUMENTATION_RESULT: shortMsg=Process crashed.'
+- 'not_measured: crash'
+host_gate:
+- 'TEMPERATURE SET BUT DEVICE CAN''T POLL: host_runtime; running without it'
+unpollable:
+- 'TEMPERATURE SET BUT DEVICE CAN''T POLL: simulated_device; running without it'
