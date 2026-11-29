@@ -19,9 +19,10 @@
 | `positive_int(text)` | `src/perfrepair/config/args.py` | The argparse type of --turns, --sessions, --limit: the check their perfrepair.yaml keys get. | ai.__main__, grouping.__main__, guide.command |
 | `add_device_results_arg(parser)` | `src/perfrepair/config/device_results.py` | - | ai.__main__, app.__main__, data_handler.inbound.__main__, grouping.__main__ +5 |
 | `fill_device_results(parser, args, loaded)` | `src/perfrepair/config/device_results.py` | - | ai.__main__, app.__main__, data_handler.inbound.__main__, grouping.__main__ +4 |
-| `manifest_file(manifest, base, key)` | `src/perfrepair/data_handler/inbound/manifest.py` | - | data_handler.inbound.run_context, device.delta, device.inbound, device.interop +4 |
-| `read_manifest(path)` | `src/perfrepair/data_handler/inbound/manifest.py` | - | check.device, data_handler.inbound.run_context, device.delta, device.delta_merge +11 |
+| `manifest_file(manifest, base, key)` | `src/perfrepair/data_handler/inbound/manifest.py` | - | data_handler.inbound.run_context, device.delta, device.delta_config, device.inbound +5 |
+| `read_manifest(path)` | `src/perfrepair/data_handler/inbound/manifest.py` | - | check.device, data_handler.inbound.run_context, device.delta, device.delta_config +12 |
 | `run_pipeline(config, results, stage, benchmark, harness, echo, tail, extra, app, device)` | `src/perfrepair/data_handler/outbound/benchmark_runner.py` | results: the root, unused with harness, where pipeline.py picks checked/ itself; device: the folder whose log/ | device.delta, device.interop, device.stage_run, guide.app_steps |
+| `generated(path, base, why, document)` | `src/perfrepair/device/derived.py` | The copy written whole, then its sources added to the record under its digest; earlier copies' sources stay for the runs that read them. | device.bundled_config, device.delta_config, device.measures, device.selection |
 | `write_inbound(device)` | `src/perfrepair/device/inbound.py` | The lines to print: a count, then each comparability warning. | data_handler.inbound.__main__, device.gate_after, device.stage_run |
 | `measured_rows(device, app)` | `src/perfrepair/device/missing_rows.py` | A site's item the run log says was never measured: skipped, not runnable, or planned with no samples. | guide.app_steps, guide.device_steps, guide.targets |
 | `inputs(device)` | `src/perfrepair/device/primitives.py` | The digests the table is made from; items.json is bound into screen.json's own `built`. | device.gate_after, device.seen, device.stage |

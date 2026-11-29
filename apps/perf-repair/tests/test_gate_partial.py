@@ -5,7 +5,7 @@ from dataclasses import replace
 
 import pytest
 import yaml
-from helpers import summary
+from helpers import ran_with, summary
 from cryptobench.shared.paths import RunTree
 from perfrepair.device.delta import _drift
 from perfrepair.device.delta_config import narrowed, write_delta_config
@@ -129,6 +129,7 @@ def test_a_partial_only_delta_narrows_passes_and_variants(device, tmp_path):  # 
     document["run"] = {"variants": ["fixed", "notFixed"], "passes": {"timing": {"samples": 3}, "energy": {"samples": 1},
                                                                      "allocation": {"samples": 2}}}
     config.write_text(yaml.safe_dump(document))
+    ran_with(device, config)
     run = narrowed(document["run"], (_partial(GCM_SLOW),))
     assert run == {"variants": ["notFixed"], "passes": {"timing": {"samples": 3}, "allocation": {"samples": 2}}}
     written = read_yaml(write_delta_config(config, device, {GCM_SLOW}, run))

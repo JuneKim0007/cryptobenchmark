@@ -12,7 +12,8 @@ from ..dto.perf_mode import PerfMode
 from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.shared.stop.terminate import terminate
 from . import run_passes
-from .selection import generated, relocated
+from .derived import generated, removed
+from .selection import relocated
 
 DEFAULT_METRICS = tuple(defaults.at("run.metrics"))
 ALLOCATION_RUN = "ALLOCATION"
@@ -82,9 +83,8 @@ def owned_config(base: Path, folder: Path, perf: PerfMode, on_device: bool) -> P
     run = (given.document.get("run") or {}) if given else {}
     owned = _owned_run(run, perf, harness_of(on_device))
     if given is None or not (_metrics_changed(run, owned) or _beside_metrics_changed(run, owned)):
-        path.unlink(missing_ok=True)
+        removed(path)
         return Path(base)
-    path.parent.mkdir(parents=True, exist_ok=True)
     return generated(path, base, "perfMode owns run.metrics", {**relocated(given), "run": owned})
 
 

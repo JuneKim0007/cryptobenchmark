@@ -9,7 +9,8 @@ from cryptobench.shared.paths import RunTree
 from ..dto.bundled import applied_entries
 from cryptobench.shared.settings import authored
 from cryptobench.shared.document.document import read_yaml
-from .selection import generated, relocated
+from .derived import generated, removed
+from .selection import relocated
 
 
 def configured(base: Path) -> frozenset[str]:
@@ -33,10 +34,9 @@ def harness_config(device: Path, chosen: Path | None, app_folder: Path) -> Path 
 def bundled_config(base: Path, folder: Path, entries: list[dict]) -> Path:
     path = RunTree(folder).bundled_config
     if not entries:
-        path.unlink(missing_ok=True)
+        removed(path)
         return Path(base)
     document = relocated(authored.read(base))
     providers = dict(document.get("providers") or {})
     providers["bundled"] = list(providers.get("bundled") or []) + entries
-    path.parent.mkdir(parents=True, exist_ok=True)
     return generated(path, base, "device.bundled.fromApps apply", {**document, "providers": providers})

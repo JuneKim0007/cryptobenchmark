@@ -7,7 +7,8 @@ FAKE_SELECT=1 keeps only the cases the config's test set and excludes select; FA
 FAKE_SCALE=<n> multiplies every timeNs run (anchors drift); FAKE_RENAME_CASES=1 renames every case but the healed one (no shared case); FAKE_FINGERPRINT=<text> is the runtime's build fingerprint;
 FAKE_METRICS=1 plans every case with TIME and ALLOCATION; FAKE_FILL=1 gives a case without allocationCount another case's;
 --interop answers each planned pair `pass`, or the result FAKE_INTEROP=<result>:<provider>,... names for a member's provider,
-one line in <root>/interop.log, the benchmark files untouched."""
+one line in <root>/interop.log, the benchmark files untouched; effective.yaml's generatedFrom.layers is --config as :config records a file
+without layers."""
 import argparse, fnmatch, hashlib, json, os, pathlib, shutil, sys
 
 import yaml
@@ -148,6 +149,12 @@ def both(case, variant):
 if os.environ.get("FAKE_VARIANTS"):
     bench["cases"] = [both(c, v) for c in bench["cases"] for v in ("fixed", "notFixed")]
 bench_path.write_text(json.dumps(bench))
+effective_path = folder / manifest["files"]["effective"]
+effective = yaml.safe_load(effective_path.read_text())
+config_file = pathlib.Path(options.config)
+effective["generatedFrom"] = {**effective["generatedFrom"], "global": config_file.name,
+                              "layers": [{"path": config_file.name, "sha256": hashlib.sha256(config_file.read_bytes()).hexdigest()}]}
+effective_path.write_text(yaml.safe_dump(effective, sort_keys=False))
 prepared_path = folder / "preparation" / "prepared.yaml"
 prepared = yaml.safe_load(prepared_path.read_text())
 for entry in shipped:

@@ -5,6 +5,9 @@ from dataclasses import replace
 from contextlib import contextmanager
 from pathlib import Path
 
+import yaml
+
+from cryptobench.shared.digest.tree import file_digest
 from cryptobench.shared.paths import RunTree
 from perfrepair.ai.log.attempt_log import read_log
 from perfrepair.dto import PrimitiveRow, Summary
@@ -61,6 +64,14 @@ def with_results(folder):
     """folder as a device folder: the recorded benchmark results copied in, since perf-repair writes beside them."""
     shutil.copytree(FIXTURE_DEVICE, folder, dirs_exist_ok=True)
     return folder
+
+
+def ran_with(folder, config):
+    """effective.yaml's generatedFrom.layers as :config records a file without layers: the stored benchmark read config as it is now."""
+    effective = RunTree(folder).configuration.effective
+    document = yaml.safe_load(effective.read_text())
+    document["generatedFrom"]["layers"] = [{"path": Path(config).name, "sha256": file_digest(config)}]
+    effective.write_text(yaml.safe_dump(document, sort_keys=False))
 
 
 SYSTEM = SystemPrompt("test", "SYS")

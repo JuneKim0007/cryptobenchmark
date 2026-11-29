@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-from helpers import TIMING, with_results
+from helpers import TIMING, ran_with, with_results
 from cryptobench.shared.log.emit import LINE_ATTR, LOGGER
 from cryptobench.shared.paths import RunTree
 from cryptobench.shared.paths import MANIFEST
@@ -54,6 +54,7 @@ def device(tmp_path, monkeypatch):
     config = tmp_path / "global.yaml"
     config.write_text("schemaVersion: 1\nselection: {testSet: set.yaml}\nproviders: {bundled: []}\n")
     folder = with_results(tmp_path / "results" / FOLDER)
+    ran_with(folder, config)
     manifest = read_yaml(RunTree(folder).manifest)
     manifest.update(deviceId=FOLDER, config=str(config))
     del manifest["retried"]

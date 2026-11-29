@@ -1,4 +1,11 @@
-schemaVersion: 1
+schemaVersion: 2
+generatedFrom:
+  global: global.yaml
+  testSet: testset.yaml
+  inventory: inventory.yaml
+  layers:
+  - {path: global.yaml, sha256: 0000000000000000000000000000000000000000000000000000000000000000}
+  settings: {}
 run:
   inputSizes: [64, 1024]
   phases: [WARM]
