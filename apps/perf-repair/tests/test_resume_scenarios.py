@@ -1,15 +1,11 @@
 """The resume probe's scenarios: what a rerun reuses, repeats or refuses after a stop, a crash, a cap or a change;
 scripted model, fixture apps, the fake pipeline, no device."""
-import os
-import subprocess
-import sys
-
 import pytest
 import yaml
 from helpers import LATENCY, LIBRARY, guide_ends
 from testkit.capture import log_records
+from testkit.fakes.lock import held_lock
 from test_guide_targets import Base, apps, steps
-from test_run_lock import HOLD, SRC
 from test_stages import run  # noqa: F401  the recorded run, grouped
 
 from cryptobench.shared.paths import AppTree, RunTree
@@ -192,14 +188,8 @@ def test_s7_a_folder_an_interrupted_benchmark_left_is_refused_by_a_standalone_co
 
 def test_s8_a_second_guide_on_the_folder_is_device_busy(p):
     """Before: two guides raced (4 of 12 runs failed on a shared temp file). After: the second stops at once."""
-    holder = subprocess.Popen([sys.executable, "-c", HOLD, str(p.run_dir)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                              text=True, env={**os.environ, "PYTHONPATH": os.pathsep.join([str(SRC), str(SRC.parents[2] / "lib/cryptobench")])})
-    try:
-        assert holder.stdout.readline().strip() == "held"
+    with held_lock(p.run_dir):
         code, events = p.go([p.app("a")])
-    finally:
-        holder.stdin.close()
-        holder.wait(10)
     assert code == 1 and guide_ends(events)[-1] == ("prerequisites", "stop", "device_busy")
 
 
