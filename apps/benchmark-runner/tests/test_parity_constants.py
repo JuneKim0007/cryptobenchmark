@@ -193,3 +193,11 @@ def test_schema_versions_across_the_boundary():
 def test_the_authored_pass_order_key_is_configs():
     from cryptobench.shared.settings import authored
     assert f'const val PASS_ORDER = "{authored.PASS_ORDER}"' in (KM / "config/src/main/kotlin/global/RunDocument.kt").read_text()
+
+
+def test_the_device_state_check_keys_and_actions():
+    from cryptobench.shared.device import state
+    block = kotlin("config/src/main/kotlin/global/dto/DeviceState.kt", r"val CHECKS: Map<String, Pair<String, List<String>>> = linkedMapOf\((.*?)\n        \)", re.S)
+    assert re.findall(r'"(\w+)" to \("(\w+)"', block) == [(key, value_key) for key, (value_key, _code, _read) in state.CHECKS.items()]
+    actions = listed(kotlin("config/src/main/kotlin/global/dto/DeviceState.kt", r"val ACTIONS = listOf\(([^)]*)\)"))
+    assert actions == [f'"{action}"' for action in (state.REFUSE, state.WARN, state.RECORD)]

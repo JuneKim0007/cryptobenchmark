@@ -1,7 +1,5 @@
 """The device state: every check read and recorded; only a check the run's deviceState names is judged; refuse before the run is the
 failure (exit 69), after it a warning; an unknown reading is device_state_unknown, never a violation."""
-import re
-from pathlib import Path
 
 import pytest
 
@@ -10,7 +8,6 @@ from cryptobench.shared.device.adb import DeviceError
 from cryptobench.shared.errors.glossary import exit_of
 
 OUT = ("airplane=0\nlevel=80\nstatus=2\nac=true\nbrightness=1\nbrightnessmode=0\nstayon=7\nscreen=Awake\nbusy=\nfreekb=52428800\ntraces=0\n")
-REPO = Path(__file__).resolve().parents[6]
 
 
 class Phone:
@@ -94,10 +91,3 @@ def test_the_host_disk_is_read_on_the_nearest_existing_parent(tmp_path, monkeypa
     monkeypatch.undo()
     assert state.host_free(tmp_path / "not" / "yet") > 0
 
-
-def test_the_check_keys_are_kotlin_s(tmp_path):
-    kotlin = (REPO / "apps/benchmark/modules/config/src/main/kotlin/global/dto/DeviceState.kt").read_text()
-    block = re.search(r"val CHECKS: Map<String, Pair<String, List<String>>> = linkedMapOf\((.*?)\n        \)", kotlin, re.S).group(1)
-    pairs = re.findall(r'"(\w+)" to \("(\w+)"', block)
-    assert pairs == [(key, value_key) for key, (value_key, _code, _read) in state.CHECKS.items()]
-    assert re.search(r'val ACTIONS = listOf\("refuse", "warn", "record"\)', kotlin) and (state.REFUSE, state.WARN, state.RECORD) == ("refuse", "warn", "record")
