@@ -287,12 +287,16 @@ def test_another_model_keeps_the_outbox_and_asks_no_decided_item_again(tmp_path)
     assert (b.item, b.tier["model"], b.answered) == ("b", "other", "other-answered")
 
 
-def test_a_spend_cap_keeps_the_paid_decision_and_stops_before_the_next_attempt(tmp_path):
-    budget = Budget("apps.replace.budget", 100000, spend=5)
-    j = job_of(Pick, tmp_path, budget=budget, things=("a", "b"), usage={"input": 4, "output": 4})
-    with pytest.raises(SpendCapReached, match="^spend_cap_reached: .*spendCap is 5"):
+@pytest.mark.parametrize("used, decided", [(0, ["a"]), (6, [])],
+                         ids=["reached-keeps-the-paid-decision-and-stops-before-the-next", "already-passed-stops-before-any-model-call"])
+def test_a_spend_cap_halts_like_a_provider_failure(tmp_path, used, decided):
+    asked = []
+    budget = Budget("apps.replace.budget", 100000, spend=5, used=used)
+    j = job_of(Pick, tmp_path, lambda *a: asked.append(a) or submit("red"), budget=budget, things=("a", "b"), usage={"input": 4, "output": 4})
+    with pytest.raises(SpendCapReached, match="^spend_cap_reached: .*spendCap is 5") as stopped:
         j.run()
-    assert len(logged(tmp_path, "pick")) == 1 and [r.item for r in active_outbox(tmp_path / "pick").records()] == ["a"]
+    assert isinstance(stopped.value, AgentFailed) and len(asked) == len(logged(tmp_path, "pick")) == len(decided)
+    assert [r.item for r in active_outbox(tmp_path / "pick").records()] == decided
 
 
 def test_one_command_shares_one_spend_count_across_the_job_its_reviewer_and_cache_tokens(tmp_path):
@@ -311,14 +315,6 @@ def test_one_command_shares_one_spend_count_across_the_job_its_reviewer_and_cach
         j.run()
     assert budget.used == 160 and len(logged(tmp_path, "review")) == len(logged(tmp_path, "pick")) == 1
     assert [r.item for r in active_outbox(tmp_path / "pick").records()] == ["a"]
-
-
-def test_a_cap_already_passed_stops_before_any_model_call_and_halts_like_a_provider_failure(tmp_path):
-    asked = []
-    budget = Budget("apps.replace.budget", 100000, spend=5, used=6)
-    with pytest.raises(SpendCapReached) as stopped:
-        job(tmp_path, lambda *a: asked.append(a) or submit("red"), budget=budget).run()
-    assert asked == [] and logged(tmp_path, "pick") == [] and isinstance(stopped.value, AgentFailed)
 
 
 @pytest.mark.parametrize("raised, outcome", [(AgentFailed("claude_cli_failed", "usage limit"), "failed"), (KeyboardInterrupt(), "interrupted")])
