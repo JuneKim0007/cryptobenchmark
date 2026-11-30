@@ -13,22 +13,18 @@ from cryptobench.shared.document.document import read_json
 from cryptobench.shared.document.json_dump import write_json
 from cryptobench.shared.document.write import TEMP_SUFFIX
 from cryptobench.shared.results.lock import DeviceLock
+from testkit.fakes.lock import held_lock
 
 SRC = Path(__file__).parents[1] / "src"
 PATHS = os.pathsep.join([str(SRC), str(Path(__file__).parents[3] / "lib/cryptobench")])
-HOLD = "import sys; from cryptobench.shared.results.lock import DeviceLock; DeviceLock.take(sys.argv[1]); print('held', flush=True); sys.stdin.read()"
 
 
 @pytest.fixture
 def held(tmp_path):
     """Another process holding the folder's lock until the test ends."""
     folder = tmp_path / "dev"
-    p = subprocess.Popen([sys.executable, "-c", HOLD, str(folder)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
-                         env={**os.environ, "PYTHONPATH": PATHS})
-    assert p.stdout.readline().strip() == "held"
-    yield folder, p.pid
-    p.stdin.close()
-    p.wait(10)
+    with held_lock(folder) as pid:
+        yield folder, pid
 
 
 def test_a_second_process_is_device_busy_naming_the_holder(held):
