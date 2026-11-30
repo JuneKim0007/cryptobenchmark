@@ -62,24 +62,34 @@ def dry_skipped(tmp_path, capsys):
 
 
 RULE = rules.Finding("sample_count", rules.CASE, "process-1", "a", "1 samples, 2 expected", rules.FAIL)
+SKIP = failed.failure("a", "keystore_unsupported", failed.SKIPPED)
 
 
-@pytest.mark.parametrize("produce, record, line", [
-    (launched(CRASHED), ("crash", "crash", "INSTRUMENTATION_CODE: 0"), "case_failed: a: crash: "),
-    (launched(NOT_LAUNCHED), ("launch_timeout", "launch_timeout", "INSTRUMENTATION_FAILED: Could not launch the app"), "case_failed: a: launch_timeout: "),
-    (launched(FAILED_TEST), ("test_failed", "test_failed", "Tests run: 1, Failures: 1"), "case_failed: a: test_failed: "),
-    (launched(raised=timeouts.StepTimeout("timeout: case ran past 1 s: adb")), ("timeout", "timeout", "case ran past 1 s: adb"), "case_failed: a: timeout: case ran past 1 s: adb"),
+# (producer, (code, class, detail) or an exception, line, the whole line or its start)
+@pytest.mark.parametrize("produce, record, line, whole", [
+    (launched(CRASHED), ("crash", "crash", "INSTRUMENTATION_CODE: 0"), "case_failed: a: crash: ", False),
+    (launched(NOT_LAUNCHED), ("launch_timeout", "launch_timeout", "INSTRUMENTATION_FAILED: Could not launch the app"), "case_failed: a: launch_timeout: ", False),
+    (launched(FAILED_TEST), ("test_failed", "test_failed", "Tests run: 1, Failures: 1"), "case_failed: a: test_failed: ", False),
+    (launched(raised=timeouts.StepTimeout("timeout: case ran past 1 s: adb")), ("timeout", "timeout", "case ran past 1 s: adb"), "case_failed: a: timeout: case ran past 1 s: adb", False),
     (lambda *_a: launch.hook_failed("a", types.SimpleNamespace(), "before_case", RuntimeError("broke")), ("hook_failed", "hook", "SimpleNamespace.before_case: RuntimeError: broke"),
-     "case_failed: a: hook: hook_failed: SimpleNamespace.before_case: RuntimeError: broke"),
-    (discarded, ("temperature_discard_limit", "temperature", "3 runs discarded"), "case_failed: a: temperature: temperature_discard_limit: 3 runs discarded"),
-    (attempted(findings=[RULE]), ("sample_count", "rule", "1 samples, 2 expected"), "case_failed: a: rule: sample_count: 1 samples, 2 expected"),
-    (attempted(held=False), ("temperature_unreadable", "temperature", ""), "case_failed: a: temperature: temperature_unreadable"),
+     "case_failed: a: hook: hook_failed: SimpleNamespace.before_case: RuntimeError: broke", False),
+    (discarded, ("temperature_discard_limit", "temperature", "3 runs discarded"), "case_failed: a: temperature: temperature_discard_limit: 3 runs discarded", False),
+    (attempted(findings=[RULE]), ("sample_count", "rule", "1 samples, 2 expected"), "case_failed: a: rule: sample_count: 1 samples, 2 expected", False),
+    (attempted(held=False), ("temperature_unreadable", "temperature", ""), "case_failed: a: temperature: temperature_unreadable", False),
     (attempted(verdict=dynamic_temperature.UNREADABLE), ("temperature_unreadable", "temperature", "after the run"),
-     "case_failed: a: temperature: temperature_unreadable: after the run"),
-], ids=["crash", "launch-timeout", "test-failed", "timeout", "hook", "discard-limit", "rule", "unreadable-before", "unreadable-after"])
-def test_each_producer_makes_one_record_and_its_line(tmp_path, monkeypatch, produce, record, line):
+     "case_failed: a: temperature: temperature_unreadable: after the run", False),
+    (lambda *_a: SKIP, ("keystore_unsupported", "skipped", ""), "case_skipped: a: keystore_unsupported", True),
+    (lambda *_a: failed.failure("a", "x", "other"), ValueError, None, None),
+], ids=["crash", "launch-timeout", "test-failed", "timeout", "hook", "discard-limit", "rule", "unreadable-before", "unreadable-after",
+        "skip-keeps-its-line", "unknown-class-refused"])
+def test_each_producer_makes_one_record_and_its_line(tmp_path, monkeypatch, produce, record, line, whole):
+    if isinstance(record, type):
+        with pytest.raises(record):
+            produce(tmp_path, monkeypatch)
+        return
     found = produce(tmp_path, monkeypatch)
-    assert found.record == {"case": "a", "code": record[0], "class": record[1], "detail": record[2]} and found.line.startswith(line)
+    assert found.record == {"case": "a", "code": record[0], "class": record[1], "detail": record[2]}
+    assert found.line == line if whole else found.line.startswith(line)
 
 
 @pytest.mark.parametrize("output, kind", [(CRASHED, "crash"), (NOT_LAUNCHED, "launch_timeout"), (FAILED_TEST, "test_failed")])
@@ -87,17 +97,11 @@ def test_the_instrumentation_s_words_give_the_failure_class(output, kind):
     assert Failed("T", output).kind == kind
 
 
+@pytest.mark.parametrize("failures, every", [([SKIP], True), ([SKIP, failed.failure("b", "crash", failed.CRASH)], False), ([], False)],
+                         ids=["all-skipped", "one-failed", "none"])
+def test_every_case_skipped(failures, every):
+    assert skips.every_case(failures) is every
+
+
 def test_a_dry_skip_is_one_case_skipped_line(tmp_path, capsys):
     assert dry_skipped(tmp_path, capsys) == "case_skipped: a: keystore_unsupported"
-
-
-def test_a_skip_keeps_its_line_and_every_case_reads_records():
-    skip = failed.failure("a", "keystore_unsupported", failed.SKIPPED)
-    assert skip.line == "case_skipped: a: keystore_unsupported"
-    assert skips.every_case([skip]) and not skips.every_case([skip, failed.failure("b", "crash", failed.CRASH)]) and not skips.every_case([])
-
-
-def test_a_class_must_be_known():
-    assert failed.failure("a", "sample_count", failed.RULE, "1 samples, 2 expected").cls == "rule"
-    with pytest.raises(ValueError):
-        failed.failure("a", "x", "other")
