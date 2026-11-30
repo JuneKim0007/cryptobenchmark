@@ -1,5 +1,4 @@
 """A name a person moves out of `unidentified` into a family is identified from then on: no model call, no key evidence."""
-import re
 import shutil
 
 import pytest
@@ -27,15 +26,14 @@ TRIAL = {"services": [{"provider": "P", "type": "Cipher", "algorithm": NAME, "in
                        "defaultRun": {"works": False, "error": "no provider generates it"}}]}
 
 
-@pytest.fixture
-def catalogs(tmp_path):
+def copies(tmp_path):
     """Copies of the names and catalogues; the names copy holds the name, which no catalogue builds yet."""
     names = yaml.safe_load(NAMES_CATALOG.read_text())
     names["spellings"]["Cipher"][NAME] = []
     shutil.copytree(DIRECTORY, tmp_path / "algorithms")
     names_path = tmp_path / "algorithms" / NAMES_CATALOG.name
     yaml_file(names_path, names)
-    return tmp_path, Names.load(names_path)
+    return Names.load(names_path)
 
 
 def _catalog(tmp_path, family: str, entry: dict | None):
@@ -69,42 +67,46 @@ def _run(catalog, names, monkeypatch):
     return items[0], profiles, verdicts
 
 
-def test_a_name_in_no_list_and_without_evidence_is_unidentified_and_asked(monkeypatch):
-    names = Names.load()
-    item, profiles, verdicts = _run(load(CATALOG, FAMILIES, names), names, monkeypatch)
-    assert (item.family, profiles[item.id].keyKind, profiles[item.id].keyKindFrom) == (UNIDENTIFIED, "unknown", "none")
-    assert not identified(item, verdicts)
+def packaged(tmp_path):
+    return load(CATALOG, FAMILIES, Names.load()), Names.load()
 
 
-def test_a_names_file_canonical_with_no_entry_and_not_unidentified_is_refused(catalogs):
-    tmp_path, names = catalogs
-    with pytest.raises(GroupsError, match=f"{re.escape(ID)}: names-file canonical with no catalogue entry, not in unidentified"):
-        load(CATALOG, FAMILIES, names)
+def held_in(family, entry):
+    def make(tmp_path):
+        names = copies(tmp_path)
+        return _catalog(tmp_path, family, entry), names
+    return make
 
 
-def test_a_name_held_in_unidentified_stays_there(catalogs, monkeypatch):
-    tmp_path, names = catalogs
-    item, profiles, _ = _run(_catalog(tmp_path, UNIDENTIFIED, None), names, monkeypatch)
-    assert (item.family, profiles[item.id].keyKindFrom) == (UNIDENTIFIED, "catalogue")
-
-
-def test_moved_out_of_unidentified_it_is_identified_without_a_model(catalogs, monkeypatch):
-    tmp_path, names = catalogs
-    catalog = _catalog(tmp_path, "cipher.secret", ENTRY)
+# id, the catalogs (given tmp_path) -> the item's family, key kind and its source, whether it is identified, and its code groups
+@pytest.mark.parametrize("catalogs, read", [
+    pytest.param(packaged, (UNIDENTIFIED, "unknown", "none", False, None), id="a-name-in-no-list-and-without-evidence-is-unidentified-and-asked"),
+    pytest.param(held_in(UNIDENTIFIED, None), (UNIDENTIFIED, "unknown", "catalogue", False, None), id="a-name-held-in-unidentified-stays-there"),
+    pytest.param(held_in("cipher.secret", ENTRY), ("cipher.secret", "secret", "catalogue", True, {"cipher-s-moved-alg": [1]}),
+                 id="moved-out-of-unidentified-it-is-identified-without-a-model"),
+])
+def test_identified(tmp_path, monkeypatch, catalogs, read):
+    catalog, names = catalogs(tmp_path)
     item, profiles, verdicts = _run(catalog, names, monkeypatch)
-    assert (item.family, profiles[item.id].keyKind, profiles[item.id].keyKindFrom) == ("cipher.secret", "secret", "catalogue")
-    assert identified(item, verdicts)
-    placed = code_groups([item], verdicts, profiles)
-    assert [g.members for g in placed.values()] == [[item.id]] and list(placed) == [catalog.of("cipher.secret", NAME).id]
+    groups = {k: g.members for k, g in code_groups([item], verdicts, profiles).items()} if identified(item, verdicts) else None
+    assert (item.family, profiles[item.id].keyKind, profiles[item.id].keyKindFrom, identified(item, verdicts), groups) == read
 
 
-def test_one_id_in_a_family_and_in_unidentified_is_refused(tmp_path):
+def in_a_family_and_unidentified(tmp_path):
     doc = yaml.safe_load(CATALOG.read_text())
     doc["groups"][UNIDENTIFIED]["algorithms"].append("MessageDigest|MD5")
-    path = tmp_path / "groups.yaml"
-    yaml_file(path, doc)
-    with pytest.raises(GroupsError, match="listed in a family and in unidentified"):
-        load(path)
+    load(yaml_file(tmp_path / "groups.yaml", doc))
+
+
+@pytest.mark.parametrize("make, line", [
+    pytest.param(lambda t: load(CATALOG, FAMILIES, copies(t)), "groups_invalid: Cipher|MOVED-ALG: names-file canonical with no catalogue entry, not in unidentified",
+                  id="a-names-file-canonical-with-no-entry-and-not-unidentified"),
+    pytest.param(in_a_family_and_unidentified, "groups_invalid: MESSAGEDIGEST|MD5: listed in a family and in unidentified", id="one-id-in-a-family-and-in-unidentified"),
+])
+def test_refused(tmp_path, make, line):
+    with pytest.raises(GroupsError) as e:
+        make(tmp_path)
+    assert str(e.value).replace(str(tmp_path), "{tmp}") == line
 
 
 def test_the_group_exists_and_holds_nothing_for_now():

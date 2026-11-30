@@ -81,12 +81,12 @@ def _other_catalog(tmp_path):
     return load_catalog(other)
 
 
-def test_build_records_the_catalog_it_screened_by(run):  # noqa: F811
+def test_build_records_the_catalog_it_screened_by(run):
     doc = json.loads(GroupingTree(run).screen.read_text())
     assert doc["catalog"] == load_catalog(SCREENING).identity()
 
 
-def test_the_dossier_step_refuses_a_catalog_screen_json_was_not_screened_by(run, tmp_path):  # noqa: F811
+def test_the_dossier_step_refuses_a_catalog_screen_json_was_not_screened_by(run, tmp_path):
     app = run / "demo"
     app.mkdir(parents=True)
     for name in ("scopes.json", "app.json"):
@@ -96,13 +96,13 @@ def test_the_dossier_step_refuses_a_catalog_screen_json_was_not_screened_by(run,
     assert not (app / "dossiers.json").exists()
 
 
-def test_check_reports_the_mismatch_and_the_same_catalog_passes(run, tmp_path):  # noqa: F811
+def test_check_reports_the_mismatch_and_the_same_catalog_passes(run, tmp_path):
     assert validate_run(run, load_catalog(SCREENING))["grouping/screen.json"] == []
     [problem] = validate_run(run, _other_catalog(tmp_path))["grouping/screen.json"]
     assert problem.startswith("screening_catalog_mismatch: ")
 
 
-def test_a_screen_json_with_a_malformed_catalog_identity_is_refused(run):  # noqa: F811
+def test_a_screen_json_with_a_malformed_catalog_identity_is_refused(run):
     path = GroupingTree(run).screen
     doc = json.loads(path.read_text())
     path.write_text(json.dumps({**doc, "catalog": {"source": "packaged", "sha256": "x"}}))
