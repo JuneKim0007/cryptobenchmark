@@ -1,10 +1,8 @@
 """The gate's partial and low_quality classes and the merge's per-case sample check, on the recorded results and the fake
 pipeline; a real device run is not exercised here."""
-import json
 from dataclasses import replace
 
 import pytest
-import yaml
 from helpers import summary
 from testkit.flows.perf_repair.recorded import ran_with
 from cryptobench.shared.paths import RunTree
@@ -19,14 +17,13 @@ from cryptobench.shared.document.document import read_json
 from cryptobench.shared.document.document import read_yaml
 from cryptobench.shared.errors.input_error import InputError
 from testkit.flows.perf_repair.gate import gate, rewrite, staged_copy
+from testkit.files import yaml_file
 from testkit.flows.perf_repair.names import GCM, GCM_SLOW, SHA
+from testkit.flows.perf_repair.steps import edit_yaml
 
 
 def _plan_allocation(device):
-    prepared = read_yaml(device / "preparation/prepared.yaml")
-    for c in prepared["cases"]:
-        c["metrics"] = ["TIME", "ALLOCATION"]
-    (device / "preparation/prepared.yaml").write_text(yaml.safe_dump(prepared))
+    edit_yaml(device / "preparation/prepared.yaml", lambda prepared: [c.update(metrics=["TIME", "ALLOCATION"]) for c in prepared["cases"]])
 
 
 def test_a_partial_case_gets_only_its_missing_metric_and_keeps_its_samples(device, monkeypatch):
@@ -44,11 +41,11 @@ def test_a_partial_case_gets_only_its_missing_metric_and_keeps_its_samples(devic
 
 
 def test_a_missing_variant_beside_a_measured_one_is_partial(device):
-    prepared = read_yaml(device / "preparation/prepared.yaml")
-    g_fast = next(c for c in prepared["cases"] if c["id"] == "g_fast")
-    g_fast["variant"] = "notFixed"
-    prepared["cases"].append({**g_fast, "id": "g_fast_fixed", "variant": "fixed"})
-    (device / "preparation/prepared.yaml").write_text(yaml.safe_dump(prepared))
+    def fixed_beside(prepared):
+        g_fast = next(c for c in prepared["cases"] if c["id"] == "g_fast")
+        g_fast["variant"] = "notFixed"
+        prepared["cases"].append({**g_fast, "id": "g_fast_fixed", "variant": "fixed"})
+    edit_yaml(device / "preparation/prepared.yaml", fixed_beside)
     seen = measured_check(device, frozenset({GCM}), GENERIC_MODE)
     [gap] = [g for g in seen.gaps if g.case == "g_fast_fixed"]
     assert gap.gap == PARTIAL and gap.variant == "fixed" and gap.reason.startswith("variant_missing")
@@ -68,34 +65,43 @@ def test_an_anchor_with_too_few_runs_checks_nothing():
     assert _drift({"a": {"timeNs": one_run}}, {"a": {"timeNs": summary(5.0)}}, {"a"}) == ((), 0)
 
 
-def test_a_merge_refuses_a_case_with_another_sample_count(device, tmp_path):
-    staged = staged_copy(device, tmp_path)
-    doc = read_json(staged / "benchmark/benchmark.json")
-    doc["cases"][-1]["metrics"]["timeNs"]["runs"] = [1.0] * 7
-    (staged / "benchmark/benchmark.json").write_text(json.dumps(doc))
-    with pytest.raises(InputError, match="unequal_samples: added.timeNs"):
-        merge_delta(device, staged, {"added"}, "s", "checked")
-
-
 def _added_item(device, staged, harness, stored_harness=None):
     """A case of an item the stored benchmark has no case of, planned with `harness`."""
     doc = read_json(staged / "benchmark/benchmark.json")
     doc["cases"].append({**doc["cases"][0], "id": "new", "provider": "New"})
     doc["cases"][-1]["metrics"] = {"timeNs": {**doc["cases"][0]["metrics"]["timeNs"], "runs": [1.0] * 7}}
-    (staged / "benchmark/benchmark.json").write_text(json.dumps(doc))
-    for folder, setup in ((device, stored_harness), (staged, stored_harness)):
-        plan = read_yaml(folder / "preparation/prepared.yaml")
-        plan["cases"] = [{**c, "harness": setup} for c in plan["cases"]]
-        if folder == staged:
-            plan["cases"].append({"id": "new", "harness": harness})
-        (folder / "preparation/prepared.yaml").write_text(yaml.safe_dump(plan))
+    yaml_file(staged / "benchmark/benchmark.json", doc)
+    for folder in (device, staged):
+        def planned(plan, folder=folder):
+            plan["cases"] = [{**c, "harness": stored_harness} for c in plan["cases"]] + ([{"id": "new", "harness": harness}] if folder == staged else [])
+        edit_yaml(folder / "preparation/prepared.yaml", planned)
 
 
-def test_a_merge_holds_a_new_items_case_to_the_stored_cases_planned_alike(device, tmp_path):
+def seven_runs(device, staged):
+    doc = read_json(staged / "benchmark/benchmark.json")
+    doc["cases"][-1]["metrics"]["timeNs"]["runs"] = [1.0] * 7
+    yaml_file(staged / "benchmark/benchmark.json", doc)
+    return {"added"}
+
+
+def one_process_file(device, staged):
+    edit_yaml(RunTree(staged).manifest, lambda manifest: manifest["files"].update(processes=["benchmark/benchmark.json"]))
+    return {"added"}
+
+
+# id, the delta's change (returns the cases merged) -> the merge's refusal
+@pytest.mark.parametrize("change, refusal", [
+    pytest.param(seven_runs, "merge_refused: unequal_samples: added.timeNs: runs [7] in the delta, [5] stored", id="a-case-with-another-sample-count"),
+    pytest.param(lambda d, s: _added_item(d, s, {"iterations": 50}, {"iterations": 50}) or {"new"}, "merge_refused: unequal_samples: new.timeNs: runs [7] in the delta, [3] stored",
+                 id="a-new-item-s-case-is-held-to-the-stored-cases-planned-alike"),
+    pytest.param(one_process_file, "merge_refused: unequal_samples: added.allocationCount: per process [3, 3] in the delta, [3] stored", id="another-process-file-count-by-its-cases-samples"),
+])
+def test_merge_refused(device, tmp_path, change, refusal):
     staged = staged_copy(device, tmp_path)
-    _added_item(device, staged, {"iterations": 50}, {"iterations": 50})
-    with pytest.raises(InputError, match=r"unequal_samples: new\.timeNs"):
-        merge_delta(device, staged, {"new"}, "s", "checked")
+    cases = change(device, staged)
+    with pytest.raises(InputError) as e:
+        merge_delta(device, staged, cases, "s", "checked")
+    assert str(e.value) == refusal
 
 
 def test_a_merge_takes_a_new_items_own_override_of_its_samples(device, tmp_path):
@@ -104,25 +110,15 @@ def test_a_merge_takes_a_new_items_own_override_of_its_samples(device, tmp_path)
     assert merge_delta(device, staged, {"new"}, "s", "checked").added == ("new",)
 
 
-def test_a_merge_takes_another_process_file_count_by_its_cases_samples(device, tmp_path):
-    staged = staged_copy(device, tmp_path)
-    manifest = read_yaml(RunTree(staged).manifest)
-    manifest["files"]["processes"] = ["benchmark/benchmark.json"]
-    (RunTree(staged).manifest).write_text(yaml.safe_dump(manifest))
-    with pytest.raises(InputError, match=r"unequal_samples: added\.\w+: per process"):
-        merge_delta(device, staged, {"added"}, "s", "checked")
-
-
 def _partial(item, metric="allocationCount", variant="notFixed"):
     return Gap(item, "ENCRYPT", variant, 128, 1024, metric, PARTIAL, "metric_missing", "c")
 
 
 def test_a_partial_only_delta_narrows_passes_and_variants(device, tmp_path):
     config = tmp_path / "global.yaml"
+    edit_yaml(config, lambda doc: doc.update(run={"variants": ["fixed", "notFixed"], "passes": {
+        "timing": {"samples": 3}, "energy": {"samples": 1}, "allocation": {"samples": 2}}}))
     document = read_yaml(config)
-    document["run"] = {"variants": ["fixed", "notFixed"], "passes": {"timing": {"samples": 3}, "energy": {"samples": 1},
-                                                                     "allocation": {"samples": 2}}}
-    config.write_text(yaml.safe_dump(document))
     ran_with(device, config)
     run = narrowed(document["run"], (_partial(GCM_SLOW),))
     assert run == {"variants": ["notFixed"], "passes": {"timing": {"samples": 3}, "allocation": {"samples": 2}}}
