@@ -139,7 +139,7 @@ def test_a_folder_the_log_cannot_write_is_one_coded_line_and_the_run_goes_on(tmp
             tmp_path.chmod(0o700)
     out, err = capsys.readouterr()
     assert out == "buffered\nwarning: plan_not_pulled: adb lost\nafter\n"
-    assert err.splitlines() == [f"error: log_unwritable: {tmp_path}/log/events.jsonl: Permission denied; the run goes on without its log files"]
+    assert err.splitlines() == [f"warning: log_unwritable: {tmp_path}/log/events.jsonl: Permission denied; the run goes on without its log files"]
     assert not (tmp_path / "log").exists()
 
 
@@ -207,4 +207,4 @@ def test_an_unwritable_folder_bound_after_dropped_records_is_one_line_and_the_ru
         finally:
             tmp_path.chmod(0o700)
     out, err = capsys.readouterr()
-    assert out == "after\n" and len(err.splitlines()) == 1 and err.startswith("error: log_unwritable: ")
+    assert out == "after\n" and len(err.splitlines()) == 1 and err.startswith("warning: log_unwritable: ")

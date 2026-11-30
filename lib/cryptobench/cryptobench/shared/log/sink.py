@@ -15,11 +15,11 @@ from cryptobench.shared.document.append import append_line
 from cryptobench.shared.paths import UNIT_CRYPTO_LOG, EVENTS, RunTree
 from .emit import EVENT_ATTR
 from .event import FINDING, LOG, Event
-from .levels import CRYPTO_ERROR, name_of
+from .levels import CRYPTO_WARN, name_of
 from .text_log import text_line
 from .stdout import tty_line
 from .tiers import CORE, STORED, TIER_ATTR
-from .tty import TTY
+from .tty import TTY, write_line
 
 # records logged before the device folder is known; a command that never names one drops them
 BUFFER_LIMIT = 10000
@@ -111,7 +111,7 @@ class EventSink(logging.Handler):
             return append_line(path, line)
         except OSError as e:
             if not self.failed:
-                sys.stderr.write(tty_line(CRYPTO_ERROR, f"log_unwritable: {path}: {e.strerror or e}; the run goes on without its log files") + "\n")
+                write_line(sys.stderr, tty_line(CRYPTO_WARN, f"log_unwritable: {path}: {e.strerror or e}; the run goes on without its log files"))
             self.folder, self.buffer, self.failed = None, [], True
             return False
 

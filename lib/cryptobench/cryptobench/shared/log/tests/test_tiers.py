@@ -150,7 +150,7 @@ def test_once_the_files_fail_a_very_important_line_the_threshold_hides_reaches_s
         finally:
             tmp_path.chmod(0o700)
     out, err = capsys.readouterr()
-    assert out == "" and err.splitlines()[0].startswith("error: log_unwritable: ")
+    assert out == "" and err.splitlines()[0].startswith("warning: log_unwritable: ")
     assert err.splitlines()[1:] == ["notice: short_window: a: 1 s"]
 
 
