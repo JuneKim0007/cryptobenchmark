@@ -62,18 +62,18 @@ FLOWS = [
     ("a-screen-change-after-assign-asks-nothing-and-reverting-restores-it",
      [screened({}), Assign("before"), FINGERPRINT, screened({6: "H1"}), Assign("after"), Keep("broken6", lambda p: report(p, FAMILIES)["items"]["6"]["screen"]),
       screened({}), Assign("reverted")],
-     lambda p, k: (active_fingerprint(p.root) == k["fingerprint"] and "kept", k["after"][1].started, list(code_groups_of(k["after"][0]).values()), k["broken6"],
-                   k["reverted"][1].started, k["reverted"][0].to_json() == k["before"][0].to_json() and "restored"),
-     ("kept", 0, [[6]], "broken", 0, "restored")),
+     lambda p, k: (active_fingerprint(p.root), k["after"][1].started, list(code_groups_of(k["after"][0]).values()), k["broken6"],
+                   k["reverted"][1].started, k["reverted"][0].to_json()),
+     lambda k: (k["fingerprint"], 0, [[6]], "broken", 0, k["before"][0].to_json())),
     ("an-item-no-longer-screened-out-is-the-only-one-asked", [screened({6: "H1"}), Assign(), screened({}), Assign()],
      lambda p, k: k["last"][1].started, 1),
     ("a-status-change-that-asks-the-same-items-keeps-the-outbox", [screened(), Assign(), FINGERPRINT, unknown_status, Assign()],
-     lambda p, k: (active_fingerprint(p.root) == k["fingerprint"] and "kept", k["last"][1].started), ("kept", 0)),
+     lambda p, k: (active_fingerprint(p.root), k["last"][1].started), lambda k: (k["fingerprint"], 0)),
     ("a-code-key-change-keeps-the-outbox-and-regroups-without-asking",
      [screened(), Assign(), FINGERPRINT, screened({**BROKEN, 4: "ALG-S/M2"}),
       Keep("reported", lambda p: sorted(g["members"] for g in report(p, FAMILIES)["groups"] if code_made(g["id"]))), Assign()],
-     lambda p, k: (active_fingerprint(p.root) == k["fingerprint"] and "kept", k["last"][1].started, sorted(code_groups_of(k["last"][0]).values()),
-                   k["reported"]), ("kept", 0, [[3], [4], [6]], [[3], [4], [6]])),
+     lambda p, k: (active_fingerprint(p.root), k["last"][1].started, sorted(code_groups_of(k["last"][0]).values()), k["reported"]),
+     lambda k: (k["fingerprint"], 0, [[3], [4], [6]], [[3], [4], [6]])),
 ]
 
 
@@ -87,7 +87,7 @@ def test_assign_across_screens(paths, steps, read, value):
             kept[step.name] = kept["last"] = assign(paths)
         else:
             step(paths)
-    assert read(paths, kept) == value
+    assert read(paths, kept) == (value(kept) if callable(value) else value)
 
 
 def test_without_screen_json_every_item_is_asked(paths):

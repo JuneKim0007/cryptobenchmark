@@ -38,18 +38,18 @@ def dry_chain(run, g, code, ends):
     by_function = {}
     for r in records:
         by_function.setdefault(r["function"], []).append((r["status"], r.get("reason")))
-    return (code, sorted({(step, outcome) for step, outcome, _ in ends}), problems(run), bool(harness["scopes"]),
-            [s["current"] == s["option"] for s in harness["scopes"]], {s.id: (s.current, s.option) for s in read.scopes} == {
-                s["id"]: (s["current"], s["option"]) for s in harness["scopes"]} and "read back",
-            sorted(r["id"] for r in records) == sorted(s["id"] for s in harness["scopes"]) and "planned", [bool(r["current"]) for r in records],
+    return (code, sorted({(step, outcome) for step, outcome, _ in ends}), problems(run), len(harness["scopes"]),
+            [s["current"] == s["option"] for s in harness["scopes"]],
+            {(s.id, s.current, s.option) for s in read.scopes} ^ {(s["id"], s["current"], s["option"]) for s in harness["scopes"]},
+            sorted({r["id"] for r in records} ^ {s["id"] for s in harness["scopes"]}), [bool(r["current"]) for r in records],
             [r["inputs"] for r in records], by_function)
 
 
 def device_report(run, g, code, ends):
     doc = read_json(g.paths.report)
     passed = [s for s in doc["scopes"] if s["interop"]["status"] == "passed"]
-    return (code, sorted({("device", "ok", None), ("report", "ok", None)} & set(ends)), len(passed) > 0 and doc["funnel"]["interopPassed"] - len(passed),
-            passed[0]["inputs"], [line for line in g.paths.report_md.read_text().splitlines() if line.startswith("- inputs:")][:1], problems(run))
+    return (code, sorted({("device", "ok", None), ("report", "ok", None)} & set(ends)), len(passed), doc["funnel"]["interopPassed"],
+            [s["inputs"] for s in passed], [line for line in g.paths.report_md.read_text().splitlines() if line.startswith("- inputs:")], problems(run))
 
 
 def stopped_at(run, g, code, ends):
@@ -109,11 +109,11 @@ def blocking():
 FLOWS = [
     ("the-dry-guide-chains-every-step-to-a-harness-cryptobenchmark-reads", None, None, lambda run, app: transport(first_option(run)), None, None,
      False, (), dry_chain,
-     (0, sorted((s, "ok") for s in STEPS), {}, True, [False], "read back", "planned", [True], [{"inputSize": 1024, "keySize": 128, "from": "run"}],
+     (0, sorted((s, "ok") for s in STEPS), {}, 1, [False], set(), [], [True], [{"inputSize": 1024, "keySize": 128, "from": "run"}],
       {"seal": [("compiled", None)]})),
     ("the-device-guide-checks-through-the-pipeline-and-reports", None, None, lambda run, app: transport(first_option(run)), None, None, True, (),
-     device_report, (0, [("device", "ok", None), ("report", "ok", None)], 0, {"inputSize": 1024, "keySize": 128, "from": "run"},
-                     ["- inputs: input 1024 B, key 128 bits, from run"], {})),
+     device_report, (0, [("device", "ok", None), ("report", "ok", None)], 1, 1, [{"inputSize": 1024, "keySize": 128, "from": "run"}],
+                     ["- inputs: input 1024 B, key 128 bits, from run", *["- inputs: n/a (not in harness.yaml)"] * 11], {})),
     ("a-failing-device-run-stops-with-its-code", None, None, lambda run, app: transport(first_option(run)), None,
      lambda m, fake: fake(exit=3), True, (), lambda run, g, code, ends: (*stopped_at(run, g, code, ends), g.paths.report.exists()),
      (1, [("device", "pipeline_failed")], False)),

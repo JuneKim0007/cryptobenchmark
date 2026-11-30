@@ -107,7 +107,7 @@ FLOWS = [
      lambda k: (0, "reused", 1, True, [None] * len(k["rows"]), [], 1, {})),
     ("the-run-after-a-delta-changes-nothing", [Guided("sha"), Guided("sha", "gcm"), Keep("manifest", lambda f: read_yaml(RunTree(f.device).manifest)),
                                                Guided("sha", "gcm")],
-     lambda f, k: (read_yaml(RunTree(f.device).manifest) == k["manifest"] and "unchanged", f.ended("inbound")[0]), ("unchanged", "reused")),
+     lambda f, k: (read_yaml(RunTree(f.device).manifest), f.ended("inbound")[0]), lambda k: (k["manifest"], "reused")),
     ("the-gate-stopping-makes-no-model-call", [Guided("sha"), CALLED, Guided("sha", "gcm", benchmark={"onGap": "stop"})],
      lambda f, k: (k["last"][0], f.calls() - k["calls"], stopped_naming(f), f.ended("grouping", stage="guide")),
      (1, 0, [("stop", [GCM_FAST])], (None, {}))),

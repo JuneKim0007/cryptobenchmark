@@ -185,10 +185,10 @@ GATE = [
      lambda g: (g.merged, len(g.coverage.coded()), (g.device / "delta").exists()), (False, 2, False)),
     ("a-setup-that-differs-refuses-the-delta-naming-the-field-before-the-measuring-session", {"fingerprint": "another-build"},
      stored_fingerprint, (SHA_LOST,), GatePolicy(), True, (Halt, None),
-     lambda g: (g.error.code, g.error.detail, RunTree(g.device).manifest.read_bytes() == g.before and "unchanged",
+     lambda g: (g.error.code, g.error.detail, RunTree(g.device).manifest.read_bytes(),
                 sorted(read_yaml(g.device / "delta/results" / RunTree(FOLDER).manifest)["files"])),
-     ("setup_mismatch", "the delta was measured under another setup, nothing merged: runtime.fingerprint: 'the-stored-build' stored, "
-                        "'another-build' now", "unchanged", ["effective", "inventory", "probe", "trial"])),
+     lambda g: ("setup_mismatch", "the delta was measured under another setup, nothing merged: runtime.fingerprint: 'the-stored-build' stored, "
+                                   "'another-build' now", g.before, ["effective", "inventory", "probe", "trial"])),
     ("on-setup-mismatch-rerun-measures-the-whole-benchmark-with-the-gap-added", {"fingerprint": "another-build", "heal": True}, None,
      (SHA_LOST,), GatePolicy(on_mismatch="rerun"), True, None,
      lambda g: (g.merged, g.coverage.items(), g.said("the whole benchmark"), g.manifest()["runtime"]["fingerprint"], delta_of(g.device, "rerun")),
@@ -230,7 +230,7 @@ def test_gate(device, fake_pipeline, knobs, edit, items, policy, on_device, rais
         g.error = stopped.value
     else:
         (g.coverage, g.merged), g.lines = gate(device, *items, policy=policy, on_device=on_device)
-    assert read(g) == value
+    assert read(g) == (value(g) if callable(value) else value)
 
 
 def test_the_estimate_ignores_a_delta_call_and_counts_the_whole_run(tmp_path):

@@ -237,28 +237,41 @@ def secure(doc):
 
 
 # id, the benchmark's change, perfrepair.yaml, the exit, the run log's rowIds under the code, the code
-SKIPPED = [
-    ("a-case-without-a-required-metric-is-skipped-counted-and-named", without_time, "", 0, [["g_fast"]], "no_required_metric"),
-    ("stops-no-required-metric-stop-refuses-before-writing", without_time, "stops: {no_required_metric: stop}\n", 1, None, "no_required_metric"),
-    ("a-secure-row-is-left-out-as-variant-unrepaired-and-named", secure, "", 0, [["g_fast"]], "variant_unrepaired"),
-    ("stops-variant-unrepaired-stop-refuses-before-writing", secure, "stops: {variant_unrepaired: stop}\n", 1, None, "variant_unrepaired"),
-]
-
-
-@pytest.mark.parametrize("change, settings, code, logged, reason", [pytest.param(*row_[1:], id=row_[0]) for row_ in SKIPPED])
-def test_skipped(tmp_path, change, settings, code, logged, reason):
+def skipped_results(tmp_path, change, settings):
     device = with_results(tmp_path / "d")
     path = device / "benchmark" / "benchmark.json"
     doc = json.loads(path.read_text())
     change(doc)
     path.write_text(json.dumps(doc))
     (tmp_path / "perfrepair.yaml").write_text(settings)
-    assert main(["--device-results", str(device), "--perfrepair-config", str(tmp_path / "perfrepair.yaml")]) == code
-    if logged is None:
-        assert not (device / "rows.json").exists()
-        return
+    return device, main(["--device-results", str(device), "--perfrepair-config", str(tmp_path / "perfrepair.yaml")])
+
+
+KEPT = ["d_fast", "g_slow"]
+
+
+# id, the results' change -> the rows logged under its reason, the rows and measurements kept, status.log's lines naming it
+@pytest.mark.parametrize("change, reason, value", [
+    pytest.param(without_time, "no_required_metric", ([["g_fast"]], KEPT, KEPT, [
+        "no_required_metric inbound results: skip: 1 cases of benchmark.json have no runs of a required metric: g_fast; next: the case has no "
+        "required metric runs; check the benchmark transcript"]), id="a-case-without-a-required-metric-is-skipped-counted-and-named"),
+    pytest.param(secure, "variant_unrepaired", ([["g_fast"]], KEPT, KEPT, [
+        "variant_unrepaired inbound results: skip: 1 cases measure ['secure'], a path no call site pattern maps to: g_fast; next: the case "
+        "measures a path no call site pattern maps to; its numbers stay in benchmark.json, perf-repair leaves it out"]), id="a-secure-row-is-left-out-as-variant-unrepaired-and-named"),
+])
+def test_skipped(tmp_path, change, reason, value):
+    device, code = skipped_results(tmp_path, change, "")
     entries = json.loads((device / "run_log.json").read_text())["entries"]
-    kept = {r["rowId"] for r in json.loads((device / "rows.json").read_text())["rows"]}
-    measured = json.loads((device / "measurements.json").read_text())["measurements"]
-    assert ([e["rowIds"] for e in entries if (e["reason"] or "").startswith(f"{reason}:")], "g_fast" in kept, "g_fast" in measured,
-            reason in (device / "log" / "status.log").read_text()) == (logged, False, False, True)
+    assert (code, [e["rowIds"] for e in entries if (e["reason"] or "").startswith(f"{reason}:")],
+            sorted(r["rowId"] for r in json.loads((device / "rows.json").read_text())["rows"]),
+            sorted(json.loads((device / "measurements.json").read_text())["measurements"]),
+            [line for line in (device / "log" / "status.log").read_text().splitlines() if reason in line]) == (0, *value)
+
+
+@pytest.mark.parametrize("change, code", [
+    pytest.param(without_time, "no_required_metric", id="stops-no-required-metric-stop-refuses-before-writing"),
+    pytest.param(secure, "variant_unrepaired", id="stops-variant-unrepaired-stop-refuses-before-writing"),
+])
+def test_skipped_stop_refuses_before_writing(tmp_path, change, code):
+    device, exit_code = skipped_results(tmp_path, change, f"stops: {{{code}: stop}}\n")
+    assert (exit_code, (device / "rows.json").exists()) == (1, False)

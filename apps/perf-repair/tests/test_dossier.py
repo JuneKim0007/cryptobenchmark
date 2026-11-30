@@ -85,6 +85,12 @@ def options(doc):
     return [(o["alias"], o["item"]) for d in doc["dossiers"] for o in d["options"]]
 
 
+def round_trip_changes(doc):
+    """The keys whose value a from_json/to_json round trip changes or adds."""
+    again = Dossier.from_json(doc).to_json()
+    return sorted(k for k in doc.keys() | again.keys() if doc.get(k) != again.get(k))
+
+
 def reasons(doc):
     return [n["reason"] for n in doc["noOptions"]]
 
@@ -209,9 +215,9 @@ OPTIONS = [
     ("energy-sides-of-different-kinds-have-no-energy-estimate-and-say-why", [scope()],
      {"rows": PAIR, "measurements": energy("measured", "estimated"), "perf": ANY_EVIDENCE},
      lambda d: ([e["metric"] for e in p2(d)["estimates"]], [(n["metric"], n["reason"]) for n in p2(d)["noEstimates"]],
-                Dossier.from_json(d["dossiers"][0]).to_json() == d["dossiers"][0] and "round-trips",
+                round_trip_changes(d["dossiers"][0]),
                 check_dossier(d["dossiers"][0], "app", PerfMode(("latency", "energy")))[1]),
-     (["timeNs"], [("energyJ", "energy_kinds_differ")], "round-trips", []), False),
+     (["timeNs"], [("energyJ", "energy_kinds_differ")], [], []), False),
     ("a-zero-median-current-has-no-estimate-and-says-why", [scope()],
      {"rows": PAIR, "perf": ANY_EVIDENCE, "measurements": {"c64": {"timeNs": summary(100), "allocationCount": summary(0, spread=0)},
                                                            "o64": {"timeNs": summary(80), "allocationCount": summary(3)}}},

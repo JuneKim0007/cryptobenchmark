@@ -497,8 +497,9 @@ FLOWS = [
      [{"answer": lambda *_: submit("red", reason="first line\n- not an entry\n  third")}, Keep("log", lambda tmp: (tmp / "log/ai/pick.yaml").read_text()),
       {"answer": lambda *_: submit("blue"), "things": ("a", "b")}],
      lambda o: ([(e["n"], e["item"]) for e in logged(o.tmp, "pick")], logged(o.tmp, "pick")[0]["submitted"]["reason"],
-                (o.tmp / "log/ai/pick.yaml").read_text()[:len(o.kept["log"])] == o.kept["log"] and len(o.kept["log"])),
-     ([(1, "a"), (2, "b")], "first line\n- not an entry\n  third", Band(lo=1))),
+                # the first run's log, whole, is what the second run's starts with
+                (o.tmp / "log/ai/pick.yaml").read_text().split(o.kept["log"], 1)[0], len(o.kept["log"])),
+     ([(1, "a"), (2, "b")], "first line\n- not an entry\n  third", "", Band(lo=1))),
     ("an-empty-whole-document-log-is-taken-over", "jobs",
      [lambda tmp: write_log(tmp, "schemaVersion: 1\njob: pick\nattempts: []\n"), {}],
      lambda o: [e["n"] for e in logged(o.tmp, "pick")], [1]),
