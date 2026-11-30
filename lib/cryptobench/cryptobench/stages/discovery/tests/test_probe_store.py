@@ -111,19 +111,19 @@ def aged(store, n):
     return {}
 
 
-def reused_unchanged(tmp_path, _records):
+def reused_unchanged(tmp_path, _records, _words):
     [entry] = (tmp_path / "store").iterdir()
     assert sorted(p.name for p in entry.iterdir()) == ["key.yaml", "probe_20260101T000000Z.yaml", "requirements_20260101T000000Z.yaml",
                                                        "trial_20260101T000000Z.yaml"]
     assert (tmp_path / "results/discovery/probe_20260101T000000Z.yaml").read_bytes() == (entry / "probe_20260101T000000Z.yaml").read_bytes()
 
 
-def kept_in_the_log_files(_tmp_path, records):
+def kept_in_the_log_files(_tmp_path, records, _words):
     assert any("differs in device.apex" in r.getMessage() and getattr(r, TIER_ATTR) == IMPORTANT for r in records)
 
 
-def one_entry(tmp_path, _records):
-    assert len(list((tmp_path / "store").iterdir())) == 1
+def replaced_in_place(tmp_path, _records, words):
+    assert [p.name for p in (tmp_path / "store").iterdir()] == [words["entry"]]
 
 
 DAMAGES = [("truncated-capture", "probe", first_lines), ("truncated-trial", "trial", first_lines),
@@ -132,7 +132,7 @@ DAMAGES = [("truncated-capture", "probe", first_lines), ("truncated-trial", "tri
 DAMAGED = "notice: probe_store_damaged: full probe: stored entry {entry} is damaged: {damaged}\n"
 
 # id, runs as (Device knobs, a store change before the run: its words for said), each run's device log, said as (run, text, times;
-# None at least once), a check on (tmp_path, log records)
+# None at least once), a check on (tmp_path, log records, the words)
 ROWS = [
     ("same-build-reuses", [({}, None), ({}, lambda store: {"entry": next(store.iterdir())})], [PROBED, REUSED],
      [(0, "notice: probe_store_miss: full probe: no stored capture for key ", None), (0, "no stored entry for fingerprint f/p:17/X/1", None),
@@ -145,11 +145,11 @@ ROWS = [
      [PROBED] * 4, [(2, "; no stored entry for fingerprint f/p:17/Y/2\n", None), (3, "of this fingerprint differs in device.apex.com.android.conscrypt\n", 1)], None),
     ("no-apex", [({}, None), ({"apex": ""}, None)], [PROBED, PROBED], [(1, "the key is incomplete: device: no apex versionCode listed", None)], None),
     ("no-plan-dir", [({}, None), ({"plan_directory": False}, None)], [PROBED, PROBED], [(1, "but the device has no plan directory", None)], None),
-    *((f"damaged-{name}", [({}, None), ({}, damaged(prefix, damage)), ({}, None)], [PROBED, PROBED, REUSED], [(1, DAMAGED, None)], one_entry)
+    *((f"damaged-{name}", [({}, None), ({}, damaged(prefix, damage)), ({}, None)], [PROBED, PROBED, REUSED], [(1, DAMAGED, None)], replaced_in_place)
       for name, prefix, damage in DAMAGES),
-    ("sdk26-complete", [({"apex": "", "sdk": 26}, None)] * 2, [PROBED, REUSED], [(1, "incomplete", 0)], None),
+    ("sdk26-complete", [({"apex": "", "sdk": 26}, None)] * 2, [PROBED, REUSED], [(0, "incomplete", 0), (1, "incomplete", 0)], None),
     ("android10-pm-completes", [({"apex": "", "sdk": 29, "packages": ANDROID_10}, None)] * 2, [PROBED, REUSED],
-     [(1, "incomplete", 0), (1, "facts_unknown: build.apex", 0)], None),
+     [(run, text, 0) for run in (0, 1) for text in ("incomplete", "facts_unknown: build.apex")], None),
     ("unreadable-apex-warned-once", [({"apex": ""}, None)], [PROBED], [(0, "facts_unknown: build.apex", 1)], None),
 ]
 
@@ -168,7 +168,7 @@ def test_probe_store_decision(run, tmp_path, capsys, caplog, runs, logs, said, c
         found = outs[at][1].count(text.format(**words))
         assert found >= 1 if times is None else found == times, (at, text)
     if check:
-        check(tmp_path, caplog.records)
+        check(tmp_path, caplog.records, words)
 
 
 def test_two_installs_of_the_same_build_differing_only_in_their_random_folders_give_one_key():
