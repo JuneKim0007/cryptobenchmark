@@ -67,5 +67,5 @@ if __name__ == "__main__":
     try:
         code = main()
     except (Exception, KeyboardInterrupt) as error:
-        code = exit_line(error)
+        code = exit_line(error, trace=None)
     sys.exit(code)
