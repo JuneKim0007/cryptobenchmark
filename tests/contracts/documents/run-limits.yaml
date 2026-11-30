@@ -1,0 +1,7 @@
+# The run settings both readers refuse alike: :config RunSettings at parse, lib effective_view on a hand-edited effective.yaml.
+schemaVersion: 1
+cases:
+- {id: resume-block-runs-zero, key: resumeBlockRuns, value: 0, refused: "not_positive: "}
+- {id: resume-block-runs-one, key: resumeBlockRuns, value: 1, refused: null}
+- {id: energy-idle-zero, key: energyIdleSeconds, value: 0, refused: "not_positive: "}
+- {id: energy-idle-one, key: energyIdleSeconds, value: 1, refused: null}

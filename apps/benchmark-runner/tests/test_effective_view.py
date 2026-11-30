@@ -123,3 +123,21 @@ if __name__ == "__main__":
 ], ids=["no-providers", "nested"])
 def test_entries_walks_the_providers_tree_once(document, walked):
     assert list(effective_view.entries(document)) == walked and effective_view.entry_count(document) == len(walked)
+
+
+def limit_cases():
+    import yaml
+    from cryptobench.shared import paths
+    document = yaml.safe_load((paths.repo().contract_documents / "run-limits.yaml").read_text())
+    return [pytest.param(case, id=case["id"]) for case in document["cases"]]
+
+
+@pytest.mark.parametrize("case", limit_cases())
+def test_a_run_limit_is_refused_as_run_settings_refuses_it(case):
+    [(_view, _field, path, read, _host)] = [row for row in effective_view.KEYS if row[2] == f"run.{case['key']}"]
+    document = {"run": {case["key"]: case["value"]}}
+    if case["refused"] is None:
+        assert read(document, path) == case["value"]
+    else:
+        with pytest.raises(CommandError, match=f"^{case['refused']}"):
+            read(document, path)
