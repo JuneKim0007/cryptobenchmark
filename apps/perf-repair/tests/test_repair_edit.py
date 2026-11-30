@@ -1,3 +1,5 @@
+"""The edit step: one replacement's provider, algorithm or pins written into a copy of its call, or rejected with a reason; a unit's
+members applied together or not at all."""
 import pytest
 
 from cryptobench.shared.paths import AppTree
@@ -43,131 +45,141 @@ def call_line(text, s):
     return text.splitlines()[s.line - 1].strip()
 
 
-def test_set_provider_rewrites_a_literal_provider(tmp_path):
-    row, text = one(tmp_path, LITERAL, provider("Fast"))
-    assert row["status"] == "applied" and row["reason"] is None
-    assert call_line(text, LITERAL) == 'Cipher c = Cipher.getInstance("AES/GCM/NoPadding", "Fast");'
-    assert '+        Cipher c = Cipher.getInstance("AES/GCM/NoPadding", "Fast");' in row["diff"]
-
-
-def test_set_provider_appends_an_absent_provider(tmp_path):
-    _, text = one(tmp_path, ABSENT, provider("Fast"))
-    assert call_line(text, ABSENT) == 'Cipher c = Cipher.getInstance("AES/GCM/NoPadding", "Fast");'
-
-
-def test_set_provider_rewrites_the_name_inside_get_provider(tmp_path):
-    _, text = one(tmp_path, LOOKED_UP, provider("Fast"))
-    assert call_line(text, LOOKED_UP) == 'Cipher c = Cipher.getInstance(ALG, Security.getProvider("Fast"));'
-
-
-def test_set_provider_spans_a_multi_line_call_with_a_comment_and_keeps_line_numbers(tmp_path):
-    _, text = one(tmp_path, MULTI, provider("Fast"))
-    original = (ROOT / JAVA).read_text()
-    assert text.count("\n") == original.count("\n")
-    assert text.splitlines()[MULTI.line + 1].strip() == '"Fast");'
-    assert "// the app's choice" in text.splitlines()[MULTI.line]
-
-
-def test_set_provider_finds_the_closing_paren_past_nested_calls(tmp_path):
-    _, text = one(tmp_path, NESTED, provider("Fast"))
-    assert call_line(text, NESTED) == 'Cipher c = Cipher.getInstance(name(prefix("AES"), "GCM"), "Fast");'
-
-
-def test_set_provider_in_kotlin_escapes_a_dollar(tmp_path):
-    _, text = one(tmp_path, UNWRAP, provider("Fa$t"))
-    assert 'Cipher.getInstance("RSA/ECB/OAEPWithSHA-256AndMGF1Padding", "Fa\\$t").apply {' in text
-
-
-def test_set_algorithm_rewrites_a_literal_in_a_multi_line_kotlin_call(tmp_path):
-    row, text = one(tmp_path, TEMPLATE, algorithm("AES/GCM/NoPadding"))
-    assert row["status"] == "applied"
-    assert text.splitlines()[TEMPLATE.line].strip() == '"AES/GCM/NoPadding",'
-
-
-def test_set_algorithm_with_provider_on_one_call(tmp_path):
-    _, text = one(tmp_path, LITERAL, algorithm("AES/CBC/PKCS5Padding"), provider("Fast"))
-    assert call_line(text, LITERAL) == 'Cipher c = Cipher.getInstance("AES/CBC/PKCS5Padding", "Fast");'
-
-
-def test_set_algorithm_never_edits_a_constant(tmp_path):
-    row, text = one(tmp_path, LOOKED_UP, algorithm("AES/CBC/PKCS5Padding"))
-    assert (row["status"], row["reason"], row["diff"], text) == ("rejected", "algorithm_not_literal", "", None)
-
-
-def test_pin_parameters_appends_a_rendered_spec_to_the_kotlin_init(tmp_path):
-    _, text = one(tmp_path, WRAP, pins(digest="SHA-256", mgf1="SHA-1"))
-    assert text.splitlines()[WRAP.line].strip() == (
-        'c.init(Cipher.ENCRYPT_MODE, key, javax.crypto.spec.OAEPParameterSpec("SHA-256", "MGF1", '
-        'java.security.spec.MGF1ParameterSpec("SHA-1"), javax.crypto.spec.PSource.PSpecified.DEFAULT))')
-
-
-# resolvedParameters of Cipher_RSA-ECB-OAEPWITHSHA-256ANDMGF1PADDING_ENCRYPT_SunJCE_k2048_i32_WARM_fixed, host JDK25 run
 SUNJCE_OAEP256 = {"mode": "ECB", "padding": "OAEPWITHSHA-256ANDMGF1PADDING", "digest": "SHA-256", "mgf1": "SHA-1",
                   "labelBytes": 0, "keyBits": 2048}
+# the spec fields of a real results row (Cipher RSA OAEP SHA-256, SunJCE, host JDK25) the OAEP spec pins
+TAKEN = {k: v for k, v in SUNJCE_OAEP256.items() if k in load().spec_for({"digest", "mgf1"}).pinnable}
 
 
-def test_pin_parameters_takes_the_spec_fields_of_a_real_results_row(tmp_path):
-    table = load()
-    taken = {k: v for k, v in SUNJCE_OAEP256.items() if k in table.spec_for({"digest", "mgf1"}).pinnable}
-    assert taken == {"digest": "SHA-256", "mgf1": "SHA-1"}
-    row, text = one(tmp_path, WRAP, pins(**taken))
-    assert row["status"] == "applied"
-    assert 'OAEPParameterSpec("SHA-256", "MGF1", java.security.spec.MGF1ParameterSpec("SHA-1")' in text
+def line(s, offset=0):
+    return lambda row, text: text.splitlines()[s.line - 1 + offset].strip()
 
 
-def test_pin_parameters_finds_a_bare_init_in_an_apply_block(tmp_path):
-    _, text = one(tmp_path, UNWRAP, pins(digest="SHA-256", mgf1="SHA-256"))
-    assert text.splitlines()[UNWRAP.line].strip().startswith(
-        'init(Cipher.DECRYPT_MODE, key, javax.crypto.spec.OAEPParameterSpec("SHA-256"')
+def rejected(row, text):
+    return row["status"], row["reason"], row["diff"], text
 
 
-def test_pin_parameters_overrides_only_pinned_fields_of_an_existing_spec(tmp_path):
-    _, text = one(tmp_path, MULTI, pins(tagBits=128))
-    assert "c.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(128, iv));" in text
+# id, the scope, its edits, the read of (its edit row, the patched file), its value
+EDITS = [
+    ("set-provider-rewrites-a-literal-provider", LITERAL, (provider("Fast"),),
+     lambda row, text: (row["status"], row["reason"], call_line(text, LITERAL),
+                        '+        Cipher c = Cipher.getInstance("AES/GCM/NoPadding", "Fast");' in row["diff"]),
+     ("applied", None, 'Cipher c = Cipher.getInstance("AES/GCM/NoPadding", "Fast");', True)),
+    ("set-provider-appends-an-absent-provider", ABSENT, (provider("Fast"),), line(ABSENT),
+     'Cipher c = Cipher.getInstance("AES/GCM/NoPadding", "Fast");'),
+    ("set-provider-rewrites-the-name-inside-get-provider", LOOKED_UP, (provider("Fast"),), line(LOOKED_UP),
+     'Cipher c = Cipher.getInstance(ALG, Security.getProvider("Fast"));'),
+    ("set-provider-spans-a-multi-line-call-with-a-comment-and-keeps-line-numbers", MULTI, (provider("Fast"),),
+     lambda row, text: (text.count("\n") == (ROOT / JAVA).read_text().count("\n"), text.splitlines()[MULTI.line + 1].strip(),
+                        "// the app's choice" in text.splitlines()[MULTI.line]), (True, '"Fast");', True)),
+    ("set-provider-finds-the-closing-paren-past-nested-calls", NESTED, (provider("Fast"),), line(NESTED),
+     'Cipher c = Cipher.getInstance(name(prefix("AES"), "GCM"), "Fast");'),
+    ("set-provider-in-kotlin-escapes-a-dollar", UNWRAP, (provider("Fa$t"),), line(UNWRAP),
+     'val c = Cipher.getInstance("RSA/ECB/OAEPWithSHA-256AndMGF1Padding", "Fa\\$t").apply {'),
+    ("set-algorithm-rewrites-a-literal-in-a-multi-line-kotlin-call", TEMPLATE, (algorithm("AES/GCM/NoPadding"),),
+     lambda row, text: (row["status"], text.splitlines()[TEMPLATE.line].strip()), ("applied", '"AES/GCM/NoPadding",')),
+    ("set-algorithm-with-provider-on-one-call", LITERAL, (algorithm("AES/CBC/PKCS5Padding"), provider("Fast")), line(LITERAL),
+     'Cipher c = Cipher.getInstance("AES/CBC/PKCS5Padding", "Fast");'),
+    ("pin-parameters-appends-a-rendered-spec-to-the-kotlin-init", WRAP, (pins(digest="SHA-256", mgf1="SHA-1"),), line(WRAP, 1),
+     'c.init(Cipher.ENCRYPT_MODE, key, javax.crypto.spec.OAEPParameterSpec("SHA-256", "MGF1", '
+     'java.security.spec.MGF1ParameterSpec("SHA-1"), javax.crypto.spec.PSource.PSpecified.DEFAULT))'),
+    ("pin-parameters-takes-the-spec-fields-of-a-real-results-row", WRAP, (pins(**TAKEN),),
+     lambda row, text: (TAKEN, row["status"], 'OAEPParameterSpec("SHA-256", "MGF1", java.security.spec.MGF1ParameterSpec("SHA-1")' in text),
+     ({"digest": "SHA-256", "mgf1": "SHA-1"}, "applied", True)),
+    ("pin-parameters-finds-a-bare-init-in-an-apply-block", UNWRAP, (pins(digest="SHA-256", mgf1="SHA-256"),),
+     lambda row, text: text.splitlines()[UNWRAP.line].strip().startswith(
+         'init(Cipher.DECRYPT_MODE, key, javax.crypto.spec.OAEPParameterSpec("SHA-256"'), True),
+    ("pin-parameters-overrides-only-pinned-fields-of-an-existing-spec", MULTI, (pins(tagBits=128),),
+     lambda row, text: "c.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(128, iv));" in text, True),
+    ("pin-parameters-renders-a-fresh-iv-when-encrypting", ABSENT, (pins(tagBits=128, ivBytes=12),),
+     lambda row, text: "new javax.crypto.spec.GCMParameterSpec(128, ((java.util.function.Supplier<byte[]>)" in text, True),
+    ("never-a-fresh-iv-when-decrypting", MULTI, (pins(tagBits=128, ivBytes=12),), rejected, ("rejected", "unsupported_expression", "", None)),
+    ("set-algorithm-never-edits-a-constant", LOOKED_UP, (algorithm("AES/CBC/PKCS5Padding"),), rejected, ("rejected", "algorithm_not_literal", "", None)),
+    ("an-ambiguous-init", TWICE, (pins(tagBits=128),), rejected, ("rejected", "ambiguous_init", "", None)),
+    ("unknown-parameters", WRAP, (pins(colour="red"),), rejected, ("rejected", "unknown_parameters", "", None)),
+    ("a-missing-pin", WRAP, (pins(),), rejected, ("rejected", "missing_parameter", "", None)),
+    ("the-same-provider-is-no-change", LITERAL, (provider("Slow"),), rejected, ("rejected", "no_change", "", None)),
+    ("no-provider-is-a-missing-parameter", LITERAL, (provider(None),), rejected, ("rejected", "missing_parameter", "", None)),
+]
 
 
-def test_pin_parameters_renders_a_fresh_iv_only_when_encrypting(tmp_path):
-    _, text = one(tmp_path, ABSENT, pins(tagBits=128, ivBytes=12))
-    assert "new javax.crypto.spec.GCMParameterSpec(128, ((java.util.function.Supplier<byte[]>)" in text
-    row, _ = one(tmp_path / "decrypt", MULTI, pins(tagBits=128, ivBytes=12))
-    assert row["reason"] == "unsupported_expression"
+@pytest.mark.parametrize("s, edits, read, value", [pytest.param(*row[1:], id=row[0]) for row in EDITS])
+def test_edit(tmp_path, s, edits, read, value):
+    assert read(*one(tmp_path, s, *edits)) == value
 
 
-@pytest.mark.parametrize("s, edit, reason", [
-    (TWICE, pins(tagBits=128), "ambiguous_init"),
-    (WRAP, pins(colour="red"), "unknown_parameters"),
-    (WRAP, pins(), "missing_parameter"),
-    (LITERAL, provider("Slow"), "no_change"),
-    (LITERAL, provider(None), "missing_parameter"),
-])
-def test_an_edit_that_cannot_apply_exactly_is_rejected_with_its_reason(tmp_path, s, edit, reason):
-    row, text = one(tmp_path, s, edit)
-    assert (row["status"], row["reason"], text) == ("rejected", reason, None)
+def together(*scopes):
+    ids = [s.id for s in scopes]
+    return [Unit(unit_id(APP, ids), tuple(ids))] + solo([s for s in ALL if s not in scopes])
 
 
-def test_a_call_that_moved_or_changed_is_rejected(tmp_path):
-    moved = scope(JAVA, "byte[] literal(byte[] in)", LITERAL.call, line_shift=1)
-    changed = scope(JAVA, "byte[] literal(byte[] in)", 'Cipher.getInstance("AES/GCM/NoPadding", "Other")')
-    for s in (moved, changed):
-        doc, _ = run(tmp_path, replace(s, provider("Fast")), scopes=[s])
-        assert doc["edits"][0]["reason"] == "call_moved"
+MOVED = scope(JAVA, "byte[] literal(byte[] in)", LITERAL.call, line_shift=1)
+CHANGED = scope(JAVA, "byte[] literal(byte[] in)", 'Cipher.getInstance("AES/GCM/NoPadding", "Other")')
+SAME = scope(JAVA, "byte[] literal(byte[] in)", 'Cipher.getInstance("AES/GCM/NoPadding", "Slow")')
+TWIN = Scope(scope_id(APP, SAME.file, "other", SAME.line, SAME.call), APP, SAME.file, SAME.line, SAME.call, "other", SAME.start,
+             SAME.end, SAME.engineType, SAME.algorithm, SAME.provider, SAME.resolution)
 
 
-def test_rejected_scopes_leave_no_copy_and_applied_ones_share_their_file(tmp_path):
-    doc, out = run(tmp_path, replace(LITERAL, provider("Fast")), replace(ABSENT, provider("Fast")),
-                   replace(TWICE, pins(tagBits=128)))
-    assert [e["status"] for e in doc["edits"]] == [
-        {LITERAL.id: "applied", ABSENT.id: "applied", TWICE.id: "rejected"}[e["scope"]] for e in doc["edits"]]
+def statuses(doc, out):
+    return {e["scope"]: e["status"] for e in doc["edits"]}
+
+
+def patched_ends(doc, out, *scopes):
     text = (out.patched / JAVA).read_text()
-    assert text.count('"Fast"') == 2
-    assert (out.original / JAVA).read_bytes() == (ROOT / JAVA).read_bytes()
-    assert not (out.patched / KOTLIN).exists()
+    return [call_line(text, s).endswith('"Fast");') for s in scopes]
 
 
-def test_keep_decisions_are_not_listed(tmp_path):
-    keep = replace(LITERAL, provider("Fast"))
-    doc, _ = run(tmp_path, type(keep)(keep.scope, "keep", None, (), (), "slower"))
-    assert doc["edits"] == []
+def blocked(doc, out):
+    rows = {e["scope"]: e for e in doc["edits"]}
+    text = (out.patched / LITERAL.file).read_text()
+    return (rows[TEMPLATE.id]["status"], "blockedBy" in rows[TEMPLATE.id], rows[LITERAL.id],
+            'getInstance("AES/GCM/NoPadding", "Slow")' in call_line(text, LITERAL), rows[ABSENT.id]["status"], call_line(text, ABSENT).endswith('"Fast");'),
+            rows[TEMPLATE.id]["reason"])
+
+
+# id, the replacements, the scopes (None: all), the units (None: one per scope), the read of (edits.json, the app tree), its value
+RUNS = [
+    ("rejected-scopes-leave-no-copy-and-applied-ones-share-their-file",
+     (replace(LITERAL, provider("Fast")), replace(ABSENT, provider("Fast")), replace(TWICE, pins(tagBits=128))), None, None,
+     lambda doc, out: (statuses(doc, out), (out.patched / JAVA).read_text().count('"Fast"'), (out.original / JAVA).read_bytes() == (ROOT / JAVA).read_bytes(),
+                       (out.patched / KOTLIN).exists()),
+     ({LITERAL.id: "applied", ABSENT.id: "applied", TWICE.id: "rejected"}, 2, True, False)),
+    ("keep-decisions-are-not-listed", (type(replace(LITERAL, provider("Fast")))(LITERAL, "keep", None, (), (), "slower"),), None, None,
+     lambda doc, out: doc["edits"], []),
+    ("a-call-that-moved-is-rejected", (replace(MOVED, provider("Fast")),), [MOVED], None, lambda doc, out: [e["reason"] for e in doc["edits"]], ["call_moved"]),
+    ("a-call-that-changed-is-rejected", (replace(CHANGED, provider("Fast")),), [CHANGED], None, lambda doc, out: [e["reason"] for e in doc["edits"]],
+     ["call_moved"]),
+    ("a-unit-applies-every-member", (replace(LITERAL, provider("Fast")), replace(ABSENT, provider("Fast"))), None, together(LITERAL, ABSENT),
+     lambda doc, out: (set(statuses(doc, out).values()), patched_ends(doc, out, LITERAL, ABSENT)), ({"applied"}, [True, True])),
+    ("a-unit-with-a-member-that-stays-applies-the-replaced-one-alone", (replace(LITERAL, provider("Fast")),), None, together(LITERAL, ABSENT),
+     lambda doc, out: (statuses(doc, out), patched_ends(doc, out, LITERAL, ABSENT)), ({LITERAL.id: "applied"}, [True, False])),
+    ("one-rejected-member-rejects-its-unit-and-the-rows-say-why",
+     (replace(LITERAL, provider("Fast")), replace(TEMPLATE), replace(ABSENT, provider("Fast"))), None, together(LITERAL, TEMPLATE), blocked,
+     ("rejected", False, {"scope": LITERAL.id, "status": "rejected", "reason": "unit_member_rejected", "diff": "",
+                          "blockedBy": f"{TEMPLATE.id}: no_edits"}, True, "applied", True, "no_edits")),
+    ("two-members-with-overlapping-edits-reject-the-unit", (replace(SAME, provider("Fast")), replace(TWIN, provider("Faster"))), [SAME, TWIN],
+     [Unit(unit_id(APP, [SAME.id, TWIN.id]), (SAME.id, TWIN.id))],
+     lambda doc, out: ({e["status"] for e in doc["edits"]}, {e["reason"] for e in doc["edits"]}),
+     ({"rejected"}, {"overlapping_edits", "unit_member_rejected"})),
+]
+
+
+@pytest.mark.parametrize("replacements, scopes, units, read, value", [pytest.param(*row[1:], id=row[0]) for row in RUNS])
+def test_run(tmp_path, replacements, scopes, units, read, value):
+    assert read(*run(tmp_path, *replacements, scopes=scopes or ALL, units=units)) == value
+
+
+# id, the replacements, the scopes, the units, the refusal
+REFUSED = [
+    ("a-replacement-for-an-unknown-scope-is-an-input-error", [ABSENT], None, "missing from scopes.json"),
+    ("a-replacement-outside-every-unit-is-a-bug", ALL, [], "in no unit"),
+]
+
+
+@pytest.mark.parametrize("scopes, units, refusal", [pytest.param(*row[1:], id=row[0]) for row in REFUSED])
+def test_refused(tmp_path, scopes, units, refusal):
+    with pytest.raises(ValueError, match=refusal):
+        run(tmp_path, replace(LITERAL, provider("Fast")), scopes=scopes, units=units)
 
 
 def test_editing_is_deterministic_and_never_touches_the_app(tmp_path):
@@ -178,11 +190,6 @@ def test_editing_is_deterministic_and_never_touches_the_app(tmp_path):
     assert first == second
     assert digests(out.patched) == digests(again.patched)
     assert digests() == before
-
-
-def test_a_replacement_for_an_unknown_scope_is_an_input_error(tmp_path):
-    with pytest.raises(ValueError, match="missing from scopes.json"):
-        run(tmp_path, replace(LITERAL, provider("Fast")), scopes=[ABSENT])
 
 
 def _own_app(tmp_path, file, text, function, call):
@@ -213,53 +220,10 @@ def test_edit_lexes_like_the_scope_step(tmp_path, file, text):
     assert '+        return Cipher.getInstance("AES/GCM/NoPadding", "Fast")' in row["diff"]
 
 
-def together(*scopes):
-    ids = [s.id for s in scopes]
-    return [Unit(unit_id(APP, ids), tuple(ids))] + solo([s for s in ALL if s not in scopes])
 
 
-def test_a_unit_applies_every_member(tmp_path):
-    doc, out = run(tmp_path, replace(LITERAL, provider("Fast")), replace(ABSENT, provider("Fast")), units=together(LITERAL, ABSENT))
-    assert {e["status"] for e in doc["edits"]} == {"applied"}
-    text = (out.patched / LITERAL.file).read_text()
-    assert call_line(text, LITERAL).endswith('"Fast");') and call_line(text, ABSENT).endswith('"Fast");')
-
-
-def test_a_unit_with_a_member_that_stays_applies_the_replaced_one_alone(tmp_path):
-    doc, out = run(tmp_path, replace(LITERAL, provider("Fast")), units=together(LITERAL, ABSENT))
-    assert [(e["scope"], e["status"]) for e in doc["edits"]] == [(LITERAL.id, "applied")]
-    text = (out.patched / LITERAL.file).read_text()
-    assert call_line(text, LITERAL).endswith('"Fast");') and not call_line(text, ABSENT).endswith('"Fast");')
-
-
-def test_one_rejected_member_rejects_its_unit_and_the_rows_say_why(tmp_path):
-    doc, out = run(tmp_path, replace(LITERAL, provider("Fast")), replace(TEMPLATE), replace(ABSENT, provider("Fast")),
-                   units=together(LITERAL, TEMPLATE))
-    rows = {e["scope"]: e for e in doc["edits"]}
-    assert rows[TEMPLATE.id]["status"] == "rejected" and "blockedBy" not in rows[TEMPLATE.id]
-    assert rows[LITERAL.id] == {"scope": LITERAL.id, "status": "rejected", "reason": "unit_member_rejected", "diff": "",
-                                "blockedBy": f"{TEMPLATE.id}: {rows[TEMPLATE.id]['reason']}"}
-    assert rows[ABSENT.id]["status"] == "applied"
-    text = (out.patched / LITERAL.file).read_text()
-    assert 'getInstance("AES/GCM/NoPadding", "Slow")' in call_line(text, LITERAL) and call_line(text, ABSENT).endswith('"Fast");')
-
-
-def test_two_members_with_overlapping_edits_reject_the_unit(tmp_path):
-    same = scope(JAVA, "byte[] literal(byte[] in)", 'Cipher.getInstance("AES/GCM/NoPadding", "Slow")')
-    twin = Scope(scope_id(APP, same.file, "other", same.line, same.call), APP, same.file, same.line, same.call, "other", same.start,
-                 same.end, same.engineType, same.algorithm, same.provider, same.resolution)
-    doc, _ = run(tmp_path, replace(same, provider("Fast")), replace(twin, provider("Faster")), scopes=[same, twin],
-                 units=[Unit(unit_id(APP, [same.id, twin.id]), (same.id, twin.id))])
-    assert {e["status"] for e in doc["edits"]} == {"rejected"}
-    assert {e["reason"] for e in doc["edits"]} == {"overlapping_edits", "unit_member_rejected"}
-
-
-def test_a_replacement_outside_every_unit_is_a_bug(tmp_path):
-    with pytest.raises(ValueError, match="in no unit"):
-        run(tmp_path, replace(LITERAL, provider("Fast")), units=[])
-
-
-def test_the_validator_wants_blocked_by_exactly_with_its_reason():
-    base = {"scope": LITERAL.id, "status": "rejected", "diff": ""}
-    assert validate_edits({"schemaVersion": 1, "app": APP, "edits": [{**base, "reason": "unit_member_rejected"}]}, APP, {LITERAL.id})
-    assert validate_edits({"schemaVersion": 1, "app": APP, "edits": [{**base, "reason": "no_change", "blockedBy": "x"}]}, APP, {LITERAL.id})
+@pytest.mark.parametrize("extra", [{"reason": "unit_member_rejected"}, {"reason": "no_change", "blockedBy": "x"}],
+                         ids=["a-member-rejection-without-its-blocker", "a-blocker-on-another-reason"])
+def test_the_validator_wants_blocked_by_exactly_with_its_reason(extra):
+    edit = {"scope": LITERAL.id, "status": "rejected", "diff": "", **extra}
+    assert validate_edits({"schemaVersion": 1, "app": APP, "edits": [edit]}, APP, {LITERAL.id})
