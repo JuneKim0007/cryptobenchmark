@@ -46,7 +46,7 @@ def test_discover_published_publishes_under_the_device_id(tmp_path, monkeypatch,
                                                       results / f"discovery/probe_{STAMP}.yaml", results / f"discovery/trial_{STAMP}.yaml")
     out = capsys.readouterr().out.splitlines()
     assert out[0] == f"config:    {tmp_path / 'global.yaml'}" and out[-1] == f"results:   {results}"
-    assert out[-3] == "effective: 0 entries, 0 skipped" and out[-2].startswith("took:      discover and configure in ")
+    assert out[-3] == "config_summary: 0 entries, 0 skipped, 0 warnings" and out[-2].startswith("took:      discover and configure in ")
     wrote = [line.removeprefix("wrote:     ") for line in out if line.startswith("wrote:")]
     assert [pathlib.Path(p).relative_to(root).parts[1:] for p in wrote] == [
         ("discovery", f"probe_{STAMP}.yaml"), ("discovery", f"trial_{STAMP}.yaml"), ("configuration", "effective.yaml")]

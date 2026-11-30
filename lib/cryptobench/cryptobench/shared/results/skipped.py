@@ -11,6 +11,14 @@ def records(document, kind=SKIPPED_DOC):
     return kind.check(document).get("skipped") or [] if document else []
 
 
+def counts(codes):
+    """`<code>: n, ...` of codes in first order; '' when there are none."""
+    tally = {}
+    for code in codes:
+        tally[code] = tally.get(code, 0) + 1
+    return ", ".join(f"{code}: {n}" for code, n in tally.items())
+
+
 def line(record):
     """One record as Kotlin's Skip prints it, without the stage: <provider> <type> <name>: [<caseId>: ]<code>[: <reason>]."""
     head = " ".join(str(record.get(key) or "*") for key in ("provider", "type", "name"))

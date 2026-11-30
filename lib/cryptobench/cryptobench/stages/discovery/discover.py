@@ -15,16 +15,21 @@ from cryptobench.stages.discovery.probe import probe
 from cryptobench.pipeline.took import elapsed
 from cryptobench.shared.log.stdout import WROTE, label, line
 from cryptobench.shared.document.document import parse_yaml
+from cryptobench.shared.errors.coded import code_in
 from cryptobench.shared.log.crypto_log import INFO_LINE, process_log
 
 
 def summary(effective):
+    """The one logger of config's warnings and skips (from report.yaml, each with its code), then config_summary."""
     view = effective_view.read(effective)
     for warning in view["warnings"]:
         process_log.coded(warning)
     for skip in view["skipped"]:
-        INFO_LINE(line(label("skipped"), skipped.line(skip)))
-    INFO_LINE(line(label("effective"), f"{effective_view.entry_count(view['document'])} entries, {len(view['skipped'])} skipped"))
+        head = " ".join(str(skip.get(key) or "*") for key in ("provider", "type", "name"))
+        process_log.coded(": ".join([skip.get("code") or "skipped", head] + [str(p) for p in (skip.get("caseId"), skip.get("reason")) if p]))
+    skips, warns = skipped.counts(s.get("code") or "skipped" for s in view["skipped"]), skipped.counts(code_in(w) or "uncoded" for w in view["warnings"])
+    process_log.coded(f"config_summary: {effective_view.entry_count(view['document'])} entries, {len(view['skipped'])} skipped"
+                      + (f" ({skips})" if skips else "") + f", {len(view['warnings'])} warnings" + (f" ({warns})" if warns else ""))
 
 
 def discover_in_place(options, configuration, device, results, shipped):

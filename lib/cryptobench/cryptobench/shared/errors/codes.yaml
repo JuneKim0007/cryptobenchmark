@@ -952,6 +952,7 @@ codes:
   check_problem: {kind: error}
   cipher_needs_a_key: {kind: error}
   config_invalid: {kind: error, class: config}
+  config_summary: {kind: outcome}
   constant_iv: {kind: outcome}
   consumption_failed: {kind: outcome}
   cpu_not_locked: {kind: outcome}
@@ -1004,7 +1005,7 @@ codes:
   energy_sources_differ: {kind: error}
   errors_suppressed: {kind: warning}
   every_case_failed: {kind: error}
-  exclude_matches_nothing: {kind: notice}
+  exclude_matches_nothing: {kind: warning}
   extension_function: {kind: outcome}
   facts_unknown: {kind: error}
   file_missing: {kind: outcome}
@@ -1199,7 +1200,7 @@ codes:
   out_of_range: {kind: error}
   output_differs: {kind: outcome}
   overlapping_edits: {kind: outcome}
-  override_matches_nothing: {kind: notice}
+  override_matches_nothing: {kind: warning}
   parameters_ignored: {kind: notice}
   parameters_not_recoverable: {kind: outcome}
   parameters_not_reported: {kind: outcome}
