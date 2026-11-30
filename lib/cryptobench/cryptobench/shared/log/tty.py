@@ -11,7 +11,7 @@ from .stdout import level_in, tty_line
 from .tiers import LAST_COPY, TIER_ATTR
 
 
-def _write(stream, text: str) -> None:
+def write_line(stream, text: str) -> None:
     stream.write(text + "\n")
     stream.flush()
 
@@ -30,7 +30,7 @@ class Tty(logging.Handler):
         setattr(record, SHOWN_ATTR, True)
         try:
             # the current stream per record, so a replaced stdout or stderr (tests, a guide calling a command) still receives it
-            _write(getattr(sys, "stderr" if record.levelno >= CRYPTO_ERROR else self.info_stream), tty_line(record.levelno, record.getMessage()))
+            write_line(getattr(sys, "stderr" if record.levelno >= CRYPTO_ERROR else self.info_stream), tty_line(record.levelno, record.getMessage()))
         except Exception:
             self.handleError(record)
 
@@ -40,7 +40,7 @@ class Tty(logging.Handler):
                 and not getattr(record, SHOWN_ATTR, False):
             setattr(record, SHOWN_ATTR, True)
             try:
-                _write(sys.stderr, tty_line(record.levelno, record.getMessage()))
+                write_line(sys.stderr, tty_line(record.levelno, record.getMessage()))
             except Exception:
                 self.handleError(record)
 
@@ -68,7 +68,7 @@ def wanted(level: int) -> bool:
 def answer(text) -> None:
     """Command output and data lines: stdout whatever the threshold; a closed stdout ends no run."""
     try:
-        _write(sys.stdout, str(text))
+        write_line(sys.stdout, str(text))
     except (OSError, ValueError):
         pass
 
@@ -76,7 +76,7 @@ def answer(text) -> None:
 def dump(text: str) -> None:
     """A --stacktrace dump: the tool's raw output or a traceback, on stderr, never stored."""
     try:
-        _write(sys.stderr, text.rstrip("\n"))
+        write_line(sys.stderr, text.rstrip("\n"))
     except (OSError, ValueError):
         pass
 
@@ -88,6 +88,6 @@ def relay(line: str) -> None:
     if level < TTY.level:
         return
     try:
-        _write(getattr(sys, "stderr" if level >= CRYPTO_ERROR else TTY.info_stream), line)
+        write_line(getattr(sys, "stderr" if level >= CRYPTO_ERROR else TTY.info_stream), line)
     except (OSError, ValueError):
         pass

@@ -1,5 +1,5 @@
 """Through shared/stop/child.py, a worker that ignores SIGTERM is SIGKILLed with its group once the stop grace has passed; the row reads stopped with
-the exit -9 as its line."""
+its kill as its line."""
 import io, sys
 
 import pytest
@@ -34,4 +34,4 @@ def test_a_worker_deaf_to_sigterm_is_killed_after_the_grace(session, tmp_path, m
     folder = tmp_path / "results/sessions/s"
     assert [line.split()[:4] for line in lines(folder / "summary.txt")[1:]] == [["56301AAAA00001", "tier1", "stopped", "subprocess_failed"]]
     log_attach.SINK.close()
-    assert logged(folder, "stopped:") == ["stopped: 56301AAAA00001 tier1: subprocess_failed: pipeline.py exited -9"]
+    assert logged(folder, "stopped:") == ["stopped: 56301AAAA00001 tier1: subprocess_failed: pipeline.py ended by SIGKILL"]

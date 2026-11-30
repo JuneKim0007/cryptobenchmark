@@ -14,6 +14,10 @@ print(f"suppress:  {os.environ.get('CRYPTOBENCH_SUPPRESS_ERRORS', '-')}", flush=
 if suite == "fails":
     print("error: device_lost: adb shell: error: closed", file=sys.stderr)
     sys.exit(1)
+if suite == "killed":
+    os.kill(os.getpid(), signal.SIGKILL)
+if suite == "hungup":
+    sys.exit(128 + signal.SIGHUP)
 if suite == "sleeps":
     def stopped(*_):
         print("error: interrupted: stopped by SIGTERM", file=sys.stderr, flush=True)

@@ -103,15 +103,21 @@ def orchestrated(session, resolved, log: Session, results, passed, command, boar
     if stop:
         finish(log, summary)
         raise stop
-    pending = [(target, suite) for group in session_targets.groups(resolved.targets) for target in group for suite in target.suites]
-    while pending:
-        target, suite = pending.pop(0)
-        row = ran(target, suite, log, results, passed, command, board)
-        summary.append(row)
-        if row.state == "stopped":
-            summary += [Row(t.name, s.stem, "not started") for t, s in pending]
-            finish(log, summary, board)
-            raise KeyboardInterrupt
+    pending, current = [(target, suite) for group in session_targets.groups(resolved.targets) for target in group for suite in target.suites], None
+    try:
+        while pending:
+            current = pending.pop(0)
+            row, interrupt = ran(*current, log, results, passed, command, board)
+            summary.append(row)
+            current = None
+            if interrupt is not None:
+                raise interrupt
+    except BaseException:
+        # the summary is written once, on every way out: the worker a session error stopped, then those never started
+        summary += [Row(current[0].name, current[1].stem, "stopped")] if current is not None else []
+        summary += [Row(t.name, s.stem, "not started") for t, s in pending]
+        finish(log, summary, board)
+        raise
     finish(log, summary, board)
     unfinished = [row for row in summary if row.state not in COMPLETE]
     if unfinished:
@@ -120,23 +126,29 @@ def orchestrated(session, resolved, log: Session, results, passed, command, boar
     return summary
 
 
-def ran(target: TargetSpec, suite: Path, log: Session, results: Path, passed, command, board) -> Row:
-    """One suite on one target; its config generated, its worker started, watched and its outcome logged."""
+def ran(target: TargetSpec, suite: Path, log: Session, results: Path, passed, command, board) -> tuple[Row, KeyboardInterrupt | None]:
+    """One suite on one target; its config generated, its worker started, watched and its outcome logged; the interrupt that stopped it, or
+    None. Any other error stops the worker too, then goes on."""
     config = suite_config.written(target.config, suite, log.config(target.name, suite.stem))
     worker = Worker(command(target, config, results, passed), target.transport, target.kind, log.target_log(target.name, suite.stem))
     log.log(f"worker_started: {' '.join(worker.command)}", target.name, suite.stem)
     worker.start()
+    interrupt = None
     try:
         while worker.poll() is None:
             board.update(target.name, f"{suite.stem}: {worker.last_line() or 'started'}")
             time.sleep(POLL_SECONDS)
-    except KeyboardInterrupt:
+    except KeyboardInterrupt as stopped:
         worker.stop(child.PIPELINE_GRACE_SECONDS, POLL_SECONDS)
+        interrupt = stopped
+    except BaseException:
+        worker.stop(child.PIPELINE_GRACE_SECONDS, POLL_SECONDS)
+        raise
     outcome = worker.outcome()
     status = outcome.state if outcome.line is None else f"{outcome.state}: {outcome.line}"
     board.update(target.name, f"{suite.stem}: {status}")
     log.log(f"worker_ended: {outcome.state}: {outcome.line or outcome.results or ''}".rstrip(": "), target.name, suite.stem)
-    return Row(target.name, suite.stem, outcome.state, outcome.code, outcome.results)
+    return Row(target.name, suite.stem, outcome.state, outcome.code, outcome.results), interrupt
 
 
 def finish(log: Session, summary: list[Row], board: StatusBoard | None = None) -> None:

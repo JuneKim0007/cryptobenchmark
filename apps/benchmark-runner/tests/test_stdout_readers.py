@@ -101,7 +101,7 @@ def test_a_run_killed_after_a_survived_energy_step_is_not_blamed_on_it(tmp_path,
     rerun = routed(tmp_path, monkeypatch)
     lines, _code = transcript(rerun, monkeypatch, run=MEASURED)
     found = outcome(tmp_path, lines[:-3], -signal.SIGKILL)
-    assert found.state == "failed" and found.line == f"subprocess_failed: pipeline.py exited {-signal.SIGKILL}"
+    assert found.state == "failed" and found.line == "subprocess_failed: pipeline.py ended by SIGKILL"
     assert "energy_failed" not in failed_line(lines[:-3], -signal.SIGKILL)
 
 

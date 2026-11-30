@@ -17,6 +17,7 @@ from cryptobench.shared.log.stdout import ERROR, RESULTS, last
 from cryptobench.shared.results.identity import error_names
 from cryptobench.shared.session.document import HOST
 from cryptobench.shared.stop import child
+from cryptobench.shared.stop.exit_line import signal_name
 
 SERIAL = "ANDROID_SERIAL"
 
@@ -102,12 +103,18 @@ class Worker:
         error = last(ERROR, lines)
         code = self.process.returncode
         state = "stopped" if self.stopped else FINISHED if code == 0 else "failed"
-        line = error if error is not None else None if code == 0 else f"subprocess_failed: pipeline.py exited {code}"
+        line = error if error is not None else None if code == 0 else f"subprocess_failed: pipeline.py {ended(code)}"
         results = last(RESULTS, lines)
         skipped = all_skipped(results) if state == FINISHED and results else None
         if skipped:
             return Outcome(ALL_SKIPPED, skipped, results)
         return Outcome(state, line if state != FINISHED else None, results)
+
+
+def ended(code: int) -> str:
+    """How a worker that printed no error line ended: by a signal (killed, or 128 + a stop signal), else its exit."""
+    signum = -code if code < 0 else code - 128 if code - 128 in child.STOP_SIGNALS else None
+    return f"ended by {signal_name(signum)}" if signum else f"exited {code}"
 
 
 def all_skipped(results: str) -> str | None:

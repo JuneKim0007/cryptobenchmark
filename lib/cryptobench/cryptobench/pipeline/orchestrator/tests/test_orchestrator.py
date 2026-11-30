@@ -32,7 +32,7 @@ def session(tmp_path, monkeypatch):
     monkeypatch.setattr(session_run.session_plan.Device, "require_adb", lambda self: None)
     monkeypatch.setattr(session_run.session_plan.paths, "user_devices", lambda: tmp_path / "devices.yaml")
     monkeypatch.delenv("ANDROID_SERIAL", raising=False)
-    for name in ("global.yaml", "tier1.yaml", "tier2.yaml", "fails.yaml", "sleeps.yaml", "skipped.yaml"):
+    for name in ("global.yaml", "tier1.yaml", "tier2.yaml", "fails.yaml", "sleeps.yaml", "skipped.yaml", "killed.yaml", "hungup.yaml"):
         (tmp_path / name).write_text("schemaVersion: 1\nselection: {testSet: x.yaml}\nrun: {seed: 1}\n")
 
     def run(text):
@@ -227,3 +227,41 @@ def test_a_worker_that_fails_before_its_results_leaves_every_level_in_its_target
     worker.start()
     worker.process.wait()
     assert worker.transcript() == ["debug: probing", "warning: plan_not_pulled: x"]
+
+
+def test_a_worker_ended_by_a_signal_the_session_did_not_send_is_failed_and_the_session_goes_on(session):
+    with pytest.raises(CommandError, match="^session_incomplete: 2 of 3 rows"):
+        session("devices: {select: listed}\ndefaults: {config: global.yaml, suites: [killed.yaml, hungup.yaml, tier1.yaml]}\ntargets: {56301AAAA00001: {}}\n")
+    assert logged(session.folder, "failed:") == ["failed: 56301AAAA00001 killed: subprocess_failed: pipeline.py ended by SIGKILL",
+                                                 "failed: 56301AAAA00001 hungup: subprocess_failed: pipeline.py ended by SIGHUP"]
+    assert lines(session.folder / "summary.txt")[-1].split()[:3] == ["56301AAAA00001", "tier1", "finished"]
+
+
+class Broken(io.StringIO):
+    """A status stream that closes after its first line, as a terminal piped into a closed reader."""
+    def write(self, text):
+        if self.getvalue():
+            raise BrokenPipeError(32, "Broken pipe")
+        return super().write(text)
+
+
+def test_a_broken_board_stops_the_running_worker_and_writes_the_summary_once(tmp_path, session, monkeypatch):
+    stops = []
+    real_stop = session_run.Worker.stop
+    monkeypatch.setattr(session_run.Worker, "stop", lambda self, *a: stops.append(self.command) or real_stop(self, *a))
+    (tmp_path / "session.yaml").write_text("schemaVersion: 1\nname: s\ndevices: {select: listed}\nhost: {benchmark: true}\n"
+                                           "defaults: {config: global.yaml, suites: [sleeps.yaml]}\ntargets: {56301AAAA00001: {}}\n")
+    attach(LOG_ROOT, ())
+    with pytest.raises(BrokenPipeError), command_run():
+        session_run.run_session(tmp_path / "session.yaml", tmp_path / "results", lambda: tmp_path / "global.yaml", [], fake, StatusBoard(Broken()))
+    log_attach.SINK.close()
+    folder = tmp_path / "results/sessions/s"
+    assert len(stops) == 1
+    assert [line.split()[:4] for line in lines(folder / "summary.txt")[1:]] == [["56301AAAA00001", "sleeps", "stopped", "-"], ["host", "sleeps", "not", "started"]]
+    assert sum(text.split("] ", 1)[-1].startswith("summary:") for text in lines(folder / "crypto.log")) == 1
+
+
+def test_a_worker_that_finishes_is_never_stopped(session, monkeypatch):
+    monkeypatch.setattr(session_run.Worker, "stop", lambda self, *a: pytest.fail("a finished worker was stopped"))
+    rows, _ = session("devices: {select: listed}\ndefaults: {config: global.yaml, suites: [tier1.yaml]}\ntargets: {56301AAAA00001: {}}\n")
+    assert [r.state for r in rows] == ["finished"]

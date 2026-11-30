@@ -6,7 +6,7 @@ import sys
 
 from cryptobench.shared.log.levels import CRYPTO_INFO
 from cryptobench.shared.log.stdout import label
-from cryptobench.shared.log.tty import TTY
+from cryptobench.shared.log.tty import TTY, write_line
 
 WIDTH = 160
 TARGET = label("target")
@@ -28,7 +28,7 @@ class StatusBoard:
         if self.live:
             self.render()
         else:
-            print(line, file=self.stream, flush=True)
+            write_line(self.stream, line)
 
     def render(self) -> None:
         up = f"\x1b[{self.drawn}F" if self.drawn else ""

@@ -75,7 +75,9 @@ Prints the device listing, one `order <n>:   <target> (<key>, adb <serial>, <for
 | suite config | the target's config with `selection.testSet` set to the suite's absolute path, written to the session folder; a composition stays a composition, its own keys kept and its `layers` made absolute |
 | a run | one suite on one target, at `<DIR>/<device_id>/<suite>/` ([results.md](results.md#device-folder)); a failed run ends only itself |
 | status | one line per target, `target:    <target>: <suite>: <worker's last line>`; redrawn in place on a terminal, else printed when it changes |
-| Ctrl-C, SIGTERM, SIGHUP | SIGTERM to the running worker's group, which writes its partial manifest; its group is killed after 120 s or a second Ctrl-C; the summary marks it `stopped` and the rest `not started`; the session then stops as on Ctrl-C |
+| Ctrl-C, SIGTERM, SIGHUP | SIGTERM to the running worker's group, which writes its partial manifest; its group is killed after 120 s or a second Ctrl-C; the summary marks it `stopped` and the rest `not started`; the session then stops with the signal it got ([log.md](log.md#stops)) |
+| a session error | an error in the session itself (a status board whose stream closed) stops the running worker the same way, writes the summary once, then the session ends with that error; a worker that finishes is never stopped |
+| a worker's own signal | a worker ended by a signal the session did not send (killed, or exit 128 + a stop signal without an `error:` line) is `failed: subprocess_failed: pipeline.py ended by <signal>`, and the next target runs |
 | end | the summary is printed and written; any row neither `finished` nor `all_skipped` is `session_incomplete: <n> of <m> rows did not finish; see <summary>`, exit 1 |
 | `<DIR>/sessions/<name>/.lock` | one session of a name at a time: `device_busy` |
 
