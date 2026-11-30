@@ -52,7 +52,7 @@ ROWS = [
         ({"artifact": "g:a\n"}, "artifact"),
         ({"create": "g.Aaa\n"}, "create"),
         ({"alias": "X\n"}, "alias")]),
-    ("create-and-names-follow-the-bundled-rule", lambda _t: catalog_problems(doc({**ROW, "create": "é.B#make", "alias": " x", "provider": "中"})), []),
+    ("create-and-names-follow-the-bundled-rule", lambda _t: catalog_problems(doc({**ROW, "create": "é.B#make", "alias": "\u2003x", "provider": "中"})), []),
     ("duplicate-artifact-is-a-problem", lambda _t: catalog_problems(doc({**ROW, "alias": "X"}, {**ROW, "alias": "X"})), ["duplicate artifact g:a"]),
     ("shared-alias-is-not", lambda _t: catalog_problems(doc({**ROW, "alias": "X"}, {**ROW, "artifact": "g:b", "alias": "X"})), []),
     ("bad-file-raises-every-problem-at-once", loaded(yaml.safe_dump(doc({**ROW, "create": "Aaa", "minSdk": -1}))), "create 'Aaa'.*minSdk -1"),

@@ -57,6 +57,11 @@ def _boolean(field, value):
 ECDSA = "Signature|SHA256withECDSA"
 SHAKE = "Signature|SHAKE128WITHRSAPSS"
 
+def refusal_id(row):
+    """A row's id: its file, then the refusal it expects in words."""
+    return f"{(row[0] or 'folder').removesuffix('.yaml')}-{re.sub(r'[^a-z0-9]+', '-', row[2].lower()).strip('-')[:60]}"
+
+
 # file, its change (a None file: the change takes the copied folder), the refusal's pattern
 REFUSED = [
 
@@ -105,7 +110,7 @@ REFUSED = [
 ]
 
 
-@pytest.mark.parametrize("file, mutate, code", [pytest.param(*row, id=f"{n}-{row[0]}") for n, row in enumerate(REFUSED)])
+@pytest.mark.parametrize("file, mutate, code", [pytest.param(*row, id=refusal_id(row)) for row in REFUSED])
 def test_refused(tmp_path, file, mutate, code):
     if file is None:
         target = _copy(tmp_path, "common.yaml", lambda d: None)
