@@ -62,6 +62,14 @@ def app_files(device, sites, facts=None, app="a"):
     write_json(paths.facts, facts or {})
 
 
+ADD_PROVIDERS = "add the providers to providers.bundled in global.yaml, or set device.bundled.fromApps"
+BC_ROW = ("bundled_missing", ["org.bouncycastle:bcprov-jdk18on:1.78"],
+          f"harness duplicate_name: the provider registers Cipher.AES and the alias RIJNDAEL for it; to be fixed in the harness; {ADD_PROVIDERS}")
+CONSCRYPT_ROW = ("host_cannot_build", [CONSCRYPT], "a host cannot build it: only a --device run builds and installs bundled providers; run "
+                 "the guide with --device")
+HOST_ROWS = {"BC": BC_ROW, "Conscrypt": CONSCRYPT_ROW}
+
+
 def test_open_leaves_an_empty_list_over_a_stale_file(tmp_path):
     stale = RunTree(tmp_path).log.primitives_missing
     stale.parent.mkdir(parents=True)
@@ -100,28 +108,36 @@ def test_every_unscreened_name_is_reported_with_the_count_and_the_first():
     assert str(e.value).startswith("primitive_not_screened: ") and "/x/y" in str(NotScreened(e.value.names, "/x/y"))
 
 
-def test_a_not_on_device_site_follows_its_setting_and_an_absent_one_only_skips(tmp_path, monkeypatch):
-    app_files(tmp_path, [site("not_on_device", provider="BC", missing="BC"), site("not_on_device", provider="BC", missing="BC")],
-              {"bundled": [{"artifact": "g:bc", "providerName": "BC", "version": "1"}]})
-    app_files(tmp_path, [site("not_on_device", algorithm="X", missing="Cipher X")], app="b")
-    [named] = site_rows(tmp_path, "a")
-    [absent] = site_rows(tmp_path, "b")
-    assert (named.reason, named.provider, named.sites, named.action, named.coordinates) == ("not_on_device", "BC", 2, SKIPPED, ("g:bc:1",))
-    assert (absent.reason, absent.provider, absent.primitive, absent.action) == ("absent_on_device", None, "Cipher X", SKIPPED)
-    policy.install(lambda code: STOP)
+NAMED_BC = [site("not_on_device", provider="BC", missing="BC"), site("not_on_device", provider="BC", missing="BC")]
+BC_FACTS = {"bundled": [{"artifact": "g:bc", "providerName": "BC", "version": "1"}]}
+ABSENT = [site("not_on_device", algorithm="X", missing="Cipher X")]
+ON_P = [site("explicit", provider="P"), site("default", algorithm="B", provider="P")]
+
+
+# id, the app's sites and facts, the policy's answer for every code, the device items' names (None: no items file) -> the app's rows
+@pytest.mark.parametrize("sites, facts, answer, items, rows", [
+    pytest.param(NAMED_BC, BC_FACTS, None, None, [("not_on_device", "Cipher AES", "BC", 2, SKIPPED, ("g:bc:1",))],
+                 id="a-not-on-device-site-skips-by-default"),
+    pytest.param(NAMED_BC, BC_FACTS, STOP, None, [("not_on_device", "Cipher AES", "BC", 2, STOPPED, ("g:bc:1",))],
+                 id="a-not-on-device-site-follows-its-setting"),
+    pytest.param(ABSENT, None, None, None, [("absent_on_device", "Cipher X", None, 1, SKIPPED, ())], id="an-absent-site-skips"),
+    pytest.param(ABSENT, None, STOP, None, [("absent_on_device", "Cipher X", None, 1, SKIPPED, ())], id="an-absent-site-only-skips"),
+    pytest.param(ON_P, None, None, ["Cipher|B|P"], [("no_device_item", "Cipher AES", "P", 1, SKIPPED, ())],
+                 id="a-site-on-a-device-provider-no-item-holds"),
+])
+def test_site_rows(tmp_path, monkeypatch, sites, facts, answer, items, rows):
+    app_files(tmp_path, sites, facts)
+    if items is not None:
+        GroupingTree(tmp_path).items.parent.mkdir(parents=True)
+        write_json(GroupingTree(tmp_path).items, {})
+        monkeypatch.setattr(missing_rows, "read_items", lambda _: [type("I", (), {"qualified": q})() for q in items])
+    if answer:
+        policy.install(lambda code: answer)
     try:
-        assert site_rows(tmp_path, "a")[0].action == STOPPED and site_rows(tmp_path, "b")[0].action == SKIPPED
+        got = site_rows(tmp_path, "a")
     finally:
         policy.reset()
-
-
-def test_a_site_on_a_device_provider_no_item_holds_is_listed(tmp_path, monkeypatch):
-    app_files(tmp_path, [site("explicit", provider="P"), site("default", algorithm="B", provider="P")])
-    GroupingTree(tmp_path).items.parent.mkdir(parents=True)
-    write_json(GroupingTree(tmp_path).items, {})
-    monkeypatch.setattr(missing_rows, "read_items", lambda _: [type("I", (), {"qualified": "Cipher|B|P"})()])
-    [lost] = site_rows(tmp_path, "a")
-    assert (lost.reason, lost.primitive, lost.provider) == ("no_device_item", "Cipher AES", "P")
+    assert [(r.reason, r.primitive, r.provider, r.sites, r.action, r.coordinates) for r in got] == rows
 
 
 def test_the_run_log_names_a_site_item_never_measured_unless_a_case_of_it_was(tmp_path):
@@ -155,40 +171,48 @@ def _found(*kinds):
     return Suggestions((MissingProvider("P", ("a",), (coordinate,), 2),), matched=(matched,) if "matched" in kinds else ())
 
 
+NEXT = {HOST_CANNOT_BUILD: CONSCRYPT_ROW[2], BUNDLED_MISSING: ADD_PROVIDERS}
+
+
 @pytest.mark.parametrize("policy_, on_device, configured, kinds, reason", [
     (BundledPolicy(APPLY), False, frozenset(), ("matched",), HOST_CANNOT_BUILD),
     (BundledPolicy(), False, frozenset({"g:p"}), (), HOST_CANNOT_BUILD),
     (BundledPolicy("suggest"), False, frozenset(), ("matched",), BUNDLED_MISSING),
-    (BundledPolicy(APPLY), True, frozenset(), (), BUNDLED_MISSING)])
+    (BundledPolicy(APPLY), True, frozenset(), (), BUNDLED_MISSING)],
+    ids=["host-apply-matched", "host-configured", "host-suggest", "device-apply"])
 def test_a_provider_row_says_when_the_host_cannot_build_it(policy_, on_device, configured, kinds, reason):
     [r] = bundled_rows(_found(*kinds), policy_, on_device, configured)
-    assert (r.reason, r.provider, r.primitive, r.sites, r.coordinates) == (reason, "P", None, 2, ("g:p:1",))
-    assert ("--device" in r.next) == (reason == HOST_CANNOT_BUILD)
+    assert (r.reason, r.provider, r.primitive, r.sites, r.coordinates, r.next) == (reason, "P", None, 2, ("g:p:1",), NEXT[reason])
 
 
 def _pointers(flow_):
     return [e for e in read_events(RunTree(flow_.device).log.events) if e.data.get("pointer")]
 
 
-def test_host_apply_says_nothing_is_applied_and_lists_the_row(scoped, capsys):
-    scoped.bundled = {"fromApps": "apply"}
-    root = target(scoped, "tls", SHA, ships=CONSCRYPT)
-    flow_targets(scoped, root)
-    assert not (RunTree(scoped.device).bundled_config).exists()
-    rows = {r["provider"]: r for r in listed(scoped.device)["missing"] if r["primitive"] is None}
-    assert rows["Conscrypt"]["reason"] == HOST_CANNOT_BUILD and rows["Conscrypt"]["coordinates"] == [CONSCRYPT]
-    assert rows["BC"]["reason"] == BUNDLED_MISSING and "duplicate_name" in rows["BC"]["next"]
+def apply_from_apps(flow):
+    flow.bundled = {"fromApps": "apply"}
+
+
+def configured_conscrypt(flow):
+    flow.global_yaml.write_text(flow.global_yaml.read_text().replace("bundled: []", f"bundled: [{{artifact: '{CONSCRYPT}', create: a.X}}]"))
+
+
+
+
+def provider_rows(device):
+    return {r["provider"]: (r["reason"], r["coordinates"], r["next"]) for r in listed(device)["missing"] if r["primitive"] is None}
+
+
+# id, the host's bundled setting -> the bundled config written, the provider rows (reason, coordinates, next), the pipeline runs
+@pytest.mark.parametrize("setup, outcome", [
     # one probe, one benchmark: the rerun only a device's probe can answer is gone
-    assert scoped.device_runs() == 2
-
-
-def test_host_with_a_configured_provider_does_not_probe_again(scoped):
-    scoped.global_yaml.write_text(scoped.global_yaml.read_text().replace("bundled: []", f"bundled: [{{artifact: '{CONSCRYPT}', create: a.X}}]"))
-    root = target(scoped, "tls", SHA, ships=CONSCRYPT)
-    flow_targets(scoped, root)
-    assert scoped.device_runs() == 2
-    rows = {r["provider"]: r for r in listed(scoped.device)["missing"] if r["primitive"] is None}
-    assert rows["Conscrypt"]["reason"] == HOST_CANNOT_BUILD
+    pytest.param(apply_from_apps, (False, HOST_ROWS, 2), id="host-apply-applies-nothing-and-lists-the-row"),
+    pytest.param(configured_conscrypt, (False, HOST_ROWS, 2), id="host-with-a-configured-provider-does-not-probe-again"),
+])
+def test_host_bundled(scoped, setup, outcome):
+    setup(scoped)
+    flow_targets(scoped, target(scoped, "tls", SHA, ships=CONSCRYPT))
+    assert (RunTree(scoped.device).bundled_config.exists(), provider_rows(scoped.device), scoped.device_runs()) == outcome
 
 
 def _guide_out(flow_, capsys, root):
