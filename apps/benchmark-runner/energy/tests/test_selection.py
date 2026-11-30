@@ -43,19 +43,21 @@ def test_the_rails_line_names_a_rail_without_a_subsystem():
     assert preflight.subsystems_text(rails) == "summed subsystems None vs excluded none"
 
 
-def test_a_rail_without_a_subsystem_or_of_an_unknown_one_is_summed():
-    rails = selection.split({("power.a", "A", None): SAMPLES, ("power.b", "B", "Somewhere"): SAMPLES,
-                             ("power.v", "V", "Battery"): SAMPLES}, frozenset({"Battery"}))
-    assert rails == Rails({"A": SAMPLES, "B": SAMPLES}, {"V": SAMPLES}, {"A": None, "B": "Somewhere", "V": "Battery"})
+UNIDENTIFIED = (selection.Unidentified, "rail_unidentified: power")
 
 
-@pytest.mark.parametrize("tracks", [
-    {("power.a", None, None): SAMPLES},
-    {("power.a", "A", "CPU"): SAMPLES, ("power.rails.a", "A", "CPU"): SAMPLES},
-])
-def test_a_rail_without_a_raw_name_or_with_a_repeated_one_is_refused(tracks):
-    with pytest.raises(selection.Unidentified, match="rail_unidentified: power"):
-        selection.split(tracks, frozenset())
+@pytest.mark.parametrize("tracks, excluded, rails", [
+    ({("power.a", "A", None): SAMPLES, ("power.b", "B", "Somewhere"): SAMPLES, ("power.v", "V", "Battery"): SAMPLES}, frozenset({"Battery"}),
+     Rails({"A": SAMPLES, "B": SAMPLES}, {"V": SAMPLES}, {"A": None, "B": "Somewhere", "V": "Battery"})),
+    ({("power.a", None, None): SAMPLES}, frozenset(), UNIDENTIFIED),
+    ({("power.a", "A", "CPU"): SAMPLES, ("power.rails.a", "A", "CPU"): SAMPLES}, frozenset(), UNIDENTIFIED),
+], ids=["no-or-an-unknown-subsystem-is-summed", "no-raw-name-refused", "a-repeated-raw-name-refused"])
+def test_split(tracks, excluded, rails):
+    if rails is UNIDENTIFIED:
+        with pytest.raises(rails[0], match=rails[1]):
+            selection.split(tracks, excluded)
+        return
+    assert selection.split(tracks, excluded) == rails
 
 
 def test_every_rail_excluded_reads_as_no_rails():
@@ -73,14 +75,16 @@ def test_a_window_records_its_excluded_rails_beside_the_sum():
     assert result["excludedShare"] == pytest.approx(0.01)
 
 
-@pytest.mark.parametrize("text", [None, "subsystems: Battery\n", "[a, b]\n", "subsystems: [1]\n"])
-def test_a_missing_or_malformed_catalog_stops_with_its_code(tmp_path, text):
+@pytest.mark.parametrize("text, excluded", [
+    ("bundled", frozenset({"Battery"})), (None, "rails_catalog: "), ("subsystems: Battery\n", "rails_catalog: "), ("[a, b]\n", "rails_catalog: "),
+    ("subsystems: [1]\n", "rails_catalog: "),
+], ids=["the-bundled-catalog-sets-apart-the-battery", "missing", "not-a-list", "not-a-mapping", "not-names"])
+def test_the_catalog(tmp_path, text, excluded):
+    if text == "bundled":
+        assert selection.excluded_subsystems() == excluded
+        return
     path = tmp_path / "excluded.yaml"
     if text is not None:
         path.write_text(text)
-    with pytest.raises(SystemExit, match="rails_catalog: "):
+    with pytest.raises(SystemExit, match=excluded):
         selection.excluded_subsystems.__wrapped__(path)
-
-
-def test_the_catalog_sets_apart_the_battery_subsystem():
-    assert selection.excluded_subsystems() == frozenset({"Battery"})
