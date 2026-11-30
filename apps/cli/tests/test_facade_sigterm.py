@@ -2,6 +2,8 @@
 facade stops the child's group, then the facade ends as on Ctrl-C."""
 import os, pathlib, signal, subprocess, sys, textwrap, time
 
+import pytest
+
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 FACADE = textwrap.dedent("""
     import pathlib, sys, types
@@ -25,6 +27,7 @@ def alive(pid):
         return False
 
 
+@pytest.mark.process
 def test_a_sigterm_to_the_facade_stops_its_guide_child(tmp_path):
     guide = tmp_path / "guide"
     guide.write_text(GUIDE)

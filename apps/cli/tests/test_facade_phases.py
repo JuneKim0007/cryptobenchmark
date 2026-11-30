@@ -4,6 +4,7 @@ import os
 import pathlib
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -22,7 +23,6 @@ DEVICE = "fake-api36-00000000"
 
 
 @pytest.fixture
-
 def index(tmp_path):
     (tmp_path / "set.yaml").write_text("schemaVersion: 1\n")
     (tmp_path / "global.yaml").write_text("schemaVersion: 1\nselection: {testSet: set.yaml}\nproviders: {bundled: []}\n")
@@ -36,6 +36,83 @@ def runs(index):
     return log.read_text().splitlines() if log.is_file() else []
 
 
+def verdicts(found):
+    """The facade's phase verdicts, without its phase_started and took: lines."""
+    return [line for line in found if ": phase_started: " not in line and not line.startswith("took:")]
+
+
+def lookups_point_nowhere(patch, tmp_path):
+    patch.setenv("CRYPTOBENCH_CONFIG", "/no/such/global.yaml")
+    patch.setenv("PERFREPAIR_CONFIG", "/no/such/perfrepair.yaml")
+    decoy = tmp_path / "home/.config/cryptobench/global.yaml"
+    decoy.parent.mkdir(parents=True)
+    decoy.write_text("schemaVersion: 1\nselection: {testSet: nope.yaml}\n")
+    patch.setenv("HOME", str(decoy.parents[2]))
+
+
+def phases_run(index, settings):
+    with log_records("lines") as found:
+        code = phases.run_phases(index, settings, root=FAKE_ROOT)
+    return SimpleNamespace(code=code, lines=list(found), verdicts=verdicts(found), stdout="")
+
+
+def crypto_child(index, _settings):
+    """The first phase alone, as the facade starts it: the guide child on the crypto flags."""
+    outcome, settings = index.results.parent / "o.json", index.results.parent / "t.json"
+    settings.write_text("{}")
+    flags = [*phases.common_flags(index, settings, outcome), *phases.crypto_flags(index)]
+    done = subprocess.run([sys.executable, "-m", "perfrepair", "guide", *flags], env=phases.child_env(index, FAKE_ROOT), check=False,
+                          capture_output=True, text=True)
+    return SimpleNamespace(code=done.returncode, stderr=done.stderr, stdout=done.stdout, outcome=json.loads(outcome.read_text()))
+
+
+def both_phases(index, out):
+    device = index.results / DEVICE
+    # every pipeline call names crypto.config or a file the guide derived from it inside the device folder
+    configs = [pathlib.Path(line.split()[1]) for line in runs(index)]
+    record = json.loads((device / "runs/run_one.json").read_text())
+    return (out.code, out.verdicts[:2], configs[0] == index.crypto_config, all(c.is_relative_to(device) for c in configs[1:]),
+            [line.split(": ")[0] for line in out.lines if ": phase_started: guide " in line],
+            # a probe, then the benchmark: the guided phase adds no line
+            len(runs(index)), sum("--bench" in line for line in runs(index)), record["settings"], record["id"], (device / "grouping/groups.json").is_file())
+
+
+def crypto_failed(index, out):
+    first = out.verdicts[0]
+    return (out.code, first.startswith("facade crypto: crypto_failed: ") and "exit=1" in first, out.verdicts[1:])
+
+
+def crypto_alone(index, out):
+    device = index.results / DEVICE
+    return (out.code, out.outcome, (device / "rows.json").is_file(), (device / "grouping/items.json").is_file(),
+            (device / "grouping/groups.json").exists(), sum("--bench" in line for line in runs(index)),
+            "guide grouping" in out.stdout, "guide targets" in out.stdout)
+
+
+ROUTES = {"phases": phases_run, "crypto-child": crypto_child}
+
+# id, route, settings, the fake pipeline's knobs, lookups pointing nowhere, the read of (index, outcome), its value (a callable of index)
+FLOWS = [
+    ("both-phases-run-the-benchmark-once-the-second-on-the-first-s-folder", "phases", {"tree": [{"key": "settings"}]}, {}, True, both_phases,
+     lambda index: (1, [f"facade crypto: crypto_ok: device {index.results / DEVICE}, run one", "facade guided: guided_stopped: no_replacement exit=1"],
+                    True, True, ["facade crypto", "facade guided"], 2, 1, {"tree": [{"key": "settings"}]}, "one", True)),
+    ("a-first-phase-failure-stops-the-second", "phases", {}, {"interrupt": True}, False, crypto_failed,
+     lambda _index: (1, True, ["facade guided: guided_not_run: the crypto phase failed"])),
+    ("the-first-phase-alone-calls-no-model-and-measures-once", "crypto-child", {}, {}, False, crypto_alone,
+     lambda index: (0, {"device": str(index.results / DEVICE), "run": "one", "exit": 0, "code": None}, True, True, False, 1, False, False)),
+]
+
+
+@pytest.mark.process
+@pytest.mark.parametrize("route, settings, knobs, nowhere, read, value", [pytest.param(*row[1:], id=row[0]) for row in FLOWS])
+def test_facade_flow(index, monkeypatch, fake_pipeline, tmp_path, route, settings, knobs, nowhere, read, value):
+    fake_pipeline(**knobs)
+    if nowhere:
+        lookups_point_nowhere(monkeypatch, tmp_path)
+    out = ROUTES[route](index, settings)
+    assert read(index, out) == value(index), getattr(out, "stderr", "")
+
+
 def test_the_child_cannot_be_decided_by_a_lookup(index, monkeypatch):
     monkeypatch.setenv("CRYPTOBENCH_CONFIG", "/no/such/global.yaml")
     monkeypatch.setenv("PERFREPAIR_CONFIG", "/no/such/perfrepair.yaml")
@@ -46,53 +123,7 @@ def test_the_child_cannot_be_decided_by_a_lookup(index, monkeypatch):
     assert flags[:4] == ["--perfrepair-config", str(index.llm_config), "--config", str(index.crypto_config)]
 
 
-def test_both_phases_run_the_benchmark_once_and_the_second_on_the_first_ones_folder(index, monkeypatch, tmp_path):
-    monkeypatch.setenv("CRYPTOBENCH_CONFIG", "/no/such/global.yaml")
-    monkeypatch.setenv("PERFREPAIR_CONFIG", "/no/such/perfrepair.yaml")
-    decoy = tmp_path / "home/.config/cryptobench/global.yaml"
-    decoy.parent.mkdir(parents=True)
-    decoy.write_text("schemaVersion: 1\nselection: {testSet: nope.yaml}\n")
-    monkeypatch.setenv("HOME", str(decoy.parents[2]))
-    with log_records("lines") as found:
-        code = phases.run_phases(index, {"tree": [{"key": "settings"}]}, root=FAKE_ROOT)
-    device = index.results / DEVICE
-    # every pipeline call names crypto.config or a file the guide derived from it inside the device folder
-    configs = [pathlib.Path(line.split()[1]) for line in runs(index)]
-    assert configs[0] == index.crypto_config and all(c.is_relative_to(device) for c in configs[1:])
-    assert verdicts(found)[0] == f"facade crypto: crypto_ok: device {device}, run one"
-    assert [line.split(": ")[0] for line in found if ": phase_started: guide " in line] == ["facade crypto", "facade guided"]
-    assert verdicts(found)[1].startswith("facade guided: guided_")
-    assert code == (0 if verdicts(found)[1] == "facade guided: guided_ok" else 1)
-    # a probe, then the benchmark: the guided phase adds no line
-    assert len(runs(index)) == 2 and sum("--bench" in line for line in runs(index)) == 1
-    record = json.loads((device / "runs/run_one.json").read_text())
-    assert record["settings"] == {"tree": [{"key": "settings"}]} and record["id"] == "one"
-    assert (device / "grouping/groups.json").is_file() and verdicts(found)[1] == "facade guided: guided_stopped: no_replacement exit=1"
-
-
-def test_the_first_phase_alone_calls_no_model_and_measures_once(index):
-    outcome = index.results.parent / "o.json"
-    settings = index.results.parent / "t.json"
-    settings.write_text("{}")
-    flags = [*phases.common_flags(index, settings, outcome), *phases.crypto_flags(index)]
-    done = subprocess.run([sys.executable, "-m", "perfrepair", "guide", *flags], env=phases.child_env(index, FAKE_ROOT), check=False,
-                          capture_output=True, text=True)
-    assert done.returncode == 0, done.stderr
-    device = index.results / DEVICE
-    assert json.loads(outcome.read_text()) == {"device": str(device), "run": "one", "exit": 0, "code": None}
-    assert (device / "rows.json").is_file() and (device / "grouping/items.json").is_file()
-    assert not (device / "grouping/groups.json").exists() and sum("--bench" in line for line in runs(index)) == 1
-    assert "guide grouping" not in done.stdout and "guide targets" not in done.stdout
-
-
-def test_a_first_phase_failure_stops_the_second(index, monkeypatch):
-    monkeypatch.setenv("FAKE_INTERRUPT", "1")
-    with log_records("lines") as found:
-        code = phases.run_phases(index, {}, root=FAKE_ROOT)
-    assert code == 1 and verdicts(found)[0].startswith("facade crypto: crypto_failed: ") and "exit=1" in verdicts(found)[0]
-    assert verdicts(found)[1:] == ["facade guided: guided_not_run: the crypto phase failed"]
-
-
+@pytest.mark.process
 @pytest.mark.parametrize("hidden, module", [("sys.modules['yaml'] = None; importlib.util.find_spec = lambda name: None", "yaml"),
                                             ("sys.modules['cryptobench'] = None", "cryptobench")])
 def test_the_facade_reports_a_missing_dependency_friendly(hidden, module):
@@ -101,8 +132,3 @@ def test_the_facade_reports_a_missing_dependency_friendly(hidden, module):
     done = subprocess.run([sys.executable, "-c", probe, str(ROOT / "apps/cli/facade.py"), "--settings", "x"], capture_output=True, text=True,
                           env={"PYTHONPATH": path}, check=False)
     assert done.returncode == 1 and done.stderr.strip() == f"error: missing_dependency: {module}; pip install -r requirements.txt"
-
-
-def verdicts(found):
-    """The facade's phase verdicts, without its phase_started and took: lines."""
-    return [line for line in found if ": phase_started: " not in line and not line.startswith("took:")]
