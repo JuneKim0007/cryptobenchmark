@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 
 from perfrepair.catalog.screening import SCREENING
 from perfrepair.guide.settings_tree import llm_tree, packaged_catalogs
+from cryptobench.shared.settings.authored import layer_files
 from cryptobench.shared.settings.config_check import ConfigCheckError, parse_all
 
 from cryptobench.shared import paths
@@ -51,8 +52,8 @@ def _crypto(index, root, checked):
         return
     for node, one in zip(present, parsed):
         # sources ends with the file itself; a composition lists its layers before it
-        checked.nodes += [Node(f"layers[{at}]", paths.beside(node.path, layer["path"]), "config", CRYPTO, node)
-                          for at, layer in enumerate(one["sources"][:-1])]
+        checked.nodes += [Node(f"layers[{at}]", file, "config", CRYPTO, node)
+                          for at, file in enumerate(layer_files(node.path, [layer["path"] for layer in one["sources"][:-1]]))]
         checked.nodes.append(Node("selection.testSet", pathlib.Path(one["testSet"]).resolve(), "config", CRYPTO, node))
 
 

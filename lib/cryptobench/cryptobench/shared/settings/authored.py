@@ -15,6 +15,11 @@ PASSES, PASS_ORDER = "passes", "passOrder"
 DEVICE_STATE = "deviceState"
 
 
+def layer_files(composition: Path | str, names) -> list[Path]:
+    """Each layer path a composition lists, or CheckConfigKt's sources name, as the file Kotlin's Beside.authored reads."""
+    return [paths.beside(composition, name) for name in names]
+
+
 @dataclass(frozen=True)
 class Authored:
     """Fields are properties, so a caller meets only the refusals of what it reads. document: the resolved settings; own: the file's keys as
@@ -23,6 +28,11 @@ class Authored:
     document: dict
     own: dict | None = None
     layers: tuple = ()
+
+    @property
+    def layer_files(self) -> list[Path]:
+        """Each source as a file, its own file last; a file without layers is its only source."""
+        return layer_files(self.path, [layer["path"] for layer in self.layers]) if self.layers else [self.path]
 
     @property
     def bundled(self) -> list[dict]:

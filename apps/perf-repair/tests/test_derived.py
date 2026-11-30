@@ -67,12 +67,43 @@ def test_a_composition_base_records_its_layers_absolute(tmp_path, monkeypatch):
                                      {"path": str(base), "sha256": "b" * 64}]
 
 
-def test_an_effective_without_layers_is_refused(tmp_path):
+def _hand_edited(tmp_path, base):
+    copy = _copy(tmp_path, base, {"testSet": "a.yaml"})
+    effective = _effective(tmp_path, copy)
+    copy.write_text(copy.read_text() + "analysis: {}\n")
+    return copy, effective, f"delta_unconfigured: .*layer {copy} changed since the run"
+
+
+def _gone(tmp_path, base):
+    layer = tmp_path / "layer.yaml"
+    layer.write_text(BASE)
+    effective = _effective(tmp_path, layer)
+    layer.unlink()
+    return layer, effective, f"delta_unconfigured: .*layer {layer} is gone since the run"
+
+
+def _no_layers(tmp_path, base):
+    (tmp_path / "effective.yaml").write_text("generatedFrom: {global: global.yaml}\n")
+    return base, tmp_path / "effective.yaml", "delta_unconfigured: .*records no generatedFrom.layers"
+
+
+def _other_record(tmp_path, base):
+    copy = _copy(tmp_path, base, {"testSet": "a.yaml"})
+    record = derived.record_of(copy)
+    record.write_text(record.read_text().replace("schemaVersion: 1", "schemaVersion: 2"))
+    return copy, _effective(tmp_path, copy), "unsupported_schema_version: used-global.sources.yaml: 2, this build reads 1"
+
+
+@pytest.mark.parametrize("made", [
+    _hand_edited, _gone, _no_layers,
+    lambda _tmp_path, base: (base, None, "delta_unconfigured: .*the stored run's manifest names no effective.yaml"), _other_record,
+], ids=["copy-edited-by-hand-is-checked-by-its-bytes", "layer-gone", "effective-without-layers", "no-effective", "record-of-another-version"])
+def test_a_delta_refuses(tmp_path, made):
     base = tmp_path / "global.yaml"
     base.write_text(BASE)
-    (tmp_path / "effective.yaml").write_text("generatedFrom: {global: global.yaml}\n")
-    with pytest.raises(InputError, match="records no generatedFrom.layers"):
-        derived.unchanged(base, tmp_path / "effective.yaml")
+    stored, effective, why = made(tmp_path, base)
+    with pytest.raises(InputError, match=f"^{why}"):
+        derived.unchanged(stored, effective)
 
 
 def test_a_removed_copy_takes_its_record(tmp_path):
