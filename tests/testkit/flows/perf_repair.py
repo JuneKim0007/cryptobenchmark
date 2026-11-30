@@ -235,10 +235,9 @@ CALLS = {SHA: 'java.security.MessageDigest.getInstance("SHA-256")', HMAC: 'javax
 INTERCHANGE, LOAD = signature.interchange, group_catalog_file.load
 
 
-def real_catalog(monkeypatch):
-    """Undo asked_by_model for a flow of what the catalog groups across providers."""
-    monkeypatch.setattr(signature, "interchange", INTERCHANGE)
-    monkeypatch.setattr(group_catalog_file, "load", LOAD)
+def real_catalog(_flow=None):
+    """A flow step that undoes asked_by_model: plain assignment, since that fixture's monkeypatch restores these same originals."""
+    signature.interchange, group_catalog_file.load = INTERCHANGE, LOAD
     group_catalog_file.group_catalog.cache_clear()
 
 

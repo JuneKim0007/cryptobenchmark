@@ -1,6 +1,7 @@
 """Flows across runs on the fake pipeline and the dry-run gateway: what reruns, how many device runs and model calls."""
 import json
 import shutil
+from collections import Counter
 
 import pytest
 import yaml
@@ -12,10 +13,10 @@ from perfrepair import run_dir as rd
 from perfrepair.ai.runtime.engine.outbox import active_fingerprint
 from perfrepair.app.facts.path_id import path_id
 from perfrepair.guide.command import main as guide
-from testkit.flows.perf_repair import CONSCRYPT, GCM_FAST, HMAC, SHA, Keep, flow_targets, real_catalog, target
+from testkit.capture import log_records
+from testkit.flows.perf_repair import CONSCRYPT, GCM_FAST, GCM_SLOW, HMAC, SHA, Keep, flow_targets, real_catalog, target
 
 OLD_ITEMS = 4
-GCM_SLOW = "Cipher|AES/GCM/NoPadding|Slow"
 TLS = "MessageDigest|SHA-256|BundledConscrypt"
 pytestmark = pytest.mark.usefixtures("asked_by_model")
 
@@ -43,7 +44,8 @@ def delete(*names):
 def stale(flow):
     doc = read_json(flow.paths.groups)
     return ("Aaa" in str(doc["items"]), [g["id"] for g in doc["groups"] if not g["members"]],
-            sorted(m for g in doc["groups"] for m in g["members"]) == sorted(int(n) for n in doc["items"]) and "one group each",
+            sorted(m for m, n in Counter(m for g in doc["groups"] for m in g["members"]).items() if n != 1)
+            + sorted({int(n) for n in doc["items"]} - {m for g in doc["groups"] for m in g["members"]}),
             "Aaa" in flow.paths.knowledge.read_text())
 
 
@@ -54,22 +56,22 @@ UNFILTERED = [
     ("a-provider-added-asks-only-its-new-items-and-rebuilds-the-groups",
      [run, Keep("groups", group_by_name), Keep("outbox", lambda f: active_fingerprint(f.paths.root)), Keep("ids", ids_of),
       lambda f: f.add_provider(), run],
-     lambda f, k: (f.device_runs(), active_fingerprint(f.paths.root) == k["outbox"] and "kept", f.calls(), f.ended("grouping"),
-                   {q: g for q, g in group_by_name(f).items() if q in k["groups"]} == k["groups"] and "kept",
+     lambda f, k: (f.device_runs(), active_fingerprint(f.paths.root), f.calls(), f.ended("grouping"),
+                   {q: g for q, g in group_by_name(f).items() if q in k["groups"]},
                    sorted(q for q, g in group_by_name(f).items() if q.endswith("|Aaa") and g),
                    # the new provider sorts first, so old ids moved
-                   sum(k["ids"][q] != n for q, n in ids_of(f).items() if q in k["ids"]) > 0 and "moved", f.problems()),
+                   sum(k["ids"][q] != n for q, n in ids_of(f).items() if q in k["ids"]), f.problems()),
      # AES/GCM and SHA-256 of the new provider; its MD5 is screened out and grouped by code
-     (2, "kept", OLD_ITEMS + 2, ("ran", {"items": OLD_ITEMS + 2, "asked": 2}), "kept",
-      ["Cipher|AES/GCM/NoPadding|Aaa", "MessageDigest|MD5|Aaa", "MessageDigest|SHA-256|Aaa"], "moved", {})),
+     lambda k: (2, k["outbox"], OLD_ITEMS + 2, ("ran", {"items": OLD_ITEMS + 2, "asked": 2}), k["groups"],
+                ["Cipher|AES/GCM/NoPadding|Aaa", "MessageDigest|MD5|Aaa", "MessageDigest|SHA-256|Aaa"], OLD_ITEMS, {})),
     ("a-provider-removed-leaves-no-stale-entry-and-asks-nothing",
      [lambda f: f.add_provider(), run, Keep("calls", lambda f: f.calls()), lambda f: f.remove_provider(), run],
      lambda f, k: (f.calls() - k["calls"], f.device_runs(), f.ended("grouping")[1]["asked"], stale(f), f.problems()),
-     (0, 2, 0, (False, [], "one group each", False), {})),
+     (0, 2, 0, (False, [], [], False), {})),
     ("a-provider-added-back-asks-nothing",
      [lambda f: f.add_provider(), run, Keep("calls", lambda f: f.calls()), Keep("groups", group_by_name), lambda f: f.remove_provider(), run,
       lambda f: f.add_provider(), run],
-     lambda f, k: (f.calls() - k["calls"], group_by_name(f) == k["groups"] and "same groups"), (0, "same groups")),
+     lambda f, k: (f.calls() - k["calls"], group_by_name(f)), lambda k: (0, k["groups"])),
     ("knowledge-deleted-runs-anyway", [run, delete("outbox"), run],
      lambda f, k: (f.ended("grouping"), f.calls()), (("ran", {"items": OLD_ITEMS, "asked": OLD_ITEMS}), 2 * OLD_ITEMS)),
     ("derived-files-deleted-are-rebuilt-with-no-call", [run, delete("knowledge", "groups"), run],
@@ -93,7 +95,8 @@ def walk(flow, steps):
 
 @pytest.mark.parametrize("steps, read, value", [pytest.param(*row[1:], id=row[0]) for row in UNFILTERED])
 def test_flow(flow, steps, read, value):
-    assert read(flow, walk(flow, steps)) == value
+    kept = walk(flow, steps)
+    assert read(flow, kept) == (value(kept) if callable(value) else value)
 
 
 def excluded(flow):
@@ -130,10 +133,10 @@ FILTERED = [
      (2, 2, "reused", ("refused", 1), ("ran", {"items": 2, "asked": 1, "notUsed": 2}), {})),
     ("a-target-removed-keeps-its-groups-and-rows-and-asks-nothing",
      [targets("sha", "hmac"), Keep("sha", lambda f: group_by_name(f)[SHA]), targets("hmac")],
-     lambda f, k: (f.calls(), f.device_runs(), f.ended("benchmark")[0], used(f), group_by_name(f)[SHA] == k["sha"] and "kept",
-                   SHA in {f"{r['type']}|{r['algorithm']}|{r['provider']}" for r in read_json(RunTree(f.device).rows)["rows"]} and "kept",
+     lambda f, k: (f.calls(), f.device_runs(), f.ended("benchmark")[0], used(f), group_by_name(f)[SHA],
+                   sorted({f"{r['type']}|{r['algorithm']}|{r['provider']}" for r in read_json(RunTree(f.device).rows)["rows"]}),
                    sorted(benchmarked(f)["items"]), f.problems()),
-     (2, 2, "reused", {HMAC: "site"}, "kept", "kept", sorted([SHA, HMAC]), {})),
+     lambda k: (2, 2, "reused", {HMAC: "site"}, k["sha"], sorted([GCM_FAST, GCM_SLOW, SHA]), sorted([SHA, HMAC]), {})),
     ("off-asks-and-measures-every-item", [targets("sha"), lambda f: setattr(f, "filter", False), targets("sha")],
      lambda f, k: (f.calls(), f.device_runs(), excluded(f), RunTree(f.device).used.exists(), "notUsed" in read_json(f.paths.groups),
                    benchmarked(f), f.problems()),
@@ -143,7 +146,8 @@ FILTERED = [
 
 @pytest.mark.parametrize("steps, read, value", [pytest.param(*row[1:], id=row[0]) for row in FILTERED])
 def test_filtered(scoped, steps, read, value):
-    assert read(scoped, walk(scoped, steps)) == value
+    kept = walk(scoped, steps)
+    assert read(scoped, kept) == (value(kept) if callable(value) else value)
 
 
 def suggestions(flow):
@@ -166,7 +170,7 @@ def bundled(**settings):
 def matched(flow):
     doc = suggestions(flow)
     return ([(s["provider"], s["entry"], s.get("applied")) for s in doc["matched"]], [(s["provider"], s["artifact"], s["version"]) for s in doc["blocked"]],
-            [s["reason"].split(":")[0] for s in doc["blocked"]][:1])
+            [s["reason"] for s in doc["blocked"]])
 
 
 ROW = {"artifact": CONSCRYPT, "create": "org.conscrypt.Conscrypt#newProvider", "alias": "BundledConscrypt"}
@@ -177,8 +181,17 @@ def sha_group(flow):
     names = {k: v["qualified"] for k, v in groups["items"].items()}
     members = [{names[str(m)] for m in g["members"]} for g in groups["groups"]]
     sha = next(m for m in members if TLS in m)
-    return (sorted({q.rsplit("|", 1)[1] for q in sha} - {"BundledConscrypt"}) != [] and "with the platform", used(flow)[TLS],
+    return (sorted({q.rsplit("|", 1)[1] for q in sha} - {"BundledConscrypt"}), used(flow)[TLS],
             sorted({"MessageDigest|MD5|BundledConscrypt", "Cipher|AES/GCM/NoPadding|BundledConscrypt"} - set(excluded(flow))), TLS in excluded(flow))
+
+
+def ignored(step):
+    """step run, read as the device.bundled settings its invalid_ignored lines name."""
+    def run(flow):
+        with log_records("lines") as lines:
+            step(flow)
+        return {m.split(" ")[1] for m in lines if m.startswith("invalid_ignored: device.bundled.")}
+    return run
 
 
 # id, the steps, the read of (flow, kept), its value
@@ -188,12 +201,13 @@ BUNDLED = [
     ("warn-logs-and-the-run-goes-on", [targets("sha")],
      lambda f, k: (f.found("bundled_missing"), f.device_runs(), RunTree(f.device).bundled_suggestions.exists(), f.problems()),
      ([("bundled", "warn", ["BC"])], 2, False, {})),
-    *((f"a-bad-value-{value}-warns-and-takes-the-default", [bundled(fromApps=value), targets("sha")],
-       lambda f, k: (f.found("bundled_missing"), f.device_runs(), RunTree(f.device).bundled_suggestions.exists()), ([("bundled", "warn", ["BC"])], 2, False))
+    *((f"a-bad-value-{value}-warns-and-takes-the-default", [bundled(fromApps=value), Keep("ignored", ignored(targets("sha")))],
+       lambda f, k: (k["ignored"], f.found("bundled_missing"), f.device_runs(), RunTree(f.device).bundled_suggestions.exists()),
+       ({"device.bundled.fromApps"}, [("bundled", "warn", ["BC"])], 2, False))
       for value in ("always", 1)),
     ("suggest-writes-the-matched-the-blocked-and-applies-nothing", [bundled(fromApps="suggest"), tls()],
      lambda f, k: (matched(f), applied(f), f.problems()),
-     (([("Conscrypt", ROW, False)], [("BC", "org.bouncycastle:bcprov-jdk18on", "1.78")], ["harness duplicate_name"]), [], {})),
+     (([("Conscrypt", ROW, False)], [("BC", "org.bouncycastle:bcprov-jdk18on", "1.78")], ["harness duplicate_name: the provider registers Cipher.AES and the alias RIJNDAEL for it; to be fixed in the harness"]), [], {})),
     ("apply-builds-the-matched-row-in-and-a-second-run-reuses-it",
      [bundled(fromApps="apply"), tls(True), Keep("first", lambda f: (applied(f), f.found("bundled_missing"), f.device_runs(),
                                                                      suggestions(f)["counts"]["applied"], f.problems())), tls(True)],
@@ -206,13 +220,13 @@ BUNDLED = [
      lambda f, k: (f.device_runs(), applied(f), f.ended("benchmark")[0], rd.load_device_record(f.device)[0].bundled, RunTree(f.device).bundled_config.exists()),
      (5, [], "ran", {}, False)),
     ("apply-measures-only-the-algorithms-the-sites-name-and-groups-them-with-the-platform", [real_catalog, bundled(fromApps="apply"), tls(True)],
-     lambda f, k: sha_group(f), ("with the platform", "group", [], False)),
+     lambda f, k: sha_group(f), (["Fast"], "group", [], False)),
 ]
 
 
 @pytest.mark.parametrize("steps, read, value", [pytest.param(*row[1:], id=row[0]) for row in BUNDLED])
-def test_bundled(scoped, monkeypatch, steps, read, value):
-    assert read(scoped, walk(scoped, [(lambda f, s=s: s(monkeypatch)) if s is real_catalog else s for s in steps])) == value
+def test_bundled(scoped, steps, read, value):
+    assert read(scoped, walk(scoped, steps)) == value
 
 
 def boot(root):
@@ -224,7 +238,7 @@ def boot(root):
 @pytest.mark.parametrize("registers, current, offered", [(False, "MessageDigest|SHA-256|Fast", TLS), (True, TLS, "MessageDigest|SHA-256|Fast")],
                          ids=["the-platform-site-offers-the-shipped-provider", "a-registered-provider-site-offers-the-platform"])
 def test_a_shipped_provider_is_a_provider_path_in_both_directions(scoped, monkeypatch, registers, current, offered):
-    real_catalog(monkeypatch)
+    real_catalog(scoped)
     scoped.bundled = {"fromApps": "apply"}
     root = target(scoped, "tls", SHA, ships=CONSCRYPT)
     if registers:
@@ -258,9 +272,9 @@ STAGES = [
      lambda f: (0, 2, 0, [], {"device": str(f.device), "run": "one", "exit": 0, "code": None}, False)),
     ("the-named-folder-after-it-groups-and-runs-the-apps-with-no-second-benchmark", {},
      [lambda f: first_stage(f, "--run-id", "one"), lambda f: stage(f, "--device-results", str(f.device), "--run-id", "one", "--on-existing", "resume")],
-     lambda f, o: (f.device_runs(), f.calls() > 0 and "asked", f.paths.groups.is_file(), f.ended("grouping")[0], f.ended("app", stage="guide")[0],
+     lambda f, o: (f.device_runs(), f.calls(), f.paths.groups.is_file(), f.ended("grouping")[0], f.ended("app", stage="guide")[0],
                    o[1][1]["device"], o[1][1]["run"], o[1][1]["exit"] - o[1][0]),
-     lambda f: (2, "asked", True, "ran", "ok", str(f.device), "one", 0)),
+     lambda f: (2, 1, True, "ran", "ok", str(f.device), "one", 0)),
     ("a-failed-device-stage-gives-its-code", {"interrupt": True}, [lambda f: first_stage(f)],
      lambda f, o: (o[0][0], o[0][1]["exit"], o[0][1]["code"]), lambda f: (1, 1, "pipeline_failed")),
 ]
