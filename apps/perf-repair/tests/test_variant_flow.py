@@ -36,7 +36,7 @@ class Uses {{
 """
 
 
-pytestmark = pytest.mark.parametrize("flow", [{"variants": True}], indirect=True, ids=["variants"])
+pytestmark = pytest.mark.fake_pipeline(variants=True)
 
 
 def _app(flow):

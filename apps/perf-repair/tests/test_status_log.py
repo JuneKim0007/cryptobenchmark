@@ -2,7 +2,7 @@
 
 import pytest
 from test_guide import _from_root
-from test_guide_targets import FAKE_ROOT, base  # noqa: F401  the guide over fake apps
+from test_guide_targets import base  # noqa: F401  the guide over fake apps
 from test_stages import run  # noqa: F401  the recorded run, grouped
 
 from cryptobench.shared.paths import RunTree
@@ -64,7 +64,6 @@ def test_a_finding_names_its_code_item_app_and_where_to_look():
 
 
 def test_a_guide_run_renders_exactly_its_outcomes(base, logger, monkeypatch):  # noqa: F811
-    monkeypatch.setenv("CRYPTOBENCH_ROOT", str(FAKE_ROOT))
     a, b = base.app("a"), base.app("b")
     monkeypatch.setenv("FAKE_FAIL_APP", path_id(b))
     attach()
@@ -84,7 +83,6 @@ def test_a_guide_run_renders_exactly_its_outcomes(base, logger, monkeypatch):  #
 
 
 def test_a_first_run_whose_pipeline_fails_still_reports_it_in_the_device_folder(tmp_path, capsys, logger, monkeypatch):
-    monkeypatch.setenv("CRYPTOBENCH_ROOT", str(FAKE_ROOT))
     monkeypatch.setenv("FAKE_INTERRUPT", "1")
     code, _ = _from_root(tmp_path, capsys)
     device = tmp_path / "results" / "fake-api36-00000000"

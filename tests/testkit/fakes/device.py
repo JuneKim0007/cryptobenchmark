@@ -48,9 +48,11 @@ class Phone(device_module.Device):
     """Knobs: cases it lists; crash and hang (cases whose launch crashes or times out); refuse {case: skipped.yaml record};
     thermal (dumpsys text, None unreadable, or a list read in turn, its last kept); sdk; run_ns (each sample's time: a short energy
     window); lost_at (case, polls, times): the transport drops inside that case's launch, adb get-state answers after polls, times over;
-    stop_at ("launch" or "boot", n): KeyboardInterrupt once at the n-th case launch or boot id read; signal (name, case): that signal
+    stop_at {"launch": n, "boot": m}: KeyboardInterrupt once at the n-th case launch or boot_id() call (stop_off() disarms both and
+    restarts the launch count, as a rerun after the stop needs); signal (name, case): that signal
     raised as the case launches; clock_fails: an exception every clocks read raises; convert_fails(words): ConvertKt fails;
-    rails, idle_end and energy_fails {preflight|idle_end|window|joules: exception} for the Energy source."""
+    rails, idle_end and energy_fails {preflight|idle_end|window|joules: exception} for the Energy source: a failing step logs its
+    line, then raises."""
 
     def __init__(self, folder, cases=("a", "b"), crash=(), hang=(), thermal=None, refuse=None, *, sdk=RUNTIME["sdkInt"], run_ns=1e7,
                  lost_at=None, stop_at=None, signal=None, clock_fails=None, convert_fails=None, rails=True, idle_end=True,
@@ -63,11 +65,11 @@ class Phone(device_module.Device):
         # case id -> the skipped.yaml record DevicePlan writes when its preparation refuses the case
         self.refuse, self.skips = dict(refuse or {}), []
         self.written, self.log, self.ran, self.arguments, self.converted = [], [], [], [], []
-        self.thermal, self.boot, self.convert_fails = thermal, "boot-1", convert_fails
+        self.thermal, self.boot, self.convert_fails = list(thermal) if isinstance(thermal, list) else thermal, "boot-1", convert_fails
         # the cryptobench.samples the last launch asked for; androidx gives exactly that many
         self.samples = 1
         self.lost_at, self.offline, self.polls, self.states = list(lost_at) if lost_at else None, False, 0, []
-        self.stop_at, self.signal, self.clock_fails, self.launches, self.boots = stop_at, signal, clock_fails, 0, 0
+        self.stop_at, self.signal, self.clock_fails, self.launches, self.boots = dict(stop_at or {}), signal, clock_fails, 0, 0
         self.rails, self.idle_end_reads, self.energy_fails = rails, idle_end, dict(energy_fails or {})
 
     def raw(self, *arguments, step="adb"):
@@ -158,17 +160,23 @@ class Phone(device_module.Device):
                 self.skips = []
             self.log.append("clear")
         elif command == f"cat {device_module.paths.DeviceDirs.BOOT_ID}":
-            self.boots += 1
-            self._stop("boot", self.boots)
             return self.boot
         elif command.startswith("am force-stop"):
             self.log.append("force-stop")
         return ""
 
     def _stop(self, at, count):
-        if self.stop_at == (at, count):
-            self.stop_at = None
+        if self.stop_at.get(at) == count:
+            del self.stop_at[at]
             raise KeyboardInterrupt()
+
+    def stop_off(self):
+        self.stop_at, self.launches = {}, 0
+
+    def boot_id(self):
+        self.boots += 1
+        self._stop("boot", self.boots)
+        return super().boot_id()
 
     def instrument(self, test_class, *arguments, step="instrument"):
         if self.offline:
@@ -216,7 +224,7 @@ class Energy:
         phone.energy = self
 
     def _fails(self, step):
-        failure = getattr(self.phone, "energy_fails", {}).get(step)
+        failure = self.phone.energy_fails.get(step)
         if failure is not None:
             raise failure
 
@@ -225,19 +233,21 @@ class Energy:
         self._fails("preflight")
         self.skins.append(held(lambda: None))
         capability = discovery / "energy.yaml"
-        capability.write_text(f"railsResponsive: {'true' if getattr(self.phone, 'rails', True) else 'false'}\n")
+        capability.write_text(f"railsResponsive: {'true' if self.phone.rails else 'false'}\n")
         return capability
 
     def idle_end(self, _session, _discovery, held):
-        if not getattr(self.phone, "idle_end_reads", True):
+        if not self.phone.idle_end_reads:
             return False
-        self._fails("idle_end")
         self.phone.log.append("idle end")
+        self._fails("idle_end")
         self.skins.append(held(lambda: None))
         return True
 
     def window(self, _session, _folder, _captures):
-        self._fails("window")
+        if "window" in self.phone.energy_fails:
+            self.phone.log.append("window refused")
+            self._fails("window")
 
         @contextlib.contextmanager
         def around():

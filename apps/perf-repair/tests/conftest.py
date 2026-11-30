@@ -57,9 +57,8 @@ def detached_log(isolated_logging):
 
 
 @pytest.fixture
-def flow(tmp_path, capsys, fake_pipeline, request):
-    """The guide across runs on the fake pipeline; parametrize it indirectly with the pipeline's knobs."""
-    fake_pipeline(**getattr(request, "param", {}))
+def flow(tmp_path, capsys):
+    """The guide across runs on the fake pipeline; @pytest.mark.fake_pipeline(**knobs) sets the pipeline's knobs."""
     return Flow(tmp_path, capsys)
 
 

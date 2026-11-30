@@ -17,8 +17,10 @@ jobs:
       - run: python3 -m pip install -r requirements.txt
       - name: perf-repair
         run: make -C apps/perf-repair check
-      - name: runner, cli and tools
-        run: python3 -m pytest apps/benchmark-runner/tests apps/benchmark-runner/energy/tests apps/benchmark-runner/analysis/tests apps/cli/tests tools/tests lib/cryptobench/cryptobench
+      - name: runner, cli, tools and the test kit
+        run: python3 -m pytest apps/benchmark-runner/tests apps/benchmark-runner/energy/tests apps/benchmark-runner/analysis/tests apps/cli/tests tools/tests lib/cryptobench/cryptobench tests/testkit
+      - name: tests that start Gradle
+        run: python3 -m pytest -m gradle
       - name: paths check
         run: python3 tools/paths_check.py
 

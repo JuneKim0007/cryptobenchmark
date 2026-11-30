@@ -12,12 +12,10 @@ from cryptobench.shared.stop.terminate import terminate
 ROOT = "runner"
 
 
-@pytest.fixture
-def loggers(isolated_logging):
-    isolated_logging(ROOT)
+pytestmark = pytest.mark.isolated_logging(ROOT)
 
 
-def test_the_runner_attaches_the_sink_and_step_and_terminate_write_events_jsonl(tmp_path, loggers):
+def test_the_runner_attaches_the_sink_and_step_and_terminate_write_events_jsonl(tmp_path):
     warn = next(c.code for c in CODES_LIST if c.action == "warn")
     attach(ROOT, ())
     with command_run() as run:

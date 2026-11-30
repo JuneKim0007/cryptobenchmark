@@ -25,14 +25,14 @@ class Merged(io.StringIO):
 def transcript(rerun, monkeypatch, **flags):
     """What the entry point prints for one run, in order, and its exit code as `python pipeline.py` would end."""
     out = Merged()
-    monkeypatch.setattr(sys, "stdout", out)
-    monkeypatch.setattr(sys, "stderr", out)
     code = 0
-    try:
-        rerun(**flags)
-    except (Exception, KeyboardInterrupt) as error:
-        code = exit_line(error)
-    monkeypatch.undo()
+    with monkeypatch.context() as captured:
+        captured.setattr(sys, "stdout", out)
+        captured.setattr(sys, "stderr", out)
+        try:
+            rerun(**flags)
+        except (Exception, KeyboardInterrupt) as error:
+            code = exit_line(error)
     return out.getvalue().splitlines(), code
 
 

@@ -24,9 +24,7 @@ LINE = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z \[(debug|info|notice|
 RUN = re.compile(r".+ \[info\] run \S+ (started|ended): .+")
 
 
-@pytest.fixture(autouse=True)
-def restored(isolated_logging):
-    isolated_logging(ROOT)
+pytestmark = pytest.mark.isolated_logging(ROOT)
 
 
 def flags(*argv):

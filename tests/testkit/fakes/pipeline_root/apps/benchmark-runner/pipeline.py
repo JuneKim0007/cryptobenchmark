@@ -10,14 +10,17 @@ FAKE_METRICS=1 plans every case with TIME and ALLOCATION; FAKE_FILL=1 gives a ca
 one line in <root>/interop.log, the benchmark files untouched; effective.yaml's generatedFrom.layers is --config as :config records a file
 without layers.
 --harness: every harness scope compiled and interop passed; --identify names FAKE_HARNESS and FAKE_CODE's timed digest.
-FAKE_EXIT=<n> fails a run or a harness with that exit, FAKE_FAIL_APP=<app> only that app's harness.
+FAKE_EXIT=<n> fails a run or a harness with that exit (0: success), FAKE_FAIL_APP=<app> only that app's harness.
 FAKE_BARE=1 is a runner without --identify (argparse exits 2) whose run writes <results>/argv.json, prints 60 lines and a bare manifest;
+FAKE_RECORDED=<folder> is the recorded device a copy of this root outside the kit reads.
 FAKE_HANG=1 then holds the output pipe in a grandchild, FAKE_NO_MANIFEST=1 writes none."""
 import argparse, fnmatch, hashlib, json, os, pathlib, shutil, sys
 
 import yaml
 
-RECORDED = pathlib.Path(__file__).resolve().parents[6] / "apps/perf-repair/tests/fixtures/results/test-api36-00000000"
+# the kit sits at <repo>/tests/testkit/fakes/pipeline_root; a copy elsewhere names its recorded folder with FAKE_RECORDED
+RECORDED = pathlib.Path(os.environ.get("FAKE_RECORDED") or pathlib.Path(__file__).resolve().parents[6] / "apps/perf-repair/tests/fixtures/results/test-api36-00000000")
+EXIT = int(os.environ.get("FAKE_EXIT") or "0")
 DEVICE_ID = os.environ.get("FAKE_DEVICE_ID", "fake-api36-00000000")
 
 parser = argparse.ArgumentParser()
@@ -43,9 +46,9 @@ if os.environ.get("FAKE_BARE"):
         subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
         sys.stdout.flush()
         time.sleep(60)
-    if os.environ.get("FAKE_EXIT"):
+    if EXIT:
         print("error: fake failure", file=sys.stderr)
-        sys.exit(int(os.environ["FAKE_EXIT"]))
+        sys.exit(EXIT)
     if not os.environ.get("FAKE_NO_MANIFEST"):
         folder = root / DEVICE_ID
         folder.mkdir(exist_ok=True)
@@ -69,9 +72,9 @@ if options.identify:
     sys.exit(0)
 if options.harness:
     harness = yaml.safe_load(pathlib.Path(options.harness).read_text())
-    if os.environ.get("FAKE_EXIT") or os.environ.get("FAKE_FAIL_APP") == harness["app"]:
+    if EXIT or os.environ.get("FAKE_FAIL_APP") == harness["app"]:
         print("error: no_scope_compiled: every scope is not_compilable", file=sys.stderr)
-        sys.exit(int(os.environ.get("FAKE_EXIT") or 1))
+        sys.exit(EXIT or 1)
     checked = pathlib.Path(options.harness).resolve().parent / "checked"
     (checked / "scoped").mkdir(parents=True, exist_ok=True)
     records = [{"id": s["id"], "function": s["function"], "language": s["language"], "current": s["current"],
@@ -81,9 +84,9 @@ if options.harness:
     (checked / "manifest.yaml").write_text("schemaVersion: 1\nmode: device\n")
     print(f"wrote:     {checked / 'manifest.yaml'}")
     sys.exit(0)
-if os.environ.get("FAKE_EXIT"):
+if EXIT:
     print("error: fake failure", file=sys.stderr)
-    sys.exit(int(os.environ["FAKE_EXIT"]))
+    sys.exit(EXIT)
 
 root = pathlib.Path(options.results)
 

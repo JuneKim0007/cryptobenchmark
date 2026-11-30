@@ -11,13 +11,12 @@ from cryptobench.shared.document.document import read_yaml
 from perfrepair.guide.command import main as guide
 from test_device_flows import CALLS, GCM_FAST, HMAC, SHA, target
 
-pytestmark = pytest.mark.usefixtures("asked_by_model")
+pytestmark = [pytest.mark.usefixtures("asked_by_model"), pytest.mark.fake_pipeline(select=True)]
 GCM_CALL = 'javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")'
 
 
 @pytest.fixture
-def flow(flow, fake_pipeline, tmp_path, monkeypatch):
-    fake_pipeline(select=True)
+def flow(flow, tmp_path, monkeypatch):
     monkeypatch.setitem(CALLS, GCM_FAST, GCM_CALL)
     f = flow
     f.filter = True

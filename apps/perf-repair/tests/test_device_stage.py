@@ -193,11 +193,11 @@ def test_an_interrupted_grouping_build_leaves_no_record_claiming_it(setup, monke
 
     def lost(*_, **__):
         raise KeyboardInterrupt
-    monkeypatch.setattr(stage_run, "build_stage", lost)
-    with pytest.raises(KeyboardInterrupt):
-        device(root, config)
+    with monkeypatch.context() as interrupted:
+        interrupted.setattr(stage_run, "build_stage", lost)
+        with pytest.raises(KeyboardInterrupt):
+            device(root, config)
     assert not (RunTree(first.folder).device).exists()
-    monkeypatch.undo()
     done = device(root, config)
     assert done.ran == ["inbound", "screen", "primitives"]
 

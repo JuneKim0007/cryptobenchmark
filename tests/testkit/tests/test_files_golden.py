@@ -14,13 +14,17 @@ def test_tree_writes_each_document_by_its_suffix(tmp_path):
 
 
 @pytest.mark.parametrize("name, stored, actual, equal", [
-    ("g.yaml", "a: 1\nrunId: r1\n", {"a": 1, "runId": "r2"}, True),
-    ("g.json", '{"events": [{"ts": "t1", "n": 1}]}', '{"events": [{"ts": "t2", "n": 1}]}', True),
+    ("g.yaml", "a: 1\n", {"a": 1, "runId": "r2"}, True),
+    ("g.jsonl", '{"ts": "t1", "n": 1}\n', '{"ts": "t2", "n": 1}\n', True),
+    ("g.yaml", "a: 1\ngeneratedFrom: {layers: [x]}\nrun: {generatedFrom: {layers: [x]}}\n", {"a": 1, "run": {"generatedFrom": {"layers": ["y"]}}}, False),
     ("g.yaml", "a: 1\n", {"a": 2}, False),
     ("g.txt", "one\ntwo\n", "one\ntwo", True),
-], ids=["stamp-dropped", "nested-ts-dropped", "value-differs", "text-lines"])
-def test_a_golden_is_compared_parsed_without_stamps(tmp_path, monkeypatch, name, stored, actual, equal):
+], ids=["top-stamp-dropped", "each-item-ts-dropped", "nested-stamp-kept", "value-differs", "text-lines"])
+@pytest.mark.parametrize("update", [None, "0"], ids=["no-update", "update-0-compares"])
+def test_a_golden_is_compared_parsed_without_stamps(tmp_path, monkeypatch, name, stored, actual, equal, update):
     monkeypatch.delenv("UPDATE_GOLDEN", raising=False)
+    if update:
+        monkeypatch.setenv("UPDATE_GOLDEN", update)
     (tmp_path / name).write_text(stored)
     if equal:
         check(tmp_path / name, actual)
@@ -29,9 +33,13 @@ def test_a_golden_is_compared_parsed_without_stamps(tmp_path, monkeypatch, name,
             check(tmp_path / name, actual)
 
 
-def test_update_golden_rewrites_it(tmp_path, monkeypatch):
+def test_update_golden_rewrites_it_without_stamps_and_says_so(tmp_path, monkeypatch):
+    monkeypatch.delenv("CI", raising=False)
     monkeypatch.setenv("UPDATE_GOLDEN", "1")
-    check(tmp_path / "new.yaml", {"a": 1})
+    with pytest.raises(pytest.skip.Exception, match="golden rewritten"):
+        check(tmp_path / "new.yaml", {"a": 1, "runId": "r1"})
     assert yaml.safe_load((tmp_path / "new.yaml").read_text()) == {"a": 1}
-    monkeypatch.delenv("UPDATE_GOLDEN")
-    check(tmp_path / "new.yaml", {"a": 1})
+    monkeypatch.setenv("CI", "true")
+    with pytest.raises(pytest.fail.Exception, match="refused under CI"):
+        check(tmp_path / "new.yaml", {"a": 2})
+    assert yaml.safe_load((tmp_path / "new.yaml").read_text()) == {"a": 1}

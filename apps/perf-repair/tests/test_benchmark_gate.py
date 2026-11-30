@@ -47,7 +47,6 @@ HMAC = "Mac|HmacSHA256|Slow"
 @pytest.fixture
 def device(tmp_path, monkeypatch):
     """The recorded benchmark as a stored folder, with its config beside it and the fake pipeline as the benchmark."""
-    monkeypatch.setenv("CRYPTOBENCH_ROOT", str(FAKE_ROOT))
     monkeypatch.setenv("FAKE_DEVICE_ID", FOLDER)
     (tmp_path / "set.yaml").write_text("schemaVersion: 1\ninclude: [{type: Cipher}]\n")
     config = tmp_path / "global.yaml"

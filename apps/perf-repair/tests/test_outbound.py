@@ -77,8 +77,8 @@ def test_runner_fails_when_no_manifest(bench_root, tmp_path, monkeypatch):
         run_pipeline(tmp_path / "c.yaml", tmp_path / "out", benchmark=bench_root, echo=None, device=tmp_path)
 
 
-def test_benchmark_root_lookup(bench_root, tmp_path, monkeypatch):
-    monkeypatch.setenv("CRYPTOBENCH_ROOT", str(bench_root))
+def test_benchmark_root_lookup(bench_root, tmp_path, fake_pipeline):
+    fake_pipeline(root=bench_root)
     assert benchmark_root() == bench_root.resolve()
     with pytest.raises(BenchmarkRunError, match="CRYPTOBENCH_ROOT"):
         benchmark_root(tmp_path / "nowhere")

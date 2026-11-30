@@ -33,7 +33,6 @@ from perfrepair.screen.catalog import screening_catalog
 from perfrepair.app.facts.path_id import path_id
 from cryptobench.stages.verification.scope import generate as scope_generate
 from cryptobench.stages.verification.scope import harness as scope_harness
-from testkit.fakes.pipeline import ROOT as FAKE_ROOT
 
 F = Path(__file__).parent / "fixtures"
 APP, RESULTS = F / "app", F / "results" / "test-api36-00000000"
@@ -99,7 +98,6 @@ def test_the_dry_guide_chains_every_step_to_a_harness_cryptobenchmark_reads(run)
 
 
 def test_the_device_guide_checks_through_the_pipeline_and_reports(run, monkeypatch):
-    monkeypatch.setenv("CRYPTOBENCH_ROOT", str(FAKE_ROOT))
     g = guide(run, ScriptedConversations(first_option(run)))
     assert run_steps(g, device=True) == 0
     assert {("device", "ok", None), ("report", "ok", None)} <= set(ENDS)
@@ -155,7 +153,6 @@ def test_a_malformed_repair_file_is_its_problem_in_the_replay(run):
 
 
 def test_a_failing_device_run_stops_with_its_code(run, monkeypatch):
-    monkeypatch.setenv("CRYPTOBENCH_ROOT", str(FAKE_ROOT))
     monkeypatch.setenv("FAKE_EXIT", "3")
     g = guide(run, ScriptedConversations(first_option(run)))
     assert run_steps(g, device=True) == 1
@@ -247,7 +244,6 @@ def _from_root(tmp_path, capsys):
 
 @pytest.mark.usefixtures("asked_by_model")
 def test_without_a_named_device_the_guide_makes_the_device_stage_then_reuses_it(tmp_path, capsys, monkeypatch):
-    monkeypatch.setenv("CRYPTOBENCH_ROOT", str(FAKE_ROOT))
     code, first = _from_root(tmp_path, capsys)
     # stops.bundled_missing warn: the demo app ships a provider the fake device lacks, and the run goes on
     assert code == 1 and ("device", "bundled", "warn", "bundled_missing") in first

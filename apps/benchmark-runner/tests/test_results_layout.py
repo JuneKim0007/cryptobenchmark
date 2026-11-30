@@ -185,11 +185,11 @@ def test_a_write_that_fails_midway_leaves_the_old_manifest_whole_and_no_temporar
 
     def broken(_descriptor):
         raise OSError("disk full")
-    monkeypatch.setattr(os, "fsync", broken)
-    with pytest.raises(OSError):
-        manifest.add_to_manifest(tmp_path, {"new": tmp_path / "half"})
+    with monkeypatch.context() as full_disk:
+        full_disk.setattr(os, "fsync", broken)
+        with pytest.raises(OSError):
+            manifest.add_to_manifest(tmp_path, {"new": tmp_path / "half"})
     assert path.read_text() == "schemaVersion: 1\nfiles: {old: whole}\n" and [p.name for p in tmp_path.iterdir()] == [layout.paths.MANIFEST]
-    monkeypatch.undo()
     manifest.add_to_manifest(tmp_path, {"new": tmp_path / "whole"})
     assert path.read_text() == "schemaVersion: 1\nfiles:\n  old: whole\n  new: whole\n"
 

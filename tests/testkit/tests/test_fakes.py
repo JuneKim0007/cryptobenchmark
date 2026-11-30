@@ -22,25 +22,32 @@ def launch(phone, case):
 
 
 def test_thermal_is_read_in_turn_its_last_kept(tmp_path):
-    phone = Phone(tmp_path, thermal=["hot", None, "cool"])
+    readings = ["hot", None, "cool"]
+    phone = Phone(tmp_path, thermal=readings)
     assert phone.shell(THERMAL) == "hot"
     with pytest.raises(DeviceError, match="Can't find service"):
         phone.shell(THERMAL)
-    assert [phone.shell(THERMAL), phone.shell(THERMAL)] == ["cool", "cool"]
+    assert [phone.shell(THERMAL), phone.shell(THERMAL)] == ["cool", "cool"] and readings == ["hot", None, "cool"]
 
 
-@pytest.mark.parametrize("stop_at, calls, stopped_at", [(("launch", 2), "launch", 2), (("boot", 1), "boot", 1)], ids=["launch", "boot"])
-def test_stop_at_interrupts_once(tmp_path, stop_at, calls, stopped_at):
-    phone = Phone(tmp_path, stop_at=stop_at)
-    call = (lambda: launch(phone, "a")) if calls == "launch" else phone.boot_id
-    outcomes = []
-    for _ in range(3):
+def outcomes(call, times=3):
+    seen = []
+    for _ in range(times):
         try:
             call()
-            outcomes.append("ok")
+            seen.append("ok")
         except KeyboardInterrupt:
-            outcomes.append("stopped")
-    assert outcomes.index("stopped") == stopped_at - 1 and outcomes.count("stopped") == 1
+            seen.append("stopped")
+    return seen
+
+
+def test_stop_at_interrupts_each_armed_point_once_and_stop_off_disarms(tmp_path):
+    phone = Phone(tmp_path, stop_at={"launch": 2, "boot": 1})
+    assert outcomes(phone.boot_id) == ["stopped", "ok", "ok"] and outcomes(lambda: launch(phone, "a")) == ["ok", "stopped", "ok"]
+    phone = Phone(tmp_path, stop_at={"launch": 2})
+    assert outcomes(lambda: launch(phone, "a"), 1) == ["ok"]
+    phone.stop_off()
+    assert outcomes(lambda: launch(phone, "a")) == ["ok"] * 3 and phone.launches == 3
 
 
 def test_lost_at_drops_inside_the_case_and_answers_after_its_polls(tmp_path):

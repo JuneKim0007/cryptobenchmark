@@ -7,7 +7,7 @@ import pytest
 import yaml
 from helpers import first_candidate, model_calls, LIBRARY, guide_ends
 from testkit.capture import log_records
-from test_guide import APP, FAKE_ROOT
+from test_guide import APP
 from test_stages import run  # noqa: F401  the recorded run, grouped
 
 from cryptobench.shared.paths import AppTree
@@ -143,9 +143,9 @@ def test_a_scoper_package_with_no_code_is_one_coded_error_before_any_app(base, m
     assert base.calls(a) == 0
 
 
-def test_a_host_root_that_is_gone_is_one_coded_error_before_any_app(base, monkeypatch):
+def test_a_host_root_that_is_gone_is_one_coded_error_before_any_app(base, fake_pipeline):
     a = base.app("a")
-    monkeypatch.setenv("CRYPTOBENCH_ROOT", str(base.tmp / "gone"))
+    fake_pipeline(root=base.tmp / "gone")
     with pytest.raises(BenchmarkRunError, match="CRYPTOBENCH_ROOT"):
         base.go([a])
     assert base.calls(a) == 0
@@ -230,7 +230,6 @@ def test_a_device_stage_stop_runs_no_app(tmp_path):
 
 
 def test_measured_apps_end_in_a_summary_across_them_and_are_reused(base, monkeypatch):
-    monkeypatch.setenv("CRYPTOBENCH_ROOT", str(FAKE_ROOT))
     a, b = base.app("a"), base.app("b")
     code, events = base.go([a, b], device=True)
     assert code == 0
@@ -241,7 +240,6 @@ def test_measured_apps_end_in_a_summary_across_them_and_are_reused(base, monkeyp
 
 
 def test_a_dry_record_does_not_answer_for_a_measured_run(base, monkeypatch):
-    monkeypatch.setenv("CRYPTOBENCH_ROOT", str(FAKE_ROOT))
     a = base.app("a")
     base.go([a])
     code, events = base.go([a], device=True)
@@ -270,7 +268,6 @@ def test_a_string_target_is_a_targets_file_and_a_missing_one_is_a_coded_error(tm
 
 
 def test_targets_take_a_bare_string_or_a_path_and_app_narrows_to_one(tmp_path, capsys, monkeypatch):
-    monkeypatch.setenv("CRYPTOBENCH_ROOT", str(FAKE_ROOT))
     shutil.copytree(APP, tmp_path / "rel")
     absolute = tmp_path / "abs"
     shutil.copytree(APP, absolute)
@@ -337,7 +334,6 @@ def test_a_bad_target_perf_mode_warns_like_any_bad_targets(tmp_path, capsys):
 
 
 def test_no_entry_that_is_an_app_stops_before_any_device_step(tmp_path, capsys, monkeypatch):
-    monkeypatch.setenv("CRYPTOBENCH_ROOT", str(FAKE_ROOT))
     (tmp_path / "readme").mkdir()
     (tmp_path / "readme" / "README.md").write_text("x")
     config = settings(tmp_path, targets=["readme", {"root": "readme"}])

@@ -6,19 +6,21 @@ ROOT = Path(__file__).parent / "pipeline_root"
 PIPELINE = ROOT / "apps/benchmark-runner/pipeline.py"
 
 
-def use(monkeypatch, **knobs) -> Path:
-    """CRYPTOBENCH_ROOT is the fake root; each knob sets FAKE_<KNOB> (True as 1, None unset) for every child after it."""
-    monkeypatch.setenv("CRYPTOBENCH_ROOT", str(ROOT))
+def use(monkeypatch, root=ROOT, **knobs) -> Path:
+    """CRYPTOBENCH_ROOT is root (the fake one unless a test names another); each knob sets FAKE_<KNOB> (True as 1, None unset) for
+    every child after it."""
+    monkeypatch.setenv("CRYPTOBENCH_ROOT", str(root))
     for knob, value in knobs.items():
         name = f"FAKE_{knob.upper()}"
         if value is None:
             monkeypatch.delenv(name, raising=False)
         else:
             monkeypatch.setenv(name, "1" if value is True else str(value))
-    return ROOT
+    return Path(root)
 
 
 def copied(into: Path) -> Path:
-    """A writable copy of the fake root, for a test that replaces its pipeline.py."""
+    """A writable copy of the fake root, for a test that writes its own pipeline.py there (test_deadline_kill). The copy finds no
+    recorded results by its place: run it with FAKE_BARE or name them with FAKE_RECORDED."""
     shutil.copytree(ROOT, into, ignore=shutil.ignore_patterns("__pycache__"))
     return into

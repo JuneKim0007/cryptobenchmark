@@ -141,15 +141,15 @@ def stopped_at(phone, monkeypatch, case, error):
 
 
 def test_a_stopped_run_writes_a_partial_manifest_and_a_rerun_keeps_it_whole_aside(tmp_path, monkeypatch):
-    rerun = Rerun(tmp_path, monkeypatch, Phone(tmp_path, cases=("a", "b", "c")))
-    stopped_at(rerun.phone, monkeypatch, "b", KeyboardInterrupt())
-    with pytest.raises(KeyboardInterrupt):
-        rerun()
+    with monkeypatch.context() as first:
+        rerun = Rerun(tmp_path, first, Phone(tmp_path, cases=("a", "b", "c")))
+        stopped_at(rerun.phone, first, "b", KeyboardInterrupt())
+        with pytest.raises(KeyboardInterrupt):
+            rerun()
     stopped = manifest_of(rerun.device)
     assert stopped["partial"] == {"reason": "interrupted", "caseRuns": 1, "cases": 1, "processes": {".": 1}}
     assert stopped["files"]["prepared"] == "preparation/prepared.yaml" and rerun.phone.log[-3:] == ["pull prepared.yaml", "pull skipped.yaml", "pull pins"]
     assert not paths.finished(rerun.device) and paths.Results(rerun.root).devices() == []
-    monkeypatch.undo()
     rerun = Rerun(tmp_path, monkeypatch, Phone(tmp_path, cases=("a", "b", "c")))
     rerun()
     [aside] = rerun.aside()

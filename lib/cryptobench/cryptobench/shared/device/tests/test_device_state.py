@@ -23,9 +23,10 @@ class Phone:
         self.stopped = True
 
 
-pytestmark = pytest.mark.parametrize("host_disk", [200.0], indirect=True, ids=["host-200"])
+HOST_200 = pytest.mark.parametrize("host_disk", [200.0], indirect=True, ids=["host-200"])
 
 
+@HOST_200
 def test_with_no_rules_every_check_is_recorded_and_nothing_judged(tmp_path, capsys):
     phone = Phone()
     snapshot = state.checked(phone, tmp_path, {}, state.BEFORE)
@@ -83,12 +84,13 @@ def test_a_before_read_failure_fails_the_run(tmp_path):
         state.checked(Unreadable(), tmp_path, {}, state.BEFORE)
 
 
+@HOST_200
 def test_a_host_run_reads_the_host_disk_only(tmp_path):
     assert state.checked(None, tmp_path, {}, state.BEFORE)["before"] == {"hostFree": 200.0}
 
 
-def test_the_host_disk_is_read_on_the_nearest_existing_parent(tmp_path, monkeypatch):
-    monkeypatch.undo()
+@pytest.mark.parametrize("host_disk", [None], indirect=True, ids=["real"])
+def test_the_host_disk_is_read_on_the_nearest_existing_parent(tmp_path):
     assert state.host_free(tmp_path / "not" / "yet") > 0
 
 

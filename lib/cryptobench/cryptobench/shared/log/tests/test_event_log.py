@@ -16,9 +16,7 @@ ROOT = "logtest"
 CUT_LINE = '{"schemaVersion": 1, "ts": "2026'
 
 
-@pytest.fixture(autouse=True)
-def logger(isolated_logging):
-    return isolated_logging(ROOT, LOGGER.name, clear=True)
+pytestmark = pytest.mark.isolated_logging(ROOT, LOGGER.name, clear=True)
 
 
 def _run(folder, body, outcome="ok"):

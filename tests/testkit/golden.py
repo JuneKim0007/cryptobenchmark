@@ -1,13 +1,14 @@
-"""A stored document compared parsed, its stamp keys dropped at every depth; UPDATE_GOLDEN=1 rewrites the file instead."""
+"""A stored document compared parsed, its stamp keys dropped; UPDATE_GOLDEN=1 rewrites the file (refused under CI)."""
 import json
 import os
 from pathlib import Path
 
+import pytest
 import yaml
 
 from cryptobench.shared.results.identity import UNSTAMPED
 
-# keys a rerun restamps: the run identity's own, and an event's time
+# keys a rerun restamps at a document's top level (each item's, for a list): the run identity's own, and an event's time
 STAMPS = (*UNSTAMPED, "ts")
 FORMS = {
     ".yaml": (yaml.safe_load, lambda value: yaml.safe_dump(value, sort_keys=False)),
@@ -19,21 +20,33 @@ FORMS = {
 TEXT = (str.splitlines, lambda lines: "".join(line + "\n" for line in lines))
 
 
-def unstamped(value, drop=STAMPS):
-    if isinstance(value, dict):
-        return {key: unstamped(item, drop) for key, item in value.items() if key not in drop}
+def _without(value, path):
+    head, _, rest = path.partition(".")
     if isinstance(value, list):
-        return [unstamped(item, drop) for item in value]
+        return [_without(item, path) for item in value]
+    if not isinstance(value, dict):
+        return value
+    if not rest:
+        return {key: item for key, item in value.items() if key != head}
+    return {key: _without(item, rest) if key == head or head == "*" else item for key, item in value.items()}
+
+
+def unstamped(value, drop=STAMPS):
+    """value without each dotted key path in drop ("a.b" below a, "*" any key); a list's items each lose them."""
+    for path in drop:
+        value = _without(value, path)
     return value
 
 
 def check(path: Path, actual, drop=STAMPS):
     """actual is the document (or its text, parsed by the golden's suffix); a .txt or other golden compares line by line."""
     parse, dump = FORMS.get(path.suffix, TEXT)
-    value = parse(actual) if isinstance(actual, str) else actual
-    if os.environ.get("UPDATE_GOLDEN"):
+    value = unstamped(parse(actual) if isinstance(actual, str) else actual, drop)
+    if os.environ.get("UPDATE_GOLDEN") == "1":
+        if os.environ.get("CI"):
+            pytest.fail(f"{path}: UPDATE_GOLDEN is refused under CI")
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(dump(value))
-        return
+        pytest.skip(f"golden rewritten: {path}")
     assert path.is_file(), f"{path}: no golden; run with UPDATE_GOLDEN=1 to write it"
-    assert unstamped(value, drop) == unstamped(parse(path.read_text()), drop), f"{path}: differs (UPDATE_GOLDEN=1 rewrites it)"
+    assert value == unstamped(parse(path.read_text()), drop), f"{path}: differs (UPDATE_GOLDEN=1 rewrites it)"

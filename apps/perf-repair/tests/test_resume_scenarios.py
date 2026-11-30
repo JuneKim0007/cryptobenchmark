@@ -8,7 +8,6 @@ import pytest
 import yaml
 from helpers import LATENCY, LIBRARY, guide_ends
 from testkit.capture import log_records
-from test_guide import FAKE_ROOT
 from test_guide_targets import Base, apps, steps
 from test_run_lock import HOLD, SRC
 from test_stages import run  # noqa: F401  the recorded run, grouped
@@ -113,7 +112,6 @@ def test_s3_ctrl_c_mid_app_still_writes_the_summary_and_index_then_raises(p, mon
 
 def test_s4_the_summary_holds_no_report_of_an_app_that_stopped_on_the_latest_run(p, monkeypatch):
     """Before: a's stale report.json stayed in summary.json. After: cleared on its rerun's first step."""
-    monkeypatch.setenv("CRYPTOBENCH_ROOT", str(FAKE_ROOT))
     a, b = p.app("a"), p.app("b")
     p.go([a, b], device=True)
     assert set(read_json(RunTree(p.run_dir).summary)["apps"]) == {path_id(a), path_id(b)}
@@ -125,7 +123,6 @@ def test_s4_the_summary_holds_no_report_of_an_app_that_stopped_on_the_latest_run
 
 def test_s5_another_harness_config_is_another_measurement(p, monkeypatch, tmp_path):
     """Before: a changed --harness-config reused the old measurement. After: the app measures again."""
-    monkeypatch.setenv("CRYPTOBENCH_ROOT", str(FAKE_ROOT))
     a = p.app("a")
     p.go([a], device=True)
     other = tmp_path / "other-global.yaml"

@@ -20,12 +20,10 @@ from cryptobench.shared.results import layout
 PIPELINE = Path(pipeline.__file__)
 
 
-@pytest.fixture
-def restored(isolated_logging):
-    isolated_logging(log_attach.LIBRARY_ROOT)
+pytestmark = pytest.mark.isolated_logging(log_attach.LIBRARY_ROOT)
 
 
-def test_a_failed_run_logs_its_notice_its_data_line_and_its_error_line_beside_its_folder(tmp_path, monkeypatch, capsys, restored):
+def test_a_failed_run_logs_its_notice_its_data_line_and_its_error_line_beside_its_folder(tmp_path, monkeypatch, capsys):
     def main():
         process_log.coded("plan_not_pulled: adb lost")
         layout.announce(tmp_path)
@@ -43,7 +41,7 @@ def test_a_failed_run_logs_its_notice_its_data_line_and_its_error_line_beside_it
     assert [e["event"] for e in events] == ["run_start", "log", "log", "log", "run_end"] and events[-1]["outcome"] == "failed"
 
 
-def test_a_run_whose_parent_names_its_run_joins_it(tmp_path, monkeypatch, restored):
+def test_a_run_whose_parent_names_its_run_joins_it(tmp_path, monkeypatch):
     monkeypatch.setenv(log_attach.RUN_ENV, f"20260101T000000Z-abcdef {os.getppid()} ")
     monkeypatch.setattr(pipeline, "main", lambda: layout.announce(tmp_path) or process_log.coded("plan_not_pulled: adb lost"))
     pipeline.logged()
@@ -67,7 +65,7 @@ def test_quiet_and_a_level_are_one_choice(tmp_path):
     assert done.returncode == 2 and "not allowed with argument" in done.stderr
 
 
-def test_a_session_s_debug_lines_reach_its_run_log(tmp_path, monkeypatch, restored):
+def test_a_session_s_debug_lines_reach_its_run_log(tmp_path, monkeypatch):
     from cryptobench.pipeline.orchestrator.run import Session
 
     def main():
@@ -82,7 +80,7 @@ def test_a_session_s_debug_lines_reach_its_run_log(tmp_path, monkeypatch, restor
     assert "[debug] worker_ended: host tier1: finished: results/dev-host/tier1" in lines
 
 
-def test_a_rerun_moves_the_earlier_crypto_log_aside_with_its_unit(tmp_path, restored):
+def test_a_rerun_moves_the_earlier_crypto_log_aside_with_its_unit(tmp_path):
     (tmp_path / "manifest.yaml").write_text("schemaVersion: 1\n")
     (tmp_path / UNIT_CRYPTO_LOG).write_text("earlier run\n")
     stage = tmp_path.parent / f"{tmp_path.name}-stage"
@@ -102,7 +100,7 @@ def child(folder, env):
 
 
 @pytest.mark.parametrize("bound", ["delta/results/dev-x", "app/checked"])
-def test_a_joined_child_appends_to_its_parent_s_log_whatever_folder_it_binds(bound, tmp_path, restored):
+def test_a_joined_child_appends_to_its_parent_s_log_whatever_folder_it_binds(bound, tmp_path):
     device = tmp_path / "device"
     device.mkdir()
     log_attach.attach(log_attach.LIBRARY_ROOT, (), kept=True)
@@ -114,7 +112,7 @@ def test_a_joined_child_appends_to_its_parent_s_log_whatever_folder_it_binds(bou
     assert not list((device / pathlib.Path(bound).parts[0]).rglob("crypto.log"))
 
 
-def test_a_stale_run_variable_is_ignored_and_the_child_writes_its_own_unit_log(tmp_path, restored):
+def test_a_stale_run_variable_is_ignored_and_the_child_writes_its_own_unit_log(tmp_path):
     child(tmp_path / "unit", {log_attach.RUN_ENV: f"20261126T100000Z-bbbbbb 1 {tmp_path / 'parent.log'}"})
     lines = [line.split(" ", 1)[1] for line in (tmp_path / "unit" / UNIT_CRYPTO_LOG).read_text().splitlines()]
     assert lines[0].startswith("[info] run ") and lines[1].startswith(f"[debug] {log_attach.RUN_ENV} '20261126T100000Z-bbbbbb 1 ")

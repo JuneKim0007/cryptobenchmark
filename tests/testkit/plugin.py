@@ -6,27 +6,39 @@ import pytest
 
 from testkit.golden import check as _golden_check
 from testkit.logs import isolate
+from testkit.nogradle import testkit_nogradle as guard
 
-NOGRADLE = Path(__file__).parent / "nogradle"
+NOGRADLE = Path(guard.FOLDER)
+
+
+def pytest_configure(config):
+    guard.install()
+    config.addinivalue_line("markers", "isolated_logging(*names, clear=False): the named loggers restored after the test (isolated_logging)")
+    config.addinivalue_line("markers", "fake_pipeline(**knobs): the fake runner root's FAKE_* knobs for the test (fake_pipeline)")
 
 
 @pytest.fixture(autouse=True)
-def nogradle_children(request):
-    """Every child a test starts imports the guard first, so it cannot start Gradle; a `gradle`-marked test's children can."""
+def nogradle(request):
+    """No Gradle start in the test or any child it starts, the guard first on every child's PYTHONPATH; a `gradle`-marked test is free.
+    Private patches: a test's monkeypatch.undo() cannot drop them."""
+    allowed = request.node.get_closest_marker("gradle") is not None
     with pytest.MonkeyPatch.context() as patch:
-        if request.node.get_closest_marker("gradle") is None:
-            patch.setenv("PYTHONPATH", os.pathsep.join(p for p in (str(NOGRADLE), os.environ.get("PYTHONPATH")) if p))
+        patch.setattr(guard, "active", not allowed)
+        if not allowed:
+            patch.setenv("PYTHONPATH", guard.guarded_env(None)["PYTHONPATH"])
         yield
 
 
 @pytest.fixture(autouse=True)
-def user_home(tmp_path_factory, monkeypatch):
+def user_home(tmp_path_factory):
     """A failed run's early log goes under the user's home (~/Library/Logs, $XDG_STATE_HOME): a test's goes under a temporary one."""
     home = tmp_path_factory.mktemp("home")
-    # matplotlib's font cache stays the real home's, or each test rebuilds it
-    monkeypatch.setenv("MPLCONFIGDIR", os.environ.get("MPLCONFIGDIR") or str(Path.home() / ".matplotlib"))
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("XDG_STATE_HOME", str(home / ".local/state"))
+    with pytest.MonkeyPatch.context() as patch:
+        # matplotlib's font cache stays the real home's, or each test rebuilds it
+        patch.setenv("MPLCONFIGDIR", os.environ.get("MPLCONFIGDIR") or str(Path.home() / ".matplotlib"))
+        patch.setenv("HOME", str(home))
+        patch.setenv("XDG_STATE_HOME", str(home / ".local/state"))
+        yield home
 
 
 @pytest.fixture(autouse=True)
@@ -39,29 +51,44 @@ def isolated_cache(tmp_path_factory):
 
 
 @pytest.fixture(autouse=True)
-def log_level_restored(monkeypatch):
+def log_level_restored():
     """A command's --log-level sets the tty and CRYPTOBENCH_LOG_LEVEL for the process; each test starts from neither."""
     from cryptobench.shared.log.flags import LEVEL_ENV
     from cryptobench.shared.log.tty import TTY
-    monkeypatch.delenv(LEVEL_ENV, raising=False)
     level, stream = TTY.level, TTY.info_stream
-    yield
+    with pytest.MonkeyPatch.context() as patch:
+        patch.delenv(LEVEL_ENV, raising=False)
+        yield
     TTY.level, TTY.info_stream = level, stream
 
 
 @pytest.fixture(autouse=True)
-def host_disk(request, monkeypatch):
-    """The host's free space, fixed so manifests and lines are equal on every machine; parametrize it indirectly for another value."""
+def host_disk(request):
+    """The host's free space, fixed so manifests and lines are equal on every machine; an indirect parameter gives another value,
+    None the real reading."""
     from cryptobench.shared.device import state
     value = getattr(request, "param", 100.0)
-    monkeypatch.setattr(state, "host_free", lambda _root: value)
-    return value
+    with pytest.MonkeyPatch.context() as patch:
+        if value is not None:
+            patch.setattr(state, "host_free", lambda _root: value)
+        yield value
+
+
+@pytest.fixture(autouse=True)
+def logging_marked(request):
+    """@pytest.mark.isolated_logging(*names, clear=False) on a test or module: isolated_logging(*names) for it."""
+    marker = request.node.get_closest_marker("isolated_logging")
+    if marker is None:
+        yield None
+        return
+    with pytest.MonkeyPatch.context() as patch, isolate(patch) as named:
+        yield named(*marker.args, **marker.kwargs)
 
 
 @pytest.fixture
-def isolated_logging(monkeypatch):
+def isolated_logging():
     """isolated_logging(*names, clear=False): those loggers, the event logger and the tty saved and restored, the sink closed after."""
-    with isolate(monkeypatch) as named:
+    with pytest.MonkeyPatch.context() as patch, isolate(patch) as named:
         yield named
 
 
@@ -72,7 +99,12 @@ def golden(request):
 
 
 @pytest.fixture
-def fake_pipeline(monkeypatch):
-    """fake_pipeline(**knobs): CRYPTOBENCH_ROOT is the one fake runner root and each knob its FAKE_<KNOB>; returns the root."""
+def fake_pipeline(request):
+    """fake_pipeline(**knobs): CRYPTOBENCH_ROOT is the one fake runner root and each knob its FAKE_<KNOB>; returns the root.
+    @pytest.mark.fake_pipeline(**knobs) on a test or module sets them first. Its own patch: a test's monkeypatch.undo() keeps them."""
     from testkit.fakes.pipeline import use
-    return lambda **knobs: use(monkeypatch, **knobs)
+    marker = request.node.get_closest_marker("fake_pipeline")
+    with pytest.MonkeyPatch.context() as patch:
+        if marker is not None:
+            use(patch, **marker.kwargs)
+        yield lambda **knobs: use(patch, **knobs)

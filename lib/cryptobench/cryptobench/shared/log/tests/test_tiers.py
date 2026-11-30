@@ -21,9 +21,7 @@ from cryptobench.shared.paths import UNIT_CRYPTO_LOG, RunTree
 ROOT = log_attach.LIBRARY_ROOT
 
 
-@pytest.fixture(autouse=True)
-def restored(isolated_logging):
-    isolated_logging(ROOT)
+pytestmark = pytest.mark.isolated_logging(ROOT)
 
 
 def test_every_code_has_a_tier_and_a_written_tier_is_a_stored_one_its_kind_would_not_give():

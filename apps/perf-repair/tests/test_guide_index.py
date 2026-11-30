@@ -2,7 +2,7 @@
 import csv
 import shutil
 
-from test_guide import APP, FAKE_ROOT
+from test_guide import APP
 from test_guide_targets import base  # noqa: F401  the recorded run and two-app loop
 from test_stages import run  # noqa: F401
 
@@ -67,7 +67,6 @@ def test_a_later_run_that_stops_nowhere_clears_the_stop_and_the_command_rewrites
 
 
 def test_a_device_app_reaches_its_report_and_is_checked(base, monkeypatch):  # noqa: F811
-    monkeypatch.setenv("CRYPTOBENCH_ROOT", str(FAKE_ROOT))
     a = _android(base, "x")
     assert _go(base, [a], device=True) == 0
     row = _rows(base.run_dir)[path_id(a)]
