@@ -22,7 +22,8 @@ CODED = re.compile(r'(?:System\.err\.println\(\s*|dropped\s*\+=\s*|findings\s*\+
 # any string literal opening with a code, however it reaches stderr
 LITERAL = re.compile(r'"([a-z_]+:)[ "$]')
 
-EMITTED = {"error:", "usage:", "warning:", "skipped:", "reused:", "energy_not_joined:", "not_in_plan:", "no_metrics:", "not_converted:",
+# skipped: is RunnablePlan's echo of a skip skipped.yaml holds; the runner no longer logs it
+EMITTED = {"error:", "usage:", "warning:", "notice:", "skipped:", "energy_not_joined:", "not_in_plan:", "no_metrics:", "not_converted:",
            "allocation_runs_changed:", "not_merged:", "runtime_differs:"}
 # codes of exception messages: a main prints them after error:, never as their own line
 RAISED = {"missing_field:", "missing_file:", "nothing_converted:", "nothing_measured:", "nothing_merged:", "nothing_prepared:", "unequal_samples:"}
@@ -44,7 +45,7 @@ def test_every_coded_literal_is_a_printed_or_raised_code():
 
 
 def test_every_printed_code_but_the_failure_s_is_logged_at_its_kind(capsys):
-    printed = sorted(EMITTED - {"error:", "usage:", "warning:", "skipped:", "reused:"})
+    printed = sorted(EMITTED - {"error:", "usage:", "warning:", "notice:", "skipped:"})
     gradle_runner.pass_on([f"{code} x: y" for code in printed] + ["usage: Bench a b", "error: nothing_measured"])
     out = capsys.readouterr().out.splitlines()
     assert [line.split(": ")[-3 if line.startswith("notice: ") else 0] + ":" for line in out] == printed
@@ -100,9 +101,9 @@ def test_a_streamed_tool_writes_no_record_while_it_runs(tool, monkeypatch):
     assert written == [(True, "warning: reuse_refused: key differs\nnot_converted: a: no row")]
 
 
-def test_each_logged_line_takes_its_level_and_a_word_outside_codes_yaml_stays_plain(capsys):
-    gradle_runner.pass_on(["notice: bundled_android_only: P", "skipped: Cipher X: no_key", "reused: probe.yaml", "error: x"])
-    assert capsys.readouterr().out == "notice: bundled_android_only: P\nskipped: Cipher X: no_key\nreused: probe.yaml\n"
+def test_each_logged_line_takes_its_level_and_a_line_with_neither_label_nor_code_is_not_logged(capsys):
+    gradle_runner.pass_on(["notice: bundled_android_only: P", "notice: probe_reused: probe.yaml", "skipped: Cipher X: no_key", "error: x"])
+    assert capsys.readouterr().out == "notice: bundled_android_only: P\nnotice: probe_reused: probe.yaml\n"
 
 
 def test_a_skip_and_the_progress_after_it_are_not_the_failure():

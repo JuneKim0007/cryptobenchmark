@@ -63,8 +63,8 @@ class MainExitsTest {
             run("InteropKt", missing("probe.yaml"), missing("trial.yaml"), missing("effective.yaml"), missing("interop_plan.yaml"), missing("interop.yaml")),
             run("InteropKt", bad("probe.yaml"), bad("trial.yaml"), bad("effective.yaml"), bad("interop_plan.yaml"), out),
             run("ProbeKt"),
-            run("ProbeKt", folder.root.resolve("discovery").path, folder.root.resolve("configuration").path, missing("global.yaml")),
-            run("ProbeKt", folder.root.resolve("discovery").path, folder.root.resolve("configuration").path, bad("global.yaml")),
+            run("ProbeKt", folder.root.resolve("discovery").path, missing("global.yaml")),
+            run("ProbeKt", folder.root.resolve("discovery").path, bad("global.yaml")),
             run("RuntimeFieldsKt", "extra"),
         ).joinToString("\n")
         assertEquals(EXPECTED, table)
@@ -85,7 +85,7 @@ class MainExitsTest {
             CheckDiffKt 0 args | exit 2 | usage: <baseline check.yaml> <current check.yaml>
             CheckDiffKt 2 args | exit 1 | error: missing_file: <tmp>/missing/a.yaml
             CheckDiffKt 2 args | exit 1 | error: unreadable_yaml: a.yaml: while parsing a flow sequence
-            ConfigureKt 0 args | exit 2 | usage: configure <probe_*.yaml> <trial_*.yaml> <configuration output directory> [<global.yaml>] [--facts=<facts.yaml>]
+            ConfigureKt 0 args | exit 2 | usage: configure <probe_*.yaml> <trial_*.yaml> <configuration output directory> [<global.yaml>] [--facts=<facts.yaml>] [--host]
             ConfigureKt 3 args | exit 1 | error: missing_file: <tmp>/missing/probe.yaml
             ConfigureKt 3 args | exit 1 | error: unreadable_yaml: probe.yaml: while parsing a flow sequence
             ConvertKt 0 args | exit 2 | usage: <benchmarkData.json> <prepared.yaml> <output directory> [energy.json] [--metrics=TIME,...] [--thermal=thermal.json] [--uncleaned]
@@ -103,9 +103,9 @@ class MainExitsTest {
             InteropKt 0 args | exit 2 | usage: <capture> <trial> <effective.yaml> <interop_plan.yaml> <interop.yaml>
             InteropKt 5 args | exit 1 | error: <tmp>/missing/effective.yaml (No such file or directory)
             InteropKt 5 args | exit 1 | error: while parsing a flow sequence
-            ProbeKt 0 args | exit 2 | usage: probe <discovery output directory> [<configuration output directory>] [<global.yaml>] [--reuse]
-            ProbeKt 3 args | exit 1 | error: missing_file: <tmp>/missing/global.yaml
-            ProbeKt 3 args | exit 1 | error: unreadable_yaml: global.yaml: while parsing a flow sequence
+            ProbeKt 0 args | exit 2 | usage: probe <discovery output directory> [<global.yaml>] [--reuse]
+            ProbeKt 2 args | exit 1 | error: missing_file: <tmp>/missing/global.yaml
+            ProbeKt 2 args | exit 1 | error: unreadable_yaml: global.yaml: while parsing a flow sequence
             RuntimeFieldsKt 1 args | exit 2 | usage: runtimefields (no arguments)
         """.trimIndent()
     }

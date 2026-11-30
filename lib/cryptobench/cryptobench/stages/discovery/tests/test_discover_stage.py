@@ -13,16 +13,19 @@ OPTIONS = types.SimpleNamespace(discovery="overwrite", stacktrace=False, stream=
 
 
 def fake_probe(monkeypatch):
+    """ProbeKt writes the capture and trial; ConfigureKt --host the inventory and effective.yaml."""
     def run(arguments, _stacktrace, _stream=False, *, main_class, **_options):
-        assert main_class == "ProbeKt"
-        discovery, configured = map(pathlib.Path, arguments.split()[:2])
-        capture, trial = discovery / f"probe_{STAMP}.yaml", discovery / f"trial_{STAMP}.yaml"
-        capture.write_text(yaml.safe_dump({"schemaVersion": 1, "runtime": RUNTIME, "providers": []}))
-        trial.write_text("schemaVersion: 1\n")
-        configured.mkdir(parents=True, exist_ok=True)
+        if main_class == "ProbeKt":
+            discovery = pathlib.Path(arguments.split()[0])
+            capture, trial = discovery / f"probe_{STAMP}.yaml", discovery / f"trial_{STAMP}.yaml"
+            capture.write_text(yaml.safe_dump({"schemaVersion": 1, "runtime": RUNTIME, "providers": []}))
+            trial.write_text("schemaVersion: 1\n")
+            return [str(capture), str(trial)]
+        assert main_class == "ConfigureKt" and arguments.endswith(" --host")
+        configured = pathlib.Path(arguments.split()[2])
         (configured / "effective.yaml").write_text("schemaVersion: 1\nproviders: {}\n")
         (configured / "inventory.yaml").write_text("schemaVersion: 1\n")
-        return [str(capture), str(trial), str(configured / "effective.yaml")]
+        return [str(configured / "effective.yaml")]
     monkeypatch.setattr(discover.gradle_runner, "run", run)
 
 

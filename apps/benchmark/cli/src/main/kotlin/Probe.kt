@@ -1,24 +1,20 @@
-import io.github.junekim0007.cryptobench.config.Configuration
 import io.github.junekim0007.cryptobench.discovery.Discovery
 import io.github.junekim0007.cryptobench.discovery.Reprobe
 import io.github.junekim0007.cryptobench.discovery.ReusedRun
 import io.github.junekim0007.cryptobench.discovery.write.ProbeDirectory
-import io.github.junekim0007.cryptobench.files.Beside
 import io.github.junekim0007.cryptobench.files.FileNames
-import io.github.junekim0007.cryptobench.files.Folders
 import java.io.File
 import java.security.Security
 
 fun main(arguments: Array<String>) = command(arguments,
-    "probe <discovery output directory> [<configuration output directory>] [<${FileNames.GLOBAL}>] [--reuse]",
+    "probe <discovery output directory> [<${FileNames.GLOBAL}>] [--reuse]",
     { it.any { argument -> !argument.startsWith("--") } }) {
     val paths = arguments.filterNot { it.startsWith("--") }
-    val discoveryDirectory = File(paths[0])
-    val configurationDirectory = paths.getOrNull(1)?.let { File(it) } ?: Beside.file(discoveryDirectory, Folders.CONFIGURATION)
-    run(discoveryDirectory, configurationDirectory, paths.getOrNull(2)?.let { File(it) }, "--reuse" in arguments)
+    run(File(paths[0]), paths.getOrNull(1)?.let { File(it) }, "--reuse" in arguments)
 }
 
-private fun run(discoveryDirectory: File, configurationDirectory: File, globalFile: File?, reuse: Boolean) {
+// probe (or reuse) and trial in this JVM, with the global's bundled providers installed; ConfigureKt --host configures from the files.
+private fun run(discoveryDirectory: File, globalFile: File?, reuse: Boolean) {
     val discovery = Discovery(ProbeDirectory(discoveryDirectory))
     val installed = globalFile?.let(HostBundled::fromGlobal) ?: HostBundled.Installed(emptyList(), emptyList())
     val reused = if (reuse) reused(discovery) else null
@@ -29,7 +25,7 @@ private fun run(discoveryDirectory: File, configurationDirectory: File, globalFi
         captureFile = reused.captureFile
         trialFile = reused.trialFile
         requirementsFile = reused.requirementsFile
-        System.err.println("reused: ${reused.captureFile.name}")
+        System.err.println("notice: probe_reused: ${reused.captureFile.name}")
     } else {
         val probe = discovery.probe(Security.getProviders(), bundled = installed.providers)
         captureFile = probe.captureFile
@@ -37,13 +33,9 @@ private fun run(discoveryDirectory: File, configurationDirectory: File, globalFi
         trialFile = files.trialFile
         requirementsFile = files.requirementsFile
     }
-    val configuration = Configuration(configurationDirectory)
-    val inventoryFile = configuration.inventory(captureFile, trialFile)
     println(captureFile)
     println(trialFile)
     println(requirementsFile)
-    println(inventoryFile)
-    printEffective(configuration, globalFile, inventoryFile, factsFile = null, notes = installed.notes)
 }
 
 private fun reused(discovery: Discovery): ReusedRun? = when (val found = discovery.reusable()) {

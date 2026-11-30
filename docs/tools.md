@@ -9,8 +9,8 @@
 
 | entry | command or arguments | output |
 |---|---|---|
-| `ProbeKt` (default) | `apps/benchmark/gradlew -p apps/benchmark/cli run --args="<discovery dir> [<configuration dir>] [<global.yaml>] [--reuse]"` | prints capture, classes, trial, inventory, effective paths |
-| `ConfigureKt` | `... run -PmainClass=ConfigureKt --args="<probe> <trial> <configuration dir> [<global.yaml>] [--facts=<facts.yaml>]"` | inventory, effective |
+| `ProbeKt` (default) | `apps/benchmark/gradlew -p apps/benchmark/cli run --args="<discovery dir> [<global.yaml>] [--reuse]"` | probes (or reuses, `notice: probe_reused: <capture>`) and trials in the host JVM; prints capture, trial and requirements paths |
+| `ConfigureKt` | `... run -PmainClass=ConfigureKt --args="<probe> <trial> <configuration dir> [<global.yaml>] [--facts=<facts.yaml>] [--host]"` | inventory, effective; `--host` adds the notes of the bundled providers the host JVM cannot install; its warnings and skips are in `report.yaml` only |
 | `CheckConfigKt` | `... run -PmainClass=CheckConfigKt --args="<global.yaml>..."` | parses each file and its test set; prints `{global, testSet, bundled, resolved, sources}` per file as YAML: `resolved` the merged document its parser read, `schemaVersion` first; `sources` each layer `{path, sha256}` as listed, lowest first, the file itself last; nothing written |
 | `RuntimeFieldsKt` | `... run -PmainClass=RuntimeFieldsKt` | prints this JVM's runtime fields that the device id uses, as YAML |
 | `BenchKt` | `<capture> <trial> <effective.yaml> <output dir> <preparation dir> <order file>` | `prepared.yaml`, `skipped.yaml`; cases prepared in listing order, measured in the order file's, which must name each listed case once (`order_mismatch`); `benchmark.json` rewritten as each case finishes, a case that throws is a `skipped:` line and its skip (stage `benchmark`, `measure_failed`); prints the `benchmark.json` path |
@@ -23,7 +23,7 @@
 
 - Main class comes from `-PmainClass`, default `ProbeKt`.
 - Every main (`Command.kt` `command`): arguments it cannot take print `usage: ...` and exit 2; any failure prints one `error: <message>` and exits 1, never a stack trace; an `Error` (out of memory) ends the JVM as it is.
-- `ProbeKt` and `ConfigureKt` without a `global.yaml` argument write no `effective.yaml` and warn `no global.yaml given`.
+- `ConfigureKt` without a `global.yaml` argument writes no `effective.yaml` and warns `no global.yaml given`.
 - `ConfigureKt`: a missing input is `error: missing_file`; warnings print `warning: <w>`, skips `skipped: <s>` to stderr.
 - Compiles contract, discovery, settings, records, catalogue, config, preparation and benchmark sources; tests are discovery and config tests, plus `ProviderChoseContractTest`: every discovery `providerChose` key is a preparation `ResolvedParameters.KEYS` key or `fixedValueBytes`; `EffectiveKeysAgreeTest`: an effective.yaml with every key config writes reads through preparation without `unknown_keys`.
 - `apps/benchmark/gradlew -p apps/benchmark/cli test` excludes `*ExampleFilesTest` and writes captures to `build/capture`.

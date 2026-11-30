@@ -70,11 +70,14 @@ def _probe_on_device(options, configuration, device, discovery, configured, ship
 
 
 def _probe_on_host(options, configuration, _device, discovery, configured, shipped):
-    """ProbeKt probes and configures in one JVM; (written, the capture it names)."""
+    """ProbeKt probes (or reuses) and trials in the host JVM, then ConfigureKt --host as on a device; (written, the capture ProbeKt names)."""
     reuse = " --reuse" if options.discovery == "reuse" else ""
-    written = gradle_runner.run(f"{discovery} {configured} {configuration}{reuse}", options.stacktrace, options.stream, main_class="ProbeKt",
-                                properties=bundled.gradle_properties(shipped))
-    return written, capture_files.printed(written, discovery)[0]
+    probed = gradle_runner.run(f"{discovery} {configuration}{reuse}", options.stacktrace, options.stream, main_class="ProbeKt",
+                               properties=bundled.gradle_properties(shipped))
+    capture, trial = capture_files.printed(probed, discovery)
+    configured.mkdir(parents=True, exist_ok=True)
+    return probed + gradle_runner.run(f"{capture} {trial} {configured} {configuration} --host", options.stacktrace, options.stream,
+                                      main_class="ConfigureKt", properties=bundled.gradle_properties(shipped)), capture
 
 
 def store(options):

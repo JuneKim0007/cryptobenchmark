@@ -17,13 +17,16 @@ OPTIONS = types.SimpleNamespace(discovery="overwrite", stacktrace=False, stream=
 
 
 def refusing_probe(monkeypatch, capture=True):
-    """ProbeKt writes its capture and the configure's report.yaml, then refuses the selection."""
+    """ProbeKt writes its capture and trial (or fails before them); ConfigureKt writes report.yaml, then refuses the selection."""
     def run(arguments, _stacktrace, _stream=False, *, main_class, **_options):
-        discovery, configured = map(pathlib.Path, arguments.split()[:2])
-        if capture:
+        if main_class == "ProbeKt":
+            discovery = pathlib.Path(arguments.split()[0])
+            if not capture:
+                raise CommandError("probe_failed: the host JVM stopped")
             (discovery / f"probe_{STAMP}.yaml").write_text(yaml.safe_dump({"schemaVersion": 1, "runtime": RUNTIME, "providers": []}))
             (discovery / f"trial_{STAMP}.yaml").write_text("schemaVersion: 1\n")
-        configured.mkdir(parents=True, exist_ok=True)
+            return [str(discovery / f"probe_{STAMP}.yaml"), str(discovery / f"trial_{STAMP}.yaml")]
+        configured = pathlib.Path(arguments.split()[2])
         (configured / "report.yaml").write_text("schemaVersion: 1\nskipped: []\n")
         raise CommandError("nothing_selected: 0 includes, 0 skips; see report.yaml")
     monkeypatch.setattr(discover.gradle_runner, "run", run)

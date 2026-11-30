@@ -14,7 +14,7 @@ HOLE = "\ue000"
 # a text's leading word, `{...}` as a hole, before a colon, a semicolon or the end; a code when underscored, or one word
 LEADING = re.compile(rf"^([a-z{HOLE}][a-z0-9_{HOLE}]*)([:;]|$)")
 REPORTERS = {"fail", "coded", "terminate", "halt", "halt_of", "warning", "exit"}
-PREFIX = re.compile(r"^(?:warning|error|skipped|facade(?: [a-z]+)?): ")
+PREFIX = re.compile(r"^(?:warning|error|notice|skipped|facade(?: [a-z]+)?): ")
 KOTLIN_LITERAL = re.compile(r'"((?:[^"\\$]|\\.|\$\{[^}]*\}|\$)*)"')
 KOTLIN_TEMPLATE = re.compile(r"\$\{[^}]*\}|\$[A-Za-z_]\w*")
 

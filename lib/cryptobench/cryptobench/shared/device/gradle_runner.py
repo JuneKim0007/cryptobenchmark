@@ -13,8 +13,6 @@ from cryptobench.shared.log.tty import dump, relay
 
 WRAPPER = paths.repo().gradlew
 CLI = paths.repo().benchmark_cli
-# the tool's own words with no code: a left-out entry, a reused file
-TOOL_WORDS = ("skipped:", "reused:")
 # the wrapper prints these on stdout the first time it unpacks a distribution, before the tool runs
 BOOTSTRAP = ("Downloading https://services.gradle.org/", "Set executable permissions for:", "Unzipping ", "Welcome to Gradle")
 NOISE = ("FAILURE:", "BUILD FAILED", "* Try:", "* Get more help", "* What went wrong", "> Process 'command", "Run with --", "* Exception is:")
@@ -85,6 +83,5 @@ def run(arguments, stacktrace, stream=False, *, main_class, properties=(), faile
 
 
 def pass_on(lines):
-    """The tool's stderr lines with a level label, a known code or a tool word, into the log; its error lines are the failure, worded by the caller."""
-    process_log.adopt("\n".join(line for line in lines if not line.startswith(" ")
-                                 and (line.startswith(TOOL_WORDS) or level_in(line)[0] not in (None, CRYPTO_ERROR))))
+    """The tool's stderr lines with a level label or a known code, into the log; its error lines are the failure, worded by the caller."""
+    process_log.adopt("\n".join(line for line in lines if not line.startswith(" ") and level_in(line)[0] not in (None, CRYPTO_ERROR)))

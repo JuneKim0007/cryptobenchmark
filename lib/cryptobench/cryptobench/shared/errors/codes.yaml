@@ -1061,6 +1061,7 @@ codes:
   parser_missing: {kind: notice}
   perfetto_sessions_started: {kind: warning, class: device}
   phone_storage_low: {kind: warning, class: device}
+  probe_reused: {kind: notice}
   result_mismatch: {kind: notice, tier: very_important}
   sample_count: {kind: notice, tier: very_important}
   screen_off: {kind: warning, class: device}
