@@ -1,17 +1,11 @@
 """session.yaml: what parse reads or refuses, and how resolve turns it and adb's rows into targets, skips, notices and ordered groups."""
 import pytest
 
-from cryptobench.shared.device.probe import DeviceRow
 from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared.session import document, targets
+from testkit.fakes.device_rows import EMU, OLD, PIXEL, SAMSUNG, TV
 from testkit.files import tree
 
-PIXEL = DeviceRow("56301AAAA00001", "56301AAAA00001", "device", "physical", "Pixel 10", 37, "usb")
-EMU = DeviceRow("emulator:cb-api33", "emulator-5554", "device", "emulator", "sdk", 33, "emulator")
-SAMSUNG = DeviceRow("R58N00000001", "R58N00000001", "unauthorized", connection="usb",
-                    reason="device_unauthorized: R58N00000001 is unauthorized; unlock the device and accept its USB debugging prompt")
-OLD = DeviceRow("HT0000000002", "HT0000000002", "device", "physical", "Old", 26, "usb", note="unstable_id: HT0000000002: ro.serialno is unknown")
-TV = DeviceRow("TV0000000003", "TV0000000003", "device", "physical", "Box", 30, "usb", form="tv")
 ROWS = [PIXEL, EMU, SAMSUNG, OLD]
 SUITE = "defaults: {suites: [tier1.yaml]}\n"
 LISTED = "devices: {select: listed}\n"

@@ -11,20 +11,17 @@ import yaml
 
 from cryptobench.pipeline.orchestrator import run as session_run
 from cryptobench.pipeline.orchestrator.board import StatusBoard
-from cryptobench.shared.device.probe import DeviceRow
 from cryptobench.shared.errors.failures import CommandError
 from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared.log import attach as log_attach
 from cryptobench.shared.log.flags import LEVEL_ENV
 from cryptobench.shared.stop import child
 from testkit.fakes import WORKER
+from testkit.fakes.device_rows import EMU, PIXEL, SAMSUNG
 
 # every row starts the fake worker as a child
 pytestmark = pytest.mark.process
 
-PIXEL = DeviceRow("56301AAAA00001", "56301AAAA00001", "device", "physical", "Pixel 10", 37, "usb")
-EMU = DeviceRow("emulator:cb-api33", "emulator-5554", "device", "emulator", "sdk", 33, "emulator")
-SAMSUNG = DeviceRow("R58N00000001", "R58N00000001", "unauthorized", connection="usb", reason="device_unauthorized: R58N00000001 is unauthorized; unlock it")
 SUITES = ("global", "tier1", "tier2", "fails", "sleeps", "skipped", "killed", "hungup", "levels", "deaf")
 LISTED = "devices: {select: listed}\n"
 HOST = "host: {benchmark: true}\n"
