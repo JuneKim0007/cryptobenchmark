@@ -1,7 +1,6 @@
 """The capture, trial and requirements a discovery wrote, known by path and paired by stamp; never the newest in a kept folder."""
 import re
 
-from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.shared import paths
 from cryptobench.shared.errors.failures import CommandError
 
@@ -44,8 +43,3 @@ def printed(lines, directory):
         raise CommandError(f"missing_file: {directory}/probe_<stamp>.yaml (ProbeKt named {len(names)} captures)")
     return pair(directory / names[0].rsplit("/", 1)[-1])
 
-
-def reprobed(before, capture):
-    """--discovery reuse probes again when no kept capture is reusable; ProbeKt's reuse_refused line says why."""
-    if capture.name not in before:
-        process_log.coded(f"discovery_reprobed: no capture in {capture.parent} was reused; --discovery reuse probed again")

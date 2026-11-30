@@ -68,8 +68,6 @@ def discover_in_place(options, configuration, device, results, shipped, located_
             raise
         capture, trial = capture_files.printed(written, discovery)
         located_in.append(capture)
-        if reuse:
-            capture_files.reprobed(before, capture)
     for path in written:
         process_log.data(WROTE, path)
     effective = paths.Configuration(configured).effective

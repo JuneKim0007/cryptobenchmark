@@ -5,7 +5,7 @@ from cryptobench.shared.log.problems import kept_in
 import yaml
 
 from cryptobench.stages.analysis import scripts
-from cryptobench.stages.discovery import capture_files, facts
+from cryptobench.stages.discovery import facts
 from cryptobench.shared.results import layout
 from cryptobench.stages.measurement import benchmark
 from cryptobench.stages.verification import check
@@ -20,12 +20,6 @@ def test_a_results_root_in_temp(tmp_path, capsys):
     layout.warn_if_temp(tmp_path)
     assert capsys.readouterr().out == (f"notice: results_in_temp: {tmp_path} is under a temporary folder the system may wipe; "
                                        "keep results elsewhere\n")
-
-
-def test_a_reuse_that_probed_again(tmp_path, capsys):
-    capture_files.reprobed(set(), tmp_path / "probe_20260102T000000Z.yaml")
-    assert capsys.readouterr().out == (f"notice: discovery_reprobed: no capture in {tmp_path} was reused; "
-                                       "--discovery reuse probed again\n")
 
 
 def test_pinning_unknown(tmp_path, capsys):
