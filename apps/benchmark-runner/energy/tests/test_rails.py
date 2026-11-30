@@ -18,7 +18,7 @@ def NO_IDLE(_start, _end):
     (lambda: counters.at(SAMPLES, 50), 500.0),
     (lambda: counters.between(SAMPLES, 50, 150), pytest.approx(1500.0)),
     (lambda: counters.between(SAMPLES, 50, 250), (ValueError, "uncovered")),
-    (lambda: counters.between(SAMPLES, 150, 50), (counters.EmptyWindow, "")),
+    (lambda: counters.between(SAMPLES, 150, 50), (counters.EmptyWindow, None)),
 ], ids=["at-interpolates-inside-a-poll", "between-interpolates", "a-window-outside-the-samples-refused", "end-before-start-is-empty-not-uncovered"])
 def test_counters(read, value):
     if isinstance(value, tuple):
