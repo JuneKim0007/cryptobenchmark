@@ -3,7 +3,8 @@ import json
 
 import pytest
 from grouping_data import BROKEN, FAMILIES, by_name, screen
-from helpers import CATALOG, LIBRARY, QUIET
+from helpers import CATALOG, QUIET
+from testkit.flows.perf_repair.model import LIBRARY
 
 from cryptobench.shared.document.json_dump import write_json
 from perfrepair.ai.parse.grouping_assign.kind import GroupingKind, charter
@@ -17,7 +18,7 @@ from perfrepair.run_dir import built
 from perfrepair.validation.grouping.output import validate_output
 from perfrepair.validation.parse.grouping_assign import SLUG
 from testkit.fakes.transport import transport
-from testkit.flows.perf_repair import Keep
+from testkit.flows.perf_repair.steps import Keep
 
 
 def assign(paths):

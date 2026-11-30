@@ -27,7 +27,7 @@ from perfrepair.source.language import JAVA, KOTLIN
 from perfrepair.source.code import Code
 from perfrepair.source.lexer import literal
 from perfrepair.app.facts.path_id import path_id
-from testkit.flows.perf_repair import with_results
+from testkit.flows.perf_repair.recorded import with_results
 
 F = Path(__file__).parent / "fixtures"
 APP = F / "app"

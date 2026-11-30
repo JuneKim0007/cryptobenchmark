@@ -2,7 +2,7 @@
 import csv
 import shutil
 
-from testkit.flows.perf_repair import APP
+from testkit.flows.perf_repair.names import APP
 
 from cryptobench.shared.paths import AppTree, RunTree
 from perfrepair import failure

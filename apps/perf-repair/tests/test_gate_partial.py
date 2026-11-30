@@ -6,7 +6,7 @@ from dataclasses import replace
 import pytest
 import yaml
 from helpers import summary
-from testkit.flows.perf_repair import ran_with
+from testkit.flows.perf_repair.recorded import ran_with
 from cryptobench.shared.paths import RunTree
 from perfrepair.device.delta import _drift
 from perfrepair.device.delta_config import narrowed, write_delta_config
@@ -18,7 +18,8 @@ from perfrepair.dto.perf_mode import GENERIC_MODE
 from cryptobench.shared.document.document import read_json
 from cryptobench.shared.document.document import read_yaml
 from cryptobench.shared.errors.input_error import InputError
-from testkit.flows.perf_repair import GCM, GCM_SLOW, SHA, gate, rewrite, staged_copy
+from testkit.flows.perf_repair.gate import gate, rewrite, staged_copy
+from testkit.flows.perf_repair.names import GCM, GCM_SLOW, SHA
 
 
 def _plan_allocation(device):

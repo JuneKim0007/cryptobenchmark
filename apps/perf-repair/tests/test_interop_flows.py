@@ -1,7 +1,7 @@
 """The guide's pair check across runs on the fake pipeline: pass, fail, could not run, reuse; no model, no device."""
 import pytest
 import yaml
-from helpers import FLOW_APP as APP
+from testkit.flows.perf_repair.names import APP
 
 from cryptobench.shared.document.document import read_json
 from cryptobench.shared.paths import AppTree, RunTree
@@ -12,7 +12,7 @@ from perfrepair.grouping import interop_plan
 from perfrepair.guide.command import main as guide
 from testkit.capture import log_records
 from testkit.compare import Band
-from testkit.flows.perf_repair import Keep
+from testkit.flows.perf_repair.steps import Keep
 
 
 def oracle_runs(f):

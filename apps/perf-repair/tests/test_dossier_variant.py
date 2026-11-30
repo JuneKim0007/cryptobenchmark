@@ -1,7 +1,8 @@
 """A scope's MEASURED lines and its evidence digest come from its pattern's benchmark variant only (its estimates: test_dossier.py)."""
 from dataclasses import replace
 
-from helpers import TIMING, summary
+from helpers import summary
+from testkit.flows.perf_repair.names import TIMING
 from dossier_data import GROUPS, M, ROWS, build, scope
 
 from perfrepair.ai.select.units import evidence

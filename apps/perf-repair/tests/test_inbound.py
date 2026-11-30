@@ -23,7 +23,7 @@ from perfrepair.data_handler.inbound.results import ended_throttled, thermal_of
 from perfrepair.dto import Measurements
 from perfrepair.validation.rows import validate_rows
 from helpers import row
-from testkit.flows.perf_repair import with_results
+from testkit.flows.perf_repair.recorded import with_results
 from dataclasses import replace
 
 F = Path(__file__).parent / "fixtures"

@@ -93,7 +93,7 @@ def test_probe_and_trial_suffice_and_what_they_cannot_say_is_null():
 
 def test_a_probe_only_device_folder_builds_and_reports_no_key_sizes(tmp_path):
     import yaml
-    from testkit.flows.perf_repair import with_results
+    from testkit.flows.perf_repair.recorded import with_results
     from perfrepair.grouping.build.stage import build_stage
     from perfrepair.grouping.report.rules import common_key_sizes
     from perfrepair.screen.catalog import screening_catalog

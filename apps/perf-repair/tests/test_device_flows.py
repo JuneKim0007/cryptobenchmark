@@ -5,7 +5,7 @@ from collections import Counter
 
 import pytest
 import yaml
-from helpers import FLOW_APP as APP
+from testkit.flows.perf_repair.names import APP, CONSCRYPT, GCM, GCM_SLOW, HMAC, SHA
 
 from cryptobench.shared.document.document import read_json
 from cryptobench.shared.paths import AppTree, RunTree
@@ -14,7 +14,8 @@ from perfrepair.ai.runtime.engine.outbox import active_fingerprint
 from perfrepair.app.facts.path_id import path_id
 from perfrepair.guide.command import main as guide
 from testkit.capture import log_records
-from testkit.flows.perf_repair import CONSCRYPT, GCM_FAST, GCM_SLOW, HMAC, SHA, Keep, flow_targets, real_catalog, target
+from testkit.flows.perf_repair.steps import Keep
+from testkit.flows.perf_repair.targets import flow_targets, real_catalog, target
 
 OLD_ITEMS = 4
 TLS = "MessageDigest|SHA-256|BundledConscrypt"
@@ -120,7 +121,7 @@ def benchmarked(flow):
 FILTERED = [
     ("a-first-target-groups-and-measures-only-what-it-uses", [targets("sha")],
      lambda f, k: (used(f), f.calls(), f.device_runs(), f.ended("grouping"), excluded(f), len(read_json(f.paths.groups)["notUsed"]), f.problems()),
-     ({SHA: "site"}, 1, 2, ("ran", {"items": 1, "asked": 1, "notUsed": 3}), sorted([HMAC, GCM_FAST, GCM_SLOW]), 3, {})),
+     ({SHA: "site"}, 1, 2, ("ran", {"items": 1, "asked": 1, "notUsed": 3}), sorted([HMAC, GCM, GCM_SLOW]), 3, {})),
     ("nothing-changed-is-no-call-no-device-run-and-grouping-reused",
      [targets("sha"), Keep("groups", lambda f: f.paths.groups.stat().st_mtime_ns), targets("sha")],
      lambda f, k: (f.ended("grouping")[0], f.calls(), f.device_runs(), f.ended("benchmark")[0], f.paths.groups.stat().st_mtime_ns - k["groups"]),
@@ -136,7 +137,7 @@ FILTERED = [
      lambda f, k: (f.calls(), f.device_runs(), f.ended("benchmark")[0], used(f), group_by_name(f)[SHA],
                    sorted({f"{r['type']}|{r['algorithm']}|{r['provider']}" for r in read_json(RunTree(f.device).rows)["rows"]}),
                    sorted(benchmarked(f)["items"]), f.problems()),
-     lambda k: (2, 2, "reused", {HMAC: "site"}, k["sha"], sorted([GCM_FAST, GCM_SLOW, SHA]), sorted([SHA, HMAC]), {})),
+     lambda k: (2, 2, "reused", {HMAC: "site"}, k["sha"], sorted([GCM, GCM_SLOW, SHA]), sorted([SHA, HMAC]), {})),
     ("off-asks-and-measures-every-item", [targets("sha"), lambda f: setattr(f, "filter", False), targets("sha")],
      lambda f, k: (f.calls(), f.device_runs(), excluded(f), RunTree(f.device).used.exists(), "notUsed" in read_json(f.paths.groups),
                    benchmarked(f), f.problems()),

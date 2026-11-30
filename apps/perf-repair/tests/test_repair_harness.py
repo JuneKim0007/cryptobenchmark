@@ -19,7 +19,7 @@ from perfrepair.repair.inverses import inverse_partners
 from perfrepair.source import language
 from perfrepair.validation.repair import validate_edits, validate_harness
 from repair_fixture import APP, JAVA, KOTLIN, ROOT, digests, pins, provider, replace, scope
-from testkit.flows.perf_repair import with_results
+from testkit.flows.perf_repair.recorded import with_results
 
 MANIFEST = Path(__file__).parent / "fixtures" / "results" / "test-api36-00000000" / "manifest.yaml"
 CURRENT, FAST = "Cipher|AES/GCM/NoPadding|Slow", "Cipher|AES/GCM/NoPadding|Fast"

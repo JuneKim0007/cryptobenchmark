@@ -21,7 +21,8 @@ from perfrepair.dto.perf_mode import PerfMode
 from perfrepair.screen.catalog import load_catalog, screening_catalog
 from testkit.capture import log_records
 from testkit.fakes.pipeline import ROOT as FAKE
-from testkit.flows.perf_repair import ALL_RAN, Keep, pipeline_runs as runs, stage
+from testkit.flows.perf_repair.stage import ALL_RAN, pipeline_runs as runs, stage
+from testkit.flows.perf_repair.steps import Keep
 
 FOLDER = "fake-api36-00000000"
 PRIMITIVES_HEADER = ["type", "algorithm", "provider", "operation", "keySize", "phase", "variant", "status", "timeNs@1024", "allocationCount@1024",

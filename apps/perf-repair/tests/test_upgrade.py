@@ -3,7 +3,8 @@ import json
 from dataclasses import replace
 
 import pytest
-from helpers import LIBRARY, QUIET, logged, row, summary
+from helpers import QUIET, row, summary
+from testkit.flows.perf_repair.model import LIBRARY, logged
 
 from cryptobench.shared.paths import AppTree
 from perfrepair.ai.select.command import select_upgrades

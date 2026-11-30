@@ -7,8 +7,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
-from helpers import LIBRARY, first_candidate, label_charter, logged
-from testkit.flows.perf_repair import Keep, with_results
+from helpers import label_charter
+from testkit.flows.perf_repair.model import first_candidate, LIBRARY, logged
+from testkit.flows.perf_repair.recorded import with_results
+from testkit.flows.perf_repair.steps import Keep
 from select_data import APP, doc, dossier, linked, solo
 
 from cryptobench.shared.errors.failures import AgentFailed

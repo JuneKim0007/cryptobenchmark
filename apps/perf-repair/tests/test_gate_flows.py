@@ -10,7 +10,9 @@ from cryptobench.shared.document.document import read_json
 from cryptobench.shared.document.document import read_yaml
 from perfrepair.guide.command import main as guide
 from testkit.compare import Band
-from testkit.flows.perf_repair import CALLS, GCM_FAST, HMAC, SHA, Keep, target
+from testkit.flows.perf_repair.names import CALLS, GCM, HMAC, SHA
+from testkit.flows.perf_repair.steps import Keep
+from testkit.flows.perf_repair.targets import target
 
 pytestmark = [pytest.mark.usefixtures("asked_by_model"), pytest.mark.fake_pipeline(select=True)]
 GCM_CALL = 'javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")'
@@ -18,11 +20,11 @@ GCM_CALL = 'javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")'
 
 @pytest.fixture
 def flow(flow, tmp_path, monkeypatch):
-    monkeypatch.setitem(CALLS, GCM_FAST, GCM_CALL)
+    monkeypatch.setitem(CALLS, GCM, GCM_CALL)
     f = flow
     f.filter = True
     (tmp_path / "x.yaml").write_text("schemaVersion: 1\ninclude: [{type: Mac}]\n")
-    f.sha, f.gcm, f.hmac = target(f, "sha", SHA), target(f, "gcm", GCM_FAST), target(f, "hmac", HMAC)
+    f.sha, f.gcm, f.hmac = target(f, "sha", SHA), target(f, "gcm", GCM), target(f, "hmac", HMAC)
     return f
 
 
@@ -52,7 +54,7 @@ def deltas(flow):
 
 def stopped_naming(flow):
     """The last run's not_benchmarked findings: (outcome, the items they name)."""
-    return [(e["outcome"], sorted(i for i in (SHA, GCM_FAST, HMAC) if i in json.dumps(e)))
+    return [(e["outcome"], sorted(i for i in (SHA, GCM, HMAC) if i in json.dumps(e)))
             for e in flow.events() if e["event"] == "finding" and e["data"].get("code") == "not_benchmarked"]
 
 
@@ -101,20 +103,20 @@ FLOWS = [
          RunTree(f.device).used_test_set)["include"], "SHA-256" in (f.tmp / "x.yaml").read_text()),
      (True, {SHA: "measured"}, True, False)),
     ("a-grown-used-set-runs-a-delta-not-a-rerun-and-keeps-the-record", [Guided("sha"), RUNS, Keep("rows", rows_now), Guided("sha", "gcm")],
-     lambda f, k: (f.device_runs() - k["runs"], f.ended("benchmark")[0], len(deltas(f)), GCM_FAST in measured(f),
+     lambda f, k: (f.device_runs() - k["runs"], f.ended("benchmark")[0], len(deltas(f)), GCM in measured(f),
                    [{r["rowId"]: r for r in rows_now(f)}[r["rowId"]]["session"] for r in k["rows"]],
-                   sorted({SHA, GCM_FAST} - set(rd.load_device_record(f.device)[0].benchmark["items"])), coverage(f)["attempts"]["used"], f.problems()),
+                   sorted({SHA, GCM} - set(rd.load_device_record(f.device)[0].benchmark["items"])), coverage(f)["attempts"]["used"], f.problems()),
      lambda k: (0, "reused", 1, True, [None] * len(k["rows"]), [], 1, {})),
     ("the-run-after-a-delta-changes-nothing", [Guided("sha"), Guided("sha", "gcm"), Keep("manifest", lambda f: read_yaml(RunTree(f.device).manifest)),
                                                Guided("sha", "gcm")],
      lambda f, k: (read_yaml(RunTree(f.device).manifest), f.ended("inbound")[0]), lambda k: (k["manifest"], "reused")),
     ("the-gate-stopping-makes-no-model-call", [Guided("sha"), CALLED, Guided("sha", "gcm", benchmark={"onGap": "stop"})],
      lambda f, k: (k["last"][0], f.calls() - k["calls"], stopped_naming(f), f.ended("grouping", stage="guide")),
-     (1, 0, [("stop", [GCM_FAST])], (None, {}))),
+     (1, 0, [("stop", [GCM])], (None, {}))),
     ("device-results-stops-with-the-full-list-and-the-command", [Guided("sha"), CALLED, RUNS, Guided("sha", "gcm", extra="device")],
      lambda f, k: (k["last"][0], f.calls() - k["calls"], f.device_runs() - k["runs"], (f.device / "delta").exists(), stopped_naming(f),
                    "python3 -m perfrepair guide --config" in RunTree(f.device).log.events.read_text(), str(f.device.parent) in RunTree(f.device).log.events.read_text()),
-     (1, 0, 0, False, [("stop", [GCM_FAST])], True, True)),
+     (1, 0, 0, False, [("stop", [GCM])], True, True)),
     ("a-coded-gap-does-not-stop-the-guide-and-is-listed-as-missing", [Guided("sha"), Guided("sha", "hmac")],
      lambda f, k: (coverage(f)["items"][HMAC], [(m["reason"], m["action"]) for m in read_yaml(RunTree(f.device).log.primitives_missing)["missing"]
                                                 if m["provider"] == "Slow" and m["reason"] == "not_benchmarked"], f.ended("grouping", stage="guide")[0]),
@@ -124,7 +126,7 @@ FLOWS = [
      ("grouped", Band(lo=2), "repeats", False)),
     ("stops-not-benchmarked-warn-cannot-fall-through-into-a-delta", [Guided("sha"), RUNS, warn_not_benchmarked,
                                                                      Guided("sha", "gcm", benchmark={"onGap": "stop"})],
-     lambda f, k: (k["last"][0], f.device_runs() - k["runs"], (f.device / "delta").exists(), stopped_naming(f)), (1, 0, False, [("stop", [GCM_FAST])])),
+     lambda f, k: (k["last"][0], f.device_runs() - k["runs"], (f.device / "delta").exists(), stopped_naming(f)), (1, 0, False, [("stop", [GCM])])),
     ("a-broken-use-grows-the-used-set-by-its-upgrade-targets-and-that-runs-a-delta",
      [md5_provider, Guided("hmac"), RUNS, Keep("sha", lambda f: SHA in measured(f)), Guided("hmac", md5_target)],
      lambda f, k: (k["sha"], {u["item"]: u["via"] for u in read_json(RunTree(f.device).used)["items"] if u["item"] == SHA}, f.device_runs() - k["runs"],

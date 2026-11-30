@@ -5,7 +5,8 @@ from pathlib import Path
 
 import pytest
 import yaml
-from helpers import LATENCY, LIBRARY, guide_ends
+from testkit.flows.perf_repair.model import guide_ends, LIBRARY
+from testkit.flows.perf_repair.names import APP, LATENCY
 
 from cryptobench.shared.document.document import read_json
 from cryptobench.shared.errors.failures import BenchmarkRunError
@@ -23,7 +24,8 @@ from perfrepair.guide.targets import run_targets
 from perfrepair.inputs.check import target_path, target_perf
 from perfrepair.result.modes import mode_of
 from testkit.capture import log_records
-from testkit.flows.perf_repair import APP, Keep, step_names, target_ends
+from testkit.flows.perf_repair.steps import Keep
+from testkit.flows.perf_repair.targets import step_names, target_ends
 
 
 class Go:

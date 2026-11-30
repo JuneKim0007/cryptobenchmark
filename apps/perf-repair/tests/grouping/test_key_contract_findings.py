@@ -6,7 +6,8 @@ import pytest
 from cryptobench.shared.catalogue.signature import Component, Signature
 import yaml
 from grouping_data import CHARTER, by_name
-from helpers import LIBRARY, QUIET
+from helpers import QUIET
+from testkit.flows.perf_repair.model import LIBRARY
 from grouping_data import FAMILIES
 
 from perfrepair.ai.parse.grouping_assign.kind import GroupingKind

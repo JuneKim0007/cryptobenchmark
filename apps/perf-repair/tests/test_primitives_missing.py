@@ -3,7 +3,8 @@ import json
 
 import pytest
 import yaml
-from testkit.flows.perf_repair import CONSCRYPT, SHA, flow_targets, target
+from testkit.flows.perf_repair.names import CONSCRYPT, SHA
+from testkit.flows.perf_repair.targets import flow_targets, target
 
 from cryptobench.shared.paths import AppTree, GroupingTree, RunTree
 from perfrepair.device import missing_rows

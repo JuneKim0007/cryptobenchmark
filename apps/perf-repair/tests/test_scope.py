@@ -13,7 +13,7 @@ from perfrepair.source.code import Code
 from perfrepair.validation.app import validate_app_facts, validate_scopes
 from perfrepair.check.run import validate_run
 from perfrepair.screen.catalog import screening_catalog
-from testkit.flows.perf_repair import with_results
+from testkit.flows.perf_repair.recorded import with_results
 from perfrepair.app.facts.path_id import path_id
 
 F = Path(__file__).parent / "fixtures"

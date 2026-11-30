@@ -4,7 +4,8 @@ from dataclasses import replace
 
 import pytest
 from grouping_data import by_name
-from helpers import LIBRARY, QUIET
+from helpers import QUIET
+from testkit.flows.perf_repair.model import LIBRARY
 from grouping_data import FAMILIES
 
 from perfrepair.ai.parse.grouping_assign.kind import GroupingKind, charter

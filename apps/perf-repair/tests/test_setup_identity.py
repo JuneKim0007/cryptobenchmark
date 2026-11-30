@@ -6,7 +6,8 @@ import yaml
 from cryptobench.shared.paths import RunTree
 from cryptobench.shared.document.document import read_yaml
 from perfrepair.device.setup_fingerprint import differing, fingerprint, provider_setup
-from testkit.flows.perf_repair import ALL_RAN, edit_yaml, stage
+from testkit.flows.perf_repair.stage import ALL_RAN, stage
+from testkit.flows.perf_repair.steps import edit_yaml
 
 
 def edited(folder, manifest=lambda m: None, effective=lambda e: None, extra=None):

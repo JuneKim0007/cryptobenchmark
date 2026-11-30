@@ -6,7 +6,11 @@ from cryptobench.shared.catalogue import groups as group_catalog_file
 from cryptobench.shared.catalogue.interchange import Interchange
 from helpers import Flow
 from perfrepair.config import current, device_results, dotenv, load
-from testkit.flows.perf_repair import HMAC, SHA, Targets, gate_device, recorded_run, stage_setup, target
+from testkit.flows.perf_repair.gate import gate_device
+from testkit.flows.perf_repair.names import HMAC, SHA
+from testkit.flows.perf_repair.recorded import recorded_run
+from testkit.flows.perf_repair.stage import stage_setup
+from testkit.flows.perf_repair.targets import target, Targets
 from perfrepair.failure import last_failure
 from perfrepair.catalog import signature
 from cryptobench.shared.errors import policy

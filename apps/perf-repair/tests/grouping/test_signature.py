@@ -3,8 +3,8 @@ from pathlib import Path
 
 import pytest
 import yaml
-from helpers import LIBRARY, QUIET
-from helpers import CATALOG as SCREEN_CATALOG
+from helpers import CATALOG as SCREEN_CATALOG, QUIET
+from testkit.flows.perf_repair.model import LIBRARY
 
 from cryptobench.shared.paths import GroupingTree
 from perfrepair.ai.parse.grouping_assign.kind import GroupingKind, charter

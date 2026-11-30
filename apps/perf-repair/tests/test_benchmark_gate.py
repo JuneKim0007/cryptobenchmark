@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
-from helpers import TIMING
+from testkit.flows.perf_repair.names import FOLDER, GCM, GCM_SLOW, SHA, SHA_LOST, TIMING
 
 from cryptobench.shared.document.document import read_json, read_yaml
 from cryptobench.shared.errors.halt import Halt
@@ -23,7 +23,8 @@ from perfrepair.dto.benchmark_coverage import LOST, MEASURED, NEVER_PLANNED, NO_
 from perfrepair.dto.perf_mode import GENERIC_MODE
 from perfrepair.result.configurations import Config, cross_session
 from testkit.compare import Matches
-from testkit.flows.perf_repair import GATE_FOLDER as FOLDER, GCM, GCM_SLOW, SHA, SHA_LOST, edit_yaml, gate, staged_copy
+from testkit.flows.perf_repair.gate import gate, staged_copy
+from testkit.flows.perf_repair.steps import edit_yaml
 
 HMAC, KEYGEN, RANDOM = "Mac|HmacSHA256|Slow", "KeyGenerator|HmacX|Fast", "SecureRandom|X|Fast"
 

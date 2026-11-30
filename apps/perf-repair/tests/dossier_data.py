@@ -1,7 +1,8 @@
 """Fake dossier inputs: a group of four members and a lone one, their rows and measurements; fake names only."""
 from dataclasses import replace
 
-from helpers import ANY_EVIDENCE, TIMING, row, summary
+from helpers import ANY_EVIDENCE, row, summary
+from testkit.flows.perf_repair.names import TIMING
 
 from perfrepair.dto.site import Scope, scope_id
 from perfrepair.result.dossier import build_dossiers

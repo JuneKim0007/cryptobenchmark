@@ -3,7 +3,7 @@ import json
 from dataclasses import replace
 
 import pytest
-from helpers import LIBRARY
+from testkit.flows.perf_repair.model import LIBRARY
 
 from perfrepair.ai.attempt.escalate import next_tier
 from perfrepair.ai.log.attempt_log import AttemptLog

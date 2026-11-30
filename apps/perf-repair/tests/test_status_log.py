@@ -1,7 +1,7 @@
 """log/status.py: the status view, a line per outcome keyed by its code word; one fake guide run end to end."""
 
 import pytest
-from testkit.flows.perf_repair import guide_from_root
+from testkit.flows.perf_repair.guide import guide_from_root
 
 from cryptobench.shared.paths import RunTree
 from cryptobench.shared.paths import PIPELINE_LOGS, STATUS_LOG

@@ -3,7 +3,7 @@ review setting. The model's picks run in test_engine_flow.py."""
 import json
 
 import pytest
-from helpers import logged
+from testkit.flows.perf_repair.model import logged
 from select_data import APP, SOURCE, doc, dossier, item, linked, scope
 
 from cryptobench.shared import paths

@@ -2,13 +2,13 @@
 rewrote is checked through the sources recorded for the copy the benchmark read."""
 import pytest
 import yaml
-from testkit.flows.perf_repair import ran_with
+from testkit.flows.perf_repair.recorded import ran_with
 from cryptobench.shared.digest.tree import file_digest
 from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared.settings.authored import Authored
 from perfrepair.device import derived
 from perfrepair.device.delta_config import write_delta_config, write_rerun_config
-from testkit.flows.perf_repair import GCM_SLOW
+from testkit.flows.perf_repair.names import GCM_SLOW
 
 BASE = "schemaVersion: 1\nselection: {testSet: set.yaml}\nrun: {processRepetitions: 3}\n"
 

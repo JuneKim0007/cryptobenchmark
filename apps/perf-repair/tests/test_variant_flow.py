@@ -3,8 +3,8 @@ primitives.tsv and dossiers; a scope reads only its pattern's variant."""
 import shutil
 
 import pytest
-from helpers import FLOW_APP as APP
-from testkit.flows.perf_repair import flow_targets
+from testkit.flows.perf_repair.names import APP
+from testkit.flows.perf_repair.targets import flow_targets
 
 from cryptobench.shared.paths import AppTree, RunTree
 from perfrepair.app.facts.path_id import path_id

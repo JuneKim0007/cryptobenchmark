@@ -6,7 +6,8 @@ from pathlib import Path
 
 import pytest
 import yaml
-from helpers import LATENCY, LATENCY_ALLOC, QUIET
+from helpers import LATENCY_ALLOC, QUIET
+from testkit.flows.perf_repair.names import LATENCY
 
 from cryptobench.shared.paths import AppTree
 from perfrepair.dto.site import (DOSSIERS_SCHEMA_VERSION, EDITS_SCHEMA_VERSION, SCOPES_SCHEMA_VERSION,
@@ -18,6 +19,8 @@ from perfrepair.report.__main__ import main
 from perfrepair.report.command import app_report, device_summary
 from perfrepair.validation.report import validate_report
 from perfrepair.validation.summary import validate_summary
+from testkit.compare import Matches
+from testkit.compare import Matches
 
 F = Path(__file__).parent / "fixtures" / "report"
 A, B, C, D, E = "a00000000001", "b00000000002", "c00000000003", "d00000000004", "e00000000005"

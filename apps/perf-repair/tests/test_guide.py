@@ -21,7 +21,10 @@ from perfrepair.grouping.report.checks import report
 from perfrepair.screen.catalog import screening_catalog
 from testkit.capture import log_records
 from testkit.fakes.transport import transport
-from testkit.flows.perf_repair import APP, LIBRARY, RECORDED, first_option, guide, guide_from_root, run_steps, with_results
+from testkit.flows.perf_repair.guide import first_option, guide, guide_from_root, run_steps
+from testkit.flows.perf_repair.model import LIBRARY
+from testkit.flows.perf_repair.names import APP, RECORDED
+from testkit.flows.perf_repair.recorded import with_results
 
 STEPS = ("prerequisites", "targets", "grouping", "interop", "app", "dossier", "upgrade", "replace", "edit", "harness")
 

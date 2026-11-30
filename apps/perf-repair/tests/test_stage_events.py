@@ -1,5 +1,5 @@
 """The device stage's end events say per stage whether it ran, then that it reused."""
-from testkit.flows.perf_repair import guide_from_root
+from testkit.flows.perf_repair.guide import guide_from_root
 
 from cryptobench.shared.paths import RunTree
 from perfrepair.log.read import read_events

@@ -3,7 +3,8 @@ import json
 from dataclasses import replace
 
 import pytest
-from helpers import TIMING, row, summary
+from helpers import row, summary
+from testkit.flows.perf_repair.names import TIMING
 
 from perfrepair.ai.select.render import render
 from perfrepair.catalog.types import Types

@@ -5,7 +5,7 @@ from cryptobench.shared.document.json_dump import write_json
 from helpers import CATALOG
 from perfrepair.dto.screen import Verdict, screen_document
 from perfrepair.run_dir import built
-from helpers import LIBRARY
+from testkit.flows.perf_repair.model import LIBRARY
 
 from perfrepair.ai.parse.grouping_assign.kind import charter
 from cryptobench.shared.catalogue.grouping import Family
