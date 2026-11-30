@@ -1,7 +1,8 @@
 """The summary as text lines: the runs, then the total, each stage and each app folder, last the status lines."""
 from __future__ import annotations
 
-from .views import seconds, tokens_text
+from cryptobench.shared.log.stdout import seconds
+from .views import tokens_text
 
 
 def _numbers(b: dict) -> str:

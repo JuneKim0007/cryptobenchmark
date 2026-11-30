@@ -8,10 +8,6 @@ from cryptobench.shared.log.event import BUG, Event
 from .status import status_line
 
 
-def seconds(ms: int | None) -> str:
-    return "" if ms is None else f"{ms / 1000:.1f}s"
-
-
 def tokens_text(tokens: dict | None) -> str:
     if not tokens:
         return ""

@@ -5,12 +5,9 @@ from __future__ import annotations
 from .crypto_log import file_text, said_code
 from .event import BUG, ERROR, FINDING, LOG, RUN_END, RUN_START, Event
 from .levels import CRYPTO_WARN, NAMES
+from .stdout import seconds
 
 GOING_ON = ("warn", "skip")
-
-
-def _seconds(ms: int | None) -> str:
-    return "" if ms is None else f" in {ms / 1000:.1f}s"
 
 
 def coded_text(e: Event) -> str:
@@ -22,7 +19,7 @@ def text_line(e: Event) -> str | None:
     if e.event == RUN_START:
         return f"{e.ts} [info] run {e.run} started: {e.detail}"
     if e.event == RUN_END:
-        return f"{e.ts} [info] run {e.run} ended: {e.outcome}{_seconds(e.durationMs)}"
+        return f"{e.ts} [info] run {e.run} ended: {e.outcome}{f' in {seconds(e.durationMs)}' if e.durationMs is not None else ''}"
     if e.event == FINDING and e.data.get("action") in GOING_ON:
         return f"{e.ts} [{NAMES[CRYPTO_WARN]}] {coded_text(e)}" + (f"; next: {e.data['next']}" if e.data.get("next") else "")
     if e.event not in (LOG, ERROR, BUG):

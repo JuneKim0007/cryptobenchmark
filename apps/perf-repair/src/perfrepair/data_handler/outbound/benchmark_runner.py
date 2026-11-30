@@ -41,8 +41,7 @@ def check_dependencies(config: Path | None, on_device: bool, benchmark: Path | s
     done = subprocess.run(command, cwd=root, capture_output=True, text=True, env=child_env(), check=False)
     if done.returncode == 0:
         return
-    last = (done.stderr or done.stdout).strip().splitlines()[-1:] or [f"dependencies.py exited {done.returncode}"]
-    line = last[0].removeprefix(stdout.ERROR)
+    line = stdout.last_error(done.stderr or done.stdout, f"dependencies.py exited {done.returncode}").removeprefix(stdout.ERROR)
     if line.startswith(MISSING_DEPENDENCY):
         terminate("missing_dependency", line.removeprefix(MISSING_DEPENDENCY), stage="device", step="preflight")
     raise BenchmarkRunError(line)

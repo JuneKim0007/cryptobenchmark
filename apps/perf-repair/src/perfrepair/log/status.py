@@ -6,6 +6,8 @@ import re
 from typing import Callable
 
 from cryptobench.shared.errors.coded import code_in
+from cryptobench.shared.log import stdout
+from cryptobench.shared.log.stdout import seconds
 from cryptobench.shared.log.event import BUG, END, ERROR, FINDING, RUN_END, RUN_START, Event
 
 DEVICE_OUTCOMES = ("ran", "reused", "failed")
@@ -32,21 +34,17 @@ def line(code: str, subject: str, detail: str = "") -> str:
     return f"{code} {subject}" + (f": {detail}" if detail else "")
 
 
-def _seconds(ms: int | None) -> str:
-    return "" if ms is None else f" ({ms / 1000:.1f}s)"
-
-
 def _run_start(e: Event) -> str:
     return line("run", f"{e.run} {e.ts}", e.detail or e.step)
 
 
 def _run_end(e: Event) -> str:
-    return line("end", e.run, f"{e.outcome}{_seconds(e.durationMs)}")
+    return line("end", e.run, f"{e.outcome}{f' ({seconds(e.durationMs)})' if e.durationMs is not None else ''}")
 
 
 def last_error(text: str) -> str:
-    errors = [s.strip() for s in (text or "").splitlines()[1:] if s.strip().startswith("error")]
-    return f"; last {errors[-1]}" if errors else ""
+    found = stdout.last_error("\n".join((text or "").splitlines()[1:]), starting="error")
+    return f"; last {found}" if found else ""
 
 
 def _target(e: Event) -> str | None:

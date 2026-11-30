@@ -5,16 +5,12 @@ from cryptobench.shared import paths
 from cryptobench.shared.errors.failures import EnergyError
 from .runner import TOOLS, case_arguments
 from cryptobench.shared.log.crypto_log import process_log
+from cryptobench.shared.log.stdout import last_error
 from cryptobench.shared.log.tty import dump
 
 SESSION = TOOLS / "manafa_session.py"
 LOG = "manafa.log"
 CANNOT_START = "manafa_cannot_start"
-
-
-def _last_line(text):
-    lines = text.strip().splitlines()
-    return lines[-1] if lines else ""
 
 
 class ManafaSource:
@@ -44,7 +40,7 @@ class ManafaSource:
         if result.returncode != 0:
             if self.host.stacktrace:
                 dump(result.stderr)
-            raise EnergyError(_last_line(result.stdout) or f"{CANNOT_START}: {_last_line(result.stderr)}")
+            raise EnergyError(last_error(result.stdout) or f"{CANNOT_START}: {last_error(result.stderr)}")
         process_log.adopt(result.stdout)
         return paths.Discovery(discovery).energy
 
@@ -66,7 +62,7 @@ class ManafaSource:
             process.kill()
             raise self.host.expired("manafa joules") from None
         if process.returncode != 0:
-            raise EnergyError(_last_line(output) or f"manafa_failed: exit {process.returncode}")
+            raise EnergyError(last_error(output) or f"manafa_failed: exit {process.returncode}")
         process_log.adopt(output)
 
 
@@ -83,7 +79,7 @@ class ManafaWindow:
         answer = process.stdout.readline().strip()
         if answer != "started":
             process.wait()
-            raise EnergyError(answer or f"{CANNOT_START}: {_last_line((self.folder / LOG).read_text())}")
+            raise EnergyError(answer or f"{CANNOT_START}: {last_error((self.folder / LOG).read_text())}")
         self.source.process = process
         return self
 

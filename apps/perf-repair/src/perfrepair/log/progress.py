@@ -8,9 +8,9 @@ from typing import Callable
 from cryptobench.shared.log.event import BUG, DECISION, END, ERROR, FINDING, LOG, RUN_END, RUN_START, START, Event
 from cryptobench.shared.log.crypto_log import said_code, tty_text
 from cryptobench.shared.log.levels import BY_NAME, CRYPTO_WARN, NAMES
-from cryptobench.shared.log.stdout import tty_line
+from cryptobench.shared.log.stdout import seconds, tty_line
 from .status import status_line
-from .views import counts_text, seconds
+from .views import counts_text
 
 SHOWN_LEVELS = tuple(name for level, name in NAMES.items() if level >= CRYPTO_WARN)
 

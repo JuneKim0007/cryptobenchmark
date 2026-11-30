@@ -27,6 +27,17 @@ def last(label: str, lines) -> str | None:
     return found[-1] if found else None
 
 
+def seconds(ms) -> str:
+    """A duration in ms as `<s>s` to a tenth; '' for none."""
+    return "" if ms is None else f"{ms / 1000:.1f}s"
+
+
+def last_error(text: str, fallback: str = "", starting: str = "") -> str:
+    """A child's last non-empty line (one starting with starting, when given), else fallback."""
+    lines = [line.strip() for line in (text or "").splitlines() if line.strip().startswith(starting) and line.strip()]
+    return lines[-1] if lines else fallback
+
+
 def tty_line(level: int, text: str) -> str:
     return LEVEL_LABELS.get(level, "") + text
 

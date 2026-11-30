@@ -3,7 +3,7 @@ import os, sys, time
 
 from cryptobench.pipeline.took import elapsed
 from cryptobench.shared.log.crypto_log import process_log
-from cryptobench.shared.log.stdout import WROTE
+from cryptobench.shared.log.stdout import WROTE, last_error
 from cryptobench.shared import paths
 from cryptobench.shared.device import timeouts
 from cryptobench.shared.document.document import read_json
@@ -43,5 +43,4 @@ def drawing_failed(script, *arguments):
     process_log.adopt(done.stdout + done.stderr)
     if done.returncode == 0:
         return None
-    last = done.stderr.strip().splitlines()[-1:] or [f"exit {done.returncode}"]
-    return one_line(f"{script}: {last[0]}")
+    return one_line(f"{script}: {last_error(done.stderr, f'exit {done.returncode}')}")

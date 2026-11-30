@@ -7,6 +7,7 @@ import sys
 from cryptobench.shared import paths
 from cryptobench.stages.measurement.energy.sources import SOURCES
 from cryptobench.shared.log.crypto_log import process_log
+from cryptobench.shared.log.stdout import last_error
 
 COMPLETE = ".complete"
 
@@ -46,8 +47,7 @@ def installed(source_name, run=subprocess.run):
         result = run(step, capture_output=True, text=True)
         if result.returncode != 0:
             shutil.rmtree(building, ignore_errors=True)
-            lines = (result.stderr or result.stdout).strip().splitlines()
-            raise InstallFailed(f"energy_install_failed: {source_name}: {lines[-1] if lines else f'exit {result.returncode}'}")
+            raise InstallFailed(f"energy_install_failed: {source_name}: {last_error(result.stderr or result.stdout, f'exit {result.returncode}')}")
     (building / COMPLETE).write_text("")
     shutil.rmtree(folder, ignore_errors=True)
     building.rename(folder)
