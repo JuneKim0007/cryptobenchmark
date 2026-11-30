@@ -1,11 +1,12 @@
 """Each case's pulled benchmarkData kept at process-N/cases/<case>.json; the process's benchmarkData.json merged from those files; order.txt, the
 process's launch order."""
-import json
+
 
 from cryptobench.shared import paths
 from cryptobench.shared.document.json_dump import json_text
 from cryptobench.shared.document.write import write_text
 from cryptobench.shared.log.crypto_log import process_log
+from cryptobench.shared.document.document import read_json
 
 
 def path(into, case):
@@ -25,6 +26,6 @@ def ordered(into, cases):
 
 def merge(into, cases, data):
     """data from the kept files of cases, in their order: the first case's context, every case's benchmarks."""
-    documents = [json.loads(path(into, case).read_text()) for case in cases]
+    documents = [read_json(path(into, case)) for case in cases]
     write_text(data, json_text({"context": documents[0].get("context") or {},
                                 "benchmarks": [benchmark for document in documents for benchmark in document.get("benchmarks") or []]}))

@@ -1,11 +1,12 @@
 """The one rules table a result is held against (decision 24): each row a code, its scope, severity and check. Findings are data; the launch
 loop, the block end, the restart and the audit each decide what to do with them."""
-import dataclasses, functools, json, pathlib, re, statistics
+import dataclasses, functools, pathlib, re, statistics
 
 from cryptobench.shared import paths
 from cryptobench.shared.document.document import read_yaml
 from cryptobench.stages.measurement.session.blocks import run_files
 from cryptobench.stages.measurement.validation.rejected import run_of
+from cryptobench.shared.document.document import read_json
 
 FAIL, NOTE = "fail", "note"
 # PASS: a run row of the pass sized by its window (min_window, the energy pass) only
@@ -43,7 +44,7 @@ class Result:
     def benchmarks(self):
         """Every benchmark of the file, or why there is none."""
         try:
-            found = json.loads(self.path.read_text()).get("benchmarks") or []
+            found = read_json(self.path).get("benchmarks") or []
             return found if found else "no benchmark"
         except (OSError, ValueError, AttributeError) as error:
             return f"nothing readable ({type(error).__name__})"
@@ -122,7 +123,7 @@ class RunFolder:
     def asked(self):
         """case -> the samples its kept launch ran with, from energy-samples.yaml."""
         samples = paths.Measurement(self.folder).energy_samples
-        cases = self.sized if self.sized is not None else (read_yaml(samples).get("cases") or {}) if samples.is_file() else {}
+        cases = self.sized if self.sized is not None else read_yaml(samples, missing={}).get("cases") or {}
         return {case: asked_samples(entry) for case, entry in cases.items()}
 
     def result(self, case):
@@ -157,7 +158,7 @@ def files_match_record(run, _expectation):
 def window_kept_short(run, _expectation):
     """Decision 32: a window still short after its one relaunch is kept and flagged; energy.json's short_window of the measured span too."""
     samples = paths.Measurement(run.folder).energy_samples
-    cases = (read_yaml(samples).get("cases") or {}) if samples.is_file() else {}
+    cases = read_yaml(samples, missing={}).get("cases") or {}
     kept = [(case, f"{entry.get('windowSeconds')} s window kept below the minimum") for case, entry in cases.items() if entry.get("shortWindow")]
     return kept + [(case, "energy.json: the measured window is below the minimum") for case in energy_invalid(run, "short_window")
                    if case not in {c for c, _ in kept}]
@@ -172,7 +173,7 @@ WINDOW_NOTES = {"window_uncovered": "the timed phase reaches past the rail sampl
 def energy_invalid(run, code):
     """The cases energy.json gives code among their invalid reasons."""
     energy = paths.Measurement(run.folder).energy
-    cases = (json.loads(energy.read_text()).get("cases") or {}) if energy.is_file() else {}
+    cases = read_json(energy, missing={}).get("cases") or {}
     return [case for case, entry in cases.items() if any(code in str(reason) for reason in entry.get("invalid") or [])]
 
 

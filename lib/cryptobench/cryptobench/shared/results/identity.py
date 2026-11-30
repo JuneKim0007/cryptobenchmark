@@ -55,7 +55,7 @@ def without_origin(providers):
 def device(capture):
     """facts.yaml beside the capture holds the build a device run read (stages/discovery/build_versions.py); a host run has none."""
     facts = paths.Discovery(capture.parent).facts
-    build = read_yaml(facts).get("build") if facts.is_file() else None
+    build = read_yaml(facts, missing={}).get("build")
     return captured.read_runtime(capture) | ({"build": build} if build is not None else {})
 
 

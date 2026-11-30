@@ -1,9 +1,10 @@
 """Planned timed cases the final benchmark.json lacks, whatever lost them: the device, the conversion or the merge."""
-import json
+
 
 from cryptobench.shared.settings.energy_capture import capture
 from cryptobench.shared.document.document import read_yaml
 from cryptobench.shared.log.crypto_log import process_log
+from cryptobench.shared.document.document import read_json
 
 
 def timed(prepared):
@@ -13,7 +14,7 @@ def timed(prepared):
 
 
 def missing(prepared, benchmark):
-    measured = {case["id"] for case in json.loads(benchmark.read_text()).get("cases") or []}
+    measured = {case["id"] for case in read_json(benchmark).get("cases") or []}
     return [case for case in timed(prepared) if case not in measured]
 
 

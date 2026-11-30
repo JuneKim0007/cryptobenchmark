@@ -36,7 +36,7 @@ def stages(device: Path) -> list[Stage]:
 
 
 def _optional(path: Path) -> dict:
-    return read_json(path) if path.is_file() else {}
+    return read_json(path, missing={})
 
 
 def _item_facts(grouping: GroupingTree) -> dict[str, dict]:

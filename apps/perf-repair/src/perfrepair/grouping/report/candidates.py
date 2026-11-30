@@ -20,7 +20,7 @@ SCHEMA_VERSION = 2
 def _stamps(path: Path) -> dict[tuple, dict]:
     """Run and date of decisions an earlier write already stamped: a rebuild keeps when and where each was made."""
     try:
-        doc = read_yaml(path) if path.exists() else None
+        doc = read_yaml(path, missing=None)
     except ValueError:
         return {}
     rows = [r for rows in ((doc or {}).get("families") or {}).values() for r in rows]

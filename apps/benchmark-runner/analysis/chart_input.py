@@ -1,10 +1,7 @@
 """What a chart run reads: the measured cases, which chart group each belongs to, and the analysis settings."""
-import json
-import pathlib
-
 
 from cryptobench.shared.stats.units import DisplayUnits
-from cryptobench.shared.document.document import found, read_yaml
+from cryptobench.shared.document.document import found, read_json, read_yaml
 from cryptobench.shared.settings.effective_view import AnalysisView
 # ChartGroup ids and labels in :preparation; names_check holds each equal to it
 UNIDENTIFIED = (0, "unidentified")
@@ -13,11 +10,11 @@ HASH, MAC, KEYGEN_SYMMETRIC, KEYGEN_ASYMMETRIC = (4, "hash"), (5, "mac"), (8, "k
 
 
 def _yaml(path):
-    return (read_yaml(path)) if pathlib.Path(path).is_file() else {}
+    return read_yaml(path, missing={})
 
 
 def load(benchmark_file, prepared_file, effective_file):
-    cases = json.load(open(benchmark_file))["cases"]
+    cases = read_json(benchmark_file)["cases"]
     groups = {c["id"]: (c.get("chartGroupId", UNIDENTIFIED[0]), c.get("chartGroup", UNIDENTIFIED[1])) for c in _yaml(prepared_file).get("cases", [])}
     return cases, groups, _yaml(effective_file)
 
@@ -26,7 +23,7 @@ def process_cases(process_files):
     """Each case id with its case from every process file, in file order; a merged file loses which process ran what."""
     cases = {}
     for file in process_files:
-        for case in json.loads(pathlib.Path(file).read_text())["cases"]:
+        for case in read_json(file)["cases"]:
             cases.setdefault(case["id"], []).append(case)
     return cases
 

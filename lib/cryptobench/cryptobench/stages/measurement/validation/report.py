@@ -12,7 +12,7 @@ BLOCK_END, RESTART = "block_end", "restart"
 def written(unit, by, findings):
     """findings: {run: [Finding]}; each run's entry replaced, the others kept; a file of another schema is replaced whole."""
     path = paths.RunTree(unit).validation
-    document = read_yaml(path) if path.is_file() else {}
+    document = read_yaml(path, missing={})
     runs = (document.get("runs") or {}) if VALIDATION_DOC.accepts(document.get("schemaVersion")) else {}
     for run, found in findings.items():
         runs[run] = {"checkedBy": by, "fails": len(rules.failed(found)), "findings": [finding.document() for finding in found]}

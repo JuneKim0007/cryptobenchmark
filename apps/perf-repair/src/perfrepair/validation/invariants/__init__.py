@@ -40,7 +40,7 @@ def load_grouping(device: Path) -> Grouping | None:
 def source_root(app: Path, apps: Path | None, root: Path | None = None) -> Path | None:
     """app.json's root and projectRoot; apps: a folder holding the app trees, when they moved since the run; root: the
     app's own tree, as the guide was given it."""
-    facts = read_json(AppTree.at(app).facts) if (AppTree.at(app).facts).is_file() else {}
+    facts = read_json(AppTree.at(app).facts, missing={})
     if not facts.get("root"):
         return None
     root = root or (Path(facts["root"]) if apps is None else apps / Path(facts["root"]).name)

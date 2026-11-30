@@ -61,7 +61,7 @@ def _sites(device: Path, app: str) -> list[dict]:
 
 def _facts(device: Path, app: str) -> dict:
     path = AppTree(device, app).facts
-    return read_json(path) if path.is_file() else {}
+    return read_json(path, missing={})
 
 
 def _coordinates(facts: dict, provider: str | None) -> tuple[str, ...]:

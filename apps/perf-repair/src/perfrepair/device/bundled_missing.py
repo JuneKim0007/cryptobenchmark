@@ -17,7 +17,7 @@ def _app_needs(device: Path, app: str) -> tuple[dict[str, list[tuple[str, str | 
     """Per provider name the app ships: its (artifact, pinned version); and per provider its not_on_device sites."""
     paths = AppTree(device, app)
     shipped: dict[str, list[tuple[str, str | None]]] = {}
-    facts = read_json(paths.facts) if paths.facts.is_file() else {}
+    facts = read_json(paths.facts, missing={})
     for s in app_shipped(facts):
         if s.providerName:
             shipped.setdefault(s.providerName, []).append((s.artifact, s.version))

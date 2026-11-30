@@ -1,12 +1,13 @@
 """run.passes.energy.minWindowSeconds: a case's energy window from its pulled file, its one relaunch when short (decision 32), sized once
 per run so every process holds equal samples, and the process's energy-samples.yaml."""
-import dataclasses, json, math
+import dataclasses, math
 
 from cryptobench.shared.document.document import DocumentKind, read_yaml
 from cryptobench.shared.document.dump import dump_yaml
 from cryptobench.shared.document.write import write_text
 from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.stages.measurement.validation.rules import asked_samples
+from cryptobench.shared.document.document import read_json
 
 ENERGY_SAMPLES_DOC = DocumentKind("energySamples", 1)
 # a relaunch aims past the minimum, since repeatIterations is picked again per process
@@ -15,7 +16,7 @@ MARGIN = 1.5
 
 def seconds(pulled):
     """repeatIterations x the sum of timeNs.runs: the timed window Jetpack spent on the case."""
-    benchmark = json.loads(pulled.read_text())["benchmarks"][0]
+    benchmark = read_json(pulled)["benchmarks"][0]
     return benchmark["repeatIterations"] * sum(benchmark["metrics"]["timeNs"]["runs"]) / 1e9
 
 
@@ -67,7 +68,7 @@ class MinWindow:
 
     def seeded(self, path):
         """A kept process's energy-samples.yaml: its cases' counts decide this run's."""
-        cases = (read_yaml(path).get("cases") or {}) if path.is_file() else {}
+        cases = read_yaml(path, missing={}).get("cases") or {}
         for case, entry in cases.items():
             self.decided.setdefault(case, asked_samples(entry))
 

@@ -1,6 +1,6 @@
 """Temperature around every case and process of a session, into each process's thermal.json with the gate's history, and its lines
 per pass; never a failed case."""
-import json
+
 
 from cryptobench.stages.measurement import thermal
 from cryptobench.stages.measurement.session.measure import Hooks
@@ -8,6 +8,7 @@ from cryptobench.shared import paths
 from cryptobench.shared.document.json_dump import json_text
 from cryptobench.shared.document.write import write_text
 from cryptobench.shared.log.crypto_log import process_log
+from cryptobench.shared.document.document import read_json
 
 SCHEMA_VERSION = 1
 
@@ -23,9 +24,7 @@ def record(start, end):
 
 
 def sleeps(data):
-    if not data.is_file():
-        return {}
-    benchmarks = json.loads(data.read_text()).get("benchmarks") or []
+    benchmarks = read_json(data, missing={}).get("benchmarks") or []
     return {b["name"][b["name"].index("[") + 1:-1] if "[" in b["name"] else b["name"]: b.get("thermalThrottleSleepSeconds") or 0 for b in benchmarks}
 
 

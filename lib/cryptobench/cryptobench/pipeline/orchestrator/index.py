@@ -2,7 +2,7 @@
 whether configured, prepared or skipped (with the code), how many runs measured it, and its from:; records read this, never regenerate ids."""
 from __future__ import annotations
 
-import json
+
 from pathlib import Path
 
 from cryptobench.pipeline.orchestrator.summary import Row
@@ -11,6 +11,7 @@ from cryptobench.shared.document.document import read_yaml
 from cryptobench.shared.document.dump import FLOW_LEAVES, dump_yaml
 from cryptobench.shared.document.write import write_text
 from cryptobench.shared.results import skipped
+from cryptobench.shared.document.document import read_json
 
 SCHEMA_VERSION = 1
 TIME = "timeNs"
@@ -21,7 +22,7 @@ def runs_measured(benchmark: Path) -> dict[str, int]:
     if not benchmark.is_file():
         return {}
     measured = {}
-    for case in json.loads(benchmark.read_text()).get("cases", []):
+    for case in read_json(benchmark).get("cases", []):
         metrics = case.get("metrics") or {}
         metric = metrics.get(TIME) or next(iter(metrics.values()), {})
         measured[case["id"]] = len(metric.get("runs") or [])
@@ -36,16 +37,16 @@ def entry_origin(effective: dict, provider: str, kind: str, name: str):
 def run_cases(row: Row, unit: Path) -> list[dict]:
     tree = paths.RunTree(unit)
     base = {"suite": row.suite, "device": unit.parent.name, "target": row.target}
-    effective = read_yaml(tree.configuration.effective) if tree.configuration.effective.is_file() else {}
+    effective = read_yaml(tree.configuration.effective, missing={})
     prepared = read_yaml(tree.preparation.prepared).get("cases", []) if tree.preparation.prepared.is_file() else []
-    skips = skipped.records(read_yaml(tree.preparation.skipped)) if tree.preparation.skipped.is_file() else []
+    skips = skipped.records(read_yaml(tree.preparation.skipped, missing={}))
     measured = runs_measured(tree.benchmark.json)
     cases = [{"id": c["id"], **base, "configured": True, "prepared": True, "skip": None, "runs": measured.get(c["id"], 0), "from": c.get("from")}
              for c in prepared]
     for skip in skips:
         cases.append({"id": skip.get("caseId"), **base, "configured": True, "prepared": False, "skip": skip.get("code"), "runs": 0,
                       "from": entry_origin(effective, skip.get("provider"), skip.get("type"), skip.get("name"))})
-    report = read_yaml(tree.configuration.report) if tree.configuration.report.is_file() else {}
+    report = read_yaml(tree.configuration.report, missing={})
     for skip in skipped.records(report, skipped.REPORT_DOC):
         entry = ".".join(str(skip.get(k, "*")) for k in ("provider", "type", "name"))
         cases.append({"id": None, "entry": entry, **base, "configured": False, "prepared": False, "skip": skip.get("code"),

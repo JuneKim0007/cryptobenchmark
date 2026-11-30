@@ -54,15 +54,15 @@ def parse_yaml(text: str, where: str, code: str = UNREADABLE_YAML, shape: type =
 
 
 def read_yaml(path: Path | str, shape: type = dict, missing=REFUSED):
-    """The file at path as parse_yaml reads it; missing: the value for a file that does not exist, else it is refused."""
-    if missing is not REFUSED and not Path(path).exists():
+    """The file at path as parse_yaml reads it; missing: the value for a file that does not exist (or no path), else it is refused."""
+    if missing is not REFUSED and (not path or not Path(path).exists()):
         return missing
     return parse_yaml(_text(path), str(path), shape=shape)
 
 
 def read_json(path: Path | str, shape: type = dict, missing=REFUSED, error: type[InputError] = InputError):
     """The JSON file at path as one shape, `invalid_json: <path>: <msg> at line L column C` when it does not parse."""
-    if missing is not REFUSED and not Path(path).exists():
+    if missing is not REFUSED and (not path or not Path(path).exists()):
         return missing
     try:
         doc = json.loads(_text(path, error))

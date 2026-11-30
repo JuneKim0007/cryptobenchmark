@@ -21,7 +21,7 @@ def record_of(config: Path) -> Path:
 
 def _copies(config: Path) -> dict:
     record = record_of(config)
-    return (read_yaml(record).get("copies") or {}) if record.is_file() else {}
+    return read_yaml(record, missing={}).get("copies") or {}
 
 
 def sources(config: Path) -> list[dict]:

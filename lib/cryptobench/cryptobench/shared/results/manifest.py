@@ -12,6 +12,7 @@ from cryptobench.shared.document.dump import dump_yaml
 from cryptobench.shared.document.write import MANIFEST, write_text
 from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.shared.log.stdout import WROTE
+from cryptobench.shared.document.document import read_json
 
 ENGINE_OPERATIONS = paths.repo().engine_operations
 MANIFEST_DOC = DocumentKind("manifest", 1)
@@ -35,7 +36,7 @@ def units(files):
 def estimated_mark(energy_files):
     """The manifest's mark of a run whose energy is estimated; a measured run has none."""
     paths = energy_files if isinstance(energy_files, list) else [energy_files] if energy_files else []
-    documents = [json.loads(path.read_text()) for path in paths]
+    documents = [read_json(path) for path in paths]
     sources = sorted({d["source"] for d in documents if d.get("kind") == "estimated"})
     return {"energy": {"source": ", ".join(sources), "kind": "estimated"}} if sources else {}
 

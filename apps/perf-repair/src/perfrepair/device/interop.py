@@ -33,7 +33,7 @@ class Checked:
 
 def _kept(paths: GroupingTree, setup: dict) -> dict[tuple, dict]:
     """A verdict holds for its setup and the key size it ran at."""
-    doc = read_yaml(paths.interop) if paths.interop.exists() else {}
+    doc = read_yaml(paths.interop, missing={})
     if doc.get("setup") != setup:
         return {}
     return {(member_name(r["a"]), member_name(r["b"]), r.get("keySize")): r for r in doc.get("pairs") or []}
