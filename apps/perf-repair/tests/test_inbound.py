@@ -23,6 +23,7 @@ from perfrepair.data_handler.inbound.results import ended_throttled, thermal_of
 from perfrepair.dto import Measurements
 from perfrepair.validation.rows import validate_rows
 from helpers import row, with_results
+from dataclasses import replace
 
 F = Path(__file__).parent / "fixtures"
 MANIFEST = F / "results" / "test-api36-00000000" / "manifest.yaml"
@@ -58,27 +59,6 @@ def test_manifest_paths_resolve_against_its_own_directory(run):
     assert [p.name for p in manifest.providers] == ["Fast", "Slow"]
 
 
-def test_manifest_listing_a_missing_file_is_an_error(tmp_path):
-    (tmp_path / "manifest.yaml").write_text(
-        "schemaVersion: 1\nmode: host\ndeviceId: d\nruntime: {}\nproviders: []\nfiles: {benchmark: benchmark/benchmark.json}\n")
-    manifest, base = read_manifest(tmp_path / "manifest.yaml")
-    with pytest.raises(FileNotFoundError):
-        manifest_file(manifest, base, "benchmark")
-
-
-def test_a_manifest_from_before_device_ids_is_one_coded_line(tmp_path):
-    (tmp_path / "manifest.yaml").write_text("schemaVersion: 1\nmode: host\nfiles: {}\n")
-    with pytest.raises(ValueError, match=r"^manifest_without_device_id; rerun the benchmark$"):
-        read_manifest(tmp_path / "manifest.yaml")
-
-
-def test_manifest_refuses_other_schema_versions(tmp_path):
-    (tmp_path / "manifest.yaml").write_text("schemaVersion: 2\nmode: host\n")
-    with pytest.raises(ValueError):
-        read_manifest(tmp_path / "manifest.yaml")
-
-
-
 def test_summary_statistics():
     s = summarise([[1, 2, 3, 4, 5]])
     assert (s.median, s.p25, s.p75, s.n) == (3, 2, 4, 5)
@@ -100,28 +80,6 @@ def test_measurements_are_keyed_by_row_and_kept_apart_from_rows(results):
     assert "allocationCount" not in measurements["g_slow"]
 
 
-def test_a_case_carries_its_given_variant_and_none_is_refused(tmp_path, run, prepared):
-    doc = json.loads(run[2]("benchmark").read_text())
-    doc["cases"][0]["variant"] = "fixed"
-    path = tmp_path / "benchmark.json"
-    path.write_text(json.dumps(doc))
-    rows = read_results(path, prepared)[0]
-    assert {r.rowId: r.variant for r in rows} == {"g_fast": "fixed", "g_slow": "notFixed", "d_fast": "notFixed"}
-    doc["cases"][1]["variant"] = None
-    path.write_text(json.dumps(doc))
-    from perfrepair.validation.rows import validate_rows
-    [problem] = validate_rows(read_results(path, prepared)[0])
-    assert problem.startswith("g_slow: variant")
-
-
-def test_the_rows_validator_refuses_a_variant_outside_the_two():
-    from dataclasses import replace
-    from helpers import row
-    from perfrepair.validation.rows import validate_rows
-    assert [p.split(" ")[1] for p in validate_rows([replace(row("a", "P1"), variant="warm")])] == ["variant"]
-    assert [p.split(" ")[1] for p in validate_rows([replace(row("a", "P1"), keySize=True)])] == ["keySize"]
-
-
 def test_rows_of_an_older_schema_are_unreadable_so_the_device_stage_reruns_inbound(tmp_path):
     from perfrepair import run_dir as rd
     (RunTree(tmp_path).rows).write_text(json.dumps({"schemaVersion": 1, "rows": []}))
@@ -135,54 +93,6 @@ def test_comparability_from_runtime_and_process_count(run):
     assert any(n.startswith("single_process") for n in notes)
     assert not any(n.startswith("single_process") for n in comparability({"cpuLocked": "true"}, 3))
 
-
-
-def _without_time(tmp_path, settings=""):
-    device = with_results(tmp_path / "d")
-    path = device / "benchmark" / "benchmark.json"
-    doc = json.loads(path.read_text())
-    del doc["cases"][0]["metrics"]["timeNs"]
-    path.write_text(json.dumps(doc))
-    (tmp_path / "perfrepair.yaml").write_text(settings)
-    return device, main(["--device-results", str(device), "--perfrepair-config", str(tmp_path / "perfrepair.yaml")])
-
-
-def test_a_case_without_a_required_metric_is_skipped_counted_and_named(tmp_path):
-    device, code = _without_time(tmp_path)
-    log = json.loads((device / "run_log.json").read_text())["entries"]
-    assert code == 0 and [e["rowIds"] for e in log if e["reason"] and e["reason"].startswith("no_required_metric:")] == [
-        ["g_fast"]]
-    assert all(r["rowId"] != "g_fast" for r in json.loads((device / "rows.json").read_text())["rows"])
-    assert "no_required_metric" in (device / "log" / "status.log").read_text()
-
-
-def test_stops_no_required_metric_stop_refuses_before_writing(tmp_path):
-    device, code = _without_time(tmp_path, "stops: {no_required_metric: stop}\n")
-    assert code == 1 and not (device / "rows.json").exists()
-
-
-def _with_secure(tmp_path, settings=""):
-    device = with_results(tmp_path / "d")
-    path = device / "benchmark" / "benchmark.json"
-    doc = json.loads(path.read_text())
-    doc["cases"][0]["variant"] = "secure"
-    path.write_text(json.dumps(doc))
-    (tmp_path / "perfrepair.yaml").write_text(settings)
-    return device, main(["--device-results", str(device), "--perfrepair-config", str(tmp_path / "perfrepair.yaml")])
-
-
-def test_a_secure_row_is_left_out_as_variant_unrepaired_and_named(tmp_path):
-    device, code = _with_secure(tmp_path)
-    log = json.loads((device / "run_log.json").read_text())["entries"]
-    assert code == 0 and [e["rowIds"] for e in log if (e["reason"] or "").startswith("variant_unrepaired:")] == [["g_fast"]]
-    assert all(r["rowId"] != "g_fast" for r in json.loads((device / "rows.json").read_text())["rows"])
-    assert "g_fast" not in json.loads((device / "measurements.json").read_text())["measurements"]
-    assert "variant_unrepaired" in (device / "log" / "status.log").read_text()
-
-
-def test_stops_variant_unrepaired_stop_refuses_before_writing(tmp_path):
-    device, code = _with_secure(tmp_path, "stops: {variant_unrepaired: stop}\n")
-    assert code == 1 and not (device / "rows.json").exists()
 
 
 def test_a_reason_loses_identity_hashes_and_extra_whitespace():
@@ -205,43 +115,10 @@ def test_run_log_folds_identical_records(log):
     assert sum(e.occurrences for e in entries.entries) == raw
 
 
-@pytest.fixture
-def index(run):
-    return Probe.load(run[2]("probe")).index
-
-
-def test_aliases_and_case_resolve_to_the_registered_name(index):
-    assert index.registered("Fast", "MessageDigest", "sha256") == "SHA-256"
-    assert index.registered("Fast", "Mac", "HmacSHA256") is None
-
-
-def _probe(*services):
-    return Probe({"schemaVersion": 1, "providers": [
-        {"name": p, "services": [{"type": t, "algorithm": a, **extra}]} for p, t, a, extra in services]})
-
-
-def test_a_site_lands_on_the_spelling_the_trial_composes_from_what_the_provider_declares():
-    aes = {"attributes": {"SupportedModes": ["CBC"], "SupportedPaddings": ["PKCS5PADDING"]}}
-    index = _probe(("P", "Cipher", "AES", aes), ("Q", "Cipher", "AES", {})).index
-    assert index.registered("P", "Cipher", "AES/CBC/PKCS5Padding") == "AES/CBC/PKCS5PADDING"
-    assert index.registered("Q", "Cipher", "AES/CBC/PKCS5Padding") == "AES/CBC/PKCS5Padding"
-
-
-def test_a_transformation_resolves_through_the_base_service_like_jca():
-    aes = {"attributes": {"SupportedModes": ["CBC", "ECB"], "SupportedPaddings": ["NoPadding", "PKCS5Padding"]}}
-    index = _probe(("P", "Cipher", "AES", aes), ("P", "Cipher", "DES", {}),
-                   ("P", "Cipher", "AES/GCM/NoPadding", {})).index
-    assert index.registered("P", "Cipher", "AES/CBC/PKCS5PADDING") == "AES/CBC/PKCS5Padding"
-    assert index.registered("P", "Cipher", "aes/gcm/nopadding") == "AES/GCM/NoPadding"
-    assert index.registered("P", "Cipher", "DES/CBC/PKCS5Padding") == "DES/CBC/PKCS5Padding"
-    assert index.registered("P", "Cipher", "AES/OFB/NoPadding") is None
-    assert index.registered("P", "Cipher", "AES/CBC/PKCS7Padding") is None
-    assert index.registered("P", "Mac", "AES/CBC/NoPadding") is None
-
-
 def test_a_generator_service_gives_the_key_kind_it_makes():
     from cryptobench.shared.catalogue.names import Names
-    probe = _probe(("P", "KeyGenerator", "KS", {"aliases": ["ks-alias"]}), ("P", "KeyPairGenerator", "KP", {}))
+    probe = Probe({"schemaVersion": 1, "providers": [{"name": "P", "services": [
+        {"type": "KeyGenerator", "algorithm": "KS", "aliases": ["ks-alias"]}, {"type": "KeyPairGenerator", "algorithm": "KP"}]}]})
     kind = probe.generator_kind(probe.names(Names.load()))
     assert (kind("ks-alias"), kind("KP"), kind("other")) == ("secret", "pair", None)
 
@@ -265,5 +142,126 @@ def test_thermal_blocks_join_measurements_and_only_ended_throttled_cases_are_nam
     assert Measurements.from_json(kept.to_json()).thermal == thermal and "thermal" not in Measurements({}, []).to_json()
 
 
-def test_a_case_without_a_variant_is_refused():
-    assert validate_rows([row("a", "P", variant=None)]) == ["a: variant None is not one of ('fixed', 'notFixed')"]
+
+
+def manifest_at(tmp_path, text):
+    (tmp_path / "manifest.yaml").write_text(text)
+    return read_manifest(tmp_path / "manifest.yaml")
+
+
+def listed_but_missing(tmp_path):
+    manifest, base = manifest_at(tmp_path, "schemaVersion: 1\nmode: host\ndeviceId: d\nruntime: {}\nproviders: []\n"
+                                           "files: {benchmark: benchmark/benchmark.json}\n")
+    return manifest_file(manifest, base, "benchmark")
+
+
+# id, the read, the refusal (type, pattern)
+MANIFEST_REFUSED = [
+    ("a-listed-file-that-is-missing", listed_but_missing, (FileNotFoundError, "benchmark")),
+    ("a-manifest-from-before-device-ids-is-one-coded-line", lambda t: manifest_at(t, "schemaVersion: 1\nmode: host\nfiles: {}\n"),
+     (ValueError, r"^manifest_without_device_id; rerun the benchmark$")),
+    ("another-schema-version", lambda t: manifest_at(t, "schemaVersion: 2\nmode: host\n"), (ValueError, "^unsupported_schema_version: ")),
+]
+
+
+@pytest.mark.parametrize("read, refusal", [pytest.param(*row[1:], id=row[0]) for row in MANIFEST_REFUSED])
+def test_manifest_refused(tmp_path, read, refusal):
+    with pytest.raises(refusal[0], match=refusal[1]):
+        read(tmp_path)
+
+
+def given_variants(tmp_path, run, prepared, variants):
+    doc = json.loads(run[2]("benchmark").read_text())
+    for n, variant in variants.items():
+        doc["cases"][n]["variant"] = variant
+    path = tmp_path / "benchmark.json"
+    path.write_text(json.dumps(doc))
+    return read_results(path, prepared)[0]
+
+
+def test_a_case_carries_its_given_variant(tmp_path, run, prepared):
+    assert {r.rowId: r.variant for r in given_variants(tmp_path, run, prepared, {0: "fixed"})} == {
+        "g_fast": "fixed", "g_slow": "notFixed", "d_fast": "notFixed"}
+
+
+# id, the rows (given tmp_path, run, prepared), the validator's problems
+ROWS_REFUSED = [
+    ("a-variant-outside-the-two", lambda t, r, p: [replace(row("a", "P1"), variant="warm")], ["a: variant 'warm' is not one of ('fixed', 'notFixed')"]),
+    ("a-boolean-key-size", lambda t, r, p: [replace(row("a", "P1"), keySize=True)], ["a: keySize True is not a positive integer"]),
+    ("no-variant", lambda t, r, p: [row("a", "P", variant=None)], ["a: variant None is not one of ('fixed', 'notFixed')"]),
+    ("a-case-whose-variant-is-null", lambda t, r, p: given_variants(t, r, p, {1: None}), ["g_slow: variant None is not one of ('fixed', 'notFixed')"]),
+]
+
+
+@pytest.mark.parametrize("rows, problems", [pytest.param(*row_[1:], id=row_[0]) for row_ in ROWS_REFUSED])
+def test_rows_refused(tmp_path, run, prepared, rows, problems):
+    assert validate_rows(rows(tmp_path, run, prepared)) == problems
+
+
+AES_CBC = {"attributes": {"SupportedModes": ["CBC"], "SupportedPaddings": ["PKCS5PADDING"]}}
+AES_JCA = {"attributes": {"SupportedModes": ["CBC", "ECB"], "SupportedPaddings": ["NoPadding", "PKCS5Padding"]}}
+
+
+def probed(*services):
+    return Probe({"schemaVersion": 1, "providers": [
+        {"name": p, "services": [{"type": t, "algorithm": a, **extra}]} for p, t, a, extra in services]}).index
+
+
+DECLARED = probed(("P", "Cipher", "AES", AES_CBC), ("Q", "Cipher", "AES", {}))
+JCA = probed(("P", "Cipher", "AES", AES_JCA), ("P", "Cipher", "DES", {}), ("P", "Cipher", "AES/GCM/NoPadding", {}))
+
+# id, the probe index (None: the recorded one), provider, type, the name a site uses, the registered name it lands on
+REGISTERED = [
+    ("an-alias-in-another-case", None, "Fast", "MessageDigest", "sha256", "SHA-256"),
+    ("an-unregistered-service", None, "Fast", "Mac", "HmacSHA256", None),
+    ("the-spelling-the-trial-composes-from-what-the-provider-declares", DECLARED, "P", "Cipher", "AES/CBC/PKCS5Padding", "AES/CBC/PKCS5PADDING"),
+    ("no-declared-spelling-keeps-the-sites", DECLARED, "Q", "Cipher", "AES/CBC/PKCS5Padding", "AES/CBC/PKCS5Padding"),
+    ("through-the-base-service-like-jca", JCA, "P", "Cipher", "AES/CBC/PKCS5PADDING", "AES/CBC/PKCS5Padding"),
+    ("a-registered-transformation-in-another-case", JCA, "P", "Cipher", "aes/gcm/nopadding", "AES/GCM/NoPadding"),
+    ("a-base-without-attributes-takes-any-mode", JCA, "P", "Cipher", "DES/CBC/PKCS5Padding", "DES/CBC/PKCS5Padding"),
+    ("a-mode-the-base-does-not-declare", JCA, "P", "Cipher", "AES/OFB/NoPadding", None),
+    ("a-padding-the-base-does-not-declare", JCA, "P", "Cipher", "AES/CBC/PKCS7Padding", None),
+    ("another-type", JCA, "P", "Mac", "AES/CBC/NoPadding", None),
+]
+
+
+@pytest.mark.parametrize("index, provider, type_, name, registered", [pytest.param(*row_[1:], id=row_[0]) for row_ in REGISTERED])
+def test_registered(run, index, provider, type_, name, registered):
+    found = index or Probe.load(run[2]("probe")).index
+    assert found.registered(provider, type_, name) == registered
+
+
+def without_time(doc):
+    del doc["cases"][0]["metrics"]["timeNs"]
+
+
+def secure(doc):
+    doc["cases"][0]["variant"] = "secure"
+
+
+# id, the benchmark's change, perfrepair.yaml, the exit, the run log's rowIds under the code, the code
+SKIPPED = [
+    ("a-case-without-a-required-metric-is-skipped-counted-and-named", without_time, "", 0, [["g_fast"]], "no_required_metric"),
+    ("stops-no-required-metric-stop-refuses-before-writing", without_time, "stops: {no_required_metric: stop}\n", 1, None, "no_required_metric"),
+    ("a-secure-row-is-left-out-as-variant-unrepaired-and-named", secure, "", 0, [["g_fast"]], "variant_unrepaired"),
+    ("stops-variant-unrepaired-stop-refuses-before-writing", secure, "stops: {variant_unrepaired: stop}\n", 1, None, "variant_unrepaired"),
+]
+
+
+@pytest.mark.parametrize("change, settings, code, logged, reason", [pytest.param(*row_[1:], id=row_[0]) for row_ in SKIPPED])
+def test_skipped(tmp_path, change, settings, code, logged, reason):
+    device = with_results(tmp_path / "d")
+    path = device / "benchmark" / "benchmark.json"
+    doc = json.loads(path.read_text())
+    change(doc)
+    path.write_text(json.dumps(doc))
+    (tmp_path / "perfrepair.yaml").write_text(settings)
+    assert main(["--device-results", str(device), "--perfrepair-config", str(tmp_path / "perfrepair.yaml")]) == code
+    if logged is None:
+        assert not (device / "rows.json").exists()
+        return
+    entries = json.loads((device / "run_log.json").read_text())["entries"]
+    kept = {r["rowId"] for r in json.loads((device / "rows.json").read_text())["rows"]}
+    measured = json.loads((device / "measurements.json").read_text())["measurements"]
+    assert ([e["rowIds"] for e in entries if (e["reason"] or "").startswith(f"{reason}:")], "g_fast" in kept, "g_fast" in measured,
+            reason in (device / "log" / "status.log").read_text()) == (logged, False, False, True)
