@@ -195,14 +195,12 @@ def picked(u):
             "algorithm": [e.algorithm for e in u.edits], "review": list(u.review)}
 
 
-ASKED = []
-
 # id, the build's knobs (as BUILDS), the classify patch, the model's answers (None: never asked), review, the row's fields
 ROWS = [
     ("a-listed-upgrade-asks-no-model", {"s": lambda t: _scope(sinks=("local",))}, None, None, False,
      {"status": "upgraded", "option": SHA512, "source": "list", "edits": ["set_algorithm"], "algorithm": ["SHA-512"]}),
     ("an-unlisted-broken-use-is-asked-once-and-chooses-among-the-accepted-measured", UNLISTED, None,
-     lambda task, *_: ASKED.append(task.text) or submit("R2"), False, {"option": SHA512, "source": "llm"}),
+     lambda *_: submit("R2"), False, {"option": SHA512, "source": "llm", "asked": 1}),
     *((f"stored-or-sent-output-is-a-persons-{sinks[0]}", {"s": lambda t, sinks=sinks: _scope(sinks=sinks)}, None, None, False,
        {"status": "needs_migration", "edits": [], "option": SHA512, "needs": needs})
       for sinks, needs in ((("persist",), ("persisted_data", "reach_persist")), (("network",), ("wire_format", "reach_persist")),
@@ -234,19 +232,19 @@ ROWS = [
 
 @pytest.mark.parametrize("knobs, patch, answers, review, want", [pytest.param(*row_[1:], id=row_[0]) for row_ in ROWS])
 def test_row(tmp_path, monkeypatch, knobs, patch, answers, review, want):
-    ASKED.clear()
     if patch:
         patch(monkeypatch)
     doc = doc_of(tmp_path, knobs)
     _write(tmp_path, doc)
     agent = transport(answers if answers is not None else _never_asked)
     [u] = select_upgrades(tmp_path, APP, agent, LIBRARY, review=review, **QUIET).rows.values()
-    assert {k: picked(u)[k] for k in want} == want
+    asked = len(agent.turns)
+    assert {k: {**picked(u), "asked": asked}[k] for k in want} == want
     if review:
         assert len(logged(tmp_path, "review")) == int(bool(u.edits))
-    if ASKED:
-        select_upgrades(tmp_path, APP, agent, LIBRARY, **QUIET)
-        assert len(ASKED) == 1
+    # a rerun on the stored answers asks nothing
+    select_upgrades(tmp_path, APP, agent, LIBRARY, **QUIET)
+    assert len(agent.turns) == asked
     if want.get("status") == "upgraded":
         assert u.replacement().decision == "replace" and u.replacement().edits == u.edits
 
