@@ -1,5 +1,6 @@
 """dto/document.py and dto/coded.py: the one schemaVersion check, its error type, the one wording Kotlin gives."""
 import importlib
+import re
 import pkgutil
 
 import pytest
@@ -8,7 +9,7 @@ import perfrepair
 from cryptobench.shared.catalogue.names import NAMES_DOC, NamesError
 from cryptobench.shared.errors.input_error import InputError
 from perfrepair.dto.decision import OUTBOX_RECORD_DOC
-from cryptobench.shared.document.document import DocumentKind
+from cryptobench.shared.document.document import DocumentKind, parse_yaml, read_yaml
 from perfrepair.dto.site import SCOPES_DOC
 from perfrepair.files import read_versioned
 from cryptobench.shared.document.json_dump import write_json
@@ -38,43 +39,70 @@ def test_every_kind_s_code_is_in_the_table():
     assert {"missing_field", "unsupported_schema_version"} <= set(CODES)
 
 
-def test_a_wrong_version_raises_the_kind_s_error_with_the_file_name(tmp_path):
-    with pytest.raises(NamesError, match=r"^unsupported_schema_version: n.yaml: 1, this build reads 2$") as e:
+def versioned(tmp_path, version):
+    return read_versioned(SCOPES_DOC, write_json(tmp_path / "scopes.json", {"schemaVersion": version, "scopes": []}))["scopes"]
+
+
+# id, the check (given tmp_path), the refusal (type, pattern) or None, its value when it passes
+CHECKS = [
+    ("a-wrong-version-raises-the-kind-s-error-with-the-file-name", lambda t: NAMES_DOC.check({"schemaVersion": 1}, t / "n.yaml"),
+     (NamesError, r"^unsupported_schema_version: n.yaml: 1, this build reads 2$"), None),
+    *((f"an-absent-or-non-number-version-is-missing-field-{name}", lambda t, doc=doc: OUTBOX_RECORD_DOC.check(doc),
+       (InputError, r"^missing_field: outbox record: schemaVersion$"), None)
+      for name, doc in (("absent", {}), ("none", {"schemaVersion": None}), ("str", {"schemaVersion": "1"}), ("bool", {"schemaVersion": True}))),
+    ("a-float-version-is-compared-as-a-number", lambda t: bool(OUTBOX_RECORD_DOC.check({"schemaVersion": float(OUTBOX_RECORD_DOC.version)})), None, True),
+    ("a-float-version-that-differs", lambda t: OUTBOX_RECORD_DOC.check({"schemaVersion": 1.5}),
+     (InputError, r"^unsupported_schema_version: outbox record: 1.5, this build reads "), None),
+    ("read-versioned-checks-after-loading", lambda t: versioned(t, "6"), (InputError, r"^missing_field: scopes.json: schemaVersion$"), None),
+    ("read-versioned-loads-a-good-file", lambda t: versioned(t, 6), None, []),
+]
+
+
+@pytest.mark.parametrize("check, refusal, value", [pytest.param(*row[1:], id=row[0]) for row in CHECKS])
+def test_check(tmp_path, check, refusal, value):
+    if refusal:
+        with pytest.raises(refusal[0], match=refusal[1]) as e:
+            check(tmp_path)
+        assert getattr(e.value, "code", code_of(e.value)) == refusal[1].removeprefix("^").split(":")[0]
+    else:
+        assert check(tmp_path) == value
+
+
+def test_a_wrong_version_names_its_file(tmp_path):
+    with pytest.raises(NamesError) as e:
         NAMES_DOC.check({"schemaVersion": 1}, tmp_path / "n.yaml")
-    assert (e.value.code, e.value.path) == ("unsupported_schema_version", tmp_path / "n.yaml")
+    assert e.value.path == tmp_path / "n.yaml"
 
 
-@pytest.mark.parametrize("doc", [{}, {"schemaVersion": None}, {"schemaVersion": "1"}, {"schemaVersion": True}])
-def test_an_absent_or_non_number_version_is_missing_field_under_the_kind_s_name(doc):
-    with pytest.raises(InputError, match=r"^missing_field: outbox record: schemaVersion$"):
-        OUTBOX_RECORD_DOC.check(doc)
+def yaml_at(tmp_path, text, *args):
+    path = tmp_path / "f.yaml"
+    path.write_text(text)
+    return read_yaml(path, *args)
 
 
-def test_a_float_version_is_compared_as_a_number():
-    assert OUTBOX_RECORD_DOC.check({"schemaVersion": float(OUTBOX_RECORD_DOC.version)})
-    with pytest.raises(InputError, match=r"^unsupported_schema_version: outbox record: 1.5, this build reads "):
-        OUTBOX_RECORD_DOC.check({"schemaVersion": 1.5})
+# id, the read (given tmp_path), the refusal (type, pattern with {f} for the file) or None, its value when it reads
+YAML = [
+    ("bad-yaml-is-unreadable-yaml-at-its-line-and-column", lambda t: yaml_at(t, "a: 1\nb: [\n"),
+     (InputError, r"^unreadable_yaml: {f}: .* at line 3 column 1$"), None),
+    ("a-non-mapping-is-unreadable-yaml", lambda t: yaml_at(t, "- a\n"), (InputError, r"^unreadable_yaml: "), None),
+    ("a-list-reads-when-asked-for", lambda t: yaml_at(t, "- a\n", list), None, ["a"]),
+    ("empty-text-parses-to-a-mapping", lambda t: parse_yaml("", "x"), None, {}),
+    ("a-reader-names-its-own-code-and-error", lambda t: parse_yaml("a: [", "x", "names_schema", error=NamesError),
+     (NamesError, r"^names_schema: x: .* at line 1 column 5$"), None),
+]
 
 
-def test_read_versioned_loads_then_checks(tmp_path):
-    path = write_json(tmp_path / "scopes.json", {"schemaVersion": "6"})
-    with pytest.raises(InputError, match=r"^missing_field: scopes.json: schemaVersion$"):
-        read_versioned(SCOPES_DOC, path)
-    write_json(path, {"schemaVersion": 6, "scopes": []})
-    assert read_versioned(SCOPES_DOC, path)["scopes"] == []
+@pytest.mark.parametrize("read, refusal, value", [pytest.param(*row[1:], id=row[0]) for row in YAML])
+def test_read_yaml(tmp_path, read, refusal, value):
+    if refusal:
+        with pytest.raises(refusal[0], match=refusal[1].replace("{f}", re.escape(str(tmp_path / "f.yaml")))) as e:
+            read(tmp_path)
+        assert code_of(e.value) == refusal[1].removeprefix("^").split(":")[0]
+    else:
+        assert read(tmp_path) == value
 
 
-def test_read_yaml_refuses_bad_yaml_and_a_non_mapping_with_unreadable_yaml_at_its_line_and_column(tmp_path):
-    from cryptobench.shared.document.document import read_yaml
-    bad = tmp_path / "bad.yaml"
-    bad.write_text("a: 1\nb: [\n")
-    with pytest.raises(InputError, match=rf"^unreadable_yaml: {bad}: .* at line 3 column 1$") as e:
-        read_yaml(bad)
-    assert (code_of(e.value), e.value.path) == ("unreadable_yaml", str(bad))
-    (tmp_path / "list.yaml").write_text("- a\n")
-    with pytest.raises(InputError, match=r"^unreadable_yaml: "):
-        read_yaml(tmp_path / "list.yaml")
-    from cryptobench.shared.document.document import parse_yaml
-    assert read_yaml(tmp_path / "list.yaml", list) == ["a"] and parse_yaml("", "x") == {}
-    with pytest.raises(NamesError, match="^names_schema: x: .* at line 1 column 5$"):
-        parse_yaml("a: [", "x", "names_schema", error=NamesError)
+def test_an_unreadable_yaml_error_names_its_file(tmp_path):
+    with pytest.raises(InputError) as e:
+        yaml_at(tmp_path, "a: [\n")
+    assert e.value.path == str(tmp_path / "f.yaml")
