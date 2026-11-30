@@ -13,4 +13,5 @@ cases:
 - {type: KeyPairGenerator, name: ML-DSA, provider: Unmeasured, platform: jdk-25, keyType: ML-DSA-87}
 - {type: KeyPairGenerator, name: RSASSA-PSS, provider: SunRsaSign, platform: jdk-25, keyType: RSASSA-PSS}
 - {type: Signature, name: RSASSA-PSS, provider: BundledBC, platform: jdk-25, keyType: RSASSA-PSS}
+- {type: Signature, name: rsassa-pss, provider: BundledBC, platform: jdk-25, keyType: RSASSA-PSS}
 - {type: Signature, name: SHA256withRSA, provider: SunRsaSign, platform: jdk-25, keyType: RSA}
