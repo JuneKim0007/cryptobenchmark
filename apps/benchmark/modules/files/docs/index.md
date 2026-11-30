@@ -13,4 +13,5 @@ apps/benchmark/modules/files/src/test/kotlin/BesideTest.kt : beside and authored
 apps/benchmark/modules/files/src/test/kotlin/StampedNameTest.kt : stamp format, prefix recognition, pairing
 apps/benchmark/modules/files/src/testFixtures/kotlin/RepositoryFiles.kt : the repository above the working directory and the files module tests read there: tests/contracts/ and its subfolders, the module examples, config/benchmark/, Python's settings defaults.yaml
 apps/benchmark/modules/files/src/testFixtures/kotlin/StatedJson.kt : a contract fixture's .json value in the bytes Python's json.dumps(indent=1) writes, for the -Dexamples.update runs
+apps/benchmark/modules/files/src/testFixtures/kotlin/TableCheck.kt : one test over a table of rows: every row checked, one failure naming each failing row
 ```
