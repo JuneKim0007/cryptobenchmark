@@ -14,7 +14,7 @@ def _beyond(value, others):
     return spread > 0 and abs(value - statistics.fmean(others)) / spread > Z
 
 
-def split(runs, case=None):
+def split(runs, case):
     """Returns (kept, removed); more than MAX_REMOVED removals falls back to keeping every run, said as outliers_kept."""
     runs = list(runs)
     if not any(_beyond(value, runs[:i] + runs[i + 1:]) for i, value in enumerate(runs)):
