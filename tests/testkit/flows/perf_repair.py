@@ -125,3 +125,89 @@ def staged_copy(device, tmp_path):
     (staged / "benchmark/benchmark.json").write_text(json.dumps(doc))
     edit_yaml(staged / "preparation/prepared.yaml", lambda plan: plan["cases"].append({**plan["cases"][0], "id": "added"}))
     return staged
+
+
+# the guide's flows: perf-repair's own test helpers give the scripted model, the logged calls and the guide's ends
+from helpers import LATENCY, LIBRARY, first_candidate, guide_ends, model_calls  # noqa: E402
+from cryptobench.shared.document.document import read_json  # noqa: E402
+from cryptobench.shared.paths import AppTree, EVENTS  # noqa: E402
+from perfrepair.__main__ import main as top  # noqa: E402
+from perfrepair.app.facts.path_id import path_id  # noqa: E402
+from perfrepair.guide.device_steps import DEVICE_LEVEL  # noqa: E402
+from perfrepair.guide.run import run_app, run_sequence  # noqa: E402
+from perfrepair.guide.state import Guide  # noqa: E402
+from perfrepair.guide.targets import run_targets  # noqa: E402
+from perfrepair.validation.dossiers.parse import parse_dossiers  # noqa: E402
+from testkit.capture import log_records  # noqa: E402
+
+APP = paths.code_root() / "apps/perf-repair/tests/fixtures/app"
+
+
+def guide(run_dir, conversations, app=APP, config=None):
+    return Guide(run_dir, app, LATENCY, conversations, LIBRARY, config=config, echo=lambda _: None)
+
+
+def run_steps(g, device):
+    """The device-level steps, then the one app g names: the exit and each guide step it ended (step, outcome, stop code)."""
+    with log_records("events") as events:
+        code = 1 if run_sequence(g, DEVICE_LEVEL) or run_app(g, device) else 0
+    return code, guide_ends(events)
+
+
+def first_option(run_dir, app_root=None):
+    """A model that takes each item's first candidate; with app_root it also shifts the unit's file a line, so the edit loses the call."""
+    def answer(task, *_):
+        doc = read_json(AppTree(run_dir, path_id(app_root or APP)).dossiers)
+        unit = next((u for u in parse_dossiers(doc, doc["app"])[0] if u.key == task.item), None)
+        if app_root is not None and unit is not None:
+            path = app_root / unit.dossiers[0].scope.file
+            path.write_text("\n" + path.read_text())
+        return first_candidate(task)
+    return answer
+
+
+def guide_from_root(tmp_path):
+    """The guide command on the fixture app with no named device folder: its exit and the last run's (stage, step, outcome, code)."""
+    settings = tmp_path / "perfrepair.yaml"
+    if not settings.exists():
+        settings.write_text("{}\n")
+        (tmp_path / "global.yaml").write_text("schemaVersion: 1\nproviders: {bundled: []}\n")
+    code = top(["guide", "--app", str(APP), "--agent", "dry-run", "--perf-mode", "latency,throughput", "--perfrepair-config", str(settings),
+                "--config", str(tmp_path / "global.yaml"), "--results-root", str(tmp_path / "results")])
+    events = [json.loads(e) for e in (tmp_path / "results" / GATE_FOLDER / EVENTS).read_text().splitlines()]
+    last = [e for e in events if e["run"] == events[-1]["run"]]
+    return code, {(e["stage"], e["step"], e["outcome"], e["data"].get("code")) for e in last if e["event"] in ("end", "finding")}
+
+
+class Targets:
+    """The guide over apps.targets on one device folder: copies of the fixture app, the first candidate as the model."""
+
+    def __init__(self, run_dir, tmp_path):
+        self.run_dir, self.tmp = run_dir, tmp_path
+        self.answer = transport(lambda task, *_: first_candidate(task))
+
+    def app(self, name):
+        path = self.tmp / "apps" / name
+        if not path.exists():
+            shutil.copytree(APP, path)
+        return path.resolve()
+
+    def go(self, roots, device=False, reuse=True, conversations=None, app_modes=None):
+        """The exit and the run's events."""
+        base = Guide(self.run_dir, None, LATENCY, conversations or self.answer, LIBRARY, echo=lambda _: None, app_modes=app_modes or {})
+        with log_records("events") as events:
+            code = run_targets(base, roots, device, reuse)
+        return code, events
+
+    def calls(self, root):
+        return model_calls(self.run_dir, "select", path_id(root))
+
+
+def target_ends(events):
+    """Each app's end: its id, outcome and, for a stop, its code."""
+    return [(e.app, e.outcome, e.data.get("code") if e.outcome == "stop" else None) for e in events
+            if (e.stage, e.step, e.event) == ("guide", "target", "end")]
+
+
+def step_names(events):
+    return [step for step, _, _ in guide_ends(events)]

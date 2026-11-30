@@ -6,7 +6,7 @@ from cryptobench.shared.catalogue import groups as group_catalog_file
 from cryptobench.shared.catalogue.interchange import Interchange
 from helpers import Flow
 from perfrepair.config import current, device_results, dotenv, load
-from testkit.flows.perf_repair import gate_device, recorded_run
+from testkit.flows.perf_repair import Targets, gate_device, recorded_run
 from perfrepair.failure import last_failure
 from perfrepair.catalog import signature
 from cryptobench.shared.errors import policy
@@ -77,6 +77,12 @@ def run(tmp_path):
 def device(tmp_path, fake_pipeline):
     """The recorded benchmark as a stored folder, its config beside it, the fake pipeline measuring its deltas."""
     return gate_device(tmp_path, fake_pipeline)
+
+
+@pytest.fixture
+def base(run, tmp_path_factory):
+    """The guide over apps.targets on the recorded run."""
+    return Targets(run, tmp_path_factory.mktemp("targets"))
 
 
 @pytest.fixture
