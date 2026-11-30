@@ -18,7 +18,8 @@ def checked(tmp_path, session):
     before = sorted(tmp_path.rglob("*"))
     done = subprocess.run([sys.executable, str(PIPELINE), "--check-session", str(tmp_path / "session.yaml"), "--results", str(tmp_path / "results")],
                           env=env, capture_output=True, text=True, timeout=60)
-    assert sorted(tmp_path.rglob("*")) == before
+    # a failed check keeps its early log in the user's log folder (HOME is tmp_path here), nothing else
+    assert sorted(p for p in tmp_path.rglob("*") if "Library" not in p.relative_to(tmp_path).parts) == before
     return done
 
 

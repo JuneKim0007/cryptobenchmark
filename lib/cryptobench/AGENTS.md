@@ -100,7 +100,7 @@ cryptobench/shared/log/tiers.py : the stored tiers, a code's tier (its codes.yam
 cryptobench/shared/log/tty.py : the tty target: crypto_log lines and plain records at its threshold, errors on stderr, the rest on its info stream; set_tty_level(); wanted(), the level test against every target; relay(), a child's line at this process's threshold; answer() command output and dump() a --stacktrace dump, outside the log; last_copy() once the log files failed
 cryptobench/shared/paths/__init__.py : one interface to every path the Python modules use: `from cryptobench.shared import paths`
 cryptobench/shared/paths/device_dirs.py : DeviceDirs(sdk): folders on a device per API level and Jetpack's capture and script files, POSIX paths
-cryptobench/shared/paths/host.py : the user's and host's locations: home, the user's global.yaml and devices.yaml, the Android SDK and its platform-tools, the per-phone and host locks under the user cache
+cryptobench/shared/paths/host.py : the user's and host's locations: home, the user's global.yaml and devices.yaml, user_logs (the early-failure log folder), the Android SDK and its platform-tools, the per-phone and host locks under the user cache
 cryptobench/shared/paths/imports.py : the apps' source folders on the import path, for the facade's process and its children; in shared/paths because tools/paths_check.py allows sys.path and PYTHONPATH edits nowhere else
 cryptobench/shared/paths/names.py : the file and folder names of a results folder, litter (desktop files no listing of a run counts), and CONTRACT: those shared with Kotlin
 cryptobench/shared/paths/packaged.py : packaged(package, name) through importlib and a named constant per data file a package ships

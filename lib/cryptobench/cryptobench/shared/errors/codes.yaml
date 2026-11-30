@@ -993,6 +993,7 @@ codes:
   duplicate_case: {kind: error}
   duplicate_id: {kind: error}
   duplicate_name: {kind: error}
+  early_log: {kind: notice}
   empty_override: {kind: error}
   empty_rule: {kind: error}
   empty_window: {kind: outcome}

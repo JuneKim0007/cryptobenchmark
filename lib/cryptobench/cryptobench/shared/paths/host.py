@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 
 from .names import GLOBAL
@@ -27,6 +28,14 @@ def user_devices() -> Path:
 def user_cache() -> Path:
     """$XDG_CACHE_HOME/cryptobench, else ~/.cache/cryptobench."""
     return Path(os.environ.get("XDG_CACHE_HOME") or home() / ".cache") / "cryptobench"
+
+
+def user_logs() -> Path:
+    """Where a failed run that named no folder keeps its log: ~/Library/Logs/cryptobench on macOS, else $XDG_STATE_HOME/cryptobench/log
+    (default ~/.local/state); never pruned."""
+    if sys.platform == "darwin":
+        return home() / "Library/Logs/cryptobench"
+    return Path(os.environ.get("XDG_STATE_HOME") or home() / ".local/state") / "cryptobench/log"
 
 
 def locks() -> Path:

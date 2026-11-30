@@ -100,20 +100,36 @@ class EventSink(logging.Handler):
         prefix = f"{self.folder}/"
         return value[len(prefix):] if isinstance(value, str) and value.startswith(prefix) else value
 
+    def noted(self, code: str, detail: str) -> None:
+        """A notice into the files only: the terminal's last line stays the failure line."""
+        self._write(Event(timestamp(time.time()), self.run, "run", "log", LOG, outcome="notice", detail=f"{code}: {detail}", data={"code": code}))
+
     def _notice(self, code: str, detail: str, data: dict) -> None:
         """A warning the sink itself writes, a finding like terminate's; through logging it would re-enter the sink."""
         self._write(Event(timestamp(time.time()), self.run, "run", "log", FINDING, outcome="warn", detail=detail,
                           data={**data, "code": code, "action": "warn"}))
+
+    def made(self, folder: Path) -> bool:
+        """A folder the log makes for itself (the early-failure folder): its mkdir failing is log_unwritable as a write is."""
+        try:
+            Path(folder).mkdir(parents=True, exist_ok=True)
+            return True
+        except OSError as e:
+            self._unwritable(Path(folder), e)
+            return False
 
     def _append(self, path: Path, line: str) -> bool:
         """A file the log cannot write never stops the run: one coded line on stderr, then this target writes nothing more for the run."""
         try:
             return append_line(path, line)
         except OSError as e:
-            if not self.failed:
-                write_line(sys.stderr, tty_line(CRYPTO_WARN, f"log_unwritable: {path}: {e.strerror or e}; the run goes on without its log files"))
-            self.folder, self.buffer, self.failed = None, [], True
+            self._unwritable(path, e)
             return False
+
+    def _unwritable(self, path: Path, error: OSError) -> None:
+        if not self.failed:
+            write_line(sys.stderr, tty_line(CRYPTO_WARN, f"log_unwritable: {path}: {error.strerror or error}; the run goes on without its log files"))
+        self.folder, self.buffer, self.failed = None, [], True
 
     def _write(self, event: Event) -> None:
         # a target the run dropped, or one not bound yet, writes nothing; every write comes through here

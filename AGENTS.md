@@ -81,6 +81,7 @@ apps/cli/facade/tree.py : the resolved tree: nodes, direction rule, printed line
 apps/cli/tests/ : pytest for the facade
 apps/perf-repair/ : cryptobenchmark results to crypto replacements applied per call site, compiled and interop-checked on a phone
 config/ : every user-edited file by its reader: benchmark/ (global.yaml, testsets/), facade/ (the settings index template), perf-repair/ (perfrepair, targets and .env templates); README.md maps them with the files outside it and each lookup order
+conftest.py : every test from the repository root runs under a temporary HOME and XDG_STATE_HOME, so a failed run's early log never reaches the user's
 docs/ : cross-module fact docs
 docs/contributing/ : directive guides
 lib/cryptobench/ : the Python library the runner and perf-repair share: shared components, the stage framework, the run's stages; map in its AGENTS.md

@@ -10,7 +10,8 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-from cryptobench.shared.paths import BUG_LOG, UNIT_CRYPTO_LOG, KEPT_CRYPTO_LOG
+from cryptobench.shared.errors.glossary import EXITS, USAGE
+from cryptobench.shared.paths import BUG_LOG, UNIT_CRYPTO_LOG, KEPT_CRYPTO_LOG, user_logs
 from .emit import LOGGER, elapsed_ms, emit
 from .crypto_log import process_log
 from .event import RUN_END, RUN_START
@@ -18,6 +19,7 @@ from .levels import CRYPTO_DEBUG
 from .sink import EventSink, Views
 from .tty import TTY
 
+USAGE_EXIT = EXITS[USAGE]
 # the root a runner process attaches: the library's logger is below it
 LIBRARY_ROOT = "cryptobench"
 # `<run id> <parent pid> <parent's text log>`: a child of that live parent joins its run and appends to its text log
@@ -130,18 +132,34 @@ class Run:
 
 @contextmanager
 def command_run():
-    """The outermost command of a process emits run_end, then lets the folder go; attach() emitted its run_start."""
+    """The outermost command of a process emits run_end, then lets the folder go; attach() emitted its run_start. A failed run that named no
+    folder keeps its log in user_logs()/<run id>/ (a joined child <run id>-<pid>/), a usage refusal aside."""
     global _depth
-    outer, run = _depth == 0, Run()
+    outer, run, usage = _depth == 0, Run(), False
     _depth += 1
     try:
         yield run
     except KeyboardInterrupt:
         run.outcome = "interrupted"
         raise
+    except SystemExit as stop:
+        # a parser's or fail()'s exit passes through; only a usage refusal keeps no log
+        usage = stop.code == USAGE_EXIT
+        raise
     finally:
         _depth -= 1
         if outer:
+            if run.outcome != "ok" and not usage and SINK.run is not None and SINK.folder is None and not SINK.failed:
+                _early_log()
             if not _joined:
                 emit("run", _command(), RUN_END, outcome=run.outcome, durationMs=elapsed_ms(_opened))
             SINK.close()
+
+
+def _early_log() -> None:
+    folder = user_logs() / (f"{SINK.run}-{os.getpid()}" if _joined else SINK.run)
+    if not SINK.made(folder):
+        return
+    SINK.text = UNIT_CRYPTO_LOG
+    SINK.bind(folder)
+    SINK.noted("early_log", f"no results folder was named; this run's log is in {folder}")
