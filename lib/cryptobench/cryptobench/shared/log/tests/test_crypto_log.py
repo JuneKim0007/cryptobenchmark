@@ -15,7 +15,7 @@ from cryptobench.shared.log.attach import attach, command_run
 from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.shared.log.emit import LOGGER
 from cryptobench.shared.log.flags import LEVEL_ENV, add_log_flags, apply_log_flags
-from cryptobench.shared.log.levels import CRYPTO_DEBUG, CRYPTO_ERROR, CRYPTO_INFO, CRYPTO_NOTICE, CRYPTO_WARN, KIND_LEVELS, level_of
+from cryptobench.shared.log.levels import CRYPTO_DEBUG, CRYPTO_ERROR, CRYPTO_INFO, CRYPTO_NOTICE, CRYPTO_WARN, KINDS, level_of
 from cryptobench.shared.log.tty import TTY, set_tty_level
 from cryptobench.shared.paths import UNIT_CRYPTO_LOG
 from cryptobench.shared.log.problems import kept_in
@@ -48,7 +48,7 @@ def every_level():
 
 
 def test_every_code_in_codes_yaml_resolves_to_a_level():
-    assert {code: level_of(code) for code in codes()} == {code: KIND_LEVELS[entry["kind"]] for code, entry in codes().items()}
+    assert {code: level_of(code) for code in codes()} == {code: KINDS[entry["kind"]][0] for code, entry in codes().items()}
 
 
 def test_a_coded_line_without_a_level_takes_its_kind(capsys):

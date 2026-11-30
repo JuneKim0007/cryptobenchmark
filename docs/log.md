@@ -62,12 +62,12 @@ flowchart LR
 | tier | a record of it | terminal | `crypto.log`, `log/events.jsonl`, perf-repair views | problems |
 |---|---|---|---|---|
 | `core` | a data line; a structured event (`emit()`, run start and end) | level against the threshold; a data line always | yes | no |
-| `very_important` | a code of kind `error` or `warning`; the notices and outcomes in `VERY_IMPORTANT_CODES`; a failure line | level against the threshold; on stderr whatever the threshold once the log files failed | yes | yes |
+| `very_important` | a code of kind `error` or `warning`; a notice or outcome with `tier: very_important` in `codes.yaml`; a failure line | level against the threshold; on stderr whatever the threshold once the log files failed | yes | yes |
 | `important` | any other code; an uncoded line | level against the threshold | yes | no |
 | `slightly_decorative` | `progress()` at info | level against the threshold | no | no |
 | `decorative` | `progress()` at debug | level against the threshold | no | no |
 
-- A code's tier is its kind's, or `very_important` for a name in `VERY_IMPORTANT_CODES` (`lib/cryptobench/cryptobench/shared/log/tiers.py`); codes.yaml holds no tier.
+- A code's tier is its `tier:` in `codes.yaml` when it has one, else its kind's (`KINDS`, `lib/cryptobench/cryptobench/shared/log/levels.py`, each kind's level and tier).
 - No flag removes a stored record from a file or from problems; the terminal follows the level alone, except a data line (always shown) and, once the log files failed, a core or very_important line (`LAST_COPY`).
 - A finding without an action (a rejected edit's) prints on the terminal and goes to events.jsonl, not to crypto.log.
 - A structured event without a line stays off the terminal; a `terminate()` warning or skip is its line at warn (`warning: <subject>: <code>: <detail>; next: <next step>`) and its `[warn]` line in crypto.log, a stop the Halt's error line alone.

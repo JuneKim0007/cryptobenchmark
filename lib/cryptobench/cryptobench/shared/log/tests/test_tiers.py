@@ -13,7 +13,7 @@ from cryptobench.shared.log.attach import attach, command_run
 from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.shared.log.emit import LOGGER
 from cryptobench.shared.log.flags import LEVEL_ENV, add_log_flags, apply_log_flags
-from cryptobench.shared.log.levels import CRYPTO_DEBUG, CRYPTO_ERROR, CRYPTO_INFO, CRYPTO_NOTICE, CRYPTO_WARN, KIND_LEVELS
+from cryptobench.shared.log.levels import CRYPTO_DEBUG, CRYPTO_ERROR, CRYPTO_INFO, CRYPTO_NOTICE, CRYPTO_WARN, KINDS
 from cryptobench.shared.log.problems import kept_in
 from cryptobench.shared.log.stdout import RESULTS
 from cryptobench.shared.log.tty import TTY, set_tty_level
@@ -33,17 +33,18 @@ def restored(monkeypatch):
     LOGGER.handlers[:], logging.getLogger(ROOT).handlers[:] = handlers
 
 
-def test_every_code_has_a_tier_and_every_exception_is_a_code():
+def test_every_code_has_a_tier_and_a_written_tier_is_a_stored_one_its_kind_would_not_give():
     assert {tiers.tier_of(code) for code in codes()} == {tiers.VERY_IMPORTANT, tiers.IMPORTANT} <= tiers.STORED
-    assert tiers.VERY_IMPORTANT_CODES <= set(codes())
-    assert {entry["kind"] for entry in codes().values()} <= set(KIND_LEVELS) == set(tiers.KIND_TIERS)
+    assert {entry["kind"] for entry in codes().values()} <= set(KINDS)
+    written = {code: entry["tier"] for code, entry in codes().items() if "tier" in entry}
+    assert set(written.values()) <= tiers.STORED and all(KINDS[codes()[code]["kind"]][1] != tier for code, tier in written.items())
 
 
 def test_a_code_s_tier_follows_its_kind_unless_it_is_an_exception():
     assert [tiers.tier_of(code) for code in ("case_failed", "output_kept", "short_window", "run_superseded", "case_skipped", "check_ok",
                                              "worker_started")] == [tiers.VERY_IMPORTANT, tiers.VERY_IMPORTANT, tiers.VERY_IMPORTANT,
                                                                     tiers.IMPORTANT, tiers.VERY_IMPORTANT, tiers.IMPORTANT, tiers.IMPORTANT]
-    assert KIND_LEVELS[codes()["worker_started"]["kind"]] == CRYPTO_DEBUG
+    assert KINDS[codes()["worker_started"]["kind"]][0] == CRYPTO_DEBUG
 
 
 def test_a_line_s_tier():
