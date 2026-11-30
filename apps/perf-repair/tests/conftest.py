@@ -6,7 +6,7 @@ from cryptobench.shared.catalogue import groups as group_catalog_file
 from cryptobench.shared.catalogue.interchange import Interchange
 from helpers import Flow
 from perfrepair.config import current, device_results, dotenv, load
-from testkit.flows.perf_repair import HMAC, SHA, Targets, gate_device, recorded_run, target
+from testkit.flows.perf_repair import HMAC, SHA, Targets, gate_device, recorded_run, stage_setup, target
 from perfrepair.failure import last_failure
 from perfrepair.catalog import signature
 from cryptobench.shared.errors import policy
@@ -91,6 +91,12 @@ def scoped(flow):
     flow.filter = True
     flow.sha, flow.hmac = target(flow, "sha", SHA), target(flow, "hmac", HMAC)
     return flow
+
+
+@pytest.fixture
+def setup(tmp_path):
+    """A results root and its global.yaml for the device stage."""
+    return stage_setup(tmp_path)
 
 
 @pytest.fixture

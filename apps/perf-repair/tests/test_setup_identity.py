@@ -6,9 +6,7 @@ import yaml
 from cryptobench.shared.paths import RunTree
 from cryptobench.shared.document.document import read_yaml
 from perfrepair.device.setup_fingerprint import differing, fingerprint, provider_setup
-from testkit.flows.perf_repair import edit_yaml
-from test_device_stage import ALL_RAN, setup  # noqa: F401
-from test_device_stage import device as stage
+from testkit.flows.perf_repair import ALL_RAN, edit_yaml, stage
 
 
 def edited(folder, manifest=lambda m: None, effective=lambda e: None, extra=None):
@@ -43,23 +41,23 @@ FIELDS = [
 
 
 @pytest.mark.parametrize("name, edit, named", FIELDS, ids=[f[0] for f in FIELDS])
-def test_setup_fingerprint_compares_these_fields_and_ignores_the_rest(device, name, edit, named):  # noqa: F811
+def test_setup_fingerprint_compares_these_fields_and_ignores_the_rest(device, name, edit, named):
     stored = fingerprint(device)
     edit(device)
     assert [line.split(":")[0] for line in differing(stored, fingerprint(device))] == named
 
 
-def test_setup_fingerprint_leaves_code_build_facts_suppress_errors_and_the_run_block_to_the_run_record(device):  # noqa: F811
+def test_setup_fingerprint_leaves_code_build_facts_suppress_errors_and_the_run_block_to_the_run_record(device):
     keys = set(fingerprint(device))
     assert not [k for k in keys if k.startswith("run.") or any(word in k.lower() for word in ("code", "suppress", "facts", "patch", "apex"))]
     assert {"deviceId", "mode", "bundled", "processes", "energy"} <= keys
 
 
-def test_provider_setup_drops_run_prepared_processes_and_energy(device):  # noqa: F811
+def test_provider_setup_drops_run_prepared_processes_and_energy(device):
     assert not [k for k in provider_setup(device) if k.startswith(("run.", "prepared.")) or k in ("processes", "energy")]
 
 
-def test_a_changed_code_digest_reruns_the_benchmark_and_what_reads_it(setup, monkeypatch):  # noqa: F811
+def test_a_changed_code_digest_reruns_the_benchmark_and_what_reads_it(setup, monkeypatch):
     root, config = setup
     assert stage(root, config).ran == ALL_RAN
     assert stage(root, config).ran == []
