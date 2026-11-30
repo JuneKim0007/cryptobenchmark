@@ -50,8 +50,8 @@ def test_setup_fingerprint_compares_these_fields_and_ignores_the_rest(device, na
 
 def test_setup_fingerprint_leaves_code_build_facts_suppress_errors_and_the_run_block_to_the_run_record(device):
     keys = set(fingerprint(device))
-    assert not [k for k in keys if k.startswith("run.") or any(word in k.lower() for word in ("code", "suppress", "facts", "patch", "apex"))]
-    assert {"deviceId", "mode", "bundled", "processes", "energy"} <= keys
+    assert ([k for k in keys if k.startswith("run.") or any(word in k.lower() for word in ("code", "suppress", "facts", "patch", "apex"))],
+            sorted({"deviceId", "mode", "bundled", "processes", "energy"} - keys)) == ([], [])
 
 
 def test_provider_setup_drops_run_prepared_processes_and_energy(device):
