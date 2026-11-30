@@ -56,13 +56,34 @@ FULL = OUT.replace("level=80", "level=60").replace("status=2", "status=5")
 ], ids=["refuse-before-exits-69", "after-refuse-and-warn-are-warnings", "full-battery-and-met-rule", "unknown-reading", "record-only"])
 def test_a_configured_check_is_judged(tmp_path, capsys, output, rules, when, refused, lines):
     if refused:
+        kept = {}
         with pytest.raises(DeviceError, match=f"^{refused}") as stopped:
-            state.checked(Phone(output), tmp_path, rules, when)
-        assert exit_of(stopped.value.code) == 69
+            state.checked(Phone(output), tmp_path, rules, when, into=kept)
+        assert exit_of(stopped.value.code) == 69 and kept[when]["airplane"] == "disabled"
     else:
         state.checked(Phone(output), tmp_path, rules, when, "manafa")
     printed = capsys.readouterr().out.splitlines()[1:]
     assert len(printed) == len(lines) and all(line.startswith(want) for line, want in zip(printed, lines))
+
+
+class Unreadable(Phone):
+    def shell(self, command):
+        raise DeviceError("adb_failed: shell exited 1")
+
+
+@pytest.mark.parametrize("phone, when, stopped, line", [
+    (Phone(), state.BEFORE, True, "device_state: before: "),
+    (Phone(), state.AFTER, False, "device_state: after: "),
+    (Unreadable(), state.AFTER, False, "notice: device_state_unknown: after: adb_failed: shell exited 1"),
+], ids=["before-stops-the-run-s-own-first", "after-only-reads", "after-read-failure-is-unknown-not-a-failed-run"])
+def test_the_read(tmp_path, capsys, phone, when, stopped, line):
+    state.checked(phone, tmp_path, {}, when)
+    assert phone.stopped == stopped and capsys.readouterr().out.startswith(line)
+
+
+def test_a_before_read_failure_fails_the_run(tmp_path):
+    with pytest.raises(DeviceError, match="^adb_failed"):
+        state.checked(Unreadable(), tmp_path, {}, state.BEFORE)
 
 
 def test_a_host_run_reads_the_host_disk_only(tmp_path):

@@ -6,7 +6,7 @@ import shutil
 from pathlib import Path
 
 from cryptobench.shared.device import captures
-from cryptobench.shared.device.adb import PACKAGE, DeviceError, DeviceLost
+from cryptobench.shared.device.adb import PACKAGE, DeviceError
 from cryptobench.shared.log.crypto_log import process_log
 
 REFUSE, WARN, RECORD = "refuse", "warn", "record"
@@ -62,12 +62,14 @@ def host_free(root):
     return round(shutil.disk_usage(path).free / (GB * 1024), 1)
 
 
-def read(device, root):
-    """Every check's reading, None where it is unknown; the run's own stale captures and its app are stopped first, so they are not read."""
+def read(device, root, stop):
+    """Every check's reading, None where it is unknown; stop (before the run): its own stale captures and its app are stopped first, so
+    they are not read; after the run it only reads."""
     found = {}
     if device:
-        captures.stale_stopped(device)
-        device.force_stop()
+        if stop:
+            captures.stale_stopped(device)
+            device.force_stop()
         found = fields(device.shell(READ))
     found["hostFree"] = host_free(root)
     return {key: CHECKS[key][2](found) for key in (CHECKS if device else ("hostFree",))}
@@ -118,14 +120,18 @@ def shown(value):
     return "unknown" if value is None else str(value)
 
 
-def checked(device, root, rules, when, energy_source=None):
-    """The snapshot a manifest keeps: the readings and the run's rules; after the run a lost device is device_state_unknown, the data stays."""
+def checked(device, root, rules, when, energy_source=None, into=None):
+    """The snapshot a manifest keeps: the readings and the run's rules, in into before it is judged, so a refused run's partial manifest
+    holds it; after the run a failed read (a lost device or another) is device_state_unknown and the data stays."""
     try:
-        snapshot = read(device, root)
-    except DeviceLost as lost:
+        snapshot = read(device, root, when == BEFORE)
+    except DeviceError as error:
         if when == BEFORE:
             raise
-        process_log.coded(f"device_state_unknown: {AFTER}: {lost}")
+        process_log.coded(f"device_state_unknown: {AFTER}: {error}")
         return {}
+    record = {when: snapshot, "rules": rules, **({"energySource": energy_source} if energy_source else {})}
+    if into is not None:
+        into.update(record)
     judge(snapshot, rules, when)
-    return {when: snapshot, "rules": rules, **({"energySource": energy_source} if energy_source else {})}
+    return record

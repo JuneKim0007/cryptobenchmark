@@ -31,10 +31,10 @@ Known gaps: Cuttlefish, Waydroid, WSA and BlueStacks match no `KIND_SIGNALS` row
 
 ## State
 
-`lib/cryptobench/cryptobench/shared/device/state.py` reads the phone (one `adb shell`: airplane mode, battery level and status, AC power, brightness and its mode, stay awake, screen wakefulness, the app's pid, `/data` free, started perfetto sessions) and the results disk's free space, before a measuring run and after its last pass, after the run's own stale-capture stop and force-stop. A host run reads the disk only.
+`lib/cryptobench/cryptobench/shared/device/state.py` reads the phone (one `adb shell`: airplane mode, battery level and status, AC power, brightness and its mode, stay awake, screen wakefulness, the app's pid, `/data` free, started perfetto sessions) and the results disk's free space, before a measuring run (after stopping the run's own stale captures and its app) and after its last pass (a read only). A host run reads the disk only.
 
 - Every check is recorded: one `device_state: before|after: <check> <reading>, ...` line and the manifest's `deviceState` (`before`, `after`, `rules`, `energySource` after an energy run).
 - A check is judged only when the run's `deviceState` (global.yaml, [config.md](../apps/benchmark/modules/config/docs/config.md#globalyaml)) names it; the repo holds no threshold.
-- `refuse` before the run stops it with the check's code and exit 69; after the run it is a warning, as `warn` always is; `record` only records.
-- A configured check with no reading is `device_state_unknown: <when>: <check>: no reading` and never a violation; a device lost during the after read is `device_state_unknown: after: <reason>`.
+- `refuse` before the run stops it with the check's code and exit 69, its readings kept in the partial manifest; after the run it is a warning, as `warn` always is; `record` only records.
+- A configured check with no reading is `device_state_unknown: <when>: <check>: no reading` and never a violation; an after read that fails (a lost device or another adb error) is `device_state_unknown: after: <reason>` and the run's exit is unchanged.
 

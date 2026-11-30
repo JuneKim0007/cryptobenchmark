@@ -34,7 +34,7 @@ def calls(monkeypatch, tmp_path):
     monkeypatch.setattr(pipeline.dependencies, "check", recorder("dependencies"))
     monkeypatch.setattr(pipeline, "Device", Device)
     monkeypatch.setattr(pipeline.probe, "connected", recorder("connect"))
-    monkeypatch.setattr(pipeline.device_state, "checked", lambda *_arguments: {})
+    monkeypatch.setattr(pipeline.device_state, "checked", lambda *_arguments, **_options: {})
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     monkeypatch.setattr(pipeline.paths, "repo", lambda: pipeline.paths.Repo(tmp_path))
     for name in ("list_devices", "identify", "harness_run", "interop_run", "check_run", "manifest"):
