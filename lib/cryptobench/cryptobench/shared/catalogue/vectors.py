@@ -9,6 +9,7 @@ from ..results.manifest import operations as engine_operations
 from ..document.document import DocumentKind
 from .algorithms import algorithms, algorithm_id
 from .families import Families
+from . import identified
 from .guide_items import carried_recipes, parameter_tree
 from .names import Names, fold
 from .. import paths
@@ -128,26 +129,21 @@ def filled(effective: dict, platform: str | None, user_folder: Path | None = Non
     warnings = checked(vectors)
     names, builds, recipes = Names.load(), provider_builds(), load_recipes()
     artifacts = bundled.artifacts(effective)
-    known = {fold(e.id) for e in algorithms().entries}
     user = [v for v in vectors.values() if v["origin"] == USER]
     operations, reached = engine_operations(), set()
     out: list[dict] = []
-    for provider, types in (effective.get("providers") or {}).items():
+    for provider, engine_type, name, identifier in dict.fromkeys(identified.split(effective)[0]):
         build, _ = builds.nearest(provider, platform, artifacts.get(provider))
-        for engine_type, entries in types.items():
-            for name in dict.fromkeys(effective_view.entry_name(k) for k in entries):
-                canonical = names.canonical(engine_type, name)
-                identifier = algorithm_id(engine_type, canonical.name)
-                if fold(identifier) not in known:
-                    continue
-                view = view_for(identifier, build, builds=builds) if build else view_for(identifier)
-                key_sizes = {size for k, entry in entries.items() if effective_view.entry_name(k) == name for size in (entry or {}).get("keySizes") or []}
-                key_sizes |= {canonical.keySize} if canonical.keySize else set()
-                mine = [v for v in user if _matches(v, engine_type, identifier, key_sizes, names, operations)]
-                for vector in mine:
-                    _refuse_randomized_forward(vector, identifier, view.get("conditions") or {})
-                reached |= {v["id"] for v in mine}
-                out += [_filled(v, name, provider, view, recipes) for v in [vectors[i] for i in (view.get("knownVectors") or {}).get("ids") or []] + mine]
+        canonical = names.canonical(engine_type, name)
+        view = view_for(identifier, build, builds=builds) if build else view_for(identifier)
+        keys = effective["providers"][provider][engine_type]
+        key_sizes = {size for key, entry in keys.items() if effective_view.entry_name(key) == name for size in (entry or {}).get("keySizes") or []}
+        key_sizes |= {canonical.keySize} if canonical.keySize else set()
+        mine = [v for v in user if _matches(v, engine_type, identifier, key_sizes, names, operations)]
+        for vector in mine:
+            _refuse_randomized_forward(vector, identifier, view.get("conditions") or {})
+        reached |= {v["id"] for v in mine}
+        out += [_filled(v, name, provider, view, recipes) for v in [vectors[i] for i in (view.get("knownVectors") or {}).get("ids") or []] + mine]
     warnings += [f"orphan_vector: {v['id']} matches no case of this run by type, name or alias, operation and key size" for v in user if v["id"] not in reached]
     return {"schemaVersion": SCHEMA_VERSION, "vectors": out}, warnings
 

@@ -25,8 +25,16 @@ def entry_name(key):
     return key.split("@")[0]
 
 
+def entries(document):
+    """(provider, type, key, entry) of every effective entry: the one walk of the providers tree."""
+    for provider, types in (document.get("providers") or {}).items():
+        for engine_type, keys in types.items():
+            for key, entry in keys.items():
+                yield provider, engine_type, key, entry
+
+
 def entry_count(document):
-    return sum(len(names) for types in (document.get("providers") or {}).values() for names in types.values())
+    return sum(1 for _ in entries(document))
 
 
 def required(document, path):
@@ -148,10 +156,8 @@ class AnalysisView(_View):
 
 
 def _entries(document):
-    for types in (document.get("providers") or {}).values():
-        for names in types.values():
-            for entry in names.values():
-                yield from entry if isinstance(entry, list) else [entry]
+    for _provider, _type, _key, entry in entries(document):
+        yield from entry if isinstance(entry, list) else [entry]
 
 
 @dataclasses.dataclass(frozen=True)

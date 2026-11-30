@@ -4,6 +4,8 @@ import pathlib
 import tempfile
 import unittest
 
+import pytest
+
 from cryptobench.shared.errors.failures import CommandError  # noqa: E402
 from cryptobench.shared.settings import effective_view  # noqa: E402
 from cryptobench.shared.settings.effective_view import AnalysisView, GateView, RunView  # noqa: E402
@@ -112,3 +114,12 @@ class EffectiveView(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@pytest.mark.parametrize("document, walked", [
+    ({}, []),
+    ({"providers": {"BC": {"Cipher": {"AES": {"keySizes": [128]}, "AES@g": {}}, "Mac": {"HmacSHA256": {}}}}},
+     [("BC", "Cipher", "AES", {"keySizes": [128]}), ("BC", "Cipher", "AES@g", {}), ("BC", "Mac", "HmacSHA256", {})]),
+], ids=["no-providers", "nested"])
+def test_entries_walks_the_providers_tree_once(document, walked):
+    assert list(effective_view.entries(document)) == walked and effective_view.entry_count(document) == len(walked)
