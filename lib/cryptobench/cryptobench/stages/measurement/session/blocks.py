@@ -105,7 +105,7 @@ def run_entry(blocks, folder, repetition, lines, relaunched, failed):
 
 
 def write(blocks, block, span, runs, boot):
-    """Durable and exclusive: a stop before it leaves the block unfinished, and no record is ever replaced."""
+    """Durable and exclusive: a stop before it leaves the block unfinished, and this write never replaces a record (rewritten() does)."""
     outcome = FINISHED if boot[0] == boot[1] else BOOT_CHANGED
     if outcome == BOOT_CHANGED:
         process_log.coded(f"boot_changed: {where(blocks.folder, blocks.label, block)}: the device restarted during runs {span[0]}-{span[1]}; "

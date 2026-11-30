@@ -6,7 +6,6 @@ import dataclasses
 from cryptobench.shared.device.instrumentation import CRASH, LAUNCH_TIMEOUT, TEST_FAILED
 
 CASE_FAILED, CASE_SKIPPED = "case_failed", "case_skipped"
-# CRASH, LAUNCH_TIMEOUT and TEST_FAILED are the instrumentation's kinds
 HOOK, TEMPERATURE, RULE, TIMEOUT, SKIPPED = "hook", "temperature", "rule", "timeout", "skipped"
 CLASSES = (HOOK, TEMPERATURE, RULE, TIMEOUT, CRASH, LAUNCH_TIMEOUT, TEST_FAILED, SKIPPED)
 
@@ -35,7 +34,3 @@ def failure(case: str, code: str, cls: str, detail: str = "") -> Failure:
         raise ValueError(f"{cls}: not a failure class, one of {CLASSES}")
     return Failure(case, code, cls, detail)
 
-
-def of(record: dict) -> Failure:
-    """A block record's failed entry as the Failure it was written from."""
-    return failure(record["case"], record["code"], record["class"], record.get("detail") or "")

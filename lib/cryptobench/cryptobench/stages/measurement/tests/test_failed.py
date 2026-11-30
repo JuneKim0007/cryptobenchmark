@@ -52,8 +52,7 @@ def test_a_skip_keeps_its_line_and_every_case_reads_records():
     assert skips.every_case([skip]) and not skips.every_case([skip, failed.failure("b", "crash", failed.CRASH)]) and not skips.every_case([])
 
 
-def test_a_record_reads_back_as_the_failure_it_was_written_from_and_a_class_must_be_known():
-    found = failed.failure("a", "sample_count", failed.RULE, "1 samples, 2 expected")
-    assert failed.of(found.record) == found
+def test_a_class_must_be_known():
+    assert failed.failure("a", "sample_count", failed.RULE, "1 samples, 2 expected").cls == "rule"
     with pytest.raises(ValueError):
         failed.failure("a", "x", "other")
