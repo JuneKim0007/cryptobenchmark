@@ -17,8 +17,6 @@ from cryptobench.shared.errors.failures import AgentFailed
 from perfrepair.ai.runtime.agent import ScriptedConversations
 from perfrepair.ai.runtime.gateway import registry
 from perfrepair.ai.runtime.gateway.args import add_agent_args
-from perfrepair.ai.runtime.gateway.claude_api import ClaudeConversations
-from perfrepair.ai.runtime.gateway.claude_cli import ClaudeCliConversations
 from perfrepair.ai.runtime.gateway.contract import Gateway
 from perfrepair.ai.runtime.gateway.spawn import spawn
 from perfrepair.ai.select import command as select_command

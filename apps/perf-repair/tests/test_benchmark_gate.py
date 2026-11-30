@@ -1,6 +1,5 @@
 """The benchmark gate on the recorded results and the fake pipeline: the gap class of each used item, what a delta's run record may
 differ in, the gate's delta runs and their anchors, the merge; a real device run is not exercised here."""
-import json
 from dataclasses import dataclass
 from pathlib import Path
 

@@ -3,19 +3,15 @@ import shutil
 
 import yaml
 
-from cryptobench.shared.catalogue import groups as group_catalog_file
 from perfrepair.app.facts.path_id import path_id
-from perfrepair.catalog import signature
 from perfrepair.guide.command import main as guide_main
 from perfrepair.guide.state import Guide
 from perfrepair.guide.targets import run_targets
 from testkit.capture import log_records
 from testkit.fakes.transport import transport
+from testkit.flows.perf_repair.flow import stage_lines
 from testkit.flows.perf_repair.model import LIBRARY, first_candidate, guide_ends, model_calls
 from testkit.flows.perf_repair.names import APP, CALLS, LATENCY
-
-INTERCHANGE, LOAD = signature.interchange, group_catalog_file.load
-
 
 class Targets:
     """The guide over apps.targets on one device folder: copies of the fixture app, the first candidate as the model."""
@@ -51,12 +47,6 @@ def step_names(events):
     return [step for step, _, _ in guide_ends(events)]
 
 
-def real_catalog(_flow=None):
-    """A flow step that undoes asked_by_model: plain assignment, since that fixture's monkeypatch restores these same originals."""
-    signature.interchange, group_catalog_file.load = INTERCHANGE, LOAD
-    group_catalog_file.group_catalog.cache_clear()
-
-
 def target(flow, name, *items, ships=""):
     """The fixture app's build files around one class calling only these items; ships: one more dependency it declares."""
     root = flow.tmp / "apps" / name
@@ -79,4 +69,4 @@ def flow_targets(flow, *roots, device=False):
     document["apps"] = {"targets": [str(r) for r in roots], "perfMode": ["latency", "throughput"]}
     path.write_text(yaml.safe_dump(document))
     guide_main(["--agent", "dry-run", "--perfrepair-config", str(path), *flow.where(), *(("--device",) if device else ())])
-    return [line for line in flow.capsys.readouterr().out.splitlines() if line.startswith(("device ", "guide "))]
+    return stage_lines(flow.capsys.readouterr().out)

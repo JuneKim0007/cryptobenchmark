@@ -17,3 +17,15 @@ CALLS = {SHA: 'java.security.MessageDigest.getInstance("SHA-256")', HMAC: 'javax
 # what most fixtures measure; generic needs every metric
 TIMING = PerfMode(("latency", "throughput"))
 LATENCY = mode_of(PerfMode(("latency",)))
+LATENCY_ALLOC = mode_of(PerfMode(("latency", "memAlloc")))
+
+
+class AnyEvidence(PerfMode):
+    """Every metric given and none required: a fixture about something else than missing evidence."""
+
+    @property
+    def required(self):
+        return ()
+
+
+ANY_EVIDENCE = AnyEvidence()

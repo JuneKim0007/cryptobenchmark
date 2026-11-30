@@ -4,7 +4,7 @@ import pytest
 
 from cryptobench.shared.catalogue import groups as group_catalog_file
 from cryptobench.shared.catalogue.interchange import Interchange
-from helpers import Flow
+from testkit.flows.perf_repair.flow import Flow
 from perfrepair.config import current, device_results, dotenv, load
 from testkit.flows.perf_repair.gate import gate_device
 from testkit.flows.perf_repair.names import HMAC, SHA
@@ -67,9 +67,9 @@ def detached_log(isolated_logging):
 
 
 @pytest.fixture
-def flow(tmp_path, capsys):
+def flow(tmp_path, capsys, monkeypatch):
     """The guide across runs on the fake pipeline; @pytest.mark.fake_pipeline(**knobs) sets the pipeline's knobs."""
-    return Flow(tmp_path, capsys)
+    return Flow(tmp_path, capsys, monkeypatch)
 
 
 @pytest.fixture

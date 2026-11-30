@@ -3,6 +3,7 @@ import pytest
 from perfrepair.dto.prompt import CorrectionPrompt
 from perfrepair.ai.runtime.prompt import PromptError, PromptLibrary
 from cryptobench.shared import paths
+from testkit.flows.perf_repair.model import LIBRARY
 
 PACKAGED = paths.PROMPTS.path
 
@@ -45,9 +46,6 @@ def test_an_override_replaces_by_file_name(tmp_path):
     library = PromptLibrary.load(tmp_path)
     assert (library.system("parse/algorithm-classify").text, library.source("parse/algorithm-classify")) == (
         "mine", tmp_path / "parse" / "algorithm-classify.system.md")
-
-
-LIBRARY = PromptLibrary.load()
 
 
 # id, two charters -> how many distinct fingerprints they have

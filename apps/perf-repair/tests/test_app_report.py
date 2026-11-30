@@ -6,7 +6,8 @@ from pathlib import Path
 
 import pytest
 import yaml
-from helpers import LATENCY_ALLOC, QUIET
+from helpers import QUIET
+from testkit.flows.perf_repair.names import LATENCY_ALLOC
 from testkit.flows.perf_repair.names import LATENCY
 
 from cryptobench.shared.paths import AppTree

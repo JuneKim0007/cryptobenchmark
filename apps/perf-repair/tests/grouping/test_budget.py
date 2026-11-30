@@ -23,7 +23,6 @@ from cryptobench.shared.catalogue.signature import CONVENTION, KNOWN, UNKNOWN, C
 from perfrepair.failure import reported
 from perfrepair.inputs.table import GROUPING_ASSIGN
 from perfrepair.log import attach
-from perfrepair.log.read import read_events
 from cryptobench.shared.stop.codes import CODES
 from testkit.compare import Matches
 

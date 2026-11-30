@@ -6,7 +6,7 @@ import re
 import pytest
 
 from helpers import QUIET
-from helpers import label_charter
+from testkit.flows.perf_repair.model import label_charter
 from testkit.flows.label_engine import LabelKind, billed
 
 from cryptobench.shared.paths import RunTree

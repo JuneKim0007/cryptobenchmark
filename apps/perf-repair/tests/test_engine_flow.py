@@ -7,8 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
-from helpers import label_charter
-from testkit.flows.perf_repair.model import first_candidate, LIBRARY, logged
+from testkit.flows.perf_repair.model import first_candidate, label_charter, LIBRARY, logged
 from testkit.flows.perf_repair.recorded import with_results
 from testkit.flows.perf_repair.steps import Keep
 from select_data import APP, doc, dossier, linked, solo
@@ -20,7 +19,7 @@ from cryptobench.shared.paths import GroupingTree, RunTree
 from perfrepair.ai.attempt.escalate import next_tier
 from perfrepair.ai.log.attempt_log import AttemptLog
 from perfrepair.ai.log.where import Where
-from perfrepair.ai.model.tier import Ladder, Tier
+from perfrepair.ai.model.tier import Tier
 from perfrepair.ai.parse.grouping_assign.kind import charter as assign_charter
 from perfrepair.ai.review.job import ReviewJob
 from perfrepair.ai.runtime.engine.ask import Limits

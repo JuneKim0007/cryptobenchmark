@@ -15,7 +15,8 @@ from perfrepair.app.facts.path_id import path_id
 from perfrepair.guide.command import main as guide
 from testkit.capture import log_records
 from testkit.flows.perf_repair.steps import Keep
-from testkit.flows.perf_repair.targets import flow_targets, real_catalog, target
+from testkit.flows.perf_repair.catalog import real_catalog
+from testkit.flows.perf_repair.targets import flow_targets, target
 
 OLD_ITEMS = 4
 TLS = "MessageDigest|SHA-256|BundledConscrypt"

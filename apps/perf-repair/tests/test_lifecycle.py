@@ -3,7 +3,7 @@ import pytest
 from perfrepair.dto.lifecycle import Lifecycle
 from perfrepair.scope.engines import read_engines
 from perfrepair.source.language import of_file
-from testkit.flows.perf_repair.lifecycle import LIFECYCLE, read
+from testkit.parser_reader import LIFECYCLE, read
 
 pytest.importorskip("tree_sitter")
 pytest.importorskip("tree_sitter_java")

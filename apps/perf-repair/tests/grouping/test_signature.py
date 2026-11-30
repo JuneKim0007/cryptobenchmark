@@ -13,7 +13,7 @@ from perfrepair.ai.runtime.engine.decide import decide
 from cryptobench.shared.catalogue.families import Families
 from cryptobench.shared.catalogue.interchange import CATALOG as INTERCHANGE
 from cryptobench.shared.catalogue.interchange import interchange, load
-from cryptobench.shared.catalogue.names import CATALOG, Names
+from cryptobench.shared.catalogue.names import Names
 from perfrepair.catalog.screening import Screening
 from perfrepair.catalog.signature import signature
 from perfrepair.data_handler.inbound.probe import Probe

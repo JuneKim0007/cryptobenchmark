@@ -20,11 +20,8 @@ from cryptobench.shared.catalogue.names import fold
 from cryptobench.shared.catalogue.groups import (
     CATALOG,
     GroupsError,
-    _describe,
-    _row_id,
     group_catalog,
     load,
-    row_contracts,
 )
 from cryptobench.shared.catalogue.interchange import interchange
 from cryptobench.shared.catalogue.names import Names
@@ -36,7 +33,6 @@ from perfrepair.device.coverage import coverage
 from cryptobench.shared.catalogue.grouping import KEY_PROVIDER_HELD, items_document, profiles_document
 from perfrepair.dto.grouping_state import Group, code_made
 from perfrepair.dto.screen import screen_document
-from cryptobench.shared.catalogue.signature import UNKNOWN
 from perfrepair.files import read_document
 from cryptobench.shared.document.json_dump import write_json
 from perfrepair.grouping.build.items import build

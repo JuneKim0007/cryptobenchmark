@@ -1,5 +1,6 @@
 """The model's side of a flow: the packaged prompts, scripted answers, and what log/ai and the events say was asked."""
 import re
+from pathlib import Path
 
 import yaml
 
@@ -8,6 +9,18 @@ from perfrepair.ai.log.attempt_log import read_log
 from perfrepair.ai.runtime.prompt import PromptLibrary
 
 LIBRARY = PromptLibrary.load()
+
+
+def library_with(texts):
+    """The packaged prompts with the named ones replaced by text."""
+    unknown = sorted(set(texts) - set(LIBRARY.entries))
+    assert not unknown, f"prompt_unknown: {unknown}"
+    return PromptLibrary(LIBRARY.entries, {**LIBRARY.texts, **texts},
+                         {**LIBRARY.sources, **{name: Path(f"<{name}>") for name in texts}})
+
+
+def label_charter(schema):
+    return library_with({"parse/algorithm-classify": "SYS"}).charter("parse/algorithm-classify", schema)
 FIRST_CANDIDATE = re.compile(r"^  (C\d+) = ", re.M)
 FIRST_OPTION = re.compile(r"^  (R\d+) = ", re.M)
 

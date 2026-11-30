@@ -6,7 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from helpers import ANY_EVIDENCE, measured_alike
+from helpers import measured_alike
+from testkit.flows.perf_repair.names import ANY_EVIDENCE
 from cryptobench.shared.catalogue.families import Families
 from cryptobench.shared.catalogue.names import Names, fold
 from perfrepair.catalog.screening import Screening

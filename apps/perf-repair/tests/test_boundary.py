@@ -2,7 +2,6 @@
 from pathlib import Path
 
 import pytest
-import yaml
 from cryptobench.shared.paths import GroupingTree, RunTree
 from cryptobench.shared.catalogue.groups import group_catalog
 from perfrepair.catalog.identity import UNSAFE, case_id_pattern, resolve

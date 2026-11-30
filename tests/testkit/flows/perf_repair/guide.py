@@ -45,6 +45,11 @@ def guide_from_root(tmp_path):
         (tmp_path / "global.yaml").write_text("schemaVersion: 1\nproviders: {bundled: []}\n")
     code = top(["guide", "--app", str(APP), "--agent", "dry-run", "--perf-mode", "latency,throughput", "--perfrepair-config", str(settings),
                 "--config", str(tmp_path / "global.yaml"), "--results-root", str(tmp_path / "results")])
-    events = [json.loads(e) for e in (tmp_path / "results" / FOLDER / EVENTS).read_text().splitlines()]
-    last = [e for e in events if e["run"] == events[-1]["run"]]
-    return code, {(e["stage"], e["step"], e["outcome"], e["data"].get("code")) for e in last if e["event"] in ("end", "finding")}
+    return code, {(e["stage"], e["step"], e["outcome"], e["data"].get("code")) for e in last_run(tmp_path / "results" / FOLDER)
+                  if e["event"] in ("end", "finding")}
+
+
+def last_run(device):
+    """The last run's events of a device folder's events.jsonl."""
+    events = [json.loads(e) for e in (device / EVENTS).read_text().splitlines()]
+    return [e for e in events if e["run"] == events[-1]["run"]]
