@@ -122,9 +122,9 @@ def dry_skips(output, calls, preparation, alone):
         raise AllSkipped(f"{ALL_CASES_SKIPPED}: every case of EnergyDryBenchmark is a coded preparation skip: {len(skipped)} cases, listed in {paths.SKIPPED}")
 
 
-def measure_cases(options, device, results, found, problems, require_energy, record, redo):
+def measure_cases(options, device, results, found, problems, require_energy, record, redo, cleared=None):
     """found is discovery's Discovered; require_energy is the entry point's check of the energy interpreter, passed in; it returns the interpreter the run uses;
-    record: the run's record, every block's identity; redo: the restart's resume.RedoPlan."""
+    record: the run's record, every block's identity; redo: the restart's resume.RedoPlan; cleared: Measuring.cleared."""
     benchmark, preparation = paths.RunTree(results).benchmark.root, paths.RunTree(results).preparation.root
     discovery, effective, capture, trial, files = found.discovery, found.effective, found.capture, found.trial, found.files
     started = time.monotonic()
@@ -148,7 +148,7 @@ def measure_cases(options, device, results, found, problems, require_energy, rec
         process_log.progress("device", waits.line())
         source = energy_stage.source(energy, options.energy_python, view.energy_idle_seconds, options.stacktrace)
         run = Measuring(device, EnergySession(device, waits), source, options, discovery, files, problems, order,
-                        view.throttle_sleep, gate_opened(device, document, waits), view.launch_retries, waits, results, record)
+                        view.throttle_sleep, gate_opened(device, document, waits), view.launch_retries, waits, results, record, cleared)
         try:
             written, processes = device_cases(run, document, [effective, paths.Configuration.holding(effective).guide, capture, trial], captures, benchmark,
                                               preparation, in_blocks)
@@ -186,7 +186,7 @@ def device_cases(run, document, plan_files, captures, benchmark, preparation, in
     energy = next((one for one in chosen if one.captures(captures) - {"none"}), None)
     energy_step = (lambda: energy_preflight(run, energy.gate)) if energy else None
     warn_suppressed(run.options)
-    run.reconnect.retried(lambda: push(run.device, plan_files, energy_step, run.problems), "the plan push")
+    run.reconnect.retried(lambda: push(run.device, plan_files, energy_step, run.problems, run.cleared), "the plan push")
     run.reconnect.retried(lambda: warm_up(run, document, preparation), "the warm-up")
     boot = lambda: run.reconnect.retried(run.device.boot_id, "the boot id read")
     redo, pass_blocks = [], {}

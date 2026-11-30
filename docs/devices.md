@@ -31,7 +31,7 @@ Known gaps: Cuttlefish, Waydroid, WSA and BlueStacks match no `KIND_SIGNALS` row
 
 ## State
 
-`lib/cryptobench/cryptobench/shared/device/state.py` reads the phone (one `adb shell`: airplane mode, battery level and status, AC power, brightness and its mode, stay awake, screen wakefulness, the app's pid, `/data` free, started perfetto sessions) and the results disk's free space, before a measuring run (after stopping the run's own stale captures and its app) and after its last pass (a read only). A host run reads the disk only.
+`lib/cryptobench/cryptobench/shared/device/state.py` reads the phone (one `adb shell`: airplane mode, battery level and status, AC power, brightness and its mode, stay awake, screen wakefulness, the app's pid, `/data` free, started perfetto sessions) and the results disk's free space, before a measuring run, right after the plan push's `clear_outputs` stops stale captures (a host run first thing), and after its last pass; it only reads. A host run reads the disk only.
 
 - Every check is recorded: one `device_state: before|after: <check> <reading>, ...` line and the manifest's `deviceState` (`before`, `after`, `rules`, `energySource` after an energy run).
 - A check is judged only when the run's `deviceState` (global.yaml, [config.md](../apps/benchmark/modules/config/docs/config.md#globalyaml)) names it; the repo holds no threshold.

@@ -223,8 +223,11 @@ def measured(context):
             # the resolved settings CheckConfigKt already gave this run: a composition starts no second JVM
             rules = authored.Authored(configuration, (context.checked or {}).get("resolved") or {}).device_state
             with partial.kept(results, stopped):
-                device_state.checked(device, root, rules, device_state.BEFORE, into=state)
-                benchmarked(options, device, results, found, context.problems, run, redo)
+                before = lambda: device_state.checked(device, root, rules, device_state.BEFORE, into=state)
+                # on a phone the read follows the plan push's stop of stale captures; a host has none to stop
+                if not device:
+                    before()
+                benchmarked(options, device, results, found, context.problems, run, redo, before if device else None)
                 # a source that unplugs charging in software (manafa) makes the after acPower read off
                 source = effective_view.EnergyView(read_yaml(found.effective)).source if "energy" in files else None
                 device_state.checked(device, root, rules, device_state.AFTER, source, into=state)
@@ -232,9 +235,9 @@ def measured(context):
         results_layout.report_superseded(results)
 
 
-def benchmarked(options, device, results, found, problems, run, redo):
-    """Measurement, then the analysis of what it timed; redo: the restart's resume.RedoPlan."""
-    timed, written, repetitions = measure_cases(options, device, results, found, problems, dependencies.require_energy, run, redo)
+def benchmarked(options, device, results, found, problems, run, redo, cleared=None):
+    """Measurement, then the analysis of what it timed; redo: the restart's resume.RedoPlan; cleared: the before-run state read."""
+    timed, written, repetitions = measure_cases(options, device, results, found, problems, dependencies.require_energy, run, redo, cleared)
     if timed:
         benchmark, preparation = paths.RunTree(results).benchmark.root, paths.RunTree(results).preparation.root
         not_measured.report(paths.Preparation(preparation).prepared, paths.Measurement(benchmark).json)

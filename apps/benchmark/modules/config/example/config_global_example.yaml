@@ -92,4 +92,4 @@ deviceState:                             # optional — phone and host checks; e
   phoneFree: {action: record, minGb: 10}               # optional — minGb free on /data
   hostFree: {action: record, minGb: 5}                 # optional — minGb free on the results disk
   perfetto: {action: record, max: 0}                   # optional — max started perfetto sessions after the run's own stale stop
-  appRunning: {action: record, want: disabled}         # optional — want: enabled | disabled, after the run's own force-stop
+  appRunning: {action: record, want: disabled}         # optional — want: enabled | disabled, whether the app's process runs

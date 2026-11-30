@@ -51,8 +51,9 @@ def warn_suppressed(options):
         process_log.crypto_log(None, "errors_suppressed", f"suppressErrors {options.suppress_errors}: these numbers are not comparable to an unsuppressed run")
 
 
-def push(device, plan, energy=None, problems=None):
-    """dex2oat runs in the AOT compile, so the idle reading comes after it, never before; energy.yaml follows the reading."""
+def push(device, plan, energy=None, problems=None, cleared=None):
+    """dex2oat runs in the AOT compile, so the idle reading comes after it, never before; energy.yaml follows the reading; cleared: what
+    runs once the stale captures are stopped (the before-run device state read)."""
     device.push_files(*plan)
     # Without androidx.benchmark's gradle plugin nothing AOT-compiles the APKs, and Jetpack fails
     # every case with NOT-AOT-COMPILED.
@@ -62,5 +63,7 @@ def push(device, plan, energy=None, problems=None):
             raise DeviceError(f"AOT compile {package}: {compiled.strip()}")
     # a skipped.yaml an earlier run left must not answer this run's first listing
     clear_outputs(device, (paths.PREPARED, paths.SKIPPED), problems)
+    if cleared:
+        cleared()
     if energy:
         device.push_files(energy())

@@ -1,6 +1,8 @@
 """The device state: every check read and recorded; only a check the run's deviceState names is judged; refuse before the run is the
 failure (exit 69), after it a warning; an unknown reading is device_state_unknown, never a violation."""
 
+import types
+
 import pytest
 
 from cryptobench.shared.device import state
@@ -32,7 +34,7 @@ def test_with_no_rules_every_check_is_recorded_and_nothing_judged(tmp_path, caps
     assert snapshot["before"] == {"airplane": "disabled", "acPower": "enabled", "battery": {"level": 80, "full": False}, "brightness": 1,
                                   "adaptiveBrightness": "disabled", "stayAwake": "enabled", "screen": "awake", "phoneFree": 50.0,
                                   "hostFree": 200.0, "perfetto": 0, "appRunning": "disabled"}
-    assert phone.stopped and snapshot["rules"] == {}
+    assert not phone.stopped and snapshot["rules"] == {}
     assert capsys.readouterr().out.splitlines() == ["device_state: before: airplane disabled, acPower enabled, battery 80%, brightness 1, "
                                                     "adaptiveBrightness disabled, stayAwake enabled, screen awake, phoneFree 50.0, hostFree 200.0, "
                                                     "perfetto 0, appRunning disabled"]
@@ -69,10 +71,10 @@ class Unreadable(Phone):
 
 
 @pytest.mark.parametrize("phone, when, stopped, line", [
-    (Phone(), state.BEFORE, True, "device_state: before: "),
+    (Phone(), state.BEFORE, False, "device_state: before: "),
     (Phone(), state.AFTER, False, "device_state: after: "),
     (Unreadable(), state.AFTER, False, "notice: device_state_unknown: after: adb_failed: shell exited 1"),
-], ids=["before-stops-the-run-s-own-first", "after-only-reads", "after-read-failure-is-unknown-not-a-failed-run"])
+], ids=["before-only-reads", "after-only-reads", "after-read-failure-is-unknown-not-a-failed-run"])
 def test_the_read(tmp_path, capsys, phone, when, stopped, line):
     state.checked(phone, tmp_path, {}, when)
     assert phone.stopped == stopped and capsys.readouterr().out.startswith(line)
@@ -91,3 +93,12 @@ def test_the_host_disk_is_read_on_the_nearest_existing_parent(tmp_path, monkeypa
     monkeypatch.undo()
     assert state.host_free(tmp_path / "not" / "yet") > 0
 
+
+
+def test_the_before_read_follows_the_plan_push_s_stop_of_stale_captures(tmp_path):
+    from cryptobench.shared.device import plan
+    done = []
+    phone = types.SimpleNamespace(files="/f", media="/m", jetpack_trace="/j", push_files=lambda *_f: done.append("push"),
+                                  shell=lambda command: done.append(command.split()[0]) or ("Success" if command.startswith("cmd") else ""))
+    plan.push(phone, [], cleared=lambda: done.append("state"))
+    assert done.index("pidof") < done.index("rm") < done.index("state")

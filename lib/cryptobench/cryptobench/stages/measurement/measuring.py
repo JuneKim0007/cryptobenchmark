@@ -44,6 +44,8 @@ class Measuring:
     # the device folder and the run's record (shared/results/run_record.py), whose run block each pass's Expectation reads
     unit: pathlib.Path
     record: dict
+    # the before-run device state read, run by the plan push once its clear_outputs stopped the stale captures
+    cleared: object = None
 
 
 def convert(run, arguments):

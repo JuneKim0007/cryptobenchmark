@@ -62,14 +62,11 @@ def host_free(root):
     return round(shutil.disk_usage(path).free / (GB * 1024), 1)
 
 
-def read(device, root, stop):
-    """Every check's reading, None where it is unknown; stop (before the run): its own stale captures and its app are stopped first, so
-    they are not read; after the run it only reads."""
+def read(device, root):
+    """Every check's reading, None where it is unknown; it only reads: before the run it is called after the plan push's
+    clear_outputs, the one stop of stale captures."""
     found = {}
     if device:
-        if stop:
-            captures.stale_stopped(device)
-            device.force_stop()
         found = fields(device.shell(READ))
     found["hostFree"] = host_free(root)
     return {key: CHECKS[key][2](found) for key in (CHECKS if device else ("hostFree",))}
@@ -124,7 +121,7 @@ def checked(device, root, rules, when, energy_source=None, into=None):
     """The snapshot a manifest keeps: the readings and the run's rules, in into before it is judged, so a refused run's partial manifest
     holds it; after the run a failed read (a lost device or another) is device_state_unknown and the data stays."""
     try:
-        snapshot = read(device, root, when == BEFORE)
+        snapshot = read(device, root)
     except DeviceError as error:
         if when == BEFORE:
             raise
