@@ -1,10 +1,10 @@
 """What the guide says for exactly the items of one effective.yaml, at the builds this device runs: preparation's guide.yaml."""
 from __future__ import annotations
 
-from .algorithms import KEY_PROVIDER, KEYSTORE, KEYSTORE_LEAVES, KEYSTORE_TRIAL, algorithms, algorithm_id
-from .names import Names, fold
+from .algorithms import KEY_PROVIDER, KEYSTORE, KEYSTORE_LEAVES, KEYSTORE_TRIAL
+from . import identified
 from .provider_builds import provider_builds
-from ..settings import bundled, effective_view
+from ..settings import bundled
 from .recipes import load as load_recipes
 from .views import view_for
 
@@ -70,18 +70,11 @@ def _item(view: dict, build: str | None, exact: bool, recipes: dict) -> dict:
 
 def guide_items(effective: dict, platform: str | None) -> dict:
     """An item the guide does not hold is left out, and preparation logs and drops it."""
-    names, builds, recipes = Names.load(), provider_builds(), load_recipes().by_id
-    known = {fold(e.id) for e in algorithms().entries}
+    builds, recipes = provider_builds(), load_recipes().by_id
     artifacts = bundled.artifacts(effective)
     items: dict = {}
-    for provider, types in (effective.get("providers") or {}).items():
+    for provider, engine_type, name, identifier in identified.split(effective)[0]:
         build, exact = builds.nearest(provider, platform, artifacts.get(provider))
-        for engine_type, entries in types.items():
-            for key in entries:
-                name = effective_view.entry_name(key)
-                identifier = algorithm_id(engine_type, names.canonical(engine_type, name).name)
-                if fold(identifier) not in known:
-                    continue
-                view = view_for(identifier, build, builds=builds) if build else view_for(identifier)
-                items.setdefault(provider, {}).setdefault(engine_type, {})[name] = _item(view, build, exact, recipes)
+        view = view_for(identifier, build, builds=builds) if build else view_for(identifier)
+        items.setdefault(provider, {}).setdefault(engine_type, {})[name] = _item(view, build, exact, recipes)
     return {"schemaVersion": SCHEMA_VERSION, "items": items}

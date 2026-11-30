@@ -14,7 +14,10 @@ from cryptobench.stages.discovery import build_versions, capture_files, facts, p
 from cryptobench.stages.discovery.probe import probe
 from cryptobench.pipeline.took import elapsed
 from cryptobench.shared.log.stdout import WROTE, label, line
-from cryptobench.shared.document.document import parse_yaml
+from cryptobench.shared.catalogue import identified
+from cryptobench.shared.document.document import parse_yaml, read_yaml
+from cryptobench.shared.document.dump import dump_yaml
+from cryptobench.shared.document.write import write_text
 from cryptobench.shared.errors.coded import code_in
 from cryptobench.shared.log.crypto_log import INFO_LINE, process_log
 
@@ -52,6 +55,7 @@ def discover_in_place(options, configuration, device, results, shipped):
     if not effective.is_file():
         raise CommandError(f"missing_file: {effective}")
     bundled.check_effective(effective, shipped)
+    counted(capture, effective, discovery)
     summary(effective)
     elapsed("discover and configure", started)
     return located(results, capture.name)
@@ -85,6 +89,18 @@ def _probe_on_host(options, configuration, _device, discovery, configured, shipp
                                       main_class="ConfigureKt", properties=bundled.gradle_properties(shipped)), capture
 
 
+def counted(capture, effective, discovery):
+    """probe_counted from the capture; catalogue_identified from the effective entries, those no catalogue names in unidentified.yaml."""
+    providers = read_yaml(capture).get("providers") or []
+    bundled_ones = [f"{p.get('name')} {p.get('version')}" for p in providers if p.get("origin") == "bundled"]
+    process_log.coded(f"probe_counted: {len(providers)} providers ({len(bundled_ones)} bundled" + (f": {', '.join(bundled_ones)}" if bundled_ones else "")
+                      + f"), {sum(len(p.get('services') or []) for p in providers)} services")
+    found, unknown = identified.split(read_yaml(effective))
+    path = paths.Discovery(discovery).unidentified
+    write_text(path, dump_yaml({"schemaVersion": identified.UNIDENTIFIED_DOC.version, "entries": unknown}))
+    process_log.coded(f"catalogue_identified: {len(found)} identified, {len(unknown)} not in catalogues; listed in {path}")
+
+
 def store(options):
     return pathlib.Path(options.probe_store).expanduser().resolve()
 
@@ -104,7 +120,8 @@ def located(results, capture_name):
     discovery, configured = paths.RunTree(results).discovery.root, paths.RunTree(results).configuration.root
     capture, trial = capture_files.pair(discovery / capture_name)
     effective = paths.Configuration(configured).effective
-    files = {key: path for key, path in (("probe", capture), ("trial", trial), ("requirements", capture_files.requirements(capture)), ("inventory", paths.Configuration(configured).inventory),
+    files = {key: path for key, path in (("probe", capture), ("trial", trial), ("requirements", capture_files.requirements(capture)),
+                                         ("unidentified", paths.Discovery(discovery).unidentified), ("inventory", paths.Configuration(configured).inventory),
                                          ("effective", effective), ("report", paths.Configuration(configured).report)) if path and path.is_file()}
     return Discovered(discovery, effective, capture, trial, files)
 

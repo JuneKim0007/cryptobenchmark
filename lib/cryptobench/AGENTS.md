@@ -35,6 +35,7 @@ cryptobench/shared/catalogue/glossary.py : what_is: a term, a subtree or one val
 cryptobench/shared/catalogue/grouping.py : Family, Item (key: what a record names), Profile (isolated: a generator of unknown key contract); key contract values, labels and sources; items.json (schema 1) and profiles.json (schema 5) documents; provider_of, algorithm_of
 cryptobench/shared/catalogue/groups.py : reader of groups.yaml, checked whole: one group per family, its members the family catalogue's entries, contract rows from each member's catalogue contract, a row at each key contract
 cryptobench/shared/catalogue/guide_items.py : guide_items: what the guide says for one effective.yaml's items at this device's builds
+cryptobench/shared/catalogue/identified.py : split, which effective entries the algorithm catalogues name and which they do not (unidentified.yaml); the guide reads it
 cryptobench/shared/catalogue/interchange.py : reader of interchange.yaml: engines, rules by canonical name; a component outside its splits is refused
 cryptobench/shared/catalogue/key_types.py : a spelling's catalogue entry; its key.type as every build of a provider gives it, none when they differ; two key types compared through the names file's keyTypes
 cryptobench/shared/catalogue/name_layers.py : merged: the capture's provider aliases over the names file; the base answers every spelling it knows; conflicts recorded, each naming every row in any row order (base-known: catalog wins; base-unknown meant two ways: name_conflict on a user lookup)

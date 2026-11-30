@@ -40,8 +40,8 @@ def test_discover_published_publishes_under_the_device_id(tmp_path, monkeypatch,
     discovery, effective, capture, trial, files = found.discovery, found.effective, found.capture, found.trial, found.files
     assert results == root / device_id(RUNTIME) and [p.name for p in root.iterdir()] == [device_id(RUNTIME)]
     assert tree(results) == ["configuration/effective.yaml", "configuration/inventory.yaml",
-                             f"discovery/probe_{STAMP}.yaml", f"discovery/trial_{STAMP}.yaml"]
-    assert list(files) == ["probe", "trial", "inventory", "effective"]
+                             f"discovery/probe_{STAMP}.yaml", f"discovery/trial_{STAMP}.yaml", "discovery/unidentified.yaml"]
+    assert list(files) == ["probe", "trial", "unidentified", "inventory", "effective"]
     assert (discovery, effective, capture, trial) == (results / "discovery", results / "configuration/effective.yaml",
                                                       results / f"discovery/probe_{STAMP}.yaml", results / f"discovery/trial_{STAMP}.yaml")
     out = capsys.readouterr().out.splitlines()
@@ -61,7 +61,7 @@ def test_discover_staged_leaves_everything_in_the_stage(tmp_path, monkeypatch):
     discovery, effective, capture, files = found.discovery, found.effective, found.capture, found.files
     assert not (tmp_path / "root").exists() and "guide" not in files
     assert tree(stage) == ["configuration/effective.yaml", "configuration/inventory.yaml",
-                           f"discovery/probe_{STAMP}.yaml", f"discovery/trial_{STAMP}.yaml"]
+                           f"discovery/probe_{STAMP}.yaml", f"discovery/trial_{STAMP}.yaml", "discovery/unidentified.yaml"]
     assert (discovery, effective, capture) == (stage / "discovery", stage / "configuration/effective.yaml", stage / f"discovery/probe_{STAMP}.yaml")
 
 
@@ -71,4 +71,4 @@ def test_discover_in_place_writes_in_place_and_overwrite_clears_the_old_discover
     (tmp_path / "discovery/probe_20250101T000000Z.yaml").write_text("{}\n")
     discover.discover_in_place(OPTIONS, tmp_path / "global.yaml", None, tmp_path, [])
     assert tree(tmp_path) == ["configuration/effective.yaml", "configuration/inventory.yaml",
-                                               f"discovery/probe_{STAMP}.yaml", f"discovery/trial_{STAMP}.yaml"]
+                                               f"discovery/probe_{STAMP}.yaml", f"discovery/trial_{STAMP}.yaml", "discovery/unidentified.yaml"]

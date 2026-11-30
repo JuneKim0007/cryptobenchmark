@@ -5,7 +5,7 @@ MANIFEST, DEVICE = "manifest.yaml", "device.yaml"
 CONFIGURATION, DISCOVERY, PREPARATION, BENCHMARK, ANALYSIS, CHART, CHECK, INTEROP, SCOPED = (
     "configuration", "discovery", "preparation", "benchmark", "analysis", "chart", "check", "interop", "scoped")
 SUPERSEDED, REJECTED, WHY, VALIDATION, AUDIT = "superseded", "rejected", "why.yaml", "validation.yaml", "audit.yaml"
-FAILED = "failed"
+FAILED, UNIDENTIFIED = "failed", "unidentified.yaml"
 SESSIONS, SESSION_SUMMARY, INDEX = "sessions", "summary.txt", "index.yaml"
 EFFECTIVE, INVENTORY, CONFIG_REPORT, GUIDE, KNOWN_ANSWERS = "effective.yaml", "inventory.yaml", "report.yaml", "guide.yaml", "known-answers.yaml"
 CAPTURE_PREFIX, TRIAL_PREFIX, REQUIREMENTS_PREFIX = "probe", "trial", "requirements"

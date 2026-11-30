@@ -38,6 +38,7 @@ class Discovery(Section):
     busy_trace = property(lambda self: self.energy_preflight / "busy.pftrace")
     idle_end_trace = property(lambda self: self.energy_preflight / "idle-end.pftrace")
     manafa = property(lambda self: self.energy_preflight / n.MANAFA)
+    unidentified = property(lambda self: self.root / n.UNIDENTIFIED)
 
     def captures(self) -> list[Path]:
         return list(self.root.glob(n.CAPTURE_PATTERN))

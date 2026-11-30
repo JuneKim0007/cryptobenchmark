@@ -945,6 +945,7 @@ codes:
   case_missing: {kind: notice, tier: very_important}
   case_retried: {kind: notice}
   case_skipped: {kind: outcome, tier: very_important}
+  catalogue_identified: {kind: outcome}
   chart_group_missing: {kind: notice}
   charts_failed: {kind: notice, tier: very_important}
   # E11: Kotlin: one case's check threw, so the case is skipped (RunnablePlan.kt); runner: checked cases failed, exit 1 (cryptobench/stages/verification/check.py)
@@ -1067,6 +1068,7 @@ codes:
   perfetto_sessions_started: {kind: warning, class: device}
   phone_storage_low: {kind: warning, class: device}
   prepared_counted: {kind: outcome}
+  probe_counted: {kind: outcome}
   probe_reused: {kind: notice}
   process_measured: {kind: outcome}
   result_mismatch: {kind: notice, tier: very_important}
