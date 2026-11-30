@@ -24,12 +24,19 @@ class AlgorithmNamesTest {
     @Suppress("UNCHECKED_CAST")
     @Test
     fun theCasesSharedWithPerfRepairResolveAlike() {
-        val text = File(RepositoryFiles.catalogue, "name-index-cases.yaml").readText()
-        val cases = YamlCodec.DOCUMENT.load(text)["cases"] as List<Map<String, Any?>>
+        val document = YamlCodec.DOCUMENT.load(File(RepositoryFiles.catalogue, "name-index-cases.yaml").readText())
+        val cases = document["cases"] as List<Map<String, Any?>>
         assertTrue(cases.size > 20)
         for (case in cases) {
             val expected = Canonical(case["canonical"] as String, case["keySize"] as Int?, case["known"] as Boolean)
             assertEquals("${case["type"]} ${case["name"]}", expected, names.canonical(case["type"] as String, case["name"] as String))
+        }
+        for (case in document["keyTypes"] as List<Map<String, Any?>>) {
+            assertEquals("${case["name"]}", Canonical(case["canonical"] as String, case["keySize"] as Int?, case["known"] as Boolean), names.keyType(case["name"] as String))
+        }
+        for (case in document["refusals"] as List<Map<String, Any?>>) {
+            val error = assertThrows(IllegalArgumentException::class.java) { AlgorithmNames.parse(YamlCodec.DOCUMENT.load("schemaVersion: 2\n${case["body"]}")) }
+            assertTrue("${case["id"]}: ${error.message}", error.message!!.startsWith("${case["code"]}:") && (case["says"] as String?).orEmpty() in error.message!!)
         }
     }
 
@@ -70,45 +77,9 @@ class AlgorithmNamesTest {
     }
 
     @Test
-    fun aSpellingUnderTwoCanonicalNamesIsRefused() {
-        val document = YamlCodec.DOCUMENT.load("schemaVersion: 2\nspellings:\n  MessageDigest:\n    SHA-1: [SHA]\n    SHA-0: [sha]\n")
-        val error = assertThrows(IllegalArgumentException::class.java) { AlgorithmNames.parse(document) }
-        assertTrue(error.message!!.startsWith("names_catalog_duplicate:"))
-    }
-
-    @Test
-    fun aSchemaOneNamesFileOrOneWithoutSpellingsIsRefusedWithACode() {
-        for ((text, message) in listOf(
-            "schemaVersion: 1\nnames:\n  MessageDigest:\n    SHA-256: [SHA256]\n" to "unsupported_schema_version: name-index.yaml: 1, this build reads 2",
-            "schemaVersion: 2\nsized: {}\n" to "names_schema: name-index.yaml: no spellings: section",
-        )) {
-            assertEquals(message, assertThrows(IllegalArgumentException::class.java) { AlgorithmNames.read(text) }.message)
-        }
-    }
-
-    @Test
-    fun aSpellingSizedAndNamedOrAnOidApartFromItsBareFormIsRefused() {
-        for ((body, code) in listOf(
-            "spellings:\n  Cipher:\n    AES: [AES_128]\nsized:\n  Cipher:\n    AES_128: {name: AES, keySize: 128}\n" to "names_catalog_duplicate: Cipher AES_128 is sized and named",
-            "spellings:\n  KeyPairGenerator:\n    XDH: [1.3.101.110]\n    X25519: [OID.1.3.101.110]\n" to "names_oid_split: KeyPairGenerator OID.1.3.101.110",
-        )) {
-            val error = assertThrows(IllegalArgumentException::class.java) { AlgorithmNames.parse(YamlCodec.DOCUMENT.load("schemaVersion: 2\n$body")) }
-            assertTrue(error.message!!, code in error.message!!)
-        }
-    }
-
-    @Test
-    fun aKeyAlgorithmSpellingNamesItsKeyTypeAndACurveFamilyStaysApart() {
-        assertEquals(Canonical("EC"), names.keyType("ecdsa"))
-        assertEquals(Canonical("DH"), names.keyType("DiffieHellman"))
-        assertEquals(Canonical("X25519"), names.keyType("X25519"))
-        assertEquals(Canonical("XDH", null, false), names.keyType("XDH"))
-        assertEquals(Canonical("RSASSA-PSS"), names.keyType("rsassa-pss"))
-        assertEquals(Canonical("RSA"), names.keyType("rsa"))
-        val error = assertThrows(IllegalArgumentException::class.java) {
-            AlgorithmNames.parse(YamlCodec.DOCUMENT.load("schemaVersion: 2\nspellings: {}\nkeyTypes:\n  EC: [ECDSA]\n  ECDSA: []\n"))
-        }
-        assertTrue(error.message!!, error.message!!.startsWith("names_catalog_duplicate:"))
+    fun aSchemaOneNamesFileIsRefusedWithACode() {
+        assertEquals("unsupported_schema_version: name-index.yaml: 1, this build reads 2",
+            assertThrows(IllegalArgumentException::class.java) { AlgorithmNames.read("schemaVersion: 1\nnames:\n  MessageDigest:\n    SHA-256: [SHA256]\n") }.message)
     }
 
     @Test
@@ -117,9 +88,6 @@ class AlgorithmNamesTest {
             .mapNotNull { (p, algorithm) -> runCatching { KeyGenerator.getInstance(algorithm, p).generateKey().algorithm }.getOrNull()?.let { "${p.name} $algorithm" to it } }
             .filter { (_, key) -> !names.keyType(key).known }
         assertEquals(emptyList<Pair<String, String>>(), unnamed)
-        assertEquals(Canonical("HMAC"), names.keyType("HmacSHA256"))
-        assertEquals(Canonical("ChaCha20"), names.keyType("ChaCha7539"))
-        assertEquals(Canonical("CHACHA"), names.keyType("ChaCha"))
     }
 
     @Test
