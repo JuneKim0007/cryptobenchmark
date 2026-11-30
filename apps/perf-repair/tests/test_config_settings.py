@@ -6,74 +6,68 @@ import yaml
 from cryptobench.shared import paths
 from perfrepair.config.settings import ConfigError, Settings, parse, unknown_keys
 
+KEEP = "keep secrets in the environment or .env"
+
+
 def warnings(caplog):
     return [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+
+
+def parsed(document, caplog):
+    """The refusal parse raises (None when it parses) and the warnings it logged."""
+    try:
+        parse(document, "c.yaml")
+    except ConfigError as e:
+        return str(e), warnings(caplog)
+    return None, warnings(caplog)
+
+
+def secret(where):
+    return f"secret_key: {where}: {KEEP}"
+
+
+# id, the settings document -> the refusal (None: it parses) and the warning lines
+@pytest.mark.parametrize("document, refusal, warned", [
+    pytest.param({"agnt": {}}, None,
+                 ["unknown_key_ignored: agnt, known ['aiGateway', 'paths', 'device', 'apps', 'timeouts', 'stops'] (c.yaml)"],
+                 id="unknown-top-key"),
+    pytest.param({"device": {"name": "x"}}, None,
+                 ["unknown_key_ignored: device.name, known ['screening', 'grouping', 'benchmark', 'filterByApps', 'bundled', 'id'] (c.yaml)"],
+                 id="unknown-section-key"),
+    pytest.param({"device": {"grouping": {"assign": {"efort": "low"}}}}, None,
+                 ["unknown_key_ignored: device.grouping.assign.efort, known ['gateway', 'model', 'effort', 'webSearch', 'budget', "
+                  "'spendCap'] (c.yaml)"], id="unknown-deep-key"),
+    pytest.param({"paths": 3}, None, ["invalid_ignored: paths 3, a mapping; ignored (c.yaml)"], id="safe-section-not-a-mapping"),
+    pytest.param({"paths": {"results": None}}, None, ["unknown_key_ignored: paths.results, known ['prompts'] (c.yaml)"],
+                 id="moved-key-left-empty"),
+    pytest.param({"aiGateway": "claude"}, "invalid: aiGateway claude, a mapping", [], id="error-section-not-a-mapping"),
+    pytest.param({"aiGateway": {"claude": "x"}}, "invalid: aiGateway.claude x, a mapping", [], id="error-subsection-not-a-mapping"),
+    pytest.param({"device": {"screening": 3}}, "invalid: device.screening 3, a mapping", [], id="screening-not-a-mapping"),
+    pytest.param(["a"], "invalid: <root> ['a'], a mapping", [], id="root-not-a-mapping"),
+    pytest.param({"aiGateway": {"apiKey": "x"}}, secret("aiGateway.apiKey"), [], id="secret-api-key"),
+    pytest.param({"aiGateway": {"claude": {"apiKey": "x"}}}, secret("aiGateway.claude.apiKey"), [], id="secret-gateway-api-key"),
+    pytest.param({"aiGateway": {"someone": {"token": "x"}}}, secret("aiGateway.someone.token"), [], id="secret-under-unknown-gateway"),
+    pytest.param({"ANTHROPIC_API_KEY": "x"}, secret("ANTHROPIC_API_KEY"), [], id="secret-env-name"),
+    pytest.param({"apps": {"replace": {"auth_token": "x"}}}, secret("apps.replace.auth_token"), [], id="secret-auth-token"),
+    pytest.param({"aiGateway": {"claude": {"model": "sk-ant-abc"}}}, secret("aiGateway.claude.model"), [], id="secret-value-model"),
+    pytest.param({"aiGateway": {"use": "sk-ant-abc"}}, secret("aiGateway.use"), [], id="secret-value-use"),
+    pytest.param({"device": {"grouping": {"assign": {"model": "sk-ant-abc"}}}}, secret("device.grouping.assign.model"), [],
+                 id="secret-value-deep"),
+    pytest.param({"nowhere": {"deep": [{"password": "x"}]}}, secret("nowhere.deep[0].password"), [], id="secret-in-list-under-unknown"),
+    pytest.param({"nowhere": ["sk-ant-abc"]}, secret("nowhere[0]"), [], id="secret-value-in-list"),
+    pytest.param({"paths": {"results": "r"}}, "placement: paths.results is no perfrepair.yaml key; set results in the settings index, "
+                 "or --results-root", [], id="moved-results"),
+    pytest.param({"run": {"id": "one"}}, "placement: run.id is no perfrepair.yaml key; set run.id in the settings index, or guide "
+                 "--run-id", [], id="moved-run-id"),
+])
+def test_parse(document, refusal, warned, caplog):
+    assert parsed(document, caplog) == (refusal, warned)
 
 
 def test_empty_file_and_null_values_are_unset():
     assert parse(None, "c.yaml") == Settings()
     assert parse({"aiGateway": None, "device": {"grouping": None}}, "c.yaml").get("device.grouping.limit") is None
-
-
-@pytest.mark.parametrize("document, key", [
-    ({"agnt": {}}, "agnt"),
-    ({"device": {"name": "x"}}, "device.name"),
-    ({"device": {"grouping": {"assign": {"efort": "low"}}}}, "device.grouping.assign.efort"),
-])
-def test_an_unknown_key_is_one_warning_naming_the_known_keys(document, key, caplog):
-    parse(document, "c.yaml")
-    [line] = warnings(caplog)
-    assert line.startswith(f"unknown_key_ignored: {key}, known ")
-
-
-def test_a_section_that_is_not_a_mapping_warns_when_nothing_unsafe_sits_in_it(caplog):
     assert parse({"paths": 3}, "c.yaml").get("paths.prompts") is None
-    assert [w.split(" ")[:2] for w in warnings(caplog)] == [["invalid_ignored:", "paths"]]
-
-
-@pytest.mark.parametrize("document, key", [
-    ({"aiGateway": "claude"}, "aiGateway"),
-    ({"aiGateway": {"claude": "x"}}, "aiGateway.claude"),
-    ({"device": {"screening": 3}}, "device.screening"),
-    (["a"], "<root>"),
-])
-def test_a_section_holding_an_error_row_must_be_a_mapping(document, key):
-    with pytest.raises(ConfigError) as e:
-        parse(document, "c.yaml")
-    assert str(e.value).startswith(f"invalid: {key} ")
-
-
-@pytest.mark.parametrize("document, where", [
-    ({"aiGateway": {"apiKey": "x"}}, "aiGateway.apiKey"),
-    ({"aiGateway": {"claude": {"apiKey": "x"}}}, "aiGateway.claude.apiKey"),
-    ({"aiGateway": {"someone": {"token": "x"}}}, "aiGateway.someone.token"),
-    ({"ANTHROPIC_API_KEY": "x"}, "ANTHROPIC_API_KEY"),
-    ({"apps": {"replace": {"auth_token": "x"}}}, "apps.replace.auth_token"),
-    ({"aiGateway": {"claude": {"model": "sk-ant-abc"}}}, "aiGateway.claude.model"),
-    ({"aiGateway": {"use": "sk-ant-abc"}}, "aiGateway.use"),
-    ({"device": {"grouping": {"assign": {"model": "sk-ant-abc"}}}}, "device.grouping.assign.model"),
-    ({"nowhere": {"deep": [{"password": "x"}]}}, "nowhere.deep[0].password"),
-    ({"nowhere": ["sk-ant-abc"]}, "nowhere[0]"),
-])
-def test_a_secret_is_refused_anywhere_even_under_an_unknown_key(document, where, caplog):
-    with pytest.raises(ConfigError) as e:
-        parse(document, "c.yaml")
-    assert str(e.value).startswith(f"secret_key: {where}:")
-    assert warnings(caplog) == []
-
-
-@pytest.mark.parametrize("document, key, place", [
-    ({"paths": {"results": "r"}}, "paths.results", "--results-root"),
-    ({"run": {"id": "one"}}, "run.id", "guide --run-id"),
-])
-def test_a_moved_key_with_a_value_names_its_new_place(document, key, place):
-    with pytest.raises(ConfigError, match=f"^placement: {key} .*{place}"):
-        parse(document, "c.yaml")
-
-
-def test_a_moved_key_left_empty_sets_nothing_and_is_one_warning(caplog):
-    parse({"paths": {"results": None}}, "c.yaml")
-    assert [w.split(",")[0] for w in warnings(caplog)] == ["unknown_key_ignored: paths.results"]
 
 
 def test_unknown_keys_lists_what_parse_warns_about():
