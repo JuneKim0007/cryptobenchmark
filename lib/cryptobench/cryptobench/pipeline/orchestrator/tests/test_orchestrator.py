@@ -138,6 +138,7 @@ def in_order(s):
     assert s.rows[0].results.endswith("/dev-56301AAAA00001/tier1")
     listed = yaml.safe_load((s.folder / "index.yaml").read_text())
     assert [(r["target"], r["suite"], r["state"]) for r in listed["runs"]] == [(r.target, r.suite, r.state) for r in s.rows] and listed["cases"] == []
+    return True
 
 
 def never_held(s):
@@ -148,18 +149,21 @@ def never_held(s):
     assert s.logged("failed:") == ["failed: 56301AAAA00001 fails: device_lost: adb shell: error: closed"]
     assert s.lines("R58N00000001/target.log")[-1].endswith("session: skipped: device_unauthorized: R58N00000001 is unauthorized; unlock it")
     assert s.lines("56301AAAA00001/fails.log")[-1].endswith("session: worker_ended: failed: device_lost: adb shell: error: closed")
+    return True
 
 
 def all_skipped(s):
     assert [(r.suite, r.state, r.code) for r in s.rows] == [("skipped", "all_skipped", "all_cases_skipped"), ("tier1", "finished", None)]
     assert s.summary()[0] == ["56301AAAA00001", "skipped", "all_skipped", "all_cases_skipped"]
     assert s.logged("all_skipped:")[0].startswith("all_skipped: 56301AAAA00001 skipped: all_cases_skipped: every case of CryptoBenchmark")
+    return True
 
 
 def started_with(ending):
     def check(s):
         started = s.logged("start:")
         assert started and all(any(line.endswith(e) for e in ending) for line in started), started
+        return True
     return check
 
 
@@ -168,6 +172,7 @@ def discovery_keys(s):
     started_with([f"--discovery verify --probe-store {store}"])(s)
     assert len(s.logged("start:")) == 4
     assert s.logged("skipped:") == ["skipped:   host: discovery_not_applicable: host: discovery verify: verify checks a device's stored probe"]
+    return True
 
 
 def suppressed(given, pixel, emulator):
@@ -180,6 +185,7 @@ def suppressed(given, pixel, emulator):
             changed = set(filter(None, map(str.strip, given.split(",")))) != set(filter(None, value.split(",")))
             assert (f"notice: {line}" in s.out) == changed and s.out.count(line) == changed
             assert any(entry.endswith(f"session: {line}") for entry in s.lines(f"{name.replace(':', '-')}/target.log")) == changed
+        return True
     return pytest.param(HOST + "devices: {emulators: true}\n" + defaults("tier1", "tier2"), {"env": {"CRYPTOBENCH_SUPPRESS_ERRORS": given}}, None,
                         check, id=f"suppress-{given.replace(', ', '+') or 'none'}")
 
@@ -188,6 +194,7 @@ def stopped_after(*rows, line=None):
     def check(s):
         assert s.summary() == [list(row) for row in rows]
         assert line is None or line(s)
+        return True
     return check
 
 
@@ -234,9 +241,10 @@ ROWS = [
     pytest.param(LISTED + defaults("deaf") + PIXEL_ONLY, {"interrupt_at": 3, "grace": 0.5}, (KeyboardInterrupt, None),
                  stopped_after(("56301AAAA00001", "deaf", "stopped", "subprocess_failed"),
                                line=lambda s: s.logged("stopped:") == ["stopped: 56301AAAA00001 deaf: subprocess_failed: pipeline.py ended by SIGKILL"]),
-                 id="deaf-worker-killed-after-the-grace", marks=pytest.mark.process),
+                 id="deaf-worker-killed-after-the-grace"),
     pytest.param(LISTED + defaults("levels") + PIXEL_ONLY, {"env": {LEVEL_ENV: "error"}}, (CommandError, "^session_incomplete: 1 of 1 rows"),
-                 lambda s: {"debug: probing", "warning: plan_not_pulled: x"} <= set(s.lines("56301AAAA00001/levels.log")),
+                 lambda s: [line for line in s.lines("56301AAAA00001/levels.log") if " session: " not in line] == [
+                     "debug: probing", "warning: plan_not_pulled: x"],
                  id="failed-before-results-keeps-every-level"),
 ]
 
@@ -248,4 +256,4 @@ def test_session_run(text, knobs, raised, check, tmp_path, monkeypatch, capsys):
         assert type(session.raised) is raised[0] and (raised[1] is None or re.match(raised[1], str(session.raised))), session.raised
     else:
         assert session.raised is None, session.raised
-    assert check(session) is not False
+    assert check(session) is True

@@ -2,13 +2,25 @@
 ANDROID_SERIAL, its mode and CRYPTOBENCH_SUPPRESS_ERRORS like a run's lines."""
 import os, pathlib, signal, sys, time
 
-import yaml
-
 args = sys.argv[1:]
 config = pathlib.Path(args[args.index("--config") + 1])
+# deaf before anything else runs, so a stop that comes early still meets SIG_IGN
+if "/deaf.yaml" in config.read_text():
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+
+import yaml  # noqa: E402
+
 results = pathlib.Path(args[args.index("--results") + 1])
 suite = pathlib.Path(yaml.safe_load(config.read_text())["selection"]["testSet"]).stem
 mode = "--device" if "--device" in args else "--bench"
+# levels: a run that fails before its first line of its own, logging every level
+if suite == "levels":
+    from cryptobench.shared.log.crypto_log import process_log
+    from cryptobench.shared.log.flags import LogParser
+    LogParser().parse_args([])
+    process_log.crypto_log(10, None, "probing")
+    process_log.crypto_log(30, "plan_not_pulled", "x")
+    sys.exit(1)
 print(f"config:    {config}")
 print(f"serial:    {os.environ.get('ANDROID_SERIAL', '-')} {mode} {'--per-suite' in args}", flush=True)
 print(f"suppress:  {os.environ.get('CRYPTOBENCH_SUPPRESS_ERRORS', '-')}", flush=True)
@@ -19,15 +31,7 @@ if suite == "killed":
     os.kill(os.getpid(), signal.SIGKILL)
 if suite == "hungup":
     sys.exit(128 + signal.SIGHUP)
-if suite == "levels":
-    from cryptobench.shared.log.crypto_log import process_log
-    from cryptobench.shared.log.flags import LogParser
-    LogParser().parse_args([])
-    process_log.crypto_log(10, None, "probing")
-    process_log.crypto_log(30, "plan_not_pulled", "x")
-    sys.exit(1)
 if suite == "deaf":
-    signal.signal(signal.SIGTERM, signal.SIG_IGN)
     time.sleep(60)
 if suite == "sleeps":
     def stopped(*_):
