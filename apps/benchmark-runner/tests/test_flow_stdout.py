@@ -1,14 +1,12 @@
 """Whole stdout of fake-phone device runs against golden/flow_*.txt, temporary paths and wall-clock times normalised; UPDATE_GOLDEN=1 rewrites them."""
-import os, pathlib, re, types
+import re
 
 import pytest
 
-import test_device_benchmark_flow as flow
 from test_device_benchmark_flow import DUMP, MEASURED, measured
 from testkit.fakes.clock import FakeClock
 from test_thermal_gate import CASE, Heat
 
-GOLDEN = pathlib.Path(__file__).with_name("golden")
 TIMES = ((re.compile(r"^(took:\s+.* in )\d+\.\ds$", re.M), r"\1<s>s"), (re.compile(r"\d+m \d\ds on the device"), "<m s> on the device"),
          (re.compile(r"^(warm-up: .* in )\d+s,", re.M), r"\1<s>s,"))
 
@@ -18,10 +16,6 @@ def normalised(out, tmp_path):
     for pattern, replacement in TIMES:
         out = pattern.sub(replacement, out)
     return out
-
-
-def suppressed(monkeypatch):
-    monkeypatch.setattr(flow, "OPTIONS", types.SimpleNamespace(**{**vars(flow.OPTIONS), "suppress_errors": "EMULATOR"}))
 
 
 # :config writes a pass's own gate in full; the timing pass inherits run.thermalGate
@@ -46,10 +40,6 @@ FLOWS = {
 
 
 @pytest.mark.parametrize("name", FLOWS)
-def test_the_whole_stdout_of_a_fake_phone_run(name, tmp_path, monkeypatch, capsys):
+def test_the_whole_stdout_of_a_fake_phone_run(name, tmp_path, monkeypatch, capsys, golden):
     FLOWS[name](tmp_path, monkeypatch)
-    out = normalised(capsys.readouterr().out, tmp_path)
-    golden = GOLDEN / f"flow_{name}.txt"
-    if os.environ.get("UPDATE_GOLDEN"):
-        golden.write_text(out)
-    assert out == golden.read_text()
+    golden(f"flow_{name}.txt", normalised(capsys.readouterr().out, tmp_path))
