@@ -129,37 +129,48 @@
  },
  "deviceState": {
   "airplane": {
-   "action": "record"
+   "action": "record",
+   "want": "enabled"
   },
   "acPower": {
-   "action": "record"
+   "action": "record",
+   "want": "enabled"
   },
   "battery": {
-   "action": "record"
+   "action": "record",
+   "minPercent": 95
   },
   "brightness": {
-   "action": "record"
+   "action": "record",
+   "value": 1
   },
   "adaptiveBrightness": {
-   "action": "record"
+   "action": "record",
+   "want": "disabled"
   },
   "stayAwake": {
-   "action": "record"
+   "action": "record",
+   "want": "enabled"
   },
   "screen": {
-   "action": "record"
+   "action": "record",
+   "want": "awake"
   },
   "phoneFree": {
-   "action": "record"
+   "action": "record",
+   "minGb": 10
   },
   "hostFree": {
-   "action": "record"
+   "action": "record",
+   "minGb": 5
   },
   "perfetto": {
-   "action": "record"
+   "action": "record",
+   "max": 0
   },
   "appRunning": {
-   "action": "record"
+   "action": "record",
+   "want": "disabled"
   }
  }
 }

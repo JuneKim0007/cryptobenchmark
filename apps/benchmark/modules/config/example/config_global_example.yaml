@@ -82,14 +82,14 @@ providers:                               # optional — providers the app ships,
     alias: ExampleBundled                # optional — required when the provider's name is already installed
 
 deviceState:                             # optional — phone and host checks; each is read and recorded before and after the run, judged only when named here; no defaults
-  airplane: {action: record}                # optional — refuse | warn | record; want: enabled | disabled (e.g. want: enabled)
-  acPower: {action: record}                 # optional — want: enabled | disabled (e.g. want: enabled)
-  battery: {action: record}                 # optional — minPercent, a full battery counts as met (e.g. minPercent: 95)
-  brightness: {action: record}              # optional — value, the screen_brightness setting (e.g. value: 1)
-  adaptiveBrightness: {action: record}      # optional — want: enabled | disabled (e.g. want: disabled)
-  stayAwake: {action: record}               # optional — want: enabled | disabled (e.g. want: enabled)
-  screen: {action: record}                  # optional — want: awake | asleep (e.g. want: awake)
-  phoneFree: {action: record}               # optional — minGb free on /data (e.g. minGb: 10)
-  hostFree: {action: record}                # optional — minGb free on the results disk (e.g. minGb: 5)
-  perfetto: {action: record}                # optional — max started perfetto sessions after the run's own stale stop (e.g. max: 0)
-  appRunning: {action: record}              # optional — want: enabled | disabled, after the run's own force-stop (e.g. want: disabled)
+  airplane: {action: record, want: enabled}            # optional — refuse | warn | record; want: enabled | disabled; each value here is illustrative
+  acPower: {action: record, want: enabled}             # optional — want: enabled | disabled
+  battery: {action: record, minPercent: 95}            # optional — minPercent, a full battery counts as met
+  brightness: {action: record, value: 1}               # optional — value, the screen_brightness setting
+  adaptiveBrightness: {action: record, want: disabled} # optional — want: enabled | disabled
+  stayAwake: {action: record, want: enabled}           # optional — want: enabled | disabled
+  screen: {action: record, want: awake}                # optional — want: awake | asleep
+  phoneFree: {action: record, minGb: 10}               # optional — minGb free on /data
+  hostFree: {action: record, minGb: 5}                 # optional — minGb free on the results disk
+  perfetto: {action: record, max: 0}                   # optional — max started perfetto sessions after the run's own stale stop
+  appRunning: {action: record, want: disabled}         # optional — want: enabled | disabled, after the run's own force-stop
