@@ -54,7 +54,7 @@ class ConfigurationTest {
         global.writeText(Fixtures.GLOBAL.replace("policy: {onFailure: skip}", "policy: {onFailure: stop}"))
         assertThrows(IllegalStateException::class.java) { configuration.effective(global, notes = emptyList()) }
         assertFalse(configuration.effectiveFile.exists())
-        assertFalse(configuration.reportFile.exists())
+        assertTrue("a refusal keeps its reasons", configuration.reportFile.exists())
     }
 
     @Test

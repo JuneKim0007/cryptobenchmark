@@ -41,12 +41,11 @@ Host entry `ConfigureKt`: `docs/tools.md`.
 |---|---|
 | select | include (empty = all), then drop anything matching a test-set or global exclude; a rule's name matches through the names file with the inventory's `aliases` over it (`NameLayers`): the names file answers every spelling it knows, an alias only it lists names its service, an alias two services mean apart fails `name_conflict: <type> <name>: <who says what>` |
 | skip | include matching nothing: `no_match: nothing on this device matches the include`; selected with `runs: false`: `not_runnable: <reason>` |
-| stop check | under `stop`, any skip fails `stopped_on_failure: <n>` listing the skips |
+| stop check | under `stop`, any skip fails `stopped_on_failure: <n>` listing the skips, after `report.yaml` is written |
 | resolve | overrides per entry, by precedence in [config.md](config.md#override-precedence) |
 | device check | run and entry harness against facts |
 | keystore check | an entry whose variants are `[secure]` against the inventory's `keystore` rows of its provider, type, name and backing (`key.backing`, else `tee`): each `keySizes` value whose row is refused is dropped and skipped with the row's `error` (`keystore_unsupported`, `strongbox_unavailable`, `api_too_low`, `not_supported`); without `keySizes`, the row with no size and the curve of a `java.security.spec.ECGenParameterSpec` key spec (none without one) decides the whole entry; every size refused skips the entry; a size or curve the trial has no row for keeps the entry as it is |
-| stop check | repeated after the device check |
-| empty | nothing selected: `nothing_selected` |
+| empty | nothing selected: `nothing_selected: <n> includes, <k> skips; see report.yaml`, after `report.yaml` is written; reading an empty `effective.yaml` is `nothing_selected` |
 
 Skips have stage `config`.
 

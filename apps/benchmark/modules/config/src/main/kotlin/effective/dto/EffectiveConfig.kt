@@ -18,9 +18,7 @@ data class EffectiveConfig(
     val bundledProviders: List<BundledProvider> = emptyList(),
 ) {
 
-    init {
-        require(providers.values.any { types -> types.values.any { it.isNotEmpty() } }) { "nothing_selected" }
-    }
+    val selectsNothing: Boolean get() = providers.values.none { types -> types.values.any { it.isNotEmpty() } }
 
     /** The discovery stamp of the capture this run was built from, e.g. 20261005T103349Z: the one id every file of the run can carry. Null for a hand-named capture. */
     val runId: String? get() = StampedName.stampOf(generatedFrom.environment.capture)

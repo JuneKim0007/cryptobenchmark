@@ -66,14 +66,16 @@ class EffectiveBuilderTest {
     @Test
     fun stopPolicyStopsAndListsEveryFailure() {
         val strict = global.copy(policy = Policy(OnFailure.STOP))
-        val error = assertThrows(StoppedOnFailureException::class.java) { EffectiveBuilder().build(strict, testSet, inventory, names) }
-        assertEquals(1, error.skipped.size)
+        val built = EffectiveBuilder().build(strict, testSet, inventory, names)
+        assertEquals(1, (EffectiveBuilder().refusal(built, testSet.include.size) as StoppedOnFailureException).skipped.size)
     }
 
     @Test
     fun nothingSelectedIsAnError() {
         val excludeAll = global.copy(selection = global.selection.copy(exclude = listOf(Rule(type = "Cipher"), Rule(type = "MessageDigest"))))
-        assertEquals("nothing_selected", assertThrows(IllegalArgumentException::class.java) { EffectiveBuilder().build(excludeAll, testSet, inventory, names) }.message)
+        val built = EffectiveBuilder().build(excludeAll, testSet, inventory, names)
+        assertTrue(built.selectsNothing)
+        assertEquals("nothing_selected: ${testSet.include.size} includes, ${built.skipped.size} skips; see report.yaml", EffectiveBuilder().refusal(built, testSet.include.size)!!.message)
     }
 
     /** A misspelt override silently changes what is measured, so every rule that touched nothing is reported. */

@@ -12,13 +12,13 @@ import io.github.junekim0007.cryptobench.config.entry.EngineCatalog
 import io.github.junekim0007.cryptobench.config.entry.KeySource
 import io.github.junekim0007.cryptobench.config.entry.Variants
 import io.github.junekim0007.cryptobench.config.global.dto.GlobalConfig
-import io.github.junekim0007.cryptobench.config.global.dto.Policy
 import io.github.junekim0007.cryptobench.config.testset.dto.Override
 import io.github.junekim0007.cryptobench.config.testset.dto.Rule
 import io.github.junekim0007.cryptobench.config.testset.dto.TestSet
 import io.github.junekim0007.cryptobench.config.inventory.dto.Inventory
 import io.github.junekim0007.cryptobench.document.names.AlgorithmNames
 import io.github.junekim0007.cryptobench.document.names.NameLayers
+import io.github.junekim0007.cryptobench.files.FileNames
 import io.github.junekim0007.cryptobench.files.VariantLabels
 import io.github.junekim0007.cryptobench.settings.Facts
 import io.github.junekim0007.cryptobench.settings.HarnessSettings
@@ -36,9 +36,7 @@ class EffectiveBuilder {
         val resolver = OverrideResolver(names, testSet.overrides, testSet.include)
         val groups = selected.associateWith { located -> runnableGroups(names, testSet, located, resolver, global.run.variants) }.filterValues { it.isNotEmpty() }
         val skipped = configSkips(names, testSet, all, selected, groups)
-        stopOnSkips(global.policy, skipped)
         val entries = entries(groups, resolver, global.run.variants, runHarness, facts, inventory) { located, group -> origin(names, testSet, files.testSet, located, group) }
-        stopOnSkips(global.policy, skipped + entries.skips)
         val (warmup, warmupWarnings) = WarmupJobs.resolve(global.run.warmup, entries.providers, names)
         return EffectiveConfig(
             generatedFrom = EffectiveSource(files.global, files.testSet, files.inventory, inventory.generatedFrom),
@@ -79,10 +77,11 @@ class EffectiveBuilder {
         return groups.filter { Variants.SECURE in resolver.resolve(located, it).variants.ifEmpty { runVariants } }
     }
 
-    private fun stopOnSkips(policy: Policy, skips: List<Skip>) {
-        if (skips.isNotEmpty() && policy.onFailure == OnFailure.STOP) {
-            throw StoppedOnFailureException(skips)
-        }
+    /** The refusal a built config ends in, once its report is written: stopped_on_failure under onFailure stop, nothing_selected when no entry is left. */
+    fun refusal(effective: EffectiveConfig, includes: Int): RuntimeException? = when {
+        effective.skipped.isNotEmpty() && effective.policy.onFailure == OnFailure.STOP -> StoppedOnFailureException(effective.skipped)
+        effective.selectsNothing -> IllegalArgumentException("nothing_selected: $includes includes, ${effective.skipped.size} skips; see ${FileNames.CONFIG_REPORT}")
+        else -> null
     }
 
     private fun warnings(names: AlgorithmNames, excludes: List<Rule>, included: List<Inventory.Located>, overrides: List<Override>,

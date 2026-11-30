@@ -53,6 +53,7 @@ class Configuration(
             settings = Provenance.settings(EffectiveDocument.settingsOf(built), stack, RunDocument.inherited(built.run, "run"),
                 RunDocument.omitted(sectionOrEmpty(stack.document, "run"), global.run, "run"))))
         files.at(reportFile, ReportDocument).write(Report(effective.runId, effective.warnings, effective.skipped))
+        effectiveBuilder.refusal(effective, testSet.include.size)?.let { throw it }
         return files.at(effectiveFile, EffectiveDocument).write(effective)
     }
 

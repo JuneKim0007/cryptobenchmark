@@ -90,7 +90,7 @@ object EffectiveDocument : DocumentHandler<EffectiveConfig> {
             analysis = optionalSection(document, ANALYSIS)?.let { AnalysisDocument.parse(it, ANALYSIS) } ?: AnalysisSettings(),
             providers = ProviderTree.parse(section(document, PROVIDERS), PROVIDERS, ::entryOf),
             bundledProviders = BundledProvider.parseList(optionalSections(document, BundledProvider.KEY), BundledProvider.KEY),
-        )
+        ).also { require(!it.selectsNothing) { "nothing_selected" } }
     }
 
     /** The run, policy and analysis sections as of() writes them: what generatedFrom.settings names a source for. */
