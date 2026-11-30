@@ -81,20 +81,72 @@ def test_a_stop_in_block_3_keeps_blocks_1_and_2_and_the_result_equals_an_uninter
     assert records == [f"block-{n}.yaml" for n in range(1, 5)]
 
 
-def test_a_stop_at_a_block_boundary_keeps_every_finished_block(tmp_path, monkeypatch, capsys):
-    rerun = Rerun(tmp_path, monkeypatch)
-    stopped(rerun, SEVEN, boot=5)
-    assert processes(rerun.device) == [f"process-{n}" for n in range(1, 5)]
-    capsys.readouterr()
-    rerun(SEVEN)
-    assert lines(capsys.readouterr().out, "notice: resumed:") == ["notice: resumed: kept blocks 1-2 (runs 1-4), restarting at run 5"]
-    [aside] = rerun.aside()
-    assert not list((aside / "benchmark").glob("process-*")) and processes(rerun.device) == [f"process-{n}" for n in range(1, 8)]
-    assert paths.finished(rerun.device)
-
-
 def record(folder, block):
     return yaml.safe_load(paths.RunTree(folder).benchmark.block(block).read_text())
+
+
+SEVEN_FROM_5 = "notice: resumed: kept blocks 1-2 (runs 1-4), restarting at run 5"
+ONE_TO_SEVEN = [f"process-{n}" for n in range(1, 8)]
+TIMING = {"samples": 3, "betweenSamples": "gcAndFinalizers"}
+PASSES = {"processRepetitions": 3, "resumeBlockRuns": 1, "metrics": ["TIME", "ALLOCATION"], "passes": {"timing": TIMING, "allocation": TIMING}}
+
+
+def manifest_missing(rerun):
+    paths.RunTree(rerun.device).manifest.unlink()
+
+
+# (first run, its stop or None for a finished run, what changes before the second, second run) -> what the second run resumed
+@pytest.mark.parametrize("first, stop, between, second, expect", [
+    (SEVEN, {"boot": 5}, None, SEVEN, {"stopped_processes": [f"process-{n}" for n in range(1, 5)], "resumed": [SEVEN_FROM_5],
+                                       "aside_processes": [], "processes": ONE_TO_SEVEN, "finished": True}),
+    (SEVEN, {"launch": 2 * 5 + 2}, None, {**SEVEN, "resumeBlockRuns": 10}, {
+        "identity": [], "resumed": [SEVEN_FROM_5 + "; blocks of 2 runs as recorded, not run.resumeBlockRuns 10"], "launches": 2 * 3,
+        "processes": ONE_TO_SEVEN, "finished": True, "sizes": [2, 2, 2, 2], "runs": [(1, 2), (3, 4), (5, 6), (7, 7)]}),
+    (SEVEN, {"launch": 2 * 5 + 2}, None, {**SEVEN, "resumeBlockRuns": 3, "launchRetries": 1}, {
+        "identity": ["notice: identity_changed: run.launchRetries; starting fresh"], "runs": [(1, 3), (4, 6), (7, 7)], "sizes": [3, 3, 3]}),
+    ({"processRepetitions": 3}, {"launch": 2 * 2 + 1}, None, {"processRepetitions": 3}, {
+        "resumed": [], "launches": 2 * 3, "runs": [(1, 3)], "aside": 1}),
+    ({"processRepetitions": 3, "resumeBlockRuns": 1}, {"launch": 2 * 2 + 2}, None, {"processRepetitions": 3, "resumeBlockRuns": 1}, {
+        "resumed": ["notice: resumed: kept blocks 1-2 (runs 1-2), restarting at run 3"], "launches": 2}),
+    ({}, None, manifest_missing, {}, {"resumed": ["notice: resumed: kept block 1 (run 1), every run of it measured"], "launches": 0,
+                                       "finished": True, "merged": True}),
+    (SEVEN, None, None, SEVEN, {"resumed": [], "launches": 2 * 7}),
+    (PASSES, {"launch": 2 * 3 + 2 * 1 + 1}, None, PASSES, {
+        "resumed": ["notice: resumed: timing pass: kept blocks 1-3 (runs 1-3), every run of it measured",
+                    "notice: resumed: allocation pass: kept block 1 (run 1), restarting at run 2"],
+        "pass_processes": ["process-1", "process-1", "process-2", "process-2", "process-3", "process-3"],
+        "top_processes": ["process-1", "process-2", "process-3"]}),
+    (PASSES, {"launch": 2 * 3 + 2 * 1 + 1}, None, {**PASSES, "passes": {"allocation": TIMING, "timing": TIMING}}, {
+        "identity": ["notice: identity_changed: run.passes; starting fresh"], "resumed": []}),
+], ids=["a-stop-at-a-block-boundary-keeps-every-finished-block", "a-changed-block-size-resumes-in-the-recorded-size-measuring-only-the-missing",
+        "a-fresh-run-blocks-in-the-configured-size", "blocks-larger-than-the-run-one-block-a-stop-in-it-keeps-nothing",
+        "blocks-of-one-run-keep-every-run-before-the-stop", "one-run-one-block-kept-whole-when-only-the-manifest-was-missing",
+        "a-finished-run-is-never-resumed", "passes-resume-each-from-its-own-first-unfinished-block", "the-same-passes-in-another-order-start-fresh"])
+def test_a_resume(tmp_path, monkeypatch, capsys, first, stop, between, second, expect):
+    rerun = Rerun(tmp_path, monkeypatch)
+    if stop:
+        stopped(rerun, first, **stop)
+    else:
+        rerun(first)
+    stopped_processes = processes(rerun.device)
+    if between:
+        between(rerun)
+    counting(rerun.phone)
+    capsys.readouterr()
+    rerun(second)
+    out, device = capsys.readouterr().out, rerun.device
+    benchmark = paths.RunTree(device).benchmark.root
+    checks = {
+        "stopped_processes": lambda: stopped_processes, "resumed": lambda: lines(out, "notice: resumed:"),
+        "identity": lambda: [line for line in out.splitlines() if "identity_changed" in line], "launches": lambda: rerun.phone.launches,
+        "aside_processes": lambda: [p.name for p in (rerun.aside()[0] / "benchmark").glob("process-*")], "aside": lambda: len(rerun.aside()),
+        "processes": lambda: processes(device), "finished": lambda: paths.finished(device),
+        "sizes": lambda: [record(device, n)["size"] for n in range(1, len(expect["sizes"]) + 1)],
+        "runs": lambda: [tuple(record(device, n)["runs"].values()) for n in range(1, len(expect["runs"]) + 1)],
+        "merged": paths.RunTree(device).benchmark.json.is_file, "pass_processes": lambda: sorted(p.name for p in benchmark.glob("*/process-*")),
+        "top_processes": lambda: sorted(p.name for p in benchmark.glob("process-*")),
+    }
+    assert {key: checks[key]() for key in expect} == expect
 
 
 def test_a_block_record_names_its_identity_runs_boot_and_files(tmp_path, monkeypatch):
@@ -144,19 +196,6 @@ def test_a_changed_identity_starts_fresh_and_names_what_changed(tmp_path, monkey
     assert [f"process-{n}" for n in range(1, 7)] == sorted((p.name for p in (aside / "benchmark").glob("process-*")), key=lambda n: int(n[8:]))
 
 
-def test_a_changed_block_size_resumes_in_the_recorded_size_and_measures_only_the_missing_runs(tmp_path, monkeypatch, capsys):
-    rerun = Rerun(tmp_path, monkeypatch)
-    stop = stopped(rerun, SEVEN, launch=2 * 5 + 2)
-    capsys.readouterr()
-    rerun({**SEVEN, "resumeBlockRuns": 10})
-    out = capsys.readouterr().out.splitlines()
-    assert not [line for line in out if "identity_changed" in line]
-    assert "notice: resumed: kept blocks 1-2 (runs 1-4), restarting at run 5; blocks of 2 runs as recorded, not run.resumeBlockRuns 10" in out
-    assert stop.launches == 2 * 3 and processes(rerun.device) == [f"process-{n}" for n in range(1, 8)] and paths.finished(rerun.device)
-    assert [(record(rerun.device, n)["size"], record(rerun.device, n)["runs"]) for n in range(1, 5)] == [
-        (2, {"first": 1, "last": 2}), (2, {"first": 3, "last": 4}), (2, {"first": 5, "last": 6}), (2, {"first": 7, "last": 7})]
-
-
 def test_a_kept_block_of_another_size_than_block_1_is_measured_again(tmp_path, monkeypatch, capsys):
     import shutil
     (tmp_path / "mixed").mkdir()
@@ -177,53 +216,6 @@ def test_a_kept_block_of_another_size_than_block_1_is_measured_again(tmp_path, m
         f"notice: block_unverified: {benchmark.block(2)}: its size 5 differs from block 1's 2; it and every later block of this pass are measured again"]
     assert "notice: resumed: kept block 1 (runs 1-2), restarting at run 3" in out
     assert stop.launches == 2 * 5 and [record(rerun.device, n)["runs"]["first"] for n in range(1, 5)] == [1, 3, 5, 7]
-
-
-def test_a_fresh_run_blocks_in_the_configured_size(tmp_path, monkeypatch, capsys):
-    rerun = Rerun(tmp_path, monkeypatch)
-    stopped(rerun, SEVEN, launch=2 * 5 + 2)
-    capsys.readouterr()
-    rerun({**SEVEN, "resumeBlockRuns": 3, "launchRetries": 1})
-    assert lines(capsys.readouterr().out, "notice: identity_changed") == ["notice: identity_changed: run.launchRetries; starting fresh"]
-    assert [record(rerun.device, n)["runs"] for n in range(1, 4)] == [{"first": 1, "last": 3}, {"first": 4, "last": 6}, {"first": 7, "last": 7}]
-    assert {record(rerun.device, n)["size"] for n in range(1, 4)} == {3}
-
-
-def test_blocks_larger_than_the_run_are_one_block_and_a_stop_in_it_keeps_nothing(tmp_path, monkeypatch, capsys):
-    rerun = Rerun(tmp_path, monkeypatch)
-    stop = stopped(rerun, {"processRepetitions": 3}, launch=2 * 2 + 1)
-    capsys.readouterr()
-    rerun({"processRepetitions": 3})
-    assert not lines(capsys.readouterr().out, "notice: resumed:") and stop.launches == 2 * 3
-    assert record(rerun.device, 1)["runs"] == {"first": 1, "last": 3} and len(rerun.aside()) == 1
-
-
-def test_blocks_of_one_run_keep_every_run_before_the_stop(tmp_path, monkeypatch, capsys):
-    rerun = Rerun(tmp_path, monkeypatch)
-    stop = stopped(rerun, {"processRepetitions": 3, "resumeBlockRuns": 1}, launch=2 * 2 + 2)
-    capsys.readouterr()
-    rerun({"processRepetitions": 3, "resumeBlockRuns": 1})
-    assert lines(capsys.readouterr().out, "notice: resumed:") == ["notice: resumed: kept blocks 1-2 (runs 1-2), restarting at run 3"] and stop.launches == 2
-
-
-def test_one_run_one_block_kept_whole_when_only_the_manifest_was_missing(tmp_path, monkeypatch, capsys):
-    rerun = Rerun(tmp_path, monkeypatch)
-    rerun()
-    paths.RunTree(rerun.device).manifest.unlink()
-    stop = counting(rerun.phone)
-    capsys.readouterr()
-    rerun()
-    assert lines(capsys.readouterr().out, "notice: resumed:") == ["notice: resumed: kept block 1 (run 1), every run of it measured"] and stop.launches == 0
-    assert paths.finished(rerun.device) and paths.RunTree(rerun.device).benchmark.json.is_file()
-
-
-def test_a_finished_run_is_never_resumed(tmp_path, monkeypatch, capsys):
-    rerun = Rerun(tmp_path, monkeypatch)
-    rerun(SEVEN)
-    stop = counting(rerun.phone)
-    capsys.readouterr()
-    rerun(SEVEN)
-    assert not lines(capsys.readouterr().out, "notice: resumed:") and stop.launches == 2 * 7
 
 
 def test_a_kept_runs_changed_case_file_is_rejected_and_only_that_case_launched_again_in_it(tmp_path, monkeypatch, capsys):
@@ -277,32 +269,6 @@ def test_a_restart_inside_a_block_records_it_unfinished_and_a_rerun_measures_it_
     out = capsys.readouterr().out.splitlines()
     assert any("block_unverified" in line and "outcome boot_changed" in line for line in out)
     assert "notice: resumed: kept block 1 (runs 1-2), restarting at run 3" in out
-
-
-def test_passes_resume_each_pass_from_its_own_first_unfinished_block(tmp_path, monkeypatch, capsys):
-    run = {"processRepetitions": 3, "resumeBlockRuns": 1, "metrics": ["TIME", "ALLOCATION"],
-           "passes": {"timing": {"samples": 3, "betweenSamples": "gcAndFinalizers"}, "allocation": {"samples": 3, "betweenSamples": "gcAndFinalizers"}}}
-    rerun = Rerun(tmp_path, monkeypatch)
-    stopped(rerun, run, launch=2 * 3 + 2 * 1 + 1)
-    capsys.readouterr()
-    rerun(run)
-    assert lines(capsys.readouterr().out, "notice: resumed:") == ["notice: resumed: timing pass: kept blocks 1-3 (runs 1-3), every run of it measured",
-                                         "notice: resumed: allocation pass: kept block 1 (run 1), restarting at run 2"]
-    benchmark = paths.RunTree(rerun.device).benchmark.root
-    assert sorted(p.name for p in benchmark.glob("*/process-*")) == ["process-1", "process-1", "process-2", "process-2", "process-3", "process-3"]
-    assert sorted(p.name for p in benchmark.glob("process-*")) == ["process-1", "process-2", "process-3"]
-
-
-def test_the_same_passes_in_another_order_start_fresh(tmp_path, monkeypatch, capsys):
-    timing, allocation = ({"samples": 3, "betweenSamples": "gcAndFinalizers"},) * 2
-    run = {"processRepetitions": 3, "resumeBlockRuns": 1, "metrics": ["TIME", "ALLOCATION"], "passes": {"timing": timing, "allocation": allocation}}
-    rerun = Rerun(tmp_path, monkeypatch)
-    stopped(rerun, run, launch=2 * 3 + 2 * 1 + 1)
-    capsys.readouterr()
-    rerun({**run, "passes": {"allocation": allocation, "timing": timing}})
-    out = capsys.readouterr().out
-    assert lines(out, "notice: identity_changed") == ["notice: identity_changed: run.passes; starting fresh"]
-    assert not lines(out, "notice: resumed:")
 
 
 def test_a_kept_run_brings_its_problem_lines_so_the_manifest_equals_an_uninterrupted_one(tmp_path, monkeypatch):
