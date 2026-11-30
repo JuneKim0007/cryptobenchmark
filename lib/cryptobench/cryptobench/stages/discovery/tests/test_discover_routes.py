@@ -5,7 +5,6 @@ import re
 import types
 
 import pytest
-import yaml
 
 from cryptobench.shared import paths
 from cryptobench.shared.device.identity import device_id
@@ -16,6 +15,7 @@ from cryptobench.stages.discovery import discover
 from testkit.capture import log_records
 from testkit.fakes.device import RUNTIME
 from testkit.fakes.gradle import fake_gradle
+from testkit.files import yaml_file
 
 STAMP = "20260101T000000Z"
 OPTIONS = types.SimpleNamespace(discovery="overwrite", stacktrace=False, stream=False)
@@ -33,7 +33,7 @@ def probe_kt(capture=True, trial=True):
         if not capture:
             raise CommandError("probe_failed: the host JVM stopped")
         written = [discovery / f"probe_{STAMP}.yaml"]
-        written[0].write_text(yaml.safe_dump({"schemaVersion": 1, "runtime": RUNTIME, "providers": []}))
+        yaml_file(written[0], {"schemaVersion": 1, "runtime": RUNTIME, "providers": []})
         if trial:
             written.append(discovery / f"trial_{STAMP}.yaml")
             written[1].write_text("schemaVersion: 1\n")

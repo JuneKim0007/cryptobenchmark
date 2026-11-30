@@ -13,6 +13,7 @@ from cryptobench.shared.catalogue.overrides import apply_override
 from cryptobench.shared.catalogue.provider_builds import ProviderBuildError, provider_builds
 from cryptobench.shared.catalogue.recipes import recipes
 from cryptobench.shared.catalogue.views import get_group, list_groups, view_for
+from testkit.files import yaml_file
 
 GCM, PBE, PBE256, WRAP = "Cipher|AES/GCM/NoPadding", "Cipher|PBEWithHmacSHA256AndAES_128", "Cipher|PBEWithHmacSHA256AndAES_256", "Cipher|DESedeWrap"
 TAG = {"name": "tagBits", "accepted": [96, 104, 112, 120, 128], "default": 128, "source": "measured"}
@@ -33,7 +34,7 @@ def with_providers(t):
         doc = yaml.safe_load(path.read_text())
         doc["algorithms"][GCM]["optional"] = [TAG]
         doc["algorithms"][GCM]["providers"] = {BC: {"optional.tagBits.accepted": BC_TAGS}, **OTHER}
-        path.write_text(yaml.safe_dump(doc))
+        yaml_file(path, doc)
     return load(target)
 
 

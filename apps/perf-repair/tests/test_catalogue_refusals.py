@@ -11,6 +11,7 @@ from cryptobench.shared.catalogue.deviations import DeviationError
 from cryptobench.shared.catalogue.names import Names, NamesError
 from cryptobench.shared.catalogue.provider_builds import ProviderBuildError
 from cryptobench.shared.catalogue.recipes import RecipeError
+from testkit.files import yaml_file
 
 GCM, CBC = "Cipher|AES/GCM/NoPadding", "Cipher|AES/CBC/PKCS5Padding"
 SECRET = "cipher.secret_catalogue.yaml"
@@ -77,6 +78,6 @@ def test_mutated_catalogue_is_refused(tmp_path, name, change, error, match):
     path = target / name
     document = yaml.safe_load(path.read_text())
     change(document)
-    path.write_text(yaml.safe_dump(document))
+    yaml_file(path, document)
     with pytest.raises(error, match=match):
         LOADERS[name](path) if name in LOADERS else load(target)

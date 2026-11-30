@@ -13,6 +13,7 @@ from cryptobench.shared.log.emit import LOGGER
 from cryptobench.shared.log.tiers import IMPORTANT, TIER_ATTR
 from testkit.fakes.device import RUNTIME
 from testkit.fakes.gradle import fake_gradle
+from testkit.files import yaml_file
 
 APEX = '<apex-info moduleName="com.android.conscrypt" versionCode="2" isActive="true"/><apex-info moduleName="com.android.art" versionCode="1" isActive="true"/>'
 
@@ -34,7 +35,7 @@ class Device:
         self.log.append(f"probe {stamp}")
         for kind, document in (("probe", {"schemaVersion": 1, "runtime": RUNTIME, "providers": []}), ("trial", {"schemaVersion": 1}),
                                ("requirements", {"schemaVersion": 1})):
-            (discovery / f"{kind}_{stamp}.yaml").write_text(yaml.safe_dump(document))
+            yaml_file(discovery / f"{kind}_{stamp}.yaml", document)
 
     def identity(self):
         return {"sdkInt": self.sdk, "model": "m", "fingerprint": self.fingerprint}
@@ -127,7 +128,7 @@ def one_entry(tmp_path, _records):
 
 DAMAGES = [("truncated-capture", "probe", first_lines), ("truncated-trial", "trial", first_lines),
            ("empty-file", "requirements", lambda path: path.write_text("")), ("missing-file", "trial", lambda path: path.unlink()),
-           ("key-without-digests", "key", lambda path: path.write_text(yaml.safe_dump(yaml.safe_load(path.read_text())["key"])))]
+           ("key-without-digests", "key", lambda path: yaml_file(path, yaml.safe_load(path.read_text())["key"]))]
 DAMAGED = "notice: probe_store_damaged: full probe: stored entry {entry} is damaged: {damaged}\n"
 
 # id, runs as (Device knobs, a store change before the run: its words for said), each run's device log, said as (run, text, times;
