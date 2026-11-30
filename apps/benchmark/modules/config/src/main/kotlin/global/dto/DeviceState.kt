@@ -52,6 +52,7 @@ data class DeviceState(val checks: Map<String, DeviceCheck> = emptyMap()) {
                 require(extra.isEmpty()) { "unknown_keys: $at $extra, known [action, $valueKey]" }
                 val check = CHECK.read(fields, at)
                 val action = check.action ?: throw IllegalArgumentException("missing_field: $at.action")
+                require(action in ACTIONS) { "invalid: $at.action $action, one of $ACTIONS" }
                 if (action != "record") require(fields.containsKey(valueKey)) { "missing_field: $at.$valueKey" }
                 require(words.isEmpty() || check.want == null || check.want in words) { "invalid: $at.want ${check.want}, one of $words" }
                 check

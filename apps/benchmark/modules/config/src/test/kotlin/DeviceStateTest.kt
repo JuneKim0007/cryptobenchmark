@@ -26,5 +26,6 @@ class DeviceStateTest {
         assertEquals("unknown_keys: deviceState.battery [want], known [action, minPercent]", refusal(mapOf("battery" to mapOf("action" to "warn", "want" to "enabled"))))
         assertEquals("invalid: deviceState.screen.want enabled, one of [awake, asleep]", refusal(mapOf("screen" to mapOf("action" to "warn", "want" to "enabled"))))
         assertEquals("missing_field: deviceState.airplane.action", refusal(mapOf("airplane" to mapOf("want" to "enabled"))))
+        assertEquals("invalid: deviceState.airplane.action refuze, one of [refuse, warn, record]", refusal(mapOf("airplane" to mapOf("action" to "refuze", "want" to "enabled"))))
     }
 }
