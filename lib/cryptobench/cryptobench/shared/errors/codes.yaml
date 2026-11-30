@@ -1003,6 +1003,7 @@ codes:
   energy_not_joined: {kind: notice, tier: very_important}
   energy_pass_skipped: {kind: notice, tier: very_important}
   energy_sources_differ: {kind: error}
+  energy_summary: {kind: outcome}
   errors_suppressed: {kind: warning}
   every_case_failed: {kind: error}
   exclude_matches_nothing: {kind: warning}

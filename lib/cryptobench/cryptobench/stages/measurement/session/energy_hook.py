@@ -1,9 +1,12 @@
 """Session hook: the energy source's window around a process, its traces, dry pass and joules."""
 import contextlib
+import statistics
 
 from cryptobench.stages.measurement.energy import steps as energy_stage
 from cryptobench.stages.measurement.session.measure import Hooks
 from cryptobench.shared import paths
+from cryptobench.shared.document.document import read_json
+from cryptobench.shared.results import skipped
 from cryptobench.shared.errors.line import one_line
 from cryptobench.shared.log.crypto_log import process_log
 
@@ -67,9 +70,22 @@ class EnergyCapture(Hooks):
 
     def joules(self, process):
         energy_stage.guarded(lambda: self.written(process, paths.Measurement(process.into).energy))
+        summarized(process.repetition, paths.Measurement(process.into).energy)
 
     def written(self, process, out):
         """energy.json from this process's traces into out; run again, unguarded, after the end idle reading."""
         at = paths.Measurement(process.into)
         self.source.joules(self.captures, paths.Discovery(self.discovery).energy, self.preparation, process.data, at.traces, at.energy_dry,
                            self.min_window, out)
+
+
+def summarized(repetition, energy_json):
+    """energy_summary from the process's energy.json: its cases, how many are valid, the invalid ones by reason, the window spread."""
+    cases = (read_json(energy_json, missing={}).get("cases") or {}).values()
+    if not cases:
+        return
+    reasons = [reason for case in cases if not case.get("valid") for reason in case.get("invalid") or []]
+    windows = sorted(case["windowSeconds"] for case in cases if case.get("windowSeconds") is not None)
+    spread = f"; window min/median/max {windows[0]:.2f}/{statistics.median(windows):.2f}/{windows[-1]:.2f} s" if windows else ""
+    process_log.coded(f"energy_summary: process {repetition}: {len(cases)} cases, {sum(1 for case in cases if case.get('valid'))} valid"
+                      + (f"; invalid: {skipped.counts(reasons)}" if reasons else "") + spread)
