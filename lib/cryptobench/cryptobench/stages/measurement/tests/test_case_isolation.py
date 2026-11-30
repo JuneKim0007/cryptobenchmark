@@ -87,7 +87,7 @@ ROWS = {
                                                        refused_stale("measure[a]")),
     "a-pulled-result-naming-no-benchmark-is-refused": (lambda f, **o: Stale(f, "b", [], **o), ("a", "b", "c"), {}, {}, 1, None, None,
                                                        refused_stale("no benchmark")),
-    "a-case-failing-a-rule-once-its-plan-is-pulled-is-launched-again": (Phone, ("a", "b"), {}, {"pull_plan": pulled_plan}, 1, None, None, {
+    "a-case-failing-a-rule-once-its-plan-is-pulled-is-launched-again": (Phone, ("a", "b"), {}, {"pull_plan": pulled_plan, "arguments": ()}, 1, None, None, {
         "ran": ["a", "b", "a"], "problems": ["case_failed: a: rule: sample_count: 1 samples, 2 expected"],
         "relaunched": [{"case": "a", "attempt": 1, "code": "sample_count"}], "data": ["measure[b]"], "rejected": 2,
         "whys": [1, 2], "attempts": {"a": 2, "b": 1}}),
@@ -101,7 +101,7 @@ def test_a_session(tmp_path, phone, cases, knobs, options, repetitions, setup, r
         setup(tmp_path)
     order = options.get("order", listed)
     extra = {"pull_plan": options["pull_plan"](tmp_path)} if "pull_plan" in options else {}
-    plan = measure_session.Plan("CryptoBenchmark", ("-e", "x", "y"), order, **UNGATED, unit=tmp_path, expectation=Expectation(None, None), **extra)
+    plan = measure_session.Plan("CryptoBenchmark", options.get("arguments", ("-e", "x", "y")), order, **UNGATED, unit=tmp_path, expectation=Expectation(None, None), **extra)
     into = (lambda r: tmp_path / "benchmark" / f"process-{r}") if repetitions > 1 else (lambda _r: tmp_path / "benchmark")
     with kept_in(problems):
         if raised:

@@ -15,9 +15,9 @@ def pulled_file(path, *, name="measure[a]", repeat=70_000, runs=(1600.0,) * 3, w
 
 
 def launch_loop(monkeypatch, unit, attempts, *, into=None, retries=0, sizing=None, arguments=(), expectation=Expectation(None, None),
-                repetition=1):
+                repetition=1, retried=False):
     """attempts: per launch, a callable(pulled path) that writes what the device gave and returns launch_case's answer (None, or a
-    failure). into is the process folder (unit/benchmark by default); returns outcome (None or the case failure), asked (each launch's
+    failure). into is the process folder (unit/benchmark by default); retried gives the plan the skip-record read and reconnect a failed launch's retry asks for. Returns outcome (None or the case failure), asked (each launch's
     arguments), process and the plan."""
     into = into or unit / "benchmark"
     pulled, asked, left = into / "cases/a.json", [], list(attempts)
@@ -28,8 +28,9 @@ def launch_loop(monkeypatch, unit, attempts, *, into=None, retries=0, sizing=Non
         return left.pop(0)(file)
     monkeypatch.setattr(case_isolation, "launch_case", launched)
     plan = types.SimpleNamespace(gate=dynamic_temperature.Off(), retries=retries, test_class="T", arguments=tuple(arguments), sizing=sizing,
-                                 unit=unit, expectation=expectation, refused=lambda _case: None,
-                                 reconnect=types.SimpleNamespace(retried=lambda step, _what: step()))
+                                 unit=unit, expectation=expectation)
+    if retried:
+        plan.refused, plan.reconnect = (lambda _case: None), types.SimpleNamespace(retried=lambda step, _what: step())
     process = measure.Process(repetition, into)
     outcome = launch.run_of_case(None, plan, process, "a", [], pulled)
     return types.SimpleNamespace(outcome=outcome, asked=asked, process=process, plan=plan)

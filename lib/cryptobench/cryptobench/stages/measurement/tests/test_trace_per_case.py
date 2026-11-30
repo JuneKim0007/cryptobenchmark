@@ -20,14 +20,16 @@ class Phone:
         Path(local).write_text(remote)
 
 
-@pytest.mark.parametrize("fresh, cases, names", [
-    (False, "abc", ["a.perfetto-trace", "b.perfetto-trace", "c.perfetto-trace", "old.perfetto-trace"]),
-    (True, "a", ["a.perfetto-trace"]),
+# (fresh, the cases, a stale trace already pulled) -> the traces kept
+@pytest.mark.parametrize("fresh, cases, stale, names", [
+    (False, "abc", False, ["a.perfetto-trace", "b.perfetto-trace", "c.perfetto-trace"]),
+    (True, "a", True, ["a.perfetto-trace"]),
 ], ids=["each-case-kept-when-a-process-removes-the-earlier", "a-fresh-pull-starts-from-an-empty-folder"])
-def test_pull_traces(tmp_path, fresh, cases, names):
+def test_pull_traces(tmp_path, fresh, cases, stale, names):
     phone, into = Phone(), tmp_path / "traces"
-    into.mkdir()
-    (into / "old.perfetto-trace").write_text("x")
+    if stale:
+        into.mkdir()
+        (into / "old.perfetto-trace").write_text("x")
     session = EnergySession(phone)
     for case in cases:
         phone.on_device = [f"{case}.perfetto-trace"]
