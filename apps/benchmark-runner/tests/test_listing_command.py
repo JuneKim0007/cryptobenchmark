@@ -20,24 +20,25 @@ PLAN = ("schemaVersion: 1\nname: tiers\ndevices: {emulators: true}\nhost: {bench
 NOTHING = "schemaVersion: 1\ndevices: {select: listed}\ndefaults: {config: global.yaml, suites: [tier1.yaml]}\n"
 
 
-def coded(lines, label):
-    """(code, first word after it) of each `<label> <code>: <subject>` line."""
-    found = [line[len(label):].strip().split(": ")[:2] for line in lines if line.startswith(label)]
-    return {(code, subject.split()[0]) for code, subject in found}
+UNAUTHORIZED = "device_unauthorized: R58N1 is unauthorized; unlock the device and accept its USB debugging prompt"
+PLANNED = ["order 0:   emulator:cb-api33 (emulator:cb-api33, adb emulator-5554, phone): tier1, tier2 -> {results}/<device_id>/<suite>/",
+           "order 0:   host (host): tier1, tier2 -> {results}/<device_id>/<suite>/",
+           "notice: parallel_unavailable: order 0 has 2 targets; they run one after another",
+           "notice: host_shares_group: order 0 has the host and emulator:cb-api33; they run one after another, the host last in this group "
+           "and before any later group",
+           "notice: suppress_errors_by_kind: emulator:cb-api33: emulator target gets suppressErrors EMULATOR (session gave none)"]
 
 
 @pytest.mark.parametrize("argv, adb, devices, session, exit, check", [
     (["--devices"], True, "schemaVersion: 1\naliases: {api33: 'emulator:cb-api33'}\n", None, 0,
      lambda out, err: out[0] == "devices:   1 ready, 1 not ready" and out[2].split()[:4] == ["emulator:cb-api33", "api33", "emulator", "phone"]
-     and out[-1].startswith("  device_unauthorized: R58N1 ")),
+     and out[-1] == f"  {UNAUTHORIZED}"),
     (["--devices"], False, None, None, 69, lambda out, err: err[-1].startswith("error: missing_dependency: ") and err[-1].endswith(": set ANDROID_HOME")),
     (["--devices"], True, "schemaVersion: 1\naliases: {a: X, b: X}\n", None, 1, lambda out, err: err[-1].startswith("error: duplicate_alias:")),
     (["--check-session", "{folder}/session.yaml", "--results", "{folder}/results"], True, None, PLAN, 0,
-     lambda out, err: {line.split()[2] for line in out if line.startswith("order 0:")} == {"emulator:cb-api33", "host"}
-     and coded(out, "notice:") >= {("parallel_unavailable", "order"), ("host_shares_group", "order"), ("suppress_errors_by_kind", "emulator:cb-api33")}
-     and coded(out, "skipped:") == {("R58N1", "device_unauthorized")}),
+     lambda out, err: set(PLANNED) <= set(out) and f"skipped:   R58N1: {UNAUTHORIZED}" in out),
     (["--check-session", "{folder}/session.yaml", "--results", "{folder}/results"], True, None, NOTHING, 1,
-     lambda out, err: ("host_benchmark_not_set", "host.benchmark") in coded(out, "notice:") and err == ["error: nothing_to_measure: no device target "
+     lambda out, err: "notice: host_benchmark_not_set: host.benchmark is false" in out and err == ["error: nothing_to_measure: no device target "
                                                                                                     "is ready or resolved; host.benchmark is false"]),
 ], ids=["devices-before-any-config-with-aliases", "devices-without-adb-69", "devices-bad-alias-file-1", "check-session-plan-writes-nothing",
         "check-session-nothing-to-measure-1"])
@@ -59,6 +60,7 @@ def test_listing_command(argv, adb, devices, session, exit, check, tmp_path):
     done = subprocess.run([sys.executable, str(PIPELINE), *(a.format(folder=tmp_path) for a in argv)], env=env, capture_output=True, text=True,
                           timeout=60)
     assert done.returncode == exit, done.stderr
-    assert check(done.stdout.splitlines(), done.stderr.splitlines()), (done.stdout, done.stderr)
+    out = [line.replace(str(tmp_path / "results"), "{results}") for line in done.stdout.splitlines()]
+    assert check(out, done.stderr.splitlines()), (done.stdout, done.stderr)
     # a failed run keeps its early log in the user's log folder (HOME is tmp_path here), nothing else
     assert sorted(p for p in tmp_path.rglob("*") if "Library" not in p.relative_to(tmp_path).parts) == before

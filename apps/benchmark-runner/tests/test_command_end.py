@@ -3,8 +3,10 @@ stderr and its exit; a refused flag combination the parser's exit 2 and exactly 
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
+import urllib.error
 
 import pytest
 
@@ -13,6 +15,7 @@ import pipeline
 from cryptobench.shared import paths
 from cryptobench.shared.device.adb import DeviceError
 from cryptobench.shared.errors.failures import CommandError
+from cryptobench.shared.errors.glossary import codes
 from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared.log import attach as log_attach
 from cryptobench.shared.log.crypto_log import process_log
@@ -46,7 +49,10 @@ REFUSALS = [
 # every refusal pipeline.py has is a row; the rows' order is not its precedence (refused-first-match is)
 assert sorted(m for _f, m in REFUSALS) == sorted(m for _r, m in pipeline.REFUSED)
 LOUD = {LEVEL_ENV: "loud"}
-INVALID_LEVEL = ("last", f"error: log_level_invalid: {LEVEL_ENV}: ")
+NEXT = codes()["interrupted"]["next"]
+# how a row's expected text meets stderr's last line (the parser prints usage before it); "one": the only line starts with it
+LAST = {"one": lambda last, text: last.startswith(text), "last": str.__eq__, "starts": str.startswith, "ends": str.endswith, "in": lambda last, text: text in last}
+INVALID_LEVEL = ("ends", f"error: log_level_invalid: {LEVEL_ENV}: 'loud' is not one of debug, info, notice, warn, error")
 
 
 def raising(error):
@@ -90,12 +96,12 @@ ROWS = [
     pytest.param("pipeline", lambda folder: ["--audit", str(folder)], {}, (0, "wrote:     {folder}/audit.yaml\n", "", lambda folder: [p.name for p in folder.iterdir()] == ["audit.yaml"]), id="audit-runs-alone"),
     pytest.param("pipeline", lambda folder: ["--check-session", str(folder / "absent.yaml")], LOUD, (2, None, INVALID_LEVEL),
                  id="pipeline-inherited-level-invalid"),
-    pytest.param("pipeline", ["-q", "--log-level", "debug"], {}, (2, None, ("last", "not allowed with argument")), id="pipeline-quiet-with-level"),
+    pytest.param("pipeline", ["-q", "--log-level", "debug"], {}, (2, None, ("in", "not allowed with argument")), id="pipeline-quiet-with-level"),
     pytest.param("facade", lambda folder: ["--settings", str(folder / "absent.yaml"), "--check"], LOUD, (2, None, INVALID_LEVEL),
                  id="facade-inherited-level-invalid"),
-    pytest.param("facade", lambda folder: ["--settings", str(folder / "absent.yaml"), "--check", "-q"], {}, (1, "", ("last", "error: facade check: ")),
+    pytest.param("facade", lambda folder: ["--settings", str(folder / "absent.yaml"), "--check", "-q"], {}, (1, "", ("starts", "error: facade check: ")),
                  id="facade-quiet-keeps-a-failed-check"),
-    pytest.param("facade", unknown_key_settings, {}, (1, "", ("last", "error: facade check: unknown_key: ['runs'] in ")),
+    pytest.param("facade", unknown_key_settings, {}, (1, "", ("starts", "error: facade check: unknown_key: ['runs'] in ")),
                  id="facade-quiet-unknown-key"),
     pytest.param(failed_run_logged, [], {}, (1, "notice: plan_not_pulled: adb lost\nresults:   {folder}\n",
                                              "error: refused_plan: metrics [ALLOCATION]\n", run_files_kept), id="logged-failed-run-keeps-its-files"),
@@ -106,7 +112,18 @@ ROWS = [
     pytest.param(lambda _f: raising(InputError("missing_file: g.yaml")), [], {}, (66, "", "error: missing_file: g.yaml\n"),
                  id="logged-raised-is-its-exit-line"),
     pytest.param(lambda _f: raising(DeviceError("no_device: x")), [], {}, (69, "", "error: no_device: x\n"), id="logged-device-class"),
-    pytest.param(lambda _f: raising(Interrupted(15)), [], {}, (143, "", ("last", "error: interrupted: stopped by SIGTERM; next: ")),
+    *[pytest.param(lambda _f, e=error: raising(e), [], {}, (exit, "", ("one", line)), id=f"logged-{name}") for error, exit, line, name in (
+        (CommandError("nothing_measured: x"), 1, "error: nothing_measured: x", "class-failed"),
+        (InputError("unreadable_yaml: g.yaml: bad"), 65, "error: unreadable_yaml: g.yaml: bad", "class-data"),
+        (KeyError("files"), 70, "error: bug: KeyError: 'files'", "class-bug"),
+        (CommandError("device_busy: x"), 75, "error: device_busy: x", "class-busy"),
+        (InputError("unknown_keys: x"), 78, "error: unknown_keys: x", "class-config"),
+        (subprocess.CalledProcessError(3, ["x"]), 1, "error: subprocess_failed: x exited 3", "child-subprocess-failed"),
+        (urllib.error.HTTPError("http://x", 500, "down", None, None), 70, "error: bug: HTTPError: HTTP Error 500: down", "http-status-is-no-code"),
+        (Interrupted(signal.SIGINT), 130, f"error: interrupted: stopped by SIGINT; next: {NEXT}", "signal-sigint"),
+        (Interrupted(signal.SIGHUP), 129, f"error: interrupted: stopped by SIGHUP; next: {NEXT}", "signal-sighup"),
+        (KeyboardInterrupt(), 130, f"error: interrupted: stopped by SIGINT; next: {NEXT}", "bare-keyboard-interrupt"))],
+    pytest.param(lambda _f: raising(Interrupted(15)), [], {}, (143, "", f"error: interrupted: stopped by SIGTERM; next: {NEXT}\n"),
                  id="logged-signal-128-plus"),
 ]
 
@@ -129,5 +146,8 @@ def test_command_end(entry, argv, env, expected, tmp_path, monkeypatch, capsys):
     exit, printed, line, check = (*expected, None)[:4]
     assert code == exit
     assert printed is None or out == printed.format(folder=tmp_path)
-    assert line[1] in err.splitlines()[-1] if isinstance(line, tuple) else err == line.format(folder=tmp_path), err
+    if isinstance(line, tuple):
+        assert LAST[line[0]](err.splitlines()[-1], line[1]) and (line[0] != "one" or len(err.splitlines()) == 1), err
+    else:
+        assert err == line.format(folder=tmp_path), err
     assert check is None or check(tmp_path)

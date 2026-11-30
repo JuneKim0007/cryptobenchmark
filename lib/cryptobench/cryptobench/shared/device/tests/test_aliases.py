@@ -14,7 +14,7 @@ from cryptobench.shared.errors.input_error import InputError
     ("schemaVersion: 1\naliases: {a: X, b: X}\n", "duplicate_alias"),
     ("schemaVersion: 1\nalias: {a: X}\n", "unknown_keys"),
     ("schemaVersion: 1\naliases: {a: [\n", "unreadable_yaml"),
-    ("schemaVersion: 2\naliases: {}\n", "unsupported_schema_version"),
+    ("schemaVersion: 2\naliases: {}\n", "unsupported_schema_version: devices.yaml: 2, this build reads 1"),
 ], ids=["no-file", "aliases-name-keys", "not-a-mapping", "colon-in-name", "empty-key", "duplicate", "unknown-key", "unreadable", "other-schema"])
 def test_read(text, read, tmp_path):
     path = tmp_path / "devices.yaml"
@@ -23,6 +23,6 @@ def test_read(text, read, tmp_path):
     if isinstance(read, str):
         with pytest.raises(InputError) as refused:
             aliases.read(path)
-        assert refused.value.code == read
+        assert refused.value.code == read if ":" not in read else str(refused.value).startswith(read)
     else:
         assert aliases.read(path) == read

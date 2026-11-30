@@ -48,9 +48,8 @@ def test_level(env, parse, argv, level, monkeypatch, capsys):
             parse(argv)
         assert stopped.value.code == 2 and level[1] in capsys.readouterr().err.splitlines()[-1]
     elif isinstance(level, str):
-        with pytest.raises(InputError) as refused:
+        with pytest.raises(InputError, match=f"^{level}: {LEVEL_ENV}: 'loud' is not one of debug, info, notice, warn, error$"):
             parse(argv)
-        assert str(refused.value).startswith(f"{level}: {LEVEL_ENV}: ")
     else:
         parse(argv)
         assert (TTY.level, os.environ[LEVEL_ENV]) == (level, NAMES[level])
