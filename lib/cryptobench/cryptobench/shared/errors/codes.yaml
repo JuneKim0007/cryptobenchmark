@@ -958,6 +958,7 @@ codes:
   decrypt_without_ciphertext: {kind: error}
   decrypts_differently: {kind: outcome}
   device_back: {kind: notice}
+  device_chosen: {kind: outcome}
   device_id_bad_java_version: {kind: error}
   device_id_bad_sdk: {kind: error}
   device_id_empty_slug: {kind: error}

@@ -25,9 +25,6 @@ def calls(monkeypatch, tmp_path):
         def __init__(self, *_arguments):
             seen.append("Device")
 
-        def connect(self):
-            seen.append("connect")
-
         def serial(self):
             seen.append("serial")
             return "56301AAAA00001"
@@ -36,6 +33,7 @@ def calls(monkeypatch, tmp_path):
     monkeypatch.setattr(pipeline.config_check, "parsed", recorder("config_check", {"bundled": []}))
     monkeypatch.setattr(pipeline.dependencies, "check", recorder("dependencies"))
     monkeypatch.setattr(pipeline, "Device", Device)
+    monkeypatch.setattr(pipeline.probe, "connected", recorder("connect"))
     monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     monkeypatch.setattr(pipeline.paths, "repo", lambda: pipeline.paths.Repo(tmp_path))
     for name in ("list_devices", "identify", "harness_run", "interop_run", "check_run", "manifest"):

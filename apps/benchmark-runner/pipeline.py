@@ -273,7 +273,7 @@ def main():
     dependencies.check(options, configuration)
     device = Device(paths.repo().gradle_root, options.stream, options.stacktrace) if options.device else None
     if device:
-        device.connect()
+        probe.connected(device)
     stage, holds_device = next((stage, holds) for option, stage, holds in ROUTES if option is None or getattr(options, option))
     suite = pathlib.Path(checked["testSet"]).stem if options.per_suite and checked else None
     with target_held(device) if holds_device else contextlib.nullcontext():

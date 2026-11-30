@@ -26,7 +26,7 @@ class Rerun:
     def __init__(self, tmp_path, monkeypatch, phone=None):
         self.root, self.monkeypatch = tmp_path / "results", monkeypatch
         self.phone = phone or Phone(tmp_path)
-        self.phone.connect = lambda: None
+        monkeypatch.setattr(pipeline.probe, "connected", lambda _device: None)
         configuration = tmp_path / "global.yaml"
         configuration.write_text("run: {}\n")
         monkeypatch.setattr(pipeline, "global_config", lambda _config: configuration)

@@ -7,10 +7,13 @@ import dataclasses
 import re
 
 from cryptobench.shared import paths
-from cryptobench.shared.device.adb import call_error
+import os
+
+from cryptobench.shared.device.adb import DeviceError, call_error
 from cryptobench.shared.device.timeouts import StepTimeout
 from cryptobench.shared.results.lock import DeviceLock
 from cryptobench.shared.log import stdout
+from cryptobench.shared.log.crypto_log import process_log
 
 READY = "device"
 PHYSICAL, EMULATOR = "physical", "emulator"
@@ -193,6 +196,40 @@ def feature_flags(adb, serial: str) -> Features:
 
 
 COLUMNS = ("key", "alias", "kind", "form", "model", "api", "connection", "state")
+
+
+def chosen(rows: list[DeviceRow], serial: str | None) -> DeviceRow:
+    """The row a run measures, ANDROID_SERIAL's or the one ready row, and its device_chosen line; refused with the row's reason and fix,
+    several_devices, device_not_attached or no_device."""
+    ready = [row for row in rows if row.ready]
+    if serial:
+        row = next((row for row in rows if serial in (row.transport, row.key)), None)
+        if row is None:
+            raise DeviceError(f"device_not_attached: ANDROID_SERIAL={serial}; attached: {', '.join(r.transport for r in rows) or 'none'}")
+        if not row.ready:
+            raise DeviceError(row.reason)
+        how = "ANDROID_SERIAL"
+    elif len(ready) == 1:
+        row, how = ready[0], "the only ready device"
+    elif ready:
+        raise DeviceError(f"several_devices: {', '.join(r.transport for r in ready)}; set ANDROID_SERIAL to one")
+    elif rows:
+        raise DeviceError(rows[0].reason)
+    else:
+        raise DeviceError("no_device: adb lists no device; attach one or start an emulator")
+    port = os.environ.get("ANDROID_ADB_SERVER_PORT")
+    fields = [row.model or "-", f"api {row.sdk}", row.kind or "-", row.form or "form unknown", f"adb {row.transport}"] + ([f"server port {port}"] if port else [])
+    others = len(rows) - len(ready)
+    process_log.coded(f"device_chosen: {row.key} ({', '.join(fields)}) by {how}" + (f"; {others} not ready" if others else ""))
+    return row
+
+
+def connected(device) -> DeviceRow:
+    """A device run's start: adb present, its transport chosen from the listing, then pinned by Device.connect."""
+    device.require_adb()
+    row = chosen(enumerate_devices(device.raw), os.environ.get("ANDROID_SERIAL"))
+    device.connect(row)
+    return row
 
 
 def listing(rows: list[DeviceRow], aliases: dict[str, str]) -> list[str]:

@@ -238,3 +238,39 @@ def test_a_released_lock_file_naming_a_live_pid_is_free(tmp_path, monkeypatch):
     paths.phone_lock("56301AAAA00001").parent.mkdir(parents=True)
     paths.phone_lock("56301AAAA00001").write_text(str(os.getppid()))
     assert DeviceLock.holder(paths.phone_lock("56301AAAA00001")) is None
+
+
+READY = probe.DeviceRow("56301AAAA00001", "56301AAAA00001", "device", "physical", "Pixel 10", 37, "usb", "phone")
+EMULATOR_ROW = probe.DeviceRow("emulator:cb-api33", "emulator-5554", "device", "emulator", "sdk", 33, "emulator", "phone")
+LOCKED = probe.DeviceRow("R58N", "R58N", "unauthorized", connection="usb", reason="device_unauthorized: R58N is unauthorized; unlock it")
+
+
+def test_the_only_ready_row_is_chosen_and_says_so(monkeypatch, capsys):
+    monkeypatch.delenv("ANDROID_ADB_SERVER_PORT", raising=False)
+    assert probe.chosen([READY, LOCKED], None) == READY
+    assert "device_chosen: 56301AAAA00001 (Pixel 10, api 37, physical, phone, adb 56301AAAA00001) by the only ready device; 1 not ready" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("rows, serial, refused", [
+    ([READY, EMULATOR_ROW], None, "several_devices: 56301AAAA00001, emulator-5554; set ANDROID_SERIAL to one"),
+    ([READY], "emulator-5554", "device_not_attached: ANDROID_SERIAL=emulator-5554; attached: 56301AAAA00001"),
+    ([LOCKED], None, "device_unauthorized: R58N is unauthorized; unlock it"),
+    ([READY, LOCKED], "R58N", "device_unauthorized: R58N is unauthorized; unlock it"),
+    ([], None, "no_device: adb lists no device; attach one or start an emulator"),
+])
+def test_a_choice_that_cannot_be_made_is_refused_with_its_fix(rows, serial, refused):
+    with pytest.raises(DeviceError) as stopped:
+        probe.chosen(rows, serial)
+    assert str(stopped.value) == refused
+
+
+def test_android_serial_picks_its_row_by_transport_or_key(capsys):
+    assert probe.chosen([READY, EMULATOR_ROW], "emulator:cb-api33") == EMULATOR_ROW and "by ANDROID_SERIAL" in capsys.readouterr().out
+
+
+def test_the_chosen_transport_reaches_every_child_through_the_environment(tmp_path, monkeypatch):
+    from cryptobench.shared.device.adb import Device
+    monkeypatch.delenv("ANDROID_SERIAL", raising=False)
+    Device(tmp_path, False, False).connect(probe.chosen([READY, LOCKED], None))
+    child = subprocess.run([sys.executable, "-c", "import os; print(os.environ['ANDROID_SERIAL'])"], capture_output=True, text=True)
+    assert child.stdout.strip() == "56301AAAA00001"

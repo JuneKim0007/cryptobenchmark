@@ -127,7 +127,6 @@ def test_a_transport_lost_mid_step_is_waited_out_and_the_whole_step_runs_again(n
 def test_a_lost_transport_is_waited_out_on_the_check_and_interop_routes(route, tmp_path, monkeypatch):
     rerun = routed(tmp_path, monkeypatch)
     rerun.phone = Recording(tmp_path, lose=1)
-    rerun.phone.connect = lambda: None
     monkeypatch.setattr("pipeline.Device", lambda *_arguments: rerun.phone)
     flags = {"interop": str(rerun.plan)} if "interop" in route else route
     rerun(**flags)
