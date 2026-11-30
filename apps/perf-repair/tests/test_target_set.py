@@ -3,7 +3,7 @@ import pytest
 import yaml
 from perfrepair.app.facts.target_set import TARGETS_SCHEMA_VERSION, resolve_targets
 from cryptobench.shared.errors.input_error import InputError
-from test_app_kind import tree
+from testkit.files import tree
 
 
 def app(root, app_id="x.app"):
