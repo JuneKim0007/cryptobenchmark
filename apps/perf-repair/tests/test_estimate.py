@@ -5,6 +5,7 @@ from dataclasses import replace
 
 import pytest
 from helpers import summary
+from testkit.compare import Band
 
 from perfrepair.data_handler.inbound import bootstrap
 from perfrepair.data_handler.inbound.bootstrap import median_interval
@@ -26,26 +27,30 @@ def flat(processes):
     return (tuple(v for p in processes for v in p),)
 
 
-def test_a_clear_win_is_near_certain_and_identical_data_is_a_coin_flip():
-    assert p_improve((process(100),), (process(50),)) > 0.99
-    same = process(100)
-    assert p_improve((same,), (same,)) == pytest.approx(0.5, abs=0.05)
+SAME = process(100)
 
 
-def test_fewer_than_two_runs_give_no_probability():
-    assert p_improve(((100.0,),), (process(50),)) is None
-    c = compare(summary(100, n=1), summary(50))
-    assert c.pImprove is None and c.reason is None and c.n == 1 and c.ratio == 0.5
+# id, the before and after processes -> the probability the after side is better (None: too few runs)
+@pytest.mark.parametrize("before, after, p", [
+    pytest.param((process(100),), (process(50),), Band(0.99 + 1e-9, 1), id="a-clear-win-is-near-certain"),
+    pytest.param((SAME,), (SAME,), Band(0.45, 0.55), id="identical-data-is-a-coin-flip"),
+    pytest.param(((100.0,),), (process(50),), None, id="fewer-than-two-runs-give-none"),
+])
+def test_p_improve(before, after, p):
+    assert p_improve(before, after) == p
 
 
-def test_compare_is_the_one_rule_for_zero_medians_kinds_and_orientation():
-    zero = compare(summary(0), summary(5))
-    assert zero.ratio is None and zero.reason.startswith("zero_median: ") and zero.pImprove is not None
-    kinds = compare(replace(summary(100), kind="measured"), replace(summary(50), kind="estimated"))
-    assert (kinds.ratio, kinds.pImprove, kinds.n) == (None, None, 0)
-    assert kinds.reason == "energy_kinds_differ: measured before, estimated after"
-    higher = compare(summary(100), summary(200), lower_is_better=False)
-    assert higher.ratio == 0.5 and higher.pImprove > 0.99
+# id, the before and after summaries and the metric's orientation -> the comparison (ratio, pImprove, n, reason)
+@pytest.mark.parametrize("before, after, lower, expected", [
+    pytest.param(summary(100, n=1), summary(50), True, (0.5, None, 1, None), id="one-run-gives-a-ratio-and-no-probability"),
+    pytest.param(summary(0), summary(5), True, (None, 0.0, 50, "zero_median: the before median is 0"), id="zero-median"),
+    pytest.param(replace(summary(100), kind="measured"), replace(summary(50), kind="estimated"), True,
+                 (None, None, 0, "energy_kinds_differ: measured before, estimated after"), id="energy-kinds-differ"),
+    pytest.param(summary(100), summary(200), False, (0.5, Band(0.99 + 1e-9, 1), 50, None), id="higher-is-better"),
+])
+def test_compare(before, after, lower, expected):
+    c = compare(before, after, lower_is_better=lower)
+    assert (c.ratio, c.pImprove, c.n, c.reason) == expected
 
 
 def test_resampling_by_process_widens_what_concatenated_runs_hide():
@@ -72,10 +77,13 @@ def test_the_interval_spans_the_processes_and_holds_the_pooled_median(monkeypatc
     assert low < (medians[0] + pooled) / 2 and high > (medians[-1] + pooled) / 2
 
 
-def test_the_interval_is_honest_about_small_samples():
-    assert median_interval(((5.0,),)) == (None, None)
-    low, high = median_interval((tuple(float(v) for v in range(1, 51)),))
-    assert low < 25.5 < high and high - low > 0
+# id, the processes -> the pooled median's interval (None, None: too few runs)
+@pytest.mark.parametrize("processes, interval", [
+    pytest.param(((5.0,),), (None, None), id="one-run-has-none"),
+    pytest.param((tuple(float(v) for v in range(1, 51)),), (11.0, 40.0), id="one-process-spans-its-median"),
+])
+def test_median_interval(processes, interval):
+    assert median_interval(processes) == interval
 
 
 def _case(runs):
@@ -83,13 +91,21 @@ def _case(runs):
             "metrics": {"timeNs": {"runs": runs}}}
 
 
-def test_per_process_files_restore_the_process_index(tmp_path):
-    merged, parts = tmp_path / "benchmark.json", [tmp_path / "p1.json", tmp_path / "p2.json"]
+# id, the per-process files' runs beside the merged [1, 2, 3, 10, 11, 12] -> the processes read back, or the refusal
+@pytest.mark.parametrize("parts, processes", [
+    pytest.param([[1, 2, 3], [10, 11, 12]], ((1, 2, 3), (10, 11, 12)), id="process-index-restored"),
+    pytest.param([[1, 2, 3], [10, 11]], "c.timeNs: the process files hold 5 runs that are not the 6 runs of the merged benchmark.json",
+                 id="a-short-process-file-is-refused"),
+])
+def test_per_process_files(tmp_path, parts, processes):
+    merged = tmp_path / "benchmark.json"
     merged.write_text(json.dumps({"cases": [_case([1, 2, 3, 10, 11, 12])]}))
-    parts[0].write_text(json.dumps({"cases": [_case([1, 2, 3])]}))
-    parts[1].write_text(json.dumps({"cases": [_case([10, 11, 12])]}))
-    _, m, _ = read_results(merged, {}, parts)
-    assert m["c"]["timeNs"].processes == ((1, 2, 3), (10, 11, 12)) and m["c"]["timeNs"].n == 6
-    parts[1].write_text(json.dumps({"cases": [_case([10, 11])]}))
-    with pytest.raises(ValueError, match="not the 6 runs"):
-        read_results(merged, {}, parts)
+    files = [tmp_path / f"p{n}.json" for n in range(1, len(parts) + 1)]
+    for f, runs in zip(files, parts):
+        f.write_text(json.dumps({"cases": [_case(runs)]}))
+    try:
+        _, m, _ = read_results(merged, {}, files)
+    except ValueError as e:
+        assert str(e) == processes
+        return
+    assert (m["c"]["timeNs"].processes, m["c"]["timeNs"].n) == (processes, 6)
