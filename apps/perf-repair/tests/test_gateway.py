@@ -24,7 +24,9 @@ from perfrepair.ai.runtime.gateway.spawn import spawn
 from perfrepair.ai.select import command as select_command
 from perfrepair.config import dotenv
 from perfrepair.config.args import load_settings
+from perfrepair.config.settings import ConfigError
 from perfrepair.inputs.check import Invalid, check_one_of
+from perfrepair.inputs.resolve import InputError
 from perfrepair.inputs.table import APPS_REPLACE, GROUPING_ASSIGN, SCREENING_CLASSIFY
 from perfrepair.data_handler.inbound.__main__ import main as inbound
 from perfrepair.grouping.__main__ import main as grouping
@@ -51,88 +53,94 @@ def error(tmp_path, text="", argv=(), role=GROUPING_ASSIGN):
     return str(e.value)
 
 
-def test_the_flags_reach_the_gateway_and_the_help_names_the_role_default(tmp_path):
-    convos = spawned(tmp_path, argv=["--effort", "high", "--agent", "claude", "--model", "m"])
-    assert isinstance(convos.conversations, ClaudeCliConversations) and (convos.conversations.effort, convos.conversations.model) == ("high", "m")
+def reads(convos, wanted):
+    """What a row reads of a spawn: kind (the conversations' class, or DRY), <conversations|tier>.<attribute>."""
+    got = {}
+    for key in wanted:
+        if key == "kind":
+            got[key] = "DRY" if convos.conversations is DRY else type(convos.conversations).__name__
+        else:
+            owner, attribute = key.split(".")
+            got[key] = getattr(getattr(convos, owner), attribute)
+    return got
 
 
-def test_a_role_can_take_its_own_gateway_and_dry_run_answers_are_the_roles(tmp_path):
-    text = "aiGateway: {use: claude}\ndevice: {grouping: {assign: {gateway: dry-run}}}\n"
-    assert spawned(tmp_path, text).conversations is DRY
-    assert isinstance(spawned(tmp_path, text, role=APPS_REPLACE).conversations, ClaudeCliConversations)
-    assert spawned(tmp_path, text).tier.gateway == "dry-run" and spawned(tmp_path, text).tier.model is None
-
-
-def test_dotenv_fills_the_gateway_below_the_file(tmp_path, monkeypatch):
-    (tmp_path / ".env").write_text("PERFREPAIR_AGENT=dry-run\n")
-    monkeypatch.setattr(dotenv, "ENV_FILE", tmp_path / ".env")
-    assert spawned(tmp_path).conversations is DRY
-    assert isinstance(spawned(tmp_path, "aiGateway: {use: claude}\n").conversations, ClaudeCliConversations)
-
-
-def test_auth_api_needs_its_secret_before_any_work_and_withholds_nothing_from_its_client(tmp_path, monkeypatch):
-    pytest.importorskip("anthropic")
-    assert error(tmp_path, "aiGateway: {claude: {auth: api}}\n").startswith("missing_secret: ANTHROPIC_API_KEY")
-    assert error(tmp_path, argv=["--auth", "api"]).startswith("missing_secret")
-    monkeypatch.setenv("PERFREPAIR_AUTH", "api")
-    assert error(tmp_path).startswith("missing_secret")
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
-    convos = spawned(tmp_path).conversations
-    assert isinstance(convos, ClaudeConversations)
-
-
-def test_a_dotenv_secret_is_enough(tmp_path, monkeypatch):
-    pytest.importorskip("anthropic")
-    (tmp_path / ".env").write_text("ANTHROPIC_API_KEY=x\n")
-    monkeypatch.setattr(dotenv, "ENV_FILE", tmp_path / ".env")
-    assert isinstance(spawned(tmp_path, argv=["--auth", "api"]).conversations, ClaudeConversations)
-
-
-def test_a_missing_sdk_is_one_coded_line(tmp_path, monkeypatch):
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
-    monkeypatch.setitem(sys.modules, "anthropic", None)
-    with pytest.raises(AgentFailed, match="^claude_api_missing: "):
-        spawned(tmp_path, argv=["--auth", "api"])
-
-
-@pytest.mark.parametrize("text, environ, prefix", [
-    ("aiGateway: {use: gemini}\n", {}, "unknown_gateway: gemini"),
-    ("device: {grouping: {assign: {gateway: gemini}}}\n", {}, "unknown_gateway: gemini"),
-    ("", {"PERFREPAIR_AGENT": "claude-code"}, "unknown_gateway: claude-code"),
-    ("aiGateway: {gemini: {model: m}}\n", {}, "unknown_gateway: gemini"),
-    ("aiGateway: {use: dry-run, claude: {auth: oauth}}\n", {}, "invalid: aiGateway.claude.auth"),
-    ("aiGateway: {use: 3}\n", {}, "invalid: device.grouping.assign.gateway"),
-    ("", {"PERFREPAIR_AUTH": "x"}, "invalid: device.grouping.assign.auth"),
-])
-def test_every_settings_error_at_spawn_is_one_coded_line(tmp_path, monkeypatch, text, environ, prefix):
-    for key, value in environ.items():
+def environment(monkeypatch, tmp_path, env, dotenv_text):
+    for key, value in env.items():
         monkeypatch.setenv(key, value)
-    assert error(tmp_path, text).startswith(prefix)
+    if dotenv_text is not None:
+        (tmp_path / ".env").write_text(dotenv_text)
+        monkeypatch.setattr(dotenv, "ENV_FILE", tmp_path / ".env")
 
 
-@pytest.mark.parametrize("text, environ, prefix, effort", [
-    ("aiGateway: {claude: {effrt: low}}\n", {}, "unknown_key_ignored: aiGateway.claude.effrt", "low"),
-    ("aiGateway: {dry-run: {model: m}}\n", {}, "unknown_key_ignored: aiGateway.dry-run.model", "low"),
-    ("aiGateway: {use: dry-run, claude: {effort: hgh}}\n", {}, "invalid_ignored: aiGateway.claude.effort", None),
-    ("aiGateway: {claude: {binary: 3}}\n", {}, "invalid_ignored: aiGateway.claude.binary", "low"),
-    ("device: {grouping: {assign: {effort: hgh}}}\n", {}, "invalid_ignored: device.grouping.assign.effort", "low"),
-    ("", {"PERFREPAIR_EFFORT": "hgh"}, "invalid_ignored: device.grouping.assign.effort", "low"),
-])
-def test_a_bad_gateway_key_from_the_file_or_env_warns_once_and_spawns(tmp_path, monkeypatch, caplog, text, environ, prefix, effort):
-    for key, value in environ.items():
-        monkeypatch.setenv(key, value)
-    convos = spawned(tmp_path, text)
-    [warned] = [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
-    assert warned.startswith(prefix) and convos.tier.effort == effort
+OWN = "aiGateway: {use: claude}\ndevice: {grouping: {assign: {gateway: dry-run}}}\n"
+CLI, API = "ClaudeCliConversations", "ClaudeConversations"
+
+# id, perfrepair.yaml, flags, environment, .env (None: none), role, the module it needs -> what it reads (as reads takes it) and the warnings
+SPAWNED = [
+    ("the-flags-reach-the-gateway", "", ["--effort", "high", "--agent", "claude", "--model", "m"], {}, None, GROUPING_ASSIGN, None,
+     {"kind": CLI, "conversations.effort": "high", "conversations.model": "m"}, []),
+    ("a-role-can-take-its-own-gateway", OWN, [], {}, None, GROUPING_ASSIGN, None,
+     {"kind": "DRY", "tier.gateway": "dry-run", "tier.model": None}, []),
+    ("another-role-keeps-the-file-s-gateway", OWN, [], {}, None, APPS_REPLACE, None, {"kind": CLI}, []),
+    ("dotenv-fills-the-gateway", "", [], {}, "PERFREPAIR_AGENT=dry-run\n", GROUPING_ASSIGN, None, {"kind": "DRY"}, []),
+    ("dotenv-is-below-the-file", "aiGateway: {use: claude}\n", [], {}, "PERFREPAIR_AGENT=dry-run\n", GROUPING_ASSIGN, None, {"kind": CLI}, []),
+    ("auth-api-with-its-secret-withholds-nothing-from-its-client", "", [], {"PERFREPAIR_AUTH": "api", "ANTHROPIC_API_KEY": "x"}, None,
+     GROUPING_ASSIGN, "anthropic", {"kind": API}, []),
+    ("a-dotenv-secret-is-enough", "", ["--auth", "api"], {}, "ANTHROPIC_API_KEY=x\n", GROUPING_ASSIGN, "anthropic", {"kind": API}, []),
+    ("dry-run-ignores-the-keys-it-does-not-have", "", ["--agent", "dry-run", "--effort", "whatever", "--auth", "x", "--model", "m"], {}, None,
+     GROUPING_ASSIGN, None, {"kind": "DRY"}, []),
+    ("the-cli-gets-timeouts-claude", "aiGateway: {use: claude}\ntimeouts: {claude: 7}\n", [], {}, None, GROUPING_ASSIGN, None,
+     {"conversations.timeout": 7}, []),
+    *((f"a-bad-gateway-key-warns-once-and-spawns-{n}", text, [], env, None, GROUPING_ASSIGN, None, {"tier.effort": effort}, [warned])
+      for n, (text, env, warned, effort) in enumerate((
+          ("aiGateway: {claude: {effrt: low}}\n", {}, "unknown_key_ignored: aiGateway.claude.effrt, known ['auth', 'model', 'effort', 'binary', 'webSearch'] (file {config})", "low"),
+          ("aiGateway: {dry-run: {model: m}}\n", {}, "unknown_key_ignored: aiGateway.dry-run.model, known [] (file {config})", "low"),
+          ("aiGateway: {use: dry-run, claude: {effort: hgh}}\n", {}, "invalid_ignored: aiGateway.claude.effort hgh, one of ['low', 'medium', 'high', 'xhigh', 'max']; ignored (file {config})", None),
+          ("aiGateway: {claude: {binary: 3}}\n", {}, "invalid_ignored: aiGateway.claude.binary 3, a non-empty string; ignored (file {config})", "low"),
+          ("device: {grouping: {assign: {effort: hgh}}}\n", {}, "invalid_ignored: device.grouping.assign.effort hgh, one of ['low', 'medium', 'high', 'xhigh', 'max']; using the default low (file {config} device.grouping.assign)", "low"),
+          ("", {"PERFREPAIR_EFFORT": "hgh"}, "invalid_ignored: device.grouping.assign.effort hgh, one of ['low', 'medium', 'high', 'xhigh', 'max']; using the default low (env PERFREPAIR_EFFORT)", "low")), 1)),
+]
 
 
-def test_a_bad_flag_for_a_gateway_key_is_an_error_not_a_fallback(tmp_path):
-    assert error(tmp_path, argv=["--effort", "hgh"]).startswith("invalid: device.grouping.assign.effort")
-    assert error(tmp_path, argv=["--auth", "x"]).startswith("invalid: ")
+@pytest.mark.parametrize("text, argv, env, dotenv_text, role, needs, wanted, warnings", [pytest.param(*row[1:], id=row[0]) for row in SPAWNED])
+def test_spawn(tmp_path, monkeypatch, caplog, text, argv, env, dotenv_text, role, needs, wanted, warnings):
+    if needs:
+        pytest.importorskip(needs)
+    environment(monkeypatch, tmp_path, env, dotenv_text)
+    convos = spawned(tmp_path, text, argv, role)
+    assert (reads(convos, wanted), [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]) == (
+        wanted, [w.format(config=tmp_path / "c.yaml") for w in warnings])
 
 
-def test_dry_run_ignores_the_keys_it_does_not_have(tmp_path):
-    assert spawned(tmp_path, argv=["--agent", "dry-run", "--effort", "whatever", "--auth", "x", "--model", "m"]).conversations is DRY
+# id, perfrepair.yaml, flags, environment, the module it needs -> the refusal's type and line ({config} for the file)
+REFUSED = [
+    ("auth-api-in-the-file-needs-its-secret-before-any-work", "aiGateway: {claude: {auth: api}}\n", [], {}, "anthropic", ConfigError, "missing_secret: ANTHROPIC_API_KEY: gateway claude needs it in the environment or .env"),
+    ("auth-api-as-a-flag-needs-its-secret", "", ["--auth", "api"], {}, "anthropic", ConfigError, "missing_secret: ANTHROPIC_API_KEY: gateway claude needs it in the environment or .env"),
+    ("auth-api-from-the-environment-needs-its-secret", "", [], {"PERFREPAIR_AUTH": "api"}, "anthropic", ConfigError, "missing_secret: ANTHROPIC_API_KEY: gateway claude needs it in the environment or .env"),
+    ("a-missing-sdk-is-one-coded-line", "", ["--auth", "api"], {"ANTHROPIC_API_KEY": "x"}, "-anthropic", AgentFailed, "claude_api_missing: auth api needs the anthropic package: pip install -e .[api]"),
+    ("an-unknown-gateway-in-use", "aiGateway: {use: gemini}\n", [], {}, None, ConfigError, "unknown_gateway: gemini (file {config} aiGateway.use), known ['claude', 'dry-run']"),
+    ("an-unknown-role-gateway", "device: {grouping: {assign: {gateway: gemini}}}\n", [], {}, None, ConfigError, "unknown_gateway: gemini (file {config} device.grouping.assign), known ['claude', 'dry-run']"),
+    ("an-unknown-gateway-from-the-environment", "", [], {"PERFREPAIR_AGENT": "claude-code"}, None, ConfigError, "unknown_gateway: claude-code (env PERFREPAIR_AGENT), known ['claude', 'dry-run']"),
+    ("an-unknown-gateway-block", "aiGateway: {gemini: {model: m}}\n", [], {}, None, ConfigError, "unknown_gateway: gemini (aiGateway.gemini), known ['claude', 'dry-run']"),
+    ("a-bad-auth-in-the-file", "aiGateway: {use: dry-run, claude: {auth: oauth}}\n", [], {}, None, InputError, "invalid: aiGateway.claude.auth oauth, one of ['subscription', 'api'] (file {config})"),
+    ("a-gateway-that-is-not-a-name", "aiGateway: {use: 3}\n", [], {}, None, InputError, "invalid: device.grouping.assign.gateway 3, a non-empty string (file {config} aiGateway.use)"),
+    ("a-bad-auth-from-the-environment", "", [], {"PERFREPAIR_AUTH": "x"}, None, InputError, "invalid: device.grouping.assign.auth x, one of ['subscription', 'api'] (env PERFREPAIR_AUTH)"),
+    ("a-bad-effort-flag-is-an-error-not-a-fallback", "", ["--effort", "hgh"], {}, None, InputError, "invalid: device.grouping.assign.effort hgh, one of ['low', 'medium', 'high', 'xhigh', 'max'] (cli)"),
+    ("a-bad-auth-flag-is-an-error-not-a-fallback", "", ["--auth", "x"], {}, None, InputError, "invalid: device.grouping.assign.auth x, one of ['subscription', 'api'] (cli)"),
+]
+
+
+@pytest.mark.parametrize("text, argv, env, needs, kind, line", [pytest.param(*row[1:], id=row[0]) for row in REFUSED])
+def test_spawn_refused(tmp_path, monkeypatch, text, argv, env, needs, kind, line):
+    if needs == "-anthropic":
+        monkeypatch.setitem(sys.modules, "anthropic", None)
+    elif needs:
+        pytest.importorskip(needs)
+    environment(monkeypatch, tmp_path, env, None)
+    with pytest.raises(Exception) as e:
+        spawned(tmp_path, text, argv)
+    assert (type(e.value), str(e.value)) == (kind, line.format(config=tmp_path / "c.yaml"))
 
 
 @dataclass(frozen=True)
@@ -207,10 +215,6 @@ def test_build_with_ai_review_refuses_before_any_work(tmp_path, capsys):
     assert grouping(["build", "--device-results", str(with_results(run)), "--perfrepair-config", str(config)]) == 1
     assert capsys.readouterr().err.splitlines()[-1].startswith("error: unknown_gateway: nope ")
     assert not (run / "grouping").exists()
-
-
-def test_the_cli_gets_timeouts_claude_or_its_generous_default(tmp_path):
-    assert spawned(tmp_path, "aiGateway: {use: claude}\ntimeouts: {claude: 7}\n").conversations.timeout == 7
 
 
 def test_each_command_gets_its_own_dry_run_stand_in_and_no_module_keeps_one():
