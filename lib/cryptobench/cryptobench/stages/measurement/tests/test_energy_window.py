@@ -1,20 +1,21 @@
-"""The energy hook around a device process: the window spans the device run, joules comes after it, a failed energy step costs only energy."""
-import contextlib
+"""The energy hook around a device process: the window spans the device run, joules comes after it, a failed energy step costs only
+energy; the perfetto sessions a window, a reading and a process clear start and stop."""
+import pytest
 
-from cryptobench.stages.measurement.energy import steps as energy_stage
+from cryptobench.shared.device.adb import DeviceError
+from cryptobench.shared.errors.failures import EnergyError
+from cryptobench.shared.log.problems import kept_in
 from cryptobench.stages.measurement.energy.session import EnergySession
 from cryptobench.stages.measurement.energy.sources.rails_source import RailsSource
 from cryptobench.stages.measurement.energy.sources.runner import Host
-from cryptobench.shared.errors.failures import EnergyError  # noqa: E402
-from cryptobench.stages.measurement.session import measure as measure_session  # noqa: E402
-from cryptobench.stages.measurement.session import energy_hook  # noqa: E402
-from cryptobench.shared.device.adb import DeviceError  # noqa: E402
-from testkit.fakes.device import Energy, listed, UNGATED, Phone  # noqa: E402
+from cryptobench.stages.measurement.session import energy_hook
+from cryptobench.stages.measurement.session import measure as measure_session
 from cryptobench.stages.measurement.validation.expectation import Expectation
-from cryptobench.shared.log.problems import kept_in
+from testkit.fakes.device import UNGATED, Energy, Phone, ScriptedShell, listed
 
 
 class Session:
+    """The energy session's per-case pull and stale clear, each failing when named in failing."""
 
     def __init__(self, phone, failing):
         self.phone, self.failing, self.device = phone, failing, phone
@@ -31,154 +32,103 @@ class Session:
             raise DeviceError("adb shell pidof: device offline")
 
 
-class FailingEnergy(Energy):
-
-    def joules(self, *_paths):
-        super().joules()
-        raise EnergyError("apps/benchmark-runner/energy/energy.py: boom")
+def plan(tmp_path, timed):
+    return measure_session.Plan("CryptoBenchmark", (), listed, **UNGATED, unit=tmp_path, expectation=Expectation(None, None), timed=timed)
 
 
-def run(tmp_path, captures, failing=(), problems=None, timed=True):
-    phone = Phone(tmp_path, cases=("a",))
-    source = (FailingEnergy if "joules" in failing else Energy)(phone)
+CLOSE = DeviceError("adb pull /data/misc/perfetto-traces/rails.pftrace: device offline")
+SHOWN = ("window open", "window close", "joules", "pull traces", "clear stale")
+
+
+# (captures, timed, the fake session's failing steps, energy_fails, the process run or abandoned) -> device steps, problems
+@pytest.mark.parametrize("captures, timed, failing, fails, abandoned, steps, problems", [
+    ({"measured", "dry"}, True, (), {}, False, ["window open", "clear stale", "instrument CryptoBenchmark a", "pull traces", "pull traces",
+                                                "dry guarded=True", "window close", "joules"], []),
+    ({"dry"}, False, (), {}, False, ["window open", "dry guarded=False", "window close", "joules"], []),
+    ({"measured"}, True, ("pull", "clear"), {"joules": EnergyError("apps/benchmark-runner/energy/energy.py: boom")}, False,
+     ["window open", "clear stale", "instrument CryptoBenchmark a", "pull traces", "pull traces", "window close", "joules"], 4),
+    ({"measured"}, True, (), {"close": CLOSE}, False, None, [f"energy_failed: {CLOSE}"]),
+    ({"measured"}, True, (), {"close": CLOSE}, True, None, [f"energy_failed: {CLOSE}"]),
+], ids=["measured-and-dry-inside-the-window-joules-after", "dry-only-untimed-its-dry-pass-is-the-measurement",
+        "each-failed-energy-step-one-recorded-line", "a-rails-trace-not-back-is-one-line-and-joules-still-run",
+        "an-abandoned-process-whose-window-fails-to-close-keeps-its-own-error"])
+def test_the_capture_hook(tmp_path, captures, timed, failing, fails, abandoned, steps, problems):
+    phone, found = Phone(tmp_path, cases=("a",), energy_fails=fails), []
     dry = lambda _into, guarded: phone.log.append(f"dry guarded={guarded}")
-    hook = energy_hook.EnergyCapture(source, Session(phone, failing), captures, tmp_path, tmp_path, dry, timed)
-    plan = measure_session.Plan("CryptoBenchmark", (), listed, **UNGATED, unit=tmp_path, expectation=Expectation(None, None), timed=timed)
-    with kept_in([] if problems is None else problems) as lines:
-        measure_session.run_session(phone, plan, 1, [hook], lambda _r: tmp_path / "benchmark", lines)
-    return [line for line in phone.log if line in ("window open", "window close", "joules", "pull traces", "clear stale") or line.startswith(("dry", "instrument"))]
+    hook = energy_hook.EnergyCapture(Energy(phone), Session(phone, failing), captures, tmp_path, tmp_path, dry, timed)
+    with kept_in(found) as lines:
+        if abandoned:
+            hook.before_process(measure_session.Process(1, tmp_path / "p"))
+            hook.abandon(None)
+        else:
+            measure_session.run_session(phone, plan(tmp_path, timed), 1, [hook], lambda _r: tmp_path / "benchmark", lines)
+    if steps is not None:
+        assert [line for line in phone.log if line in SHOWN or line.startswith(("dry", "instrument"))] == steps
+    if isinstance(problems, int):
+        assert len(found) == problems and all(line.startswith("energy_failed: ") for line in found)
+    else:
+        assert found == problems
+    assert abandoned or not fails.get("close") or "joules" in phone.log
 
 
-def test_measured_and_dry_run_inside_the_window_and_joules_after_it(tmp_path):
-    assert run(tmp_path, {"measured", "dry"}) == ["window open", "clear stale", "instrument CryptoBenchmark a", "pull traces", "pull traces",
-                                                  "dry guarded=True", "window close", "joules"]
+def config(tmp_path, name):
+    (tmp_path / name).write_text("")
+    return tmp_path / name
 
 
-def test_a_dry_only_run_measures_nothing_timed_and_its_dry_pass_is_the_measurement(tmp_path):
-    assert run(tmp_path, {"dry"}, timed=False) == ["window open", "dry guarded=False", "window close", "joules"]
-
-
-def test_a_failed_energy_step_is_one_recorded_line(tmp_path):
-    problems = []
-    calls = run(tmp_path, {"measured"}, failing=("pull", "joules", "clear"), problems=problems)
-    assert calls == ["window open", "clear stale", "instrument CryptoBenchmark a", "pull traces", "pull traces", "window close", "joules"]
-    # the stale-session clearing, the per-case pull and the per-process pull each record their own failure
-    assert len(problems) == 4 and all(line.startswith("energy_failed: ") for line in problems)
-
-
-class Shell:
-    """perfetto pids as pidof prints them, the pids a kill leaves running; every shell, push and pull recorded."""
-
-    def __init__(self, pids, kept=""):
-        self.pids, self.kept, self.calls = pids, kept, []
-
-    def shell(self, command):
-        self.calls.append(command)
-        if command.startswith("pidof"):
-            return self.pids
-        if command.startswith("[ -d /proc"):
-            return self.kept
-        return "  1234\n" if "--background-wait" in command else ""
-
-    def run(self, *arguments):
-        self.calls.append(" ".join(map(str, arguments)))
-
-    def pull(self, remote, _local):
-        self.calls.append(f"pull {remote}")
-
-
-def kills(device):
-    return [c for c in device.calls if c.startswith("kill")]
-
-
-def test_stale_perfetto_sessions_are_stopped_and_every_running_host_session_kept(tmp_path):
-    device = Shell("77 1234 88\n")
-    session = EnergySession(device)
-    config = tmp_path / "rails.pbtx"
-    config.write_text("")
-    with session.traced(config, "/remote"):
+def stale_cleared_inside_a_session(session, device, tmp_path):
+    with session.traced(config(tmp_path, "rails.pbtx"), "/remote"):
         device.calls.clear()
         session.cleared()
-    assert kills(device)[0].startswith("kill 77 88;") and "while kill -0 88" in kills(device)[0]
-    assert kills(device)[1] == "kill 1234; while kill -0 1234 2>/dev/null; do sleep 0.2; done"
 
 
-def test_a_host_session_starting_stops_nothing_so_the_manafa_dry_pass_keeps_its_perfetto(tmp_path):
-    device = Shell("77\n")
-    config = tmp_path / "energy.pbtx"
-    config.write_text("")
-    with EnergySession(device).traced(config, "/remote/dry.pftrace"):
+def host_session(session, _device, tmp_path):
+    with session.traced(config(tmp_path, "energy.pbtx"), "/remote/dry.pftrace"):
         pass
-    assert kills(device) == ["kill 1234; while kill -0 1234 2>/dev/null; do sleep 0.2; done"]
-    assert not any(c.startswith("pidof") for c in device.calls)
 
 
-def test_the_rails_window_starts_its_session_at_once_and_removes_its_trace_from_the_device_after_the_pull(tmp_path):
-    device = Shell("77\n")
-    with RailsSource(None, 120).window(EnergySession(device), tmp_path, {"measured"}):
+def rails_window(session, _device, tmp_path):
+    with RailsSource(None, 120).window(session, tmp_path, {"measured"}):
         pass
-    assert not any(c.startswith(("pidof", "kill 77")) for c in device.calls)
-    assert device.calls[-2:] == ["pull /data/misc/perfetto-traces/rails.pftrace", "rm -f /data/misc/perfetto-traces/rails.pftrace"]
 
 
-def test_a_reading_stops_stale_sessions_first_and_removes_its_trace_after_the_pull(tmp_path):
-    device = Shell("77\n")
-    config = tmp_path / "idle.pbtx"
-    config.write_text("")
-    EnergySession(device).reading(config, tmp_path / "idle.pftrace")
-    recorded = next(i for i, c in enumerate(device.calls) if "perfetto --txt" in c)
-    assert device.calls[0].startswith("pidof") and device.calls[1].startswith("kill 77;") and recorded > 1
-    assert device.calls[-2:] == ["pull /data/misc/perfetto-traces/idle.pftrace", "rm -f /data/misc/perfetto-traces/idle.pftrace"]
+def wait(pid):
+    return f"while kill -0 {pid} 2>/dev/null; do sleep 0.2; done"
 
 
-def test_the_busy_readings_spinners_end_by_themselves_a_margin_after_its_length(tmp_path):
-    device = Shell("")
-    config = tmp_path / "busy.pbtx"
-    config.write_text("")
-    EnergySession(device).reading(config, tmp_path / "busy.pftrace", busy=3)
-    command = next(c for c in device.calls if "perfetto --txt" in c)
-    assert "(end=$((SECONDS + 5)); while [ $SECONDS -lt $end ]; do :; done) &" in command and command.endswith("; kill $pids")
+PIDOF = "pidof perfetto tracebox || true"
+IDLE = ["pull /data/misc/perfetto-traces/idle.pftrace", "rm -f /data/misc/perfetto-traces/idle.pftrace"]
 
 
-def test_a_stale_session_another_user_runs_is_one_notice_and_the_case_goes_on(tmp_path, capsys):
-    device = Shell("77 91\n", kept="91\n")
-    EnergySession(device).cleared()
-    assert "stale_session_kept: perfetto 91" in capsys.readouterr().out
-
-
-def test_no_perfetto_running_stops_nothing():
-    device = Shell("")
-    EnergySession(device).cleared()
-    assert device.calls == ["pidof perfetto tracebox || true"]
-
-
-class ClosingFails(Energy):
-
-    def window(self, _session, _folder, _captures):
-        @contextlib.contextmanager
-        def around():
-            yield
-            raise DeviceError("adb pull /data/misc/perfetto-traces/rails.pftrace: device offline")
-        return around()
-
-
-def test_a_rails_trace_that_does_not_come_back_is_one_recorded_line_and_joules_still_run(tmp_path):
-    phone, problems = Phone(tmp_path, cases=("a",)), []
-    hook = energy_hook.EnergyCapture(ClosingFails(phone), Session(phone, ()), {"measured"}, tmp_path, tmp_path, None, True)
-    plan = measure_session.Plan("CryptoBenchmark", (), listed, **UNGATED, unit=tmp_path, expectation=Expectation(None, None), timed=True)
-    with kept_in(problems):
-        measure_session.run_session(phone, plan, 1, [hook], lambda _r: tmp_path / "benchmark", problems)
-    assert problems == ["energy_failed: adb pull /data/misc/perfetto-traces/rails.pftrace: device offline"]
-    assert "joules" in phone.log
-
-
-def test_an_abandoned_process_whose_window_fails_to_close_records_it_and_keeps_its_own_error(tmp_path):
-    phone, problems = Phone(tmp_path, cases=("a",)), []
-    hook = energy_hook.EnergyCapture(ClosingFails(phone), Session(phone, ()), {"measured"}, tmp_path, tmp_path, None, True)
-    with kept_in(problems):
-        hook.before_process(measure_session.Process(1, tmp_path / "p"))
-        hook.abandon(None)
-    assert problems == ["energy_failed: adb pull /data/misc/perfetto-traces/rails.pftrace: device offline"]
+# (perfetto pids pidof prints, pids a kill leaves running, what the session does) -> its shell calls
+@pytest.mark.parametrize("pids, kept, act, expect", [
+    ("77 1234 88\n", "", stale_cleared_inside_a_session, {"kills": [f"kill 77 88; {wait(77)}; {wait(88)}", f"kill 1234; {wait(1234)}"]}),
+    ("77\n", "", host_session, {"kills": [f"kill 1234; {wait(1234)}"], "absent": ("pidof",)}),
+    ("77\n", "", rails_window, {"absent": ("pidof", "kill 77"), "tail": ["pull /data/misc/perfetto-traces/rails.pftrace",
+                                                                        "rm -f /data/misc/perfetto-traces/rails.pftrace"]}),
+    ("77\n", "", lambda s, _d, t: s.reading(config(t, "idle.pbtx"), t / "idle.pftrace"),
+     {"head": [PIDOF, f"kill 77; {wait(77)}"], "recorded_after": 1, "tail": IDLE}),
+    ("", "", lambda s, _d, t: s.reading(config(t, "busy.pbtx"), t / "busy.pftrace", busy=3),
+     {"recorded_has": "(end=$((SECONDS + 5)); while [ $SECONDS -lt $end ]; do :; done) &", "recorded_ends": "; kill $pids"}),
+    ("77 91\n", "91\n", lambda s, _d, _t: s.cleared(), {"out": "stale_session_kept: perfetto 91"}),
+    ("", "", lambda s, _d, _t: s.cleared(), {"calls": [PIDOF]}),
+], ids=["stale-stopped-every-host-session-kept", "a-host-session-starting-stops-nothing", "the-rails-window-starts-at-once-and-removes-its-trace",
+        "a-reading-stops-stale-first-and-removes-its-trace", "the-busy-spinners-end-by-themselves", "a-stale-session-another-user-runs-one-notice",
+        "nothing-running-stops-nothing"])
+def test_the_perfetto_sessions(tmp_path, capsys, pids, kept, act, expect):
+    device = ScriptedShell({"pidof": pids, "[ -d /proc": kept, "cat ": lambda c: "  1234\n" if "--background-wait" in c else ""})
+    act(EnergySession(device), device, tmp_path)
+    calls, out = device.calls, capsys.readouterr().out
+    recorded = next((i for i, c in enumerate(calls) if "perfetto --txt" in c), None)
+    checks = {
+        "kills": lambda: [c for c in calls if c.startswith("kill")], "absent": lambda: tuple(p for p in expect["absent"] if any(c.startswith(p) for c in calls)),
+        "tail": lambda: calls[-2:], "head": lambda: calls[:2], "recorded_after": lambda: min(recorded, 1),
+        "recorded_has": lambda: expect["recorded_has"] if expect["recorded_has"] in calls[recorded] else calls[recorded],
+        "recorded_ends": lambda: calls[recorded][-len(expect["recorded_ends"]):], "out": lambda: expect["out"] if expect["out"] in out else out,
+        "calls": lambda: calls,
+    }
+    assert {key: checks[key]() for key in expect} == {**expect, **({"absent": ()} if "absent" in expect else {})}
+    assert "recorded_after" not in expect or recorded > 1
 
 
 class Perfetto(Phone):
@@ -213,42 +163,33 @@ class Quiet(Host):
         pass
 
 
-def rails_process(tmp_path, phone, timed=True, problems=None):
-    problems = [] if problems is None else problems
-    captures = {"measured"} if timed else {"dry"}
-    hook = energy_hook.EnergyCapture(RailsSource(Quiet("py"), 120), EnergySession(phone), captures, tmp_path, tmp_path,
+KEPT = "rm: /data/misc/perfetto-traces/trace_output.pb: Permission denied\n"
+
+
+# (timed, what the clear cannot remove) -> the phone's shell calls and the processes
+@pytest.mark.parametrize("timed, kept, expect", [
+    (True, "", {"head": ["pidof", "kill", "rm"], "last_before": True}),
+    (True, "", {"instrumented": ["instrument ['4242']"] * 3, "kills": ["kill 77", "kill 4242"], "rails_stopped_after_the_cases": True}),
+    (False, "", {"cleared": []}),
+    (True, KEPT, {"problems": [f"output_kept: {KEPT.strip()}"], "cases": ["a", "b"], "failures": []}),
+], ids=["the-clear-stops-the-stale-capture-before-its-files-and-the-rails-session", "the-rails-session-runs-through-every-case",
+        "an-untimed-dry-process-clears-nothing", "a-file-the-clear-cannot-remove-is-recorded-the-process-measures"])
+def test_the_rails_process(tmp_path, timed, kept, expect):
+    phone, problems = Perfetto(tmp_path, kept), []
+    hook = energy_hook.EnergyCapture(RailsSource(Quiet("py"), 120), EnergySession(phone), {"measured"} if timed else {"dry"}, tmp_path, tmp_path,
                                      lambda _into, guarded: None, timed)
-    plan = measure_session.Plan("CryptoBenchmark", (), listed, **UNGATED, unit=tmp_path, expectation=Expectation(None, None), timed=timed)
     with kept_in(problems):
-        return measure_session.run_session(phone, plan, 1, [hook], lambda _r: tmp_path / "benchmark", problems)
-
-
-def test_the_process_clear_stops_the_stale_capture_before_its_files_go_and_before_the_rails_session_starts(tmp_path):
-    phone = Perfetto(tmp_path)
-    rails_process(tmp_path, phone)
-    started = next(i for i, c in enumerate(phone.shells) if "--background-wait" in c)
-    head = phone.shells[:started]
-    assert [c.split()[0] for c in head if c.startswith(("pidof", "kill", "rm"))] == ["pidof", "kill", "rm"]
-    assert head[-1].startswith("rm -f ") and head[-1].endswith("2>&1; true")
-
-
-def test_the_rails_session_runs_through_every_case_and_nothing_of_the_clear_runs_inside_one(tmp_path):
-    phone = Perfetto(tmp_path)
-    rails_process(tmp_path, phone)
-    assert [c for c in phone.shells if c.startswith("instrument")] == ["instrument ['4242']"] * 3
-    assert [c.split(";")[0] for c in phone.shells if c.startswith("kill")] == ["kill 77", "kill 4242"]
-    assert phone.shells.index(next(c for c in phone.shells if c.startswith("kill 4242"))) > max(
-        i for i, c in enumerate(phone.shells) if c.startswith("instrument"))
-
-
-def test_an_untimed_dry_process_clears_nothing_before_its_window_so_a_manafa_session_runs_on(tmp_path):
-    phone = Perfetto(tmp_path)
-    rails_process(tmp_path, phone, timed=False)
-    assert not [c for c in phone.shells if c.startswith(("pidof", "kill", "rm -f /media"))]
-
-
-def test_a_file_the_process_clear_cannot_remove_is_recorded_and_the_process_still_measures(tmp_path):
-    phone, problems = Perfetto(tmp_path, kept="rm: /data/misc/perfetto-traces/trace_output.pb: Permission denied\n"), []
-    processes = rails_process(tmp_path, phone, problems=problems)
-    assert problems == ["output_kept: rm: /data/misc/perfetto-traces/trace_output.pb: Permission denied"]
-    assert processes[0].cases == ["a", "b"] and not processes[0].failures
+        processes = measure_session.run_session(phone, plan(tmp_path, timed), 1, [hook], lambda _r: tmp_path / "benchmark", problems)
+    shells = phone.shells
+    head = shells[:next((i for i, c in enumerate(shells) if "--background-wait" in c), 0)]
+    checks = {
+        "head": lambda: [c.split()[0] for c in head if c.startswith(("pidof", "kill", "rm"))],
+        "last_before": lambda: head[-1].startswith("rm -f ") and head[-1].endswith("2>&1; true"),
+        "instrumented": lambda: [c for c in shells if c.startswith("instrument")],
+        "kills": lambda: [c.split(";")[0] for c in shells if c.startswith("kill")],
+        "rails_stopped_after_the_cases": lambda: shells.index(next(c for c in shells if c.startswith("kill 4242"))) > max(
+            i for i, c in enumerate(shells) if c.startswith("instrument")),
+        "cleared": lambda: [c for c in shells if c.startswith(("pidof", "kill", "rm -f /media"))],
+        "problems": lambda: problems, "cases": lambda: processes[0].cases, "failures": lambda: processes[0].failures,
+    }
+    assert {key: checks[key]() for key in expect} == expect

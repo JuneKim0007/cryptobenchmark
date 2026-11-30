@@ -51,8 +51,8 @@ class Phone(device_module.Device):
     stop_at {"launch": n, "boot": m}: KeyboardInterrupt once at the n-th case launch or boot_id() call (stop_off() disarms both and
     restarts the launch count, as a rerun after the stop needs); signal (name, case): that signal
     raised as the case launches; clock_fails: an exception every clocks read raises; convert_fails(words): ConvertKt fails;
-    rails, idle_end and energy_fails {preflight|idle_end|window|joules: exception} for the Energy source: a failing step logs its
-    line, then raises."""
+    rails, idle_end and energy_fails {preflight|idle_end|window|close|joules: exception} for the Energy source: a failing step logs
+    its line, then raises."""
 
     def __init__(self, folder, cases=("a", "b"), crash=(), hang=(), thermal=None, refuse=None, *, sdk=RUNTIME["sdkInt"], run_ns=1e7,
                  lost_at=None, stop_at=None, signal=None, clock_fails=None, convert_fails=None, rails=True, idle_end=True,
@@ -254,6 +254,7 @@ class Energy:
             self.phone.log.append("window open")
             yield
             self.phone.log.append("window close")
+            self._fails("close")
         return around()
 
     def joules(self, *paths):
