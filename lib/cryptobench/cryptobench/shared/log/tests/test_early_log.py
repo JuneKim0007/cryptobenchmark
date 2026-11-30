@@ -34,18 +34,20 @@ def test_a_failure_before_any_folder_keeps_its_log_in_the_user_log_folder(capsys
     assert "early_log" not in capsys.readouterr().out
 
 
-def test_a_fail_exit_is_seen_and_a_usage_refusal_keeps_nothing():
-    with pytest.raises(SystemExit):
-        run(SystemExit(69))
-    assert len(kept()) == 1
-    with pytest.raises(SystemExit):
-        run(SystemExit(2))
-    assert len(kept()) == 1
-
-
-def test_a_finished_run_keeps_nothing():
-    run(outcome="ok")
-    assert kept() == []
+@pytest.mark.parametrize("raised, outcome, folders", [
+    (SystemExit(69), "failed", 1),
+    (SystemExit(2), "failed", 0),
+    (SystemExit(0), "failed", 0),
+    (SystemExit(None), "failed", 0),
+    (None, "ok", 0),
+], ids=["fail-exit", "usage", "help-or-all-skipped-exit-0", "bare-exit", "finished"])
+def test_only_a_non_usage_failure_keeps_a_log(raised, outcome, folders):
+    if raised is None:
+        run(outcome=outcome)
+    else:
+        with pytest.raises(SystemExit):
+            run(raised, outcome)
+    assert len(kept()) == folders
 
 
 def test_an_unwritable_log_folder_is_log_unwritable_and_the_run_goes_on(monkeypatch, capsys, tmp_path):

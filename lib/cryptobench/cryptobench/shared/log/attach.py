@@ -143,8 +143,10 @@ def command_run():
         run.outcome = "interrupted"
         raise
     except SystemExit as stop:
-        # a parser's or fail()'s exit passes through; only a usage refusal keeps no log
+        # the outcome is the real exit's: 0 (a help, all_cases_skipped) is ok; a usage refusal keeps no log either
         usage = stop.code == USAGE_EXIT
+        if stop.code in (0, None):
+            run.outcome = "ok"
         raise
     finally:
         _depth -= 1
