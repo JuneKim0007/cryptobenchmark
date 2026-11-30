@@ -93,8 +93,8 @@ def test_the_first_build_probes_and_stores_then_the_same_build_reuses_the_pair_u
     again = Device()
     assert run(again) == ["probe_20260101T000000Z.yaml"] and again.log == ["install", "forget captures"]
     out = capsys.readouterr().out
-    assert "discovery: verify: full probe: no stored capture for key " in out and "no stored entry for fingerprint f/p:17/X/1" in out
-    assert f"discovery: verify: reused {entries[0]}/probe_20260101T000000Z.yaml: key {entries[0].name} matches" in out
+    assert "notice: probe_store_miss: full probe: no stored capture for key " in out and "no stored entry for fingerprint f/p:17/X/1" in out
+    assert f"notice: probe_store_reused: reused {entries[0]}/probe_20260101T000000Z.yaml: key {entries[0].name} matches" in out
     assert (tmp_path / "results/discovery/probe_20260101T000000Z.yaml").read_bytes() == (entries[0] / "probe_20260101T000000Z.yaml").read_bytes()
 
 
@@ -159,7 +159,7 @@ def test_a_damaged_entry_is_named_probed_again_and_replaced(run, tmp_path, capsy
     damage(damaged)
     device = Device()
     assert run(device) == ["probe_20260101T000000Z.yaml"] and device.log == ["install", "probe 20260101T000000Z"]
-    assert f"discovery: verify: full probe: stored entry {entry.name} is damaged: {damaged.name}\n" in capsys.readouterr().out
+    assert f"notice: probe_store_damaged: full probe: stored entry {entry.name} is damaged: {damaged.name}\n" in capsys.readouterr().out
     again = Device()
     run(again)
     assert again.log == ["install", "forget captures"] and [p.name for p in (tmp_path / "store").iterdir()] == [entry.name]
