@@ -1,7 +1,6 @@
 """Resuming a stopped run by blocks of run.resumeBlockRuns, through pipeline.main on the fake phone: the probe and configure are faked; publish,
 measure, the block records and the manifest are real."""
 import json
-import os
 import pathlib
 
 import pytest
@@ -16,39 +15,20 @@ from test_device_benchmark_flow import MEASURED
 from test_rerun_safety import Rerun, manifest_of
 
 
-class Stop:
-    """A KeyboardInterrupt at the n-th case launch or the n-th boot id read, once; launches counts every case launch."""
-
-    def __init__(self, phone, monkeypatch, launch=None, boot=None):
-        self.launch, self.boot, self.launches, self.boots = launch, boot, 0, 0
-        instrument, boot_id = phone.instrument, phone.boot_id
-
-        def instrumented(test_class, *arguments, step="instrument"):
-            if "log" not in arguments:
-                self.launches += 1
-                if self.launches == self.launch:
-                    raise KeyboardInterrupt()
-            return instrument(test_class, *arguments, step=step)
-
-        def booted():
-            self.boots += 1
-            if self.boots == self.boot:
-                raise KeyboardInterrupt()
-            return boot_id()
-        monkeypatch.setattr(phone, "instrument", instrumented)
-        monkeypatch.setattr(phone, "boot_id", booted)
-
-    def off(self):
-        self.launch = self.boot = None
-        self.launches = 0
-
-
 def stopped(rerun, run, **at):
-    stop = Stop(rerun.phone, rerun.monkeypatch, **at)
+    """A KeyboardInterrupt at the at["launch"]-th case launch or at["boot"]-th boot id read of this run, once; returns the phone, whose
+    launches then count the next run's case launches."""
+    phone = rerun.phone
+    phone.stop_at, phone.launches, phone.boots = dict(at), 0, 0
     with pytest.raises(KeyboardInterrupt):
         rerun(run)
-    stop.off()
-    return stop
+    phone.stop_off()
+    return phone
+
+
+def counting(phone):
+    phone.launches = 0
+    return phone
 
 
 def processes(folder):
@@ -190,7 +170,7 @@ def test_a_kept_block_of_another_size_than_block_1_is_measured_again(tmp_path, m
         shutil.copytree(copied.root / name, benchmark.root / name)
     shutil.copy(copied.block(2), benchmark.block(2))
     capsys.readouterr()
-    stop = Stop(rerun.phone, monkeypatch)
+    stop = counting(rerun.phone)
     rerun(SEVEN)
     out = capsys.readouterr().out.splitlines()
     assert [line for line in out if line.startswith("notice: block_unverified")] == [
@@ -230,7 +210,7 @@ def test_one_run_one_block_kept_whole_when_only_the_manifest_was_missing(tmp_pat
     rerun = Rerun(tmp_path, monkeypatch)
     rerun()
     paths.RunTree(rerun.device).manifest.unlink()
-    stop = Stop(rerun.phone, monkeypatch)
+    stop = counting(rerun.phone)
     capsys.readouterr()
     rerun()
     assert lines(capsys.readouterr().out, "notice: resumed:") == ["notice: resumed: kept block 1 (run 1), every run of it measured"] and stop.launches == 0
@@ -240,7 +220,7 @@ def test_one_run_one_block_kept_whole_when_only_the_manifest_was_missing(tmp_pat
 def test_a_finished_run_is_never_resumed(tmp_path, monkeypatch, capsys):
     rerun = Rerun(tmp_path, monkeypatch)
     rerun(SEVEN)
-    stop = Stop(rerun.phone, monkeypatch)
+    stop = counting(rerun.phone)
     capsys.readouterr()
     rerun(SEVEN)
     assert not lines(capsys.readouterr().out, "notice: resumed:") and stop.launches == 2 * 7
@@ -250,7 +230,7 @@ def test_a_kept_runs_changed_case_file_is_rejected_and_only_that_case_launched_a
     rerun = Rerun(tmp_path, monkeypatch)
     stopped(rerun, SEVEN, launch=2 * 6 + 1)
     paths.RunTree(rerun.device).benchmark.process(3).case("a").write_text("{}")
-    stop = Stop(rerun.phone, monkeypatch)
+    stop = counting(rerun.phone)
     capsys.readouterr()
     rerun(SEVEN)
     out = capsys.readouterr().out.splitlines()
@@ -511,16 +491,13 @@ def test_a_resume_launches_the_cases_kept_processes_sized_at_their_count(tmp_pat
     assert counts == [{"a": 75, "b": 75}] * 3
 
 
-def test_a_kept_block_s_problem_lines_are_its_runs_and_a_resume_replays_them_into_the_manifest(tmp_path, monkeypatch):
+def test_a_kept_block_s_problem_lines_are_its_runs_and_a_resume_replays_them_into_the_manifest(tmp_path, monkeypatch, golden):
     rerun = Rerun(tmp_path, monkeypatch, Phone(tmp_path, cases=("a", "b"), crash=("b",)))
     stopped(rerun, {"processRepetitions": 3, "resumeBlockRuns": 2}, boot=3)
     kept = {f"block-{block}": [run["problems"] for run in record(rerun.device, block)["processes"]] for block in (1,)}
     rerun({"processRepetitions": 3, "resumeBlockRuns": 2})
     shown = {**kept, "block-2": [run["problems"] for run in record(rerun.device, 2)["processes"]], "manifest": manifest_of(rerun.device)["problems"]}
-    golden = pathlib.Path(__file__).with_name("golden") / "blocks_resumed.yaml"
-    if os.environ.get("UPDATE_GOLDEN"):
-        golden.write_text(yaml.safe_dump(shown, sort_keys=False, width=200))
-    assert shown == yaml.safe_load(golden.read_text())
+    golden("blocks_resumed.yaml", shown)
 
 
 class UnpinnedPhone(Phone):
@@ -533,15 +510,12 @@ class UnpinnedPhone(Phone):
         return super().pulled(remote, local, check)
 
 
-def test_a_block_s_problem_lines_mix_failures_and_notices_in_the_order_they_were_logged(tmp_path, monkeypatch):
+def test_a_block_s_problem_lines_mix_failures_and_notices_in_the_order_they_were_logged(tmp_path, monkeypatch, golden):
     rerun = Rerun(tmp_path, monkeypatch, UnpinnedPhone(tmp_path, cases=("a", "crash", "b"), crash=("crash",)))
     rerun({"processRepetitions": 2, "resumeBlockRuns": 1})
     shown = {f"block-{block}": [entry["problems"] for entry in record(rerun.device, block)["processes"]] for block in (1, 2)}
     shown["manifest"] = manifest_of(rerun.device)["problems"]
-    golden = pathlib.Path(__file__).with_name("golden") / "blocks_mixed.yaml"
-    if os.environ.get("UPDATE_GOLDEN"):
-        golden.write_text(yaml.safe_dump(shown, sort_keys=False, width=200))
-    assert shown == yaml.safe_load(golden.read_text())
+    golden("blocks_mixed.yaml", shown)
 
 
 def test_a_record_of_the_older_schema_is_refused_loudly_and_its_pass_measured_fresh(tmp_path, monkeypatch, capsys):
