@@ -8,13 +8,13 @@ SMALL = [100.0, 101.0, 99.0, 100.0, 102.0, 98.0, 100.0, 101.0, 99.0, 1000.0]
 
 
 @pytest.mark.parametrize("runs, removed, kept, said", [
-    (CLEAN, [], 20, False),
-    (CLEAN + [400.0], [400.0], 20, False),
-    (SPREAD, [], len(SPREAD), True),
-    (SMALL, [1000.0], 9, False),
+    (CLEAN, [], CLEAN, False),
+    (CLEAN + [400.0], [400.0], CLEAN, False),
+    (SPREAD, [], SPREAD, True),
+    (SMALL, [1000.0], SMALL[:-1], False),
 ], ids=["clean-all-kept", "spike-removed", "over-twenty-removals-keep-every-run", "spike-in-a-small-sample"])
 def test_the_outlier_gate(capsys, runs, removed, kept, said):
     got_kept, got_removed = outliers.split(runs, "c1")
-    assert got_removed == removed and len(got_kept) == kept
+    assert got_removed == removed and got_kept == kept
     printed = capsys.readouterr()
     assert ("outliers_kept: c1: more than 20 of" in printed.out + printed.err) == said

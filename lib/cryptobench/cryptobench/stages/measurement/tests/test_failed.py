@@ -65,22 +65,21 @@ RULE = rules.Finding("sample_count", rules.CASE, "process-1", "a", "1 samples, 2
 
 
 @pytest.mark.parametrize("produce, record, line", [
-    (launched(CRASHED), ("crash", "crash"), "case_failed: a: crash: "),
-    (launched(NOT_LAUNCHED), ("launch_timeout", "launch_timeout"), "case_failed: a: launch_timeout: "),
-    (launched(FAILED_TEST), ("test_failed", "test_failed"), "case_failed: a: test_failed: "),
-    (launched(raised=timeouts.StepTimeout("timeout: case ran past 1 s: adb")), ("timeout", "timeout"), "case_failed: a: timeout: case ran past 1 s: adb"),
-    (lambda *_a: launch.hook_failed("a", types.SimpleNamespace(), "before_case", RuntimeError("broke")), ("hook_failed", "hook"),
+    (launched(CRASHED), ("crash", "crash", "INSTRUMENTATION_CODE: 0"), "case_failed: a: crash: "),
+    (launched(NOT_LAUNCHED), ("launch_timeout", "launch_timeout", "INSTRUMENTATION_FAILED: Could not launch the app"), "case_failed: a: launch_timeout: "),
+    (launched(FAILED_TEST), ("test_failed", "test_failed", "Tests run: 1, Failures: 1"), "case_failed: a: test_failed: "),
+    (launched(raised=timeouts.StepTimeout("timeout: case ran past 1 s: adb")), ("timeout", "timeout", "case ran past 1 s: adb"), "case_failed: a: timeout: case ran past 1 s: adb"),
+    (lambda *_a: launch.hook_failed("a", types.SimpleNamespace(), "before_case", RuntimeError("broke")), ("hook_failed", "hook", "SimpleNamespace.before_case: RuntimeError: broke"),
      "case_failed: a: hook: hook_failed: SimpleNamespace.before_case: RuntimeError: broke"),
-    (discarded, ("temperature_discard_limit", "temperature"), "case_failed: a: temperature: temperature_discard_limit: 3 runs discarded"),
-    (attempted(findings=[RULE]), ("sample_count", "rule"), "case_failed: a: rule: sample_count: 1 samples, 2 expected"),
-    (attempted(held=False), ("temperature_unreadable", "temperature"), "case_failed: a: temperature: temperature_unreadable"),
-    (attempted(verdict=dynamic_temperature.UNREADABLE), ("temperature_unreadable", "temperature"),
+    (discarded, ("temperature_discard_limit", "temperature", "3 runs discarded"), "case_failed: a: temperature: temperature_discard_limit: 3 runs discarded"),
+    (attempted(findings=[RULE]), ("sample_count", "rule", "1 samples, 2 expected"), "case_failed: a: rule: sample_count: 1 samples, 2 expected"),
+    (attempted(held=False), ("temperature_unreadable", "temperature", ""), "case_failed: a: temperature: temperature_unreadable"),
+    (attempted(verdict=dynamic_temperature.UNREADABLE), ("temperature_unreadable", "temperature", "after the run"),
      "case_failed: a: temperature: temperature_unreadable: after the run"),
 ], ids=["crash", "launch-timeout", "test-failed", "timeout", "hook", "discard-limit", "rule", "unreadable-before", "unreadable-after"])
 def test_each_producer_makes_one_record_and_its_line(tmp_path, monkeypatch, produce, record, line):
     found = produce(tmp_path, monkeypatch)
-    assert (found.case, found.code, found.cls) == ("a", *record) and found.line.startswith(line)
-    assert found.record == {"case": "a", "code": record[0], "class": record[1], "detail": found.detail}
+    assert found.record == {"case": "a", "code": record[0], "class": record[1], "detail": record[2]} and found.line.startswith(line)
 
 
 @pytest.mark.parametrize("output, kind", [(CRASHED, "crash"), (NOT_LAUNCHED, "launch_timeout"), (FAILED_TEST, "test_failed")])
