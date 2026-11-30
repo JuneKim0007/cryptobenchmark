@@ -28,12 +28,19 @@ def requirements(capture):
     return paths.Discovery(capture.parent).requirements(_stamp(capture))
 
 
+def added_one(directory, before):
+    """The one capture added to directory beside those already there, or None unless exactly one was."""
+    new = sorted(stamped(directory) - before)
+    return directory / new[0] if len(new) == 1 else None
+
+
 def added(directory, before):
     """The one capture a device probe added to directory beside those already there."""
-    new = sorted(stamped(directory) - before)
-    if len(new) != 1:
+    capture = added_one(directory, before)
+    if capture is None:
+        new = sorted(stamped(directory) - before)
         raise CommandError(f"missing_file: {directory}/probe_<stamp>.yaml (the probe added {len(new)} captures, expected 1: {new})")
-    return pair(directory / new[0])
+    return pair(capture)
 
 
 def printed(lines, directory):

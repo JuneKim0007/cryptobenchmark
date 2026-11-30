@@ -53,3 +53,17 @@ def test_a_failure_before_any_capture_keeps_nothing(tmp_path, monkeypatch):
     with pytest.raises(CommandError):
         discover.discover_published(OPTIONS, tmp_path / "global.yaml", None, root, [])
     assert list(root.iterdir()) == []
+
+
+def test_a_probe_that_pulled_a_capture_keeps_its_stage_when_its_trial_is_missing(tmp_path, monkeypatch):
+    def run(arguments, _stacktrace, _stream=False, *, main_class, **_options):
+        discovery = pathlib.Path(arguments.split()[0])
+        capture = discovery / f"probe_{STAMP}.yaml"
+        capture.write_text(yaml.safe_dump({"schemaVersion": 1, "runtime": RUNTIME, "providers": []}))
+        return [str(capture)]
+    monkeypatch.setattr(discover.gradle_runner, "run", run)
+    root = tmp_path / "results"
+    with pytest.raises(CommandError, match=r"^missing_file: .*trial_"):
+        discover.discover_published(OPTIONS, tmp_path / "global.yaml", None, root, [])
+    [kept] = (root / device_id(RUNTIME) / paths.FAILED).iterdir()
+    assert (kept / f"discovery/probe_{STAMP}.yaml").is_file()

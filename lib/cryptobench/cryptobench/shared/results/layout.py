@@ -59,6 +59,7 @@ def kept_until_replaced(folder):
 
 def kept_failed(stage, unit):
     """A probe whose configure failed: the stage moves to <unit>/failed/<UTC second>/ and the log is bound there; the earlier unit is untouched."""
+    paths.RunTree(unit).failed.parent.mkdir(parents=True, exist_ok=True)
     target = stamped(paths.RunTree(unit).failed)
     target.rmdir()
     shutil.move(stage, target)
