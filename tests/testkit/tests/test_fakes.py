@@ -100,6 +100,9 @@ def test_scripted_shell_answers_by_prefix_and_records_every_call():
         shell.shell("cat x")
     shell.pull("/r", "l")
     assert shell.calls == ["pidof traced", "rm -f /a/b", "ls", "cat x", "pull /r"]
+    ran = ScriptedShell(runs={"shell getprop": "1\n", "shell cat": (1, ""), "shell id": lambda command: (0, command)})
+    assert [(r.returncode, r.stdout) for r in (ran.run("shell", "getprop x"), ran.run("shell", "cat y"), ran.run("shell", "id"), ran.run("x"))] == [
+        (0, "1\n"), (1, ""), (0, "shell id"), (0, "")]
 
 
 def test_the_transport_raises_at_the_calls_named():
