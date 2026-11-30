@@ -190,11 +190,11 @@ OPTIONS = [
      {"perf": ANY_EVIDENCE, "measurements": {**M, "o64": {"timeNs": summary(80)}}}, lambda d: [e["metric"] for e in p2(d)["estimates"]],
      ["timeNs"], False),
     ("an-option-with-no-measurement-never-reaches-the-model", [scope()], {"perf": ANY_EVIDENCE, "rows": ROWS[:2]},
-     lambda d: (d["dossiers"], reasons(d)[0].startswith("no_")), ([], True), False),
+     lambda d: (d["dossiers"], reasons(d)), ([], ["no_evidence: timeNs, allocationCount, energyJ"]), False),
     ("a-current-primitive-never-measured-is-a-coded-no-options-reason", [scope()], {"perf": ANY_EVIDENCE, "rows": ROWS[2:]},
      lambda d: (d["dossiers"], reasons(d)[0]), ([], "current_not_measured"), False),
     ("two-sessions-show-in-the-dossier-and-keep-their-estimate", [scope()], {"perf": ANY_EVIDENCE, "rows": sessions(False)},
-     lambda d: ("cross_session" in p2(d)["needsReview"], bool(p2(d)["estimates"])), (True, True), False),
+     lambda d: (p2(d)["needsReview"], [e["metric"] for e in p2(d)["estimates"]]), (["cross_session"], ["timeNs", "allocationCount"]), False),
     ("a-drifted-session-gives-no-estimate-across-sessions", [scope()], {"perf": ANY_EVIDENCE, "rows": sessions(True)},
      lambda d: [o for _, o in options(d) if o.endswith("P2")], [], False),
     ("each-scope-reads-only-its-patterns-variant", [scope()], {"rows": BOTH, "measurements": MB}, time_of, (0.8, ("getInstanceInitAndOperation",)), False),
@@ -202,16 +202,16 @@ OPTIONS = [
     ("a-scope-whose-variant-was-not-measured-has-no-options", [FIXED_SCOPE], {}, lambda d: (d["dossiers"], reasons(d)),
      ([], ["variant_not_measured"]), True),
     ("two-estimated-energy-sides-give-a-labelled-estimate", [scope()], {"rows": PAIR, "measurements": energy("estimated", "estimated"), "perf": ANY_EVIDENCE},
-     lambda d: (metric(p2(d), "energyJ")["kind"], metric(p2(d), "energyJ")["configuration"].endswith(", estimated"), metric(p2(d), "energyJ")["ratio"],
-                "noEstimates" in p2(d), "kind" in metric(p2(d), "timeNs")), ("estimated", True, 0.5, False, False), False),
+     lambda d: (metric(p2(d), "energyJ")["kind"], metric(p2(d), "energyJ")["configuration"], metric(p2(d), "energyJ")["ratio"],
+                p2(d).get("noEstimates"), metric(p2(d), "timeNs").get("kind")), ("estimated", "OP1 key 128 input 64 WARM, estimated", 0.5, None, None), False),
     ("two-measured-energy-sides-are-unlabelled", [scope()], {"rows": PAIR, "measurements": energy("measured", "measured"), "perf": ANY_EVIDENCE},
-     lambda d: (metric(p2(d), "energyJ")["kind"], "estimated" in metric(p2(d), "energyJ")["configuration"]), ("measured", False), False),
+     lambda d: (metric(p2(d), "energyJ")["kind"], metric(p2(d), "energyJ")["configuration"]), ("measured", "OP1 key 128 input 64 WARM"), False),
     ("energy-sides-of-different-kinds-have-no-energy-estimate-and-say-why", [scope()],
      {"rows": PAIR, "measurements": energy("measured", "estimated"), "perf": ANY_EVIDENCE},
      lambda d: ([e["metric"] for e in p2(d)["estimates"]], [(n["metric"], n["reason"]) for n in p2(d)["noEstimates"]],
-                Dossier.from_json(d["dossiers"][0]).to_json() == d["dossiers"][0],
+                Dossier.from_json(d["dossiers"][0]).to_json() == d["dossiers"][0] and "round-trips",
                 check_dossier(d["dossiers"][0], "app", PerfMode(("latency", "energy")))[1]),
-     (["timeNs"], [("energyJ", "energy_kinds_differ")], True, []), False),
+     (["timeNs"], [("energyJ", "energy_kinds_differ")], "round-trips", []), False),
     ("a-zero-median-current-has-no-estimate-and-says-why", [scope()],
      {"rows": PAIR, "perf": ANY_EVIDENCE, "measurements": {"c64": {"timeNs": summary(100), "allocationCount": summary(0, spread=0)},
                                                            "o64": {"timeNs": summary(80), "allocationCount": summary(3)}}},
@@ -328,7 +328,7 @@ def all_held(doc):
 
 
 # id, the scopes, the units, groups, the edit after by_unit (None: none), the read of the unit document, its value, the unit validator's
-# problem (None: it holds none, and validate_dossiers none either)
+# problem (None: it and validate_dossiers hold none; []: it holds none; False: not asked)
 UNITS = [
     ("a-member-without-options-stays-and-the-others-are-still-asked", [HAS, LACKS], [unit(HAS.id, LACKS.id)], GROUPS, None,
      lambda d: (dossier_ids(d), reasons(d), d["units"]),
@@ -342,7 +342,7 @@ UNITS = [
      [{"a": "TypeA|ALG-A|P2", "b": "TypeA|alg-a-alias|P3", "status": "not_planned"}], False),
     ("a-provider-held-key-on-any-member-keeps-every-member", [HAS, LONE], [unit(HAS.id, LONE.id)], HELD_CONTRACT, None,
      lambda d: (d["dossiers"], d["units"], {n["scope"]: n["reason"] for n in d["noOptions"]}),
-     ([], [], {HAS.id: PROVIDER_HELD_KEY, LONE.id: "no_alternative"}), False),
+     ([], [], {HAS.id: PROVIDER_HELD_KEY, LONE.id: "no_alternative"}), []),
     ("a-keystore-key-source-alone-is-a-declared-risk-not-a-keep", [HAS, STORED], [unit(HAS.id, STORED.id)], GROUPS, None, dossier_ids, [HAS.id], False),
     ("every-unit-with-a-member-with-options-is-asked", [HAS, LACKS], [unit(HAS.id), unit(LACKS.id)], GROUPS, None,
      lambda d: (d["units"], dossier_ids(d)), ([unit(HAS.id).to_json() | {"stays": [], "pairs": []}], [HAS.id]), None),
@@ -363,6 +363,8 @@ def test_units(tmp_path, scopes, units, groups, edit, read, value, problem):
     found = validate_dossier_units(doc, units, scopes, groups)
     if problem is None:
         assert found == [] and validate_dossiers(doc, scopes, groups, None) == []
+    elif problem == []:
+        assert found == []
     elif problem:
         assert any(problem in p for p in found), found
 

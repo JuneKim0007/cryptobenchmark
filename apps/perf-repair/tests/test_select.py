@@ -45,16 +45,12 @@ def picked(found):
     return [(c.alias, c.item, c.decision) for c in found]
 
 
-def risks_of(found, n=0):
-    return [p.risks for p in found[n].picks]
-
-
 # id, the unit, the perf mode, maxChange, the read of its candidates, its value
 CANDIDATES = [
     ("one-candidate-per-passing-option-with-its-risks", item(A), GENERIC_MODE, "drop-in",
-     lambda f: (picked(f), f[0].picks[0].risks, "unverified_interop" in f[2].picks[0].risks),
+     lambda f: (picked(f), f[0].picks[0].risks, f[2].picks[0].risks),
      ([("C1", "TypeA|ALG-A/MODE-X|P2", "replace"), ("C2", "TypeA|ALG-A/MODE-X|P3", "replace"), ("C3", "TypeA|ALG-B|P1", "replace")],
-      ("persisted_data", "key_compatibility"), True)),
+      ("persisted_data", "key_compatibility"), ("persisted_data", "key_compatibility", "unverified_interop"))),
     ("a-trade-off-is-a-candidate-under-the-overall-rule", item(TRADE), GENERIC_MODE, "drop-in", picked, [("C1", "TypeA|X|P2", "replace")]),
     ("a-trade-off-is-no-candidate-under-a-named-rule", item(TRADE), PerfMode(("latency", "memAlloc")), "drop-in", picked, []),
     ("unknown-pins-are-no-candidate", item(UNKNOWN_PINS), GENERIC_MODE, "drop-in", picked, []),
@@ -63,12 +59,12 @@ CANDIDATES = [
     ("another-output-that-leaves-the-function-is-a-recommendation-with-its-needs", item(LEAVES), GENERIC_MODE, "local-edit",
      lambda f: [(c.decision, c.needs) for c in f], [("recommend", ("persisted_data: what reads this output must follow the new one",))]),
     ("an-inverse-partner-that-stays-refuses-a-failed-pair", UnitDossiers(linked(A, LONE), (A,), STAY, (PairInterop(A.options[0].item, LONE.current, "fail"),)),
-     GENERIC_MODE, "drop-in", lambda f: "TypeA|ALG-A/MODE-X|P2" in [c.item for c in f], False),
+     GENERIC_MODE, "drop-in", lambda f: [c.item for c in f], ["TypeA|ALG-A/MODE-X|P3", "TypeA|ALG-B|P1"]),
     ("an-inverse-partner-that-stays-marks-an-unchecked-pair", UnitDossiers(linked(A, LONE), (A,), STAY), GENERIC_MODE, "drop-in",
-     lambda f: "unverified_interop" in f[0].picks[0].risks, True),
+     lambda f: f[0].picks[0].risks, ("persisted_data", "key_compatibility", "unverified_interop")),
     ("an-inverse-pair-swapped-together-ends-on-one-item-and-needs-no-interop-result", UnitDossiers(linked(A, C), (A, C)), GENERIC_MODE, "drop-in",
-     lambda f: [(c.item, {p.option.item for p in c.picks}, any("unverified_interop" in r for r in risks_of(f))) for c in f],
-     [("TypeA|ALG-A/MODE-X|P2", {"TypeA|ALG-A/MODE-X|P2"}, False)]),
+     lambda f: [(c.item, {p.option.item for p in c.picks}, [p.risks for p in c.picks]) for c in f],
+     [("TypeA|ALG-A/MODE-X|P2", {"TypeA|ALG-A/MODE-X|P2"}, [("persisted_data", "key_compatibility"), ()])]),
     ("members-that-offer-no-item-in-common-have-none", UnitDossiers(linked(A, DISJOINT), (A, DISJOINT)), GENERIC_MODE, "drop-in", picked, []),
     ("an-option-that-improves-nothing-beyond-noise-is-no-candidate", item(FLAT), GENERIC_MODE, "drop-in", picked, []),
 ]
