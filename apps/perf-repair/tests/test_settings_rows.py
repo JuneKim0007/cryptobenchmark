@@ -34,36 +34,25 @@ def test_a_bad_budget_warns_and_keeps_the_role_default(tmp_path, caplog):
     assert any(m.startswith("invalid_ignored: device.grouping.assign.budget 0") for m in caplog.messages)
 
 
-def picked(on_invalid, value, source="file c.yaml"):
-    return choose("device.grouping.turns", [Candidate(value, source), Candidate(3, "default", explicit=False)],
-                  check_positive, on_invalid)
+TURNS = [Candidate(3, "default", explicit=False)]
 
-
-def test_use_default_warns_in_one_line_and_takes_the_default(caplog):
-    assert picked(OnInvalid.USE_DEFAULT, "abc").value == 3
-    [record] = caplog.records
-    assert record.levelno == logging.WARNING and record_data(record)["code"] == "invalid_ignored" and record_data(record)["source"] == "file c.yaml"
-
-
-def test_use_default_without_a_default_ignores_the_value(caplog):
-    assert choose("x", [Candidate(0, "env X")], check_positive, OnInvalid.USE_DEFAULT) is None
-    assert [m.split(":")[0] for m in caplog.messages] == ["invalid_ignored"]
-
-
-def test_error_refuses_with_the_source_and_no_warning(caplog):
-    with pytest.raises(InputError) as e:
-        picked(OnInvalid.ERROR, "abc")
-    assert e.value.code == "invalid" and caplog.records == []
-
-
-def test_a_bad_flag_is_an_error_under_either_policy():
-    with pytest.raises(InputError, match=r"\(cli\)$"):
-        picked(OnInvalid.USE_DEFAULT, "abc", "cli")
-
-
-def test_a_bad_code_default_is_never_hidden():
-    with pytest.raises(InputError):
-        choose("x", [Candidate("abc", "default", explicit=False)], check_positive, OnInvalid.USE_DEFAULT)
+# id, the candidates, the policy -> the value chosen (or the refusal's line) and each record logged: level, code, source
+@pytest.mark.parametrize("candidates, on_invalid, chosen", [
+    pytest.param([Candidate("abc", "file c.yaml"), *TURNS], OnInvalid.USE_DEFAULT, (3, [("WARNING", "invalid_ignored", "file c.yaml")]),
+                 id="use-default-warns-in-one-line-and-takes-the-default"),
+    pytest.param([Candidate(0, "env X")], OnInvalid.USE_DEFAULT, (None, [("WARNING", "invalid_ignored", "env X")]),
+                 id="use-default-without-a-default-ignores-the-value"),
+    pytest.param([Candidate("abc", "file c.yaml"), *TURNS], OnInvalid.ERROR, ("invalid: device.grouping.turns abc, a positive integer (file c.yaml)", []), id="error-refuses-with-the-source-and-no-warning"),
+    pytest.param([Candidate("abc", "cli"), *TURNS], OnInvalid.USE_DEFAULT, ("invalid: device.grouping.turns abc, a positive integer (cli)", []), id="a-bad-flag-is-an-error-under-either-policy"),
+    pytest.param([Candidate("abc", "default", explicit=False)], OnInvalid.USE_DEFAULT, ("invalid: device.grouping.turns abc, a positive integer (default)", []), id="a-bad-code-default-is-never-hidden"),
+])
+def test_choose(caplog, candidates, on_invalid, chosen):
+    try:
+        got = choose("device.grouping.turns", candidates, check_positive, on_invalid)
+        got = got if got is None else got.value
+    except InputError as e:
+        got = str(e)
+    assert (got, [(r.levelname, record_data(r)["code"], record_data(r)["source"]) for r in caplog.records]) == chosen
 
 
 def write(tmp_path, text):
