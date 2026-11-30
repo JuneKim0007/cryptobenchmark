@@ -3,6 +3,10 @@ import ast
 from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 
+import pytest
+
+from testkit.compare import Band
+
 ROOT = Path(__file__).parents[1] / "src" / "perfrepair"
 
 LAYERS = [
@@ -119,31 +123,6 @@ def _private_reach(imports) -> list[tuple[str, str]]:
                    if t[:len(p)] == p and len(t) > len(p) and t[len(p)].startswith("_") and h[:len(p)] != p})
 
 
-def test_private_modules_are_imported_only_inside_their_package():
-    assert _private_reach(_imports()) == []
-
-
-def test_every_module_has_a_layer():
-    assert {la for la, *_ in _edges()} | {lb for _, lb, *_ in _edges()} <= set(RANK)
-
-
-def test_imports_follow_the_layer_order():
-    assert sorted(_violations() - set(ALLOWLIST)) == []
-
-
-def test_allowlist_has_no_stale_entries():
-    assert sorted(set(ALLOWLIST) - _violations()) == []
-
-
-def test_no_package_cycles():
-    assert _cycle(_unit_edges() - set(CYCLE_ALLOWLIST)) == []
-
-
-def test_cycle_allowlist_entries_each_break_a_cycle():
-    edges = _unit_edges()
-    assert sorted(e for e in CYCLE_ALLOWLIST if not _cycle(edges - (set(CYCLE_ALLOWLIST) - {e}))) == []
-
-
 # (importer, what it must not import, exempt importers): finding sites reads no device data; only resolve meets it
 DEVICE_LEVEL = (["data_handler"], ["grouping"], ["screen"], ["device"], ["run_dir"])
 BOUNDARIES = (
@@ -157,10 +136,6 @@ def _crossings(imports) -> list[tuple[str, str]]:
     return sorted({("/".join(h), "/".join(t)) for h, t in imports for here, banned, exempt in BOUNDARIES
                    if h[:len(here)] == here and not any(h[:len(e)] == e for e in exempt)
                    and any(t[:len(b)] == b for b in banned)})
-
-
-def test_app_and_device_keep_to_their_levels():
-    assert _crossings(_imports()) == []
 
 
 # (attribute call, the modules allowed to make it): agents start one way, prompts load one way.
@@ -181,21 +156,38 @@ def _calls():
                 yield module, name, target
 
 
-def test_conversations_start_only_in_the_engine_and_charters_come_from_a_role():
+def _wrong_starts():
     wrong = [(m, n) for m, n, t in _calls() if n == "start" and t in ("conversations", "self.conversations")
              and m not in AGENT_ENTRY["start"]]
-    wrong += [(m, n) for m, n, t in _calls() if n == "charter" and t == "library"
-              and not (m.endswith("/kind") or m in AGENT_ENTRY["charter"])]
-    assert wrong == []
+    return wrong + [(m, n) for m, n, t in _calls() if n == "charter" and t == "library"
+                    and not (m.endswith("/kind") or m in AGENT_ENTRY["charter"])]
 
 
-def test_a_real_backend_is_built_only_by_its_gateway():
-    assert [(m, n) for m, n, _ in _calls() if n in BACKENDS and not m.startswith("ai/runtime/gateway/")] == []
+# id, the rule's breaches over src/perfrepair (none is the pass)
+RULES = {
+    "private-modules-are-imported-only-inside-their-package": lambda: _private_reach(_imports()),
+    "every-module-has-a-layer": lambda: sorted(({la for la, *_ in _edges()} | {lb for _, lb, *_ in _edges()}) - set(RANK)),
+    "imports-follow-the-layer-order": lambda: sorted(_violations() - set(ALLOWLIST)),
+    "the-allowlist-has-no-stale-entries": lambda: sorted(set(ALLOWLIST) - _violations()),
+    "no-package-cycles": lambda: _cycle(_unit_edges() - set(CYCLE_ALLOWLIST)),
+    "each-cycle-allowlist-entry-breaks-a-cycle": lambda: sorted(
+        e for e in CYCLE_ALLOWLIST if not _cycle(_unit_edges() - (set(CYCLE_ALLOWLIST) - {e}))),
+    "app-and-device-keep-to-their-levels": lambda: _crossings(_imports()),
+    "conversations-start-only-in-the-engine-and-charters-come-from-a-role": _wrong_starts,
+    "a-real-backend-is-built-only-by-its-gateway": lambda: [(m, n) for m, n, _ in _calls()
+                                                            if n in BACKENDS and not m.startswith("ai/runtime/gateway/")],
+    "prompts-load-only-through-the-prompt-args": lambda: [m for m, n, t in _calls()
+                                                          if n == "load" and t == "PromptLibrary" and m != "ai/runtime/prompt/args"],
+    "scope-imports-no-model-repair-or-device-code": lambda: sorted({"/".join(t[:2]) for h, t in _imports()
+                                                                    if h[:1] == ["scope"] and t[:1] in (["ai"], ["repair"], ["device"])}),
+}
 
 
-def test_prompts_load_only_through_the_prompt_args():
-    assert [m for m, n, t in _calls() if n == "load" and t == "PromptLibrary" and m != "ai/runtime/prompt/args"] == []
+@pytest.mark.parametrize("rule", RULES)
+def test_rule(rule):
+    assert RULES[rule]() == []
 
 
-def test_scope_imports_no_model_repair_or_device_code():
-    assert sorted({"/".join(t[:2]) for h, t in _imports() if h[:1] == ["scope"] and t[:1] in (["ai"], ["repair"], ["device"])}) == []
+def test_the_rules_see_the_imports_and_calls():
+    """A floor: an empty walk would pass every rule."""
+    assert (len(_edges()), len(list(_calls()))) == (Band(100), Band(1000))

@@ -1,4 +1,4 @@
-"""device.bundled: the missing set, its catalog suggestions, the suggestions validator."""
+"""device.bundled: the missing set, one table of catalog suggestions, the suggestions validator, version order and the applied config."""
 import json
 
 import pytest
@@ -41,31 +41,44 @@ def test_the_missing_set_is_what_neither_the_device_nor_the_config_holds(tmp_pat
     assert found[0].coordinates[0].version == "1.10"
 
 
-def test_suggest_matches_blocks_and_never_guesses():
-    missing = [MissingProvider("Aaa", ("a",), (Coordinate("g:aaa", (("a", "1.0"),)), Coordinate("g:aaa-old", (("a", "0.9"),)))),
-               MissingProvider("Bbb", ("b",), (Coordinate("g:bbb", (("b", "2"),)),)),
-               MissingProvider("Ccc", ("c",), ()),
-               MissingProvider("Ddd", ("d",), (Coordinate("g:ddd", (("d", "1"),)),)),
-               MissingProvider("Eee", ("e",), (Coordinate("g:aaa", (("e", None),)),))]
-    found = suggest(missing, CATALOG, apply=True)
-    assert [(s.artifact, s.entry, s.notes) for s in found.matched] == [
-        ("g:aaa", {"artifact": "g:aaa:1.0", "create": "g.Aaa#make", "alias": "BundledAaa"}, "seen once")]
-    assert [(s.provider, s.reason) for s in found.blocked] == [("Bbb", "harness duplicate_name")]
-    assert [(s.provider, s.reason) for s in found.unmatched] == [
-        ("Aaa", "name_taken"), ("Ccc", "no_coordinates"), ("Ddd", "no_catalog_row"), ("Eee", "no_catalog_row")]
-    assert [m.provider for m in found.left()] == ["Bbb", "Ccc", "Ddd", "Eee"]
-    assert validate_suggestions(found.to_json("apply", "c.yaml")) == []
+def coordinates(provider, artifact, *pins):
+    return MissingProvider(provider, tuple(a for a, _ in pins), (Coordinate(artifact, tuple(pins)),))
 
 
-def test_a_matched_row_without_a_pinned_version_is_unmatched():
-    found = suggest([MissingProvider("Aaa", ("a",), (Coordinate("g:aaa", (("a", "$v"),)),))], CATALOG, apply=True)
-    assert [(s.reason, s.entry) for s in found.unmatched] == [("no_pinned_version", None)] and not found.applied
+def found_rows(found):
+    return {"matched": [(s.artifact, s.version, s.entry, s.notes) for s in found.matched],
+            "blocked": [(s.provider, s.reason) for s in found.blocked], "unmatched": [(s.provider, s.reason, s.entry) for s in found.unmatched],
+            "left": [m.provider for m in found.left()], "applied": [s.artifact for s in found.applied]}
 
 
-def test_suggest_without_apply_applies_nothing():
-    found = suggest([MissingProvider("Aaa", ("a",), (Coordinate("g:aaa", (("a", "1"),)),))], CATALOG, apply=False)
-    assert found.matched and not found.applied and [m.provider for m in found.left()] == ["Aaa"]
-    assert validate_suggestions(found.to_json("suggest", "c.yaml")) == []
+PINNED = BundledCatalog({"g:p": BundledRow("g:p", "P", "C", "S", alias="BundledP", badVersions=("2.0",))})
+AAA_1 = {"artifact": "g:aaa:1", "create": "g.Aaa#make", "alias": "BundledAaa"}
+
+# id, the missing set, the catalog, apply -> what suggest matched, blocked, left unmatched and applied
+SUGGESTED = [
+    ("matches-blocks-and-never-guesses", [
+        MissingProvider("Aaa", ("a",), (Coordinate("g:aaa", (("a", "1.0"),)), Coordinate("g:aaa-old", (("a", "0.9"),)))),
+        coordinates("Bbb", "g:bbb", ("b", "2")), MissingProvider("Ccc", ("c",), ()), coordinates("Ddd", "g:ddd", ("d", "1")),
+        coordinates("Eee", "g:aaa", ("e", None))], CATALOG, True,
+     {"matched": [("g:aaa", "1.0", {**AAA_1, "artifact": "g:aaa:1.0"}, "seen once")], "blocked": [("Bbb", "harness duplicate_name")],
+      "unmatched": [("Aaa", "name_taken", None), ("Ccc", "no_coordinates", None), ("Ddd", "no_catalog_row", None),
+                    ("Eee", "no_catalog_row", None)], "left": ["Bbb", "Ccc", "Ddd", "Eee"], "applied": ["g:aaa"]}),
+    ("a-matched-row-without-a-pinned-version-is-unmatched", [coordinates("Aaa", "g:aaa", ("a", "$v"))], CATALOG, True,
+     {"matched": [], "blocked": [], "unmatched": [("Aaa", "no_pinned_version", None)], "left": ["Aaa"], "applied": []}),
+    ("without-apply-applies-nothing", [coordinates("Aaa", "g:aaa", ("a", "1"))], CATALOG, False,
+     {"matched": [("g:aaa", "1", AAA_1, "seen once")], "blocked": [], "unmatched": [], "left": ["Aaa"], "applied": []}),
+    ("a-known-bad-pin-is-never-built-when-another-pin-exists", [coordinates("P", "g:p", ("a", "1.0"), ("b", "2.0"))], PINNED, True,
+     {"matched": [("g:p", "1.0", {"artifact": "g:p:1.0", "create": "C", "alias": "BundledP"}, None)], "blocked": [], "unmatched": [],
+      "left": [], "applied": ["g:p"]}),
+    ("every-pin-bad-is-blocked", [coordinates("P", "g:p", ("b", "2.0"))], PINNED, True,
+     {"matched": [], "blocked": [("P", "every pin is a known bad version: 2.0")], "unmatched": [], "left": ["P"], "applied": []}),
+]
+
+
+@pytest.mark.parametrize("missing, catalog, apply, found", [pytest.param(*row[1:], id=row[0]) for row in SUGGESTED])
+def test_suggest(missing, catalog, apply, found):
+    made = suggest(missing, catalog, apply=apply)
+    assert (found_rows(made), validate_suggestions(made.to_json("apply" if apply else "suggest", "c.yaml"))) == (found, [])
 
 
 def good():
@@ -86,18 +99,22 @@ def good():
 def test_each_bad_suggestions_file_names_its_problem_first(change, problem):
     doc = good()
     change(doc)
-    assert validate_suggestions(doc)[0].startswith(problem.split(" ")[0])
+    assert validate_suggestions(doc)[0] == problem
 
 
-def test_newest_follows_gradle_order_over_pinned_versions_only():
-    assert newest(["1.9", "1.10", "1.+", None, "$v"]) == "1.10" and newest([None]) is None
-    assert entries_digest([]) is None and entries_digest([{"a": 1}]) == entries_digest([{"a": 1}])
+# pins today's order, not Gradle's, for a qualifier: 1-C fixes it and changes those two rows
+@pytest.mark.parametrize("versions, wanted", [
+    pytest.param(["1.9", "1.10", "1.+", None, "$v"], "1.10", id="gradle-order-over-pinned-versions-only"),
+    pytest.param([None], None, id="no-pinned-version"),
+    pytest.param(["2.5.2", "2.5.2-rc1"], "2.5.2-rc1", id="today-a-qualifier-ranks-above-its-release"),
+    pytest.param(["1.1.a", "1.1.1"], "1.1.a", id="today-a-letter-ranks-above-a-number"),
+])
+def test_newest(versions, wanted):
+    assert newest(versions) == wanted
 
 
-def test_newest_today_ranks_a_qualifier_above_its_release_known_bug_fixed_in_1c():
-    # pins today's order, not Gradle's: 1-C fixes it and changes these two asserts
-    assert newest(["2.5.2", "2.5.2-rc1"]) == "2.5.2-rc1"
-    assert newest(["1.1.a", "1.1.1"]) == "1.1.a"
+def test_the_entries_digest_is_stable_and_none_when_empty():
+    assert (entries_digest([]), entries_digest([{"a": 1}])) == (None, entries_digest([{"a": 1}]))
 
 
 def test_a_bare_off_in_yaml_is_off_with_no_warning():
@@ -143,19 +160,3 @@ def test_the_harness_builds_what_the_device_stage_applied(tmp_path):
     app_folder = tmp_path / "app"
     lighter = yaml.safe_load(harness_config(device, base, app_folder).read_text())
     assert [e["artifact"] for e in lighter["providers"]["bundled"]] == ["g:own:1", "g:aaa:1"]
-
-
-def _pinned(*pins):
-    row = BundledRow("g:p", "P", "C", "S", alias="BundledP", badVersions=("2.0",))
-    missing = [MissingProvider("P", tuple(a for a, _ in pins), (Coordinate("g:p", tuple(pins)),), 0)]
-    return suggest(missing, BundledCatalog({"g:p": row}), True)
-
-
-def test_a_known_bad_pin_is_never_built_when_another_pin_exists():
-    out = _pinned(("a", "1.0"), ("b", "2.0"))
-    assert out.matched[0].version == "1.0" and out.matched[0].entry["artifact"] == "g:p:1.0"
-
-
-def test_every_pin_bad_is_blocked():
-    out = _pinned(("b", "2.0"))
-    assert not out.matched and "known bad" in out.blocked[0].reason
