@@ -91,6 +91,8 @@ def test_every_screened_out_item_is_in_exactly_the_code_group_its_key_implies(ru
     multi = [g for g in groups.values() if len({by_id[m].provider for m in g.members}) > 1]
     assert (sorted(set(placed) ^ out), sorted(m for m, n in placed.items() if n > 1), mixed, len(groups), len(multi)) == (
         [], [], [], EXPECTED[runtime]["codeGroups"], EXPECTED[runtime]["multiProvider"])
+    # an android runtime ships more than one provider, so some group mixes providers
+    assert multi or not runtime.startswith("android")
 
 
 def _family_groups(items):

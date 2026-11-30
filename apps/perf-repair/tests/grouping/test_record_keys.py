@@ -1,5 +1,4 @@
 """Records name items by Item.key, so ids moving and items leaving replay correctly."""
-import json
 from dataclasses import replace
 
 import pytest
@@ -83,19 +82,20 @@ def no_h1(i):
     return i.name != "H1"
 
 
+LEFT_H1 = {"alg-p-x", "alg-s-m1", "password-alg", "alg-raw"}
 FIRST = [Assign("before"), Keep("by_id", lambda p, k: by_id(p)), Keep("first", lambda p, k: first_item(p))]
 
 # id, the steps (an Assign, a Keep given paths and kept, or a change given paths and kept), the read of (paths, kept), its value given kept
 FLOWS = [
     ("ids-moving-keep-each-answer-on-its-own-item-and-ask-nothing",
      [*FIRST, lambda p, k: renumber(p, keep=lambda i: i != k["first"]), Keep("moved", lambda p, k: by_id(p)[1].qualified), Assign()],
-     lambda p, k: (k["moved"] != k["first"].qualified, k["last"][1].started, members(k["last"][0], by_id(p))),
-     lambda k: (True, 0, without_first(None, k))),
+     lambda p, k: (k["first"].qualified, k["moved"], k["last"][1].started, members(k["last"][0], by_id(p))),
+     lambda k: (k["by_id"][1].qualified, k["by_id"][2].qualified, 0, without_first(None, k))),
     ("an-item-that-left-is-in-no-group-and-a-group-it-alone-held-is-gone", [Assign(), lambda p, k: renumber(p, keep=no_h1), Assign()],
-     lambda p, k: (k["last"][1].started, "h1" in k["last"][0].groups, "h1" in k["last"][0].retired,
+     lambda p, k: (k["last"][1].started, set(k["last"][0].groups), set(k["last"][0].retired),
                    [q for q in report(p, FAMILIES)["items"].values() if "H1" in q["qualified"]],
-                   "h1" in {g["id"] for g in read_json(p.groups)["groups"]}, "h1" in json.dumps(read_json(p.knowledge)["groups"])),
-     lambda k: (0, False, True, [], False, False)),
+                   {g["id"] for g in read_json(p.groups)["groups"]}, set(read_json(p.knowledge)["groups"])),
+     lambda k: (0, LEFT_H1, {"h1"}, [], LEFT_H1, LEFT_H1)),
     ("a-group-whose-creator-left-keeps-its-other-members",
      [*FIRST, Keep("shared", shared_group), lambda p, k: renumber(p, keep=lambda i: i != k["shared"][1]), Assign()],
      lambda p, k: (k["last"][1].started, [by_id(p)[m].qualified for m in k["last"][0].groups[k["shared"][0]].members]),
