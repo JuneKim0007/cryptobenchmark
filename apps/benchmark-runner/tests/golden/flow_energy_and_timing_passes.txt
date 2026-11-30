@@ -28,4 +28,5 @@ pass:      timing pass: 1 process, <m s> on the device
 idle:      energy again for 1 process over the interpolated idle
 took:      energy end idle in <s>s
 wrote:     <tmp>/results/preparation/prepared.yaml
+prepared_counted: 2 cases, 0 skipped
 took:      prepare and measure in <s>s

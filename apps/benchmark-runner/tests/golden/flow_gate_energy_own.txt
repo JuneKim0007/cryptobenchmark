@@ -38,4 +38,5 @@ gate:      the end idle reading: passed at 34.3 C after 10 s
 idle:      energy again for 1 process over the interpolated idle
 took:      energy end idle in <s>s
 wrote:     <tmp>/results/preparation/prepared.yaml
+prepared_counted: 2 cases, 0 skipped
 took:      prepare and measure in <s>s

@@ -12,4 +12,5 @@ gate:      measure: 0 of 2 runs waited, 0 s; 0 runs discarded; start limit 35.75
 cool-down: measure: 1 x 4 s = 4 s between cases
 pass:      measure: 1 process, <m s> on the device
 wrote:     <tmp>/results/preparation/prepared.yaml
+prepared_counted: 2 cases, 0 skipped
 took:      prepare and measure in <s>s

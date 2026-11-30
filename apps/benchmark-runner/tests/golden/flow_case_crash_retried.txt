@@ -13,5 +13,6 @@ clocks:    0 of 3 cases started or ended with a core capped below its maximum
 thermal:   measure: temperature unavailable: thermal_unavailable: adb shell dumpsys thermalservice: Can't find service; 0 pauses, 0 s paused; 0 cases ended throttled (status > 0)
 pass:      measure: 1 process, <m s> on the device
 wrote:     <tmp>/results/preparation/prepared.yaml
+prepared_counted: 3 cases, 0 skipped
 took:      prepare and measure in <s>s
 not_measured: crash

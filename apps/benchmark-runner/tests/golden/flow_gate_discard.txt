@@ -14,4 +14,5 @@ thermal:   measure: skin skin 35.5 C at a case start, 35.9 C at an end; CPU unav
 gate:      measure: 1 of 3 runs waited, 20 s; 1 runs discarded; start limit 35.50-35.75 C
 pass:      measure: 1 process, <m s> on the device
 wrote:     <tmp>/results/preparation/prepared.yaml
+prepared_counted: 2 cases, 0 skipped
 took:      prepare and measure in <s>s

@@ -23,6 +23,7 @@ from cryptobench.stages.measurement.measuring import (Measuring, convert, energy
 from cryptobench.shared.device.plan import pull_plan, push, recorded_skips, warn_suppressed
 from cryptobench.pipeline.took import elapsed
 from cryptobench.shared.document.document import read_yaml
+from cryptobench.shared.results import skipped
 
 # the ignored keys host_cases names in their own line
 OWN_LINES = ("run.passes", "run.thermalGate")
@@ -155,14 +156,27 @@ def measure_cases(options, device, results, found, problems, require_energy, rec
             # nothing to measure is the run's outcome: the manifest keeps the plan files and the reason, no benchmark.json, exit 0
             process_log.coded(str(outcome))
             files.update(prepared=paths.Preparation(preparation).prepared, skipped=paths.Preparation(preparation).skipped)
+            counted(preparation)
             return False, [], repetitions
     else:
         written, processes = host_cases(options, document, capture, trial, effective, benchmark, preparation, files, problems,
                                         in_blocks(benchmark, None, lambda: None), order), repetitions
     process_log.data(WROTE, paths.Preparation(preparation).prepared)
+    counted(preparation)
     elapsed("prepare and measure", started)
     collapse(files, preparation, processes)
     return timed, written, repetitions
+
+
+def counted(preparation):
+    """prepared_counted, from prepared.yaml and skipped.yaml: the one record of preparation's skips the runner keeps (the tools' own skip
+    lines are not logged)."""
+    at = paths.Preparation(preparation)
+    cases = read_yaml(at.prepared, missing={}).get("cases") or []
+    skips = [record.get("code") or "skipped" for record in skipped.records(read_yaml(at.skipped, missing={}))]
+    variants = skipped.counts(case["variant"] for case in cases if case.get("variant"))
+    process_log.coded(f"prepared_counted: {len(cases)} cases" + (f" ({variants})" if variants else "") + f", {len(skips)} skipped"
+                      + (f" ({skipped.counts(skips)}); see {paths.SKIPPED}" if skips else ""))
 
 
 def device_cases(run, document, plan_files, captures, benchmark, preparation, in_blocks):
