@@ -1215,6 +1215,7 @@ codes:
   refused_plan: {kind: error}
   repeat_differs: {kind: outcome}
   results_in_temp: {kind: notice}
+  results_unwritable: {kind: error, class: cannot_create}
   resumed: {kind: notice}
   reuse_refused: {kind: notice}
   reverse_differs: {kind: outcome}

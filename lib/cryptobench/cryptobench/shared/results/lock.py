@@ -21,18 +21,27 @@ class DeviceLock:
     @classmethod
     def take(cls, folder: Path) -> DeviceLock:
         folder = Path(folder)
-        folder.mkdir(parents=True, exist_ok=True)
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+        except OSError as e:
+            raise _unwritable(folder, e) from None
         return cls.take_key(RunTree(folder.resolve()).lock, str(folder))
 
     @classmethod
     def take_key(cls, lock: Path, what: str) -> DeviceLock:
         """device_busy when another process holds it; the descriptor is not inherited by children (O_CLOEXEC)."""
-        lock.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            lock.parent.mkdir(parents=True, exist_ok=True)
+        except OSError as e:
+            raise _unwritable(lock.parent, e) from None
         key = lock.resolve()
         if key in _HELD:
             _HELD[key][1] += 1
             return cls(key)
-        fd = os.open(key, os.O_RDWR | os.O_CREAT, 0o644)
+        try:
+            fd = os.open(key, os.O_RDWR | os.O_CREAT, 0o644)
+        except OSError as e:
+            raise _unwritable(key, e) from None
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
@@ -46,16 +55,20 @@ class DeviceLock:
 
     @staticmethod
     def holder(lock: Path) -> str | None:
-        """The live pid named in lock when another process wrote it, else None; reads only, never flocks, so it cannot refuse a run."""
+        """The pid named in lock while another process holds its flock, else None; a shared non-blocking try, so it never refuses a run."""
+        if lock.resolve() in _HELD:
+            return None
         try:
             fd = os.open(lock, os.O_RDONLY)
         except FileNotFoundError:
             return None
         try:
-            owner = _owner(fd)
+            fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return _owner(fd)
         finally:
             os.close(fd)
-        return None if lock.resolve() in _HELD or not _alive(owner) else owner
+        return None
 
     def release(self) -> None:
         if not self.held:
@@ -78,13 +91,5 @@ def _owner(fd: int) -> str:
     return os.pread(fd, 32, 0).decode(errors="replace").strip() or "unknown"
 
 
-def _alive(owner: str) -> bool:
-    if not owner.isdigit():
-        return owner == "unknown"
-    try:
-        os.kill(int(owner), 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True
+def _unwritable(path: Path, error: OSError) -> InputError:
+    return InputError(f"results_unwritable: {path}: {error.strerror or error}; choose --results on a writable disk", path)

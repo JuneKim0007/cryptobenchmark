@@ -231,3 +231,10 @@ def test_a_lock_file_whose_pid_has_ended_is_free(tmp_path, monkeypatch):
     paths.phone_lock("56301AAAA00001").write_text(ended)
     assert DeviceLock.holder(paths.phone_lock("56301AAAA00001")) is None
     assert DeviceLock.holder(tmp_path / "absent") is None
+
+
+def test_a_released_lock_file_naming_a_live_pid_is_free(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    paths.phone_lock("56301AAAA00001").parent.mkdir(parents=True)
+    paths.phone_lock("56301AAAA00001").write_text(str(os.getppid()))
+    assert DeviceLock.holder(paths.phone_lock("56301AAAA00001")) is None

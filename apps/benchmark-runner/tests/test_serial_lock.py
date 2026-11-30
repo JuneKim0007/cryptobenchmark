@@ -90,3 +90,16 @@ def test_a_second_host_run_on_one_machine_is_device_busy_before_it_writes(calls,
         holder.stdin.close()
         holder.wait(10)
     assert "warn_if_temp" in calls(**flags)
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root writes any folder")
+def test_a_results_root_that_cannot_be_written_is_results_unwritable_exit_73(tmp_path):
+    from cryptobench.shared.errors.glossary import exit_of
+    from cryptobench.shared.results.lock import DeviceLock
+    tmp_path.chmod(0o500)
+    try:
+        with pytest.raises(InputError, match=rf"^results_unwritable: {tmp_path / 'root'}: Permission denied; choose --results ") as refused:
+            DeviceLock.take(tmp_path / "root")
+    finally:
+        tmp_path.chmod(0o700)
+    assert exit_of(refused.value.code) == 73

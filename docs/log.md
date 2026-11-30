@@ -49,7 +49,7 @@ flowchart LR
 | no_input | 66 | `missing_file`, `not_readable` |
 | device | 69 | `no_device` and the other device codes, `missing_dependency` |
 | bug | 70 | `bug`: an uncoded exception |
-| cannot_create | 73 | none yet |
+| cannot_create | 73 | `results_unwritable`: a results root, its lock or a phone lock that cannot be written |
 | busy | 75 | `device_busy`, `timeout` |
 | config | 78 | `unknown_keys`, `wrong_type`, `invalid`, `no_global_config` and the other config refusals |
 | interrupted | 128 + signal | `interrupted`: SIGINT 130, SIGTERM 143, SIGHUP 129 |
