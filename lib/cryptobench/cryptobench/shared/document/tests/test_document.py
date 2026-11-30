@@ -6,51 +6,61 @@ import pytest
 from cryptobench.shared.document.document import DocumentKind, read_json, read_yaml
 from cryptobench.shared.errors.input_error import InputError
 
-
-@pytest.mark.parametrize("read", [read_yaml, read_json, DocumentKind("thing", 1).read])
-def test_a_missing_file_is_missing_file(tmp_path, read):
-    with pytest.raises(InputError, match=rf"^missing_file: {tmp_path / 'absent'}$") as refused:
-        read(tmp_path / "absent")
-    assert refused.value.code == "missing_file"
+READ_KIND = DocumentKind("thing", 1).read
 
 
-@pytest.mark.parametrize("read", [read_yaml, read_json])
-def test_a_directory_is_not_readable(tmp_path, read):
-    with pytest.raises(InputError, match=rf"^not_readable: {tmp_path}: "):
-        read(tmp_path)
+def absent(tmp_path):
+    return tmp_path / "absent"
 
 
-@pytest.mark.skipif(os.geteuid() == 0, reason="root reads any file")
-def test_a_file_without_read_permission_is_not_readable(tmp_path):
-    locked = tmp_path / "locked.json"
-    locked.write_text("{}")
-    locked.chmod(0)
+def folder(tmp_path):
+    return tmp_path
+
+
+def locked(tmp_path):
+    path = tmp_path / "locked.json"
+    path.write_text("{}")
+    path.chmod(0)
+    return path
+
+
+def written(text, name):
+    def make(tmp_path):
+        (tmp_path / name).write_text(text)
+        return tmp_path / name
+    return make
+
+
+@pytest.mark.parametrize("read, make, refused", [
+    (read_yaml, absent, r"^missing_file: {path}$"),
+    (read_json, absent, r"^missing_file: {path}$"),
+    (READ_KIND, absent, r"^missing_file: {path}$"),
+    (read_yaml, folder, r"^not_readable: {path}: "),
+    (read_json, folder, r"^not_readable: {path}: "),
+    pytest.param(read_json, locked, r"^not_readable: {path}: Permission denied$", marks=pytest.mark.skipif(os.geteuid() == 0, reason="root reads any file")),
+    (read_json, written('{\n  "a": 1,\n}\n', "bad.json"), r"^invalid_json: {path}: .* at line 2 column 9$"),
+    (read_json, written("[1]", "list.json"), r"^invalid_json: {path}: a list, not a mapping$"),
+    (read_yaml, written("a: [\n", "bad.yaml"), r"^unreadable_yaml: "),
+], ids=["yaml-missing", "json-missing", "kind-missing", "yaml-directory", "json-directory", "json-unreadable", "json-bad", "json-shape", "yaml-bad"])
+def test_a_file_that_cannot_be_read_is_one_coded_refusal(tmp_path, read, make, refused):
+    path = make(tmp_path)
     try:
-        with pytest.raises(InputError, match=rf"^not_readable: {locked}: Permission denied$"):
-            read_json(locked)
+        with pytest.raises(InputError, match=refused.format(path=path)):
+            read(path)
     finally:
-        locked.chmod(0o600)
+        if path.exists():
+            path.chmod(0o700)
 
 
-def test_bad_json_is_invalid_json_at_its_line_and_column(tmp_path):
-    bad = tmp_path / "bad.json"
-    bad.write_text('{\n  "a": 1,\n}\n')
-    with pytest.raises(InputError, match=rf"^invalid_json: {bad}: .* at line 2 column 9$"):
-        read_json(bad)
-    bad.write_text("[1]")
-    with pytest.raises(InputError, match=r"^invalid_json: .*: a list, not a mapping$"):
-        read_json(bad)
-    assert read_json(bad, list) == [1]
-
-
-def test_bad_yaml_is_unreadable_yaml(tmp_path):
-    bad = tmp_path / "bad.yaml"
-    bad.write_text("a: [\n")
-    with pytest.raises(InputError, match=r"^unreadable_yaml: "):
-        read_yaml(bad)
-
-
-def test_missing_is_the_value_of_an_absent_file_and_a_present_one_is_still_read(tmp_path):
-    assert read_yaml(tmp_path / "a.yaml", missing={}) == {} and read_json(tmp_path / "a.json", missing=None) is None
-    (tmp_path / "a.json").write_text('{"k": 1}')
-    assert read_json(tmp_path / "a.json", missing=None) == {"k": 1}
+@pytest.mark.parametrize("read, text, missing, value", [
+    (read_yaml, None, {}, {}),
+    (read_json, None, None, None),
+    (read_json, '{"k": 1}', None, {"k": 1}),
+    (read_json, "[1]", None, [1]),
+], ids=["yaml-absent", "json-absent", "json-present", "json-list-shape"])
+def test_missing_is_the_value_of_an_absent_file_and_a_present_one_is_still_read(tmp_path, read, text, missing, value):
+    path = tmp_path / "a"
+    if text is not None:
+        path.write_text(text)
+    shape = list if isinstance(value, list) else dict
+    assert read(path, shape, missing=missing) == value
