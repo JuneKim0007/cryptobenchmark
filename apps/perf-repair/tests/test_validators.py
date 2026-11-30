@@ -74,6 +74,8 @@ ROWS = [
     ("events-jsonl-a-bad-field-a-bad-line-a-partial-line", ("run",), bad_events, run_problems, {"log/events.jsonl": [
         "line 5: durationMs is str", "line 5: kind 'guess' is not one of \\['static', 'model'\\]",
         "line 6: does not parse: Expecting value: line 1 column 1 \\(char 0\\)", "line 7: partial, its writer stopped mid-line"]}),
+    ("a-screen-json-missing-a-verdict", ("run",), lambda f: edit_json(GroupingTree(f).screen, lambda d: d["verdicts"].pop("1")),
+     run_problems, {"grouping/screen.json": ["1: no verdict"], "grouping": ["1: no verdict"], "grouping/groups.json": ["1: no verdict"]}),
     ("a-folder-without-rows-and-the-command-exits-1", ("tmp_path",), lambda f: None,
      lambda f: {**run_problems(f), "exit": [str(validation_main(["--device-results", str(f)]))]},
      {"rows.json": ["missing: {run}/rows.json"], "exit": ["1"]}),
