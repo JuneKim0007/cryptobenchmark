@@ -63,6 +63,7 @@ def crypto_child(index, _settings):
     flags = [*phases.common_flags(index, settings, outcome), *phases.crypto_flags(index)]
     done = subprocess.run([sys.executable, "-m", "perfrepair", "guide", *flags], env=phases.child_env(index, FAKE_ROOT), check=False,
                           capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
     return SimpleNamespace(code=done.returncode, stderr=done.stderr, stdout=done.stdout, outcome=json.loads(outcome.read_text()))
 
 

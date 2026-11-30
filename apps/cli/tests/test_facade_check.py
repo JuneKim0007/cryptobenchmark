@@ -108,8 +108,10 @@ def overridden(checked, tree):
 def example_resolved(checked, tree):
     copy = paths.repo(tree / "repo")
     resolved = {n.key: n.path for n in checked.nodes if n.kind != "catalog"}
+    # the example's global.yaml names its test set itself: read strictly, never the stub's default
     return (checked.problems, (resolved["results"], resolved["crypto.config"], resolved["llm.config"]) ==
-            (copy.default_results, copy.default_global, copy.perfrepair_settings))
+            (copy.default_results, copy.default_global, copy.perfrepair_settings),
+            yaml.safe_load(copy.default_global.read_text())["selection"]["testSet"])
 
 
 def only(checked, _tree):
@@ -161,7 +163,7 @@ ROWS = [
      lambda c, _t: any("sideways" in p for p in direction_problems(c.nodes)), True),
     ("a-lookup-cannot-decide-the-check", lookups_set, lambda c, t: (c.problems, {n.key: n.path for n in c.nodes}["llm.config"] == t / "p.yaml"),
      ([], True)),
-    ("example-copy-checks-clean-in-a-config-layout", example_copy, example_resolved, ([], True)),
+    ("example-copy-checks-clean-in-a-config-layout", example_copy, example_resolved, ([], True, "testsets/default_predefined.yaml")),
 ]
 
 
