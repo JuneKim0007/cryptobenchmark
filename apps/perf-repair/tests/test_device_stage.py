@@ -24,13 +24,15 @@ from testkit.fakes.pipeline import ROOT as FAKE
 from testkit.flows.perf_repair import ALL_RAN, Keep, pipeline_runs as runs, stage
 
 FOLDER = "fake-api36-00000000"
+PRIMITIVES_HEADER = ["type", "algorithm", "provider", "operation", "keySize", "phase", "variant", "status", "timeNs@1024", "allocationCount@1024",
+                     "timeNs.n", "allocationCount.n", "timeNs.cv", "allocationCount.cv"]
 
 
 class Stage:
     """A device-stage run of a flow: probe_device's keywords; its result is kept under name (the last one is "last")."""
 
-    def __init__(self, name="last", **kw):
-        self.name, self.kw = name, kw
+    def __init__(self, name="last", perf=None, **kw):
+        self.name, self.kw = name, {**kw, **({"perf": PerfMode.parse(perf)} if perf else {})}
 
 
 def edit(name, old, new):
@@ -75,13 +77,13 @@ def record_of(folder):
 def fresh(root, done):
     problem, record = record_of(done["last"].folder)
     return (done["last"].ran, len(runs(root)), problem, record.deviceId, done["last"].folder.name, sorted(record.inputs), record.runtime,
-            RunTree(done["last"].folder).primitives.read_text().splitlines()[0], sorted(record.primitives), all(record.primitives.values()))
+            RunTree(done["last"].folder).primitives.read_text().splitlines()[:2], sorted(record.primitives), all(record.primitives.values()))
 
 
 # id, the steps (a Stage, a change given root, config and monkeypatch, or a Keep given root), the read of (root, the stages kept), its value
 RERUNS = [
     ("a-fresh-root-runs-every-stage-once-and-records-it-with-the-table-s-digests", [Stage()], fresh,
-     (ALL_RAN, 1, None, FOLDER, FOLDER, ["bundled", "code", "config", "names", "screening"], {"model": "test"}, "#schemaVersion\t3",
+     (ALL_RAN, 1, None, FOLDER, FOLDER, ["bundled", "code", "config", "names", "screening"], {"model": "test"}, ["#schemaVersion\t3", "\t".join(PRIMITIVES_HEADER)],
       ["measurements", "rows", "screen"], True)),
     ("nothing-changed-reuses-everything-with-no-device-run",
      [Stage(), Keep("items", lambda root: (root / FOLDER / "grouping/items.json").stat().st_mtime_ns), Stage()],
@@ -95,10 +97,10 @@ RERUNS = [
     ("a-table-in-an-older-schema-is-rebuilt-alone", [Stage(), edit("primitives", "#schemaVersion\t3", "#schemaVersion\t2"), Stage()],
      lambda root, done: done["last"].ran, ["primitives"]),
     ("a-provider-added-to-bundled-reruns-the-device-stage-under-the-same-id", [Stage("first"), add_bundled, Stage()],
-     lambda root, done: (done["last"].folder == done["first"].folder and "same id", done["last"].ran, len(runs(root))), ("same id", ALL_RAN, 2)),
+     lambda root, done: (done["first"].folder.name, done["last"].folder.name, done["last"].ran, len(runs(root))), (FOLDER, FOLDER, ALL_RAN, 2)),
     ("an-edited-global-yaml-reruns-from-the-probe", [Stage(), lambda root, config, patch: config.write_text(config.read_text() + "run: {seed: 7}\n"),
                                                      Stage()], lambda root, done: done["last"].ran, ALL_RAN),
-    ("an-edited-screening-catalog-rescreens-only", [Stage(), Stage(catalog="edited")],
+    ("an-edited-screening-catalog-rescreens-only", [Stage(), Stage(catalog=edited_catalog)],
      lambda root, done: (done["last"].ran, len(runs(root)), yaml.safe_load((done["last"].folder / "device.yaml").read_text())["inputs"]["screening"]),
      lambda tmp: (["screen", "primitives"], 1, edited_catalog(tmp).sha256)),
     ("measurements-of-an-older-schema-rerun-inbound-without-a-device-run", [Stage(), edit("measurements", '"schemaVersion": 4', '"schemaVersion": 3'), Stage()],
@@ -106,7 +108,7 @@ RERUNS = [
     ("a-probe-only-run-is-kept-and-the-benchmark-reuses-its-capture", [probe_only("configure"), Stage()],
      lambda root, done: (done["last"].ran[0], runs(root)[-1].split(" --results ")[-1].split(" ", 1)[-1]), ("benchmark", "--bench --discovery reuse")),
     ("on-a-device-the-benchmark-run-probes-again-and-says-so", [probe_only("device"), Stage(on_device=True)],
-     lambda root, done: ("probe" in done["last"].ran and "probed", "--discovery" in runs(root)[-1], runs(root)[-1].split()[-1]), ("probed", False, "--device")),
+     lambda root, done: (done["last"].ran, runs(root)[-1].split(" --results ")[-1].split(" ", 1)[-1]), (ALL_RAN, "--device")),
     ("an-interrupted-benchmark-leaves-no-record-and-the-next-call-runs-it-all",
      [Stage("first"), add_bundled, interrupt(True), Stage("interrupted", raises=(Halt, "^pipeline_failed: ")),
       Keep("left", lambda root: (RunTree(root / FOLDER).device.exists(), RunTree(root / FOLDER).manifest.exists())), interrupt(False), Stage()],
@@ -119,7 +121,7 @@ RERUNS = [
     ("a-generated-config-is-the-base-of-the-next-run-so-nothing-reruns", [Stage(perf="generic", on_device=True), Stage(perf="generic", on_device=True)],
      lambda root, done: done["last"].ran, []),
     ("a-perf-mode-that-changes-what-is-measured-reruns-the-benchmark", [Stage(perf=["latency"], on_device=True), Stage(perf="generic", on_device=True)],
-     lambda root, done: "benchmark" in done["last"].ran and "benchmark ran", "benchmark ran"),
+     lambda root, done: done["last"].ran, ALL_RAN),
 ]
 BUILD = stage_run.build_stage
 
@@ -134,12 +136,9 @@ def walk(root, config, patch, tmp, steps):
         if isinstance(step, Keep):
             done[step.name] = step.read(root)
         elif isinstance(step, Stage):
-            kw = dict(step.kw)
+            # a keyword given as a function is made in the test's folder
+            kw = {k: v(tmp) if callable(v) else v for k, v in step.kw.items()}
             raises = kw.pop("raises", None)
-            if kw.get("catalog") == "edited":
-                kw["catalog"] = edited_catalog(tmp)
-            if isinstance(kw.get("perf"), (str, list)):
-                kw["perf"] = PerfMode.parse(kw["perf"])
             if raises:
                 with pytest.raises(raises[0], match=raises[1]):
                     stage(root, config, **kw)
@@ -176,7 +175,7 @@ def coded(events, prefix):
 # id, global.yaml's run block, stops, the perf mode, on a device, the read of (made, events, config, root), its value (a callable takes config)
 METRICS = [
     ("generic-on-a-host-measures-time-and-the-config-keeps-its-digest", "", None, "generic", False,
-     lambda m, ev, c, r: (measured(m), m.config == c.resolve() and "the authored one"), (None, "the authored one")),
+     lambda m, ev, c, r: (measured(m), m.config), lambda c: (None, c.resolve())),
     ("generic-on-a-device-measures-time-and-allocation-through-a-generated-config", "", None, "generic", True, lambda m, ev, c, r: measured(m),
      ["TIME", "ALLOCATION"]),
     ("generic-with-no-energy-capture-fires-no-code-whatever-stops-says", "",
@@ -195,7 +194,7 @@ METRICS = [
      lambda m, ev, c, r: (lambda run: (run["metrics"], list(run["passes"]), run["harness"]["energy"]["capture"]))(
          yaml.safe_load(RunTree(m.folder).metrics_config.read_text())["run"]), (["TIME"], ["timing"], "none")),
     ("unselected-energy-on-a-device-is-logged-not-refused", "", None, ["energy", "latency"], True,
-     lambda m, ev, c, r: [e.detail for e in ev if "energyJ is selected but" in (e.detail or "")][:1],
+     lambda m, ev, c, r: [e.detail for e in ev if "energyJ is selected but" in (e.detail or "")],
      lambda c: [f"energyJ is selected but {c} does not set run.harness.energy.capture: measured; only cases a test set turns it on for get it, "
                 "the rest are no_evidence"]),
     ("run-level-energy-unselected-is-logged-not-refused", "run: {harness: {energy: {capture: measured}}}\n", None, ["latency"], True,
