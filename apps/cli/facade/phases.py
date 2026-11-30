@@ -9,6 +9,8 @@ import tempfile
 from dataclasses import dataclass
 
 from cryptobench.shared import paths
+from cryptobench.shared.document.document import read_json
+from cryptobench.shared.errors.glossary import INTERRUPTED, exit_of
 from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.shared.stop.child import PIPELINE_GRACE_SECONDS
 from perfrepair.child.deadline import Deadline
@@ -55,9 +57,11 @@ def _guide(index, flags, settings_file, outcome_file, root):
     with subprocess.Popen(command, cwd=paths.code_root(), env=child_env(index, root), start_new_session=True) as process, \
             Deadline(process, None, GUIDE_GRACE_SECONDS):
         code = process.wait()
-    if not outcome_file.is_file():
+    # a child a signal killed has -n; the facade ends as that signal would end it
+    code = exit_of(INTERRUPTED, -code) if code < 0 else code
+    done = read_json(outcome_file, missing=None)
+    if done is None:
         return Outcome(code)
-    done = json.loads(outcome_file.read_text())
     return Outcome(code, done.get("device"), done.get("run"), done.get("code"))
 
 
