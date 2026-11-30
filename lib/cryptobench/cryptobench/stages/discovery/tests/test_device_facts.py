@@ -5,7 +5,6 @@ import zipfile
 import pytest
 
 from cryptobench.stages.discovery import build_versions, facts
-from testkit.capture import log_records
 from testkit.fakes.device import ScriptedShell
 
 LISTING = """<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
@@ -29,14 +28,16 @@ def apk(tmp_path, *abis):
     return path
 
 
-# id, run answers (argv prefix -> stdout or (code, stdout)), the read, its value, the coded lines as (code, key)
+# id, run answers (argv prefix -> stdout or (code, stdout)), the read, its value, the lines it prints (the tmp folder as {t})
 ROWS = [
     ("apex-active-and-patch", {PATCH: "2026-10-05\n", LIST: LISTING}, lambda d, _t: build_versions.read(d, 36),
      {"securityPatch": "2026-10-05", "apex": {"com.android.conscrypt": 360910000, "com.android.art": 361011000}}, []),
     ("module-lacking-null-silent", {LIST: LISTING.replace("com.android.art", "com.android.runtime")},
      lambda d, _t: build_versions.apex(d, 36)["com.android.art"], None, []),
     ("unreadable-list-empty-patch-coded", {PATCH: "\n", LIST: (1, ""), PM: (1, "")}, lambda d, _t: build_versions.read(d, 36),
-     {"securityPatch": None, "apex": None}, [("facts_unknown", "build.securityPatch"), ("facts_unknown", "build.apex")]),
+     {"securityPatch": None, "apex": None}, [f"warning: facts_unknown: build.securityPatch: getprop {build_versions.SECURITY_PATCH} printed nothing; facts.yaml records null",
+      f"warning: facts_unknown: build.apex: neither {build_versions.paths.DeviceDirs.APEX_INFO} nor '{build_versions.PM_APEX}' names an active module; "
+      "facts.yaml records null"]),
     ("pm-fallback-android10", {PATCH: "2020-02-05\n", LIST: (1, ""), PM: ANDROID_10}, lambda d, _t: build_versions.read(d, 29),
      {"securityPatch": "2020-02-05", "apex": {"com.android.conscrypt": 291900000, "com.android.art": None}}, []),
     ("list-beats-pm", {LIST: LISTING, PM: "package:com.android.conscrypt versionCode:1\n"},
@@ -44,7 +45,7 @@ ROWS = [
     ("below-29-absent", {PATCH: "2018-08-05\n"}, lambda d, _t: build_versions.read(d, 28),
      {"securityPatch": "2018-08-05", "apex": {"com.android.conscrypt": None, "com.android.art": None}}, []),
     ("pinning-abi", {}, lambda _d, t: [facts.pinning(apk(t, "arm64-v8a"), abi) for abi in ("arm64-v8a", "x86_64")], [True, False], []),
-    ("pinning-unknown-coded", {}, lambda _d, t: facts.pinning(t / "missing.apk", "arm64-v8a"), None, [("pinning_unknown", "missing.apk")]),
+    ("pinning-unknown-coded", {}, lambda _d, t: facts.pinning(t / "missing.apk", "arm64-v8a"), None, ["notice: pinning_unknown: {t}/missing.apk absent; facts.yaml records pinning null"]),
     ("rooted-uid0", {"shell timeout 5 su -c id": "uid=0(root) gid=0(root)"}, lambda d, _t: facts.rooted(d), True, []),
     ("not-rooted", {"shell timeout 5 su -c id": "/system/bin/sh: su: inaccessible or not found"}, lambda d, _t: facts.rooted(d), False, []),
     ("abi-fallback", {}, lambda d, _t: facts.installed_abi(d), "arm64-v8a", []),
@@ -52,8 +53,7 @@ ROWS = [
 
 
 @pytest.mark.parametrize("runs, read, value, coded", [pytest.param(*row[1:], id=row[0]) for row in ROWS])
-def test_device_fact(tmp_path, runs, read, value, coded):
+def test_device_fact(tmp_path, capsys, runs, read, value, coded):
     device = ScriptedShell({"getprop ro.product.cpu.abi": "arm64-v8a\n"}, runs=runs)
-    with log_records("lines") as lines:
-        assert read(device, tmp_path) == value
-    assert [line.split(": ")[0] for line in lines] == [code for code, _key in coded] and all(key in line for line, (_c, key) in zip(lines, coded))
+    assert read(device, tmp_path) == value
+    assert capsys.readouterr().out.splitlines() == [line.replace("{t}", str(tmp_path)) for line in coded]
