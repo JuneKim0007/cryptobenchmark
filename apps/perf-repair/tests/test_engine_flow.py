@@ -252,6 +252,7 @@ def raises_on_open(error, match):
 
 
 def charter_tampered(tmp):
+    SNAP["charter-after-resume"] = hashlib.sha256((tmp / "outbox" / V1.fingerprint / "charter.json").read_bytes()).hexdigest()
     path = tmp / "outbox" / V1.fingerprint / "charter.json"
     path.write_text(json.dumps({**json.loads(path.read_text()), "inputs": "tampered"}))
 
@@ -438,7 +439,8 @@ FLOWS = [
      (OPUS, "scripted", {"schemaVersion": 3, "answered": "scripted"}, "opus")),
     ("another-tier-keeps-the-outbox-and-each-record-its-tier", "labels",
      [{"agent": Spawned(transport(labelled), OPUS), "limit": 1}, {"agent": Spawned(transport(labelled), HAIKU), "limit": 1}],
-     lambda o: (o.changes(), [Tier.from_json(r.tier) for r in o.records()], len({r.item for r in o.records()})), ([], [OPUS, HAIKU], 2)),
+     lambda o: (active_fingerprint(o.tmp), o.changes(), [Tier.from_json(r.tier) for r in o.records()], len({r.item for r in o.records()})),
+     (V1.fingerprint, [], [OPUS, HAIKU], 2)),
     ("a-resume-with-the-same-values-or-nothing-left-to-ask-is-silent", "labels",
      [{"agent": Spawned(transport(labelled), OPUS), "limit": 1}, {"agent": Spawned(transport(labelled), OPUS)}],
      lambda o: (o.warned, len(o.records())), ([], 3)),
@@ -447,8 +449,8 @@ FLOWS = [
                              doc["correction"]["text"], doc["inputs"]))(json.loads(charter_bytes(o))),
      (V1.fingerprint, V1.fingerprint, V1.system.text, V1.schema, V1.correction.text, V1.inputs)),
     ("a-resume-keeps-a-matching-charter-json-and-refuses-a-changed-one", "labels",
-     [{"limit": 1}, lambda tmp: None, {"limit": 1}, charter_tampered, {"raises": (CharterMismatch, "charter_mismatch")}],
-     lambda o: len(o.raised), 1),
+     [{"limit": 1}, snap(V1.fingerprint), {"limit": 1}, charter_tampered, {"raises": (CharterMismatch, "charter_mismatch")}],
+     lambda o: (len(o.raised), SNAP[V1.fingerprint]["charter.json"] == SNAP["charter-after-resume"]), (1, True)),
     # the engine's events
     ("each-attempt-is-one-event-pointing-to-its-log-entry-with-no-text", "billed", [{}],
      lambda o: (lambda attempts: ([(e.item, e.outcome, e.data["calls"], e.data["rejected"]) for e in attempts],
@@ -676,3 +678,15 @@ def test_the_outbox_commits_whole_records_once_and_in_order(tmp_path):
         box.records()
     with pytest.raises(ValueError, match="carries a decision"):
         OutboxRecord.from_json({**first.to_json(), "decision": None})
+
+
+def test_run_inputs_join_the_fingerprint_and_none_keep_it():
+    from dataclasses import replace
+    with_inputs = replace(V1, inputs="1 broken")
+    assert with_inputs.fingerprint != V1.fingerprint == replace(V1, inputs="").fingerprint
+    assert replace(V1, inputs="1 accepted").fingerprint != with_inputs.fingerprint
+
+
+def test_an_unknown_record_version_is_refused():
+    with pytest.raises(ValueError, match="^unsupported_schema_version: outbox record: 2, this build reads "):
+        OutboxRecord.from_json({"schemaVersion": 2, "outcome": "dropped", "seq": 1})
