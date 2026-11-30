@@ -78,7 +78,7 @@ flowchart LR
 | tty | `--log-level debug\|info\|notice\|warn\|error`, `-q` (error), `-v` (debug); else `CRYPTOBENCH_LOG_LEVEL`; else `info` | `<label><subject>: <code>: <detail>`; errors on stderr, the rest on stdout (perf-repair commands: stderr) |
 | `crypto.log` beside the `manifest.yaml` a standalone `pipeline.py` run binds (a unit, a harness `checked/`, a session folder); `log/crypto.log` in a perf-repair command's device folder, which every `pipeline.py` joined to its run appends to | the stored tiers, every level | `<UTC time> [<level>] <code>: <subject>: <detail>`, appended and flushed per line |
 | `log/events.jsonl` | the stored tiers, every level | one Event, schema 1 ([run-log.md](../apps/perf-repair/docs/run-log.md)) |
-| problems: the run's manifest `problems` and each block record's run `problems` | `very_important`, every level, while `pipeline.py`'s measured route runs (`problems.kept_in`) | `<code>: <subject>: <detail>` |
+| problems: the run's manifest `problems` and each block record's run `problems` | `very_important`, every level, from the start of `pipeline.py`'s measured route (discovery and configure included; `problems.kept_in`) | `<code>: <subject>: <detail>` |
 
 - The flags go before or after a subcommand; across a parser and its subcommand the last one given wins; two on one parser are the parser's refusal, exit 2.
 - Every entry point's parser is `LogParser` (`lib/cryptobench/cryptobench/shared/log/flags.py`): `pipeline.py`, `apps/cli/facade.py` and every `perfrepair` command; each sets `CRYPTOBENCH_LOG_LEVEL`, which a child sharing the terminal inherits.

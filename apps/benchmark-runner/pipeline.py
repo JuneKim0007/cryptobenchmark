@@ -206,7 +206,8 @@ def checked(context):
 def measured(context):
     options, configuration, device = context.options, context.configuration, context.device
     measuring = not options.probe and bool(options.bench or device)
-    with published(context) as root:
+    # bound from the start: discovery's and config's warnings reach the manifest's problems too
+    with published(context) as root, run_problems.kept_in(context.problems):
         # only a measuring run resumes: a probe over a stopped run moves it aside whole
         plans = []
         kept = (lambda effective, capture, target: plans.append(resume.planned(effective, capture, target, options)) or plans[-1].kept) \
@@ -221,7 +222,7 @@ def measured(context):
                                                       device_state=state)
             # the resolved settings CheckConfigKt already gave this run: a composition starts no second JVM
             rules = authored.Authored(configuration, (context.checked or {}).get("resolved") or {}).device_state
-            with run_problems.kept_in(context.problems), partial.kept(results, stopped):
+            with partial.kept(results, stopped):
                 state |= device_state.checked(device, root, rules, device_state.BEFORE)
                 benchmarked(options, device, results, found, context.problems, run, redo)
                 # a source that unplugs charging in software (manafa) makes the after acPower read off
