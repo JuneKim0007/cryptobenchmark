@@ -5,7 +5,8 @@ from dataclasses import replace
 
 import pytest
 import yaml
-from helpers import ran_with, summary
+from helpers import summary
+from testkit.flows.perf_repair import ran_with
 from cryptobench.shared.paths import RunTree
 from perfrepair.device.delta import _drift
 from perfrepair.device.delta_config import narrowed, write_delta_config

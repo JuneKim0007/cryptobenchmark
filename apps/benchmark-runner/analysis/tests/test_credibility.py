@@ -86,7 +86,7 @@ def test_a_known_ratio_comes_back_with_a_large_effect(tmp_path):
 # id, the ramp of item b, its timeNs row's (driftFlag, drifting, driftRatio)
 DRIFT = [
     ("drifting-processes-flagged", 0.3, (True, PROCESSES, Band(lo=1.15))),
-    ("a-small-ramp-below-the-limit-is-not-drift", 0.03, (Band(), 0, Band())),
+    ("a-small-ramp-below-the-limit-is-not-drift", 0.03, (False, 0, Band(hi=1.15))),
 ]
 
 

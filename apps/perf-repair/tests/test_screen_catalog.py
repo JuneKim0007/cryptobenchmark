@@ -17,7 +17,8 @@ from perfrepair.repair.__main__ import main as repair_main
 from perfrepair.repair.dossier import dossier
 from perfrepair.screen.catalog import CatalogMismatch, ai_review, load_catalog, screening_catalog
 from perfrepair.validation.__main__ import main as validation_main
-from helpers import TIMING, with_results
+from helpers import TIMING
+from testkit.flows.perf_repair import with_results
 from helpers import record_data
 
 F = Path(__file__).parent / "fixtures" / "results" / "test-api36-00000000" / "manifest.yaml"

@@ -4,7 +4,8 @@ from pathlib import Path
 
 import pytest
 import yaml
-from helpers import with_results, LIBRARY, QUIET
+from helpers import LIBRARY, QUIET
+from testkit.flows.perf_repair import with_results
 
 from cryptobench.shared.paths import GroupingTree
 from perfrepair.ai.parse.algorithm_classify.command import Reviewer, dry_run

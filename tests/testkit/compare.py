@@ -10,7 +10,9 @@ class Band:
         self.lo, self.hi = lo, hi
 
     def __eq__(self, other):
-        return other is not None and self.lo <= other <= self.hi
+        if isinstance(other, bool) or not isinstance(other, (int, float)):
+            return NotImplemented
+        return self.lo <= other <= self.hi
 
     def __repr__(self):
         return f"Band[{self.lo}, {self.hi}]"

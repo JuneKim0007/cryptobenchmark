@@ -5,7 +5,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
-from helpers import with_results, SYSTEM, task
+from helpers import SYSTEM, task
+from testkit.flows.perf_repair import with_results
 
 from perfrepair.ai.__main__ import main as ai
 from perfrepair.ai.attempt.escalate import next_tier

@@ -1,12 +1,10 @@
 import json
 import re
-import shutil
 from dataclasses import replace
 from pathlib import Path
 
 import yaml
 
-from cryptobench.shared.digest.tree import file_digest
 from cryptobench.shared.paths import GroupingTree, RunTree
 from perfrepair.check.run import validate_run
 from perfrepair.guide.command import main as guide
@@ -41,7 +39,6 @@ def model_calls(device, job, app=None):
     return sum(len(a["turns"]) for a in logged(device, job) if app is None or a.get("app") == app)
 
 
-FIXTURE_DEVICE = Path(__file__).parent / "fixtures" / "results" / "test-api36-00000000"
 LIBRARY = PromptLibrary.load()
 GENERIC = mode_of(PerfMode(overall=True))
 # what most fixtures measure; generic needs every metric
@@ -59,20 +56,6 @@ class AnyEvidence(PerfMode):
 ANY_EVIDENCE = AnyEvidence()
 LATENCY = mode_of(PerfMode(("latency",)))
 LATENCY_ALLOC = mode_of(PerfMode(("latency", "memAlloc")))
-
-
-def with_results(folder):
-    """folder as a device folder: the recorded benchmark results copied in, since perf-repair writes beside them."""
-    shutil.copytree(FIXTURE_DEVICE, folder, dirs_exist_ok=True)
-    return folder
-
-
-def ran_with(folder, config):
-    """effective.yaml's generatedFrom.layers as :config records a file without layers: the stored benchmark read config as it is now."""
-    effective = RunTree(folder).configuration.effective
-    document = yaml.safe_load(effective.read_text())
-    document["generatedFrom"]["layers"] = [{"path": Path(config).name, "sha256": file_digest(config)}]
-    effective.write_text(yaml.safe_dump(document, sort_keys=False))
 
 
 SYSTEM = SystemPrompt("test", "SYS")

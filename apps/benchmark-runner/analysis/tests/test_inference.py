@@ -73,8 +73,6 @@ NORMALITY = [
     ("qq-score-one-on-a-line", lambda: inference.qq_score([3 + 2 * z for z in inference.normal_scores(40)]), pytest.approx(1, abs=1e-12)),
     ("qq-score-skewed-below-0.8", lambda: inference.qq_score([2.0 ** i for i in range(40)]), below(0.8)),
     ("qq-critical-50-nist-ppcc", lambda: inference.qq_critical(50), pytest.approx(0.9761, abs=0.002)),
-    ("qq-critical-rises-with-n", lambda: sorted([inference.qq_critical(n) for n in (50, 20, 100)]),
-     [inference.qq_critical(20), inference.qq_critical(50), inference.qq_critical(100)]),
     ("qq-normal-50-passes-most-seeds", lambda: qq_pass_rate(lambda rng: rng.gauss(0, 1)), above(0.9)),
     ("qq-lognormal-50-fails-most-seeds", lambda: qq_pass_rate(lambda rng: rng.lognormvariate(0, 1)), below(0.1)),
     ("qq-below-eight-no-verdict", lambda: inference.qq_test(SEVEN), None),
@@ -85,6 +83,11 @@ NORMALITY = [
 @pytest.mark.parametrize("read, value", [pytest.param(*row[1:], id=row[0]) for row in NORMALITY])
 def test_normality(read, value):
     assert read() == value
+
+
+def test_the_qq_critical_value_rises_with_n():
+    low, mid, high = (inference.qq_critical(n) for n in (20, 50, 100))
+    assert low < mid < high, (low, mid, high)
 
 
 # id, the read, its value: Mann-Whitney (U, p, method) and Cliff's delta (delta, label)

@@ -7,7 +7,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
-from helpers import LIBRARY, first_candidate, label_charter, logged, with_results
+from helpers import LIBRARY, first_candidate, label_charter, logged
+from testkit.flows.perf_repair import with_results
 from select_data import APP, doc, dossier, linked, solo
 
 from cryptobench.shared.errors.failures import AgentFailed
@@ -42,6 +43,7 @@ from perfrepair.grouping.__main__ import main as grouping
 from perfrepair.log import attach
 from perfrepair.log.read import read_events
 from testkit.capture import log_records
+from testkit.compare import Band
 from testkit.fakes.transport import transport
 from testkit.flows.label_engine import LADDER, ONE, LabelKind, Pick, billed, label_of, labelled, spawned, submit
 
@@ -74,6 +76,7 @@ class Ran:
     events: list = field(default_factory=list)
     raised: list = field(default_factory=list)
     err: str = ""
+    kept: dict = field(default_factory=dict)
     app: Path = None
     warned: list = field(default_factory=list)
 
@@ -81,14 +84,38 @@ class Ran:
         return active_outbox(self.tmp / sub).records()
 
     def hashes(self, fingerprint):
-        folder = self.tmp / "outbox" / fingerprint
-        return {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(folder.iterdir()) if p.is_file()}
+        return files_of(self.tmp / "outbox" / fingerprint)
+
+    def rewritten(self, fingerprint):
+        """The files of an outbox kept before that differ now, or went."""
+        before, now = self.kept[fingerprint], self.hashes(fingerprint)
+        return sorted(name for name in before if now.get(name) != before[name])
 
     def changes(self, n=-1):
         return [line for line in self.lines[n] if line.startswith("charter changed")]
 
     def saved(self):
         return json.loads((self.tmp / "state.json").read_text())
+
+
+@dataclass(frozen=True)
+class Keep:
+    """A step that keeps what read(folder) gives under name, for the row's read."""
+    name: str
+    read: object
+
+
+def mutated(step, out, folder):
+    """A step that is no model run: a Keep, or a mutation of the folder (what it returns is kept in out.lines)."""
+    if isinstance(step, Keep):
+        out.kept[step.name] = step.read(folder)
+    else:
+        out.lines.append(step(folder))
+
+
+def files_of(folder):
+    """Each file of a folder and its sha256."""
+    return {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(folder.iterdir()) if p.is_file()}
 
 
 def call(step, out, run):
@@ -105,8 +132,8 @@ def labels(tmp, steps):
     """Each step decides the label kind: answer (or a whole agent), its transport knobs, the charter, limits, limit."""
     out = Ran(tmp)
     for step in steps:
-        if callable(step):
-            step(tmp)
+        if not isinstance(step, dict):
+            mutated(step, out, tmp)
             continue
         agent = step.get("agent") or transport(step.get("answer", labelled), **step.get("knobs", {}))
         kind, lines = step.get("kind", LabelKind)(tmp, step.get("keys", "abc")), []
@@ -151,8 +178,8 @@ def assign(tmp, steps):
     assert inbound(["--device-results", str(run)]) == 0 and grouping(["build", "--device-results", str(run)]) == 0
     out = Ran(run)
     for step in steps:
-        if callable(step):
-            out.lines.append(step(tmp))
+        if not isinstance(step, dict):
+            mutated(step, out, tmp)
             continue
         call(step, out, lambda: out.states.append(grouping(["assign", "--device-results", str(run), "--agent", "dry-run", *step["argv"]])))
         out.agents.append(active_fingerprint(GroupingTree(run).root) if (GroupingTree(run).root / "outbox").is_dir() else None)
@@ -168,8 +195,8 @@ def jobs(tmp, steps):
     up when review holds the reviewer's limits; the run's events are kept."""
     out = Ran(tmp)
     for step in steps:
-        if callable(step):
-            step(tmp)
+        if not isinstance(step, dict):
+            mutated(step, out, tmp)
             continue
         root = tmp / step.get("root", "")
         s = spawned(step.get("answer", lambda *_: submit("red")), step.get("budget"), step.get("reported"),
@@ -210,10 +237,6 @@ def replies(*answers):
     return lambda *_: next(found)
 
 
-def asking(asked, reply):
-    return lambda *a: asked.append(a) or reply(*a)
-
-
 def half_record(fingerprint=None):
     def write(tmp):
         box = active_outbox(tmp).directory if fingerprint is None else tmp / "outbox" / fingerprint
@@ -221,15 +244,8 @@ def half_record(fingerprint=None):
     return write
 
 
-SNAP = {}
-
-
-def snap(fingerprint):
-    """Keeps the outbox folder's file hashes for the row's read."""
-    def keep(tmp):
-        folder = tmp / "outbox" / fingerprint
-        SNAP[fingerprint] = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(folder.iterdir()) if p.is_file()}
-    return keep
+def outbox_kept(fingerprint):
+    return Keep(fingerprint, lambda tmp: files_of(tmp / "outbox" / fingerprint))
 
 
 def flat_record(tmp):
@@ -252,7 +268,6 @@ def raises_on_open(error, match):
 
 
 def charter_tampered(tmp):
-    SNAP["charter-after-resume"] = hashlib.sha256((tmp / "outbox" / V1.fingerprint / "charter.json").read_bytes()).hexdigest()
     path = tmp / "outbox" / V1.fingerprint / "charter.json"
     path.write_text(json.dumps({**json.loads(path.read_text()), "inputs": "tampered"}))
 
@@ -273,6 +288,11 @@ def typo(tmp):
     (tmp / "typo" / "parse" / "grouping-asign.system.md").write_text("x")
 
 
+def asked(out):
+    """Every task text the first job's tiers were sent, in tier order."""
+    return [m.text for tier in out.jobs[0].spawned.tiers.values() for _, _, m in tier.conversations.turns]
+
+
 def turns(agent):
     return [(s, t, type(m)) for s, t, m in agent.turns]
 
@@ -283,8 +303,8 @@ def selected(tmp, steps):
     out = Ran(tmp)
     app = tmp / APP
     for step in steps:
-        if callable(step):
-            step(app)
+        if not isinstance(step, dict):
+            mutated(step, out, app)
             continue
         if "dossiers" in step:
             app.mkdir(parents=True, exist_ok=True)
@@ -349,7 +369,6 @@ STAYS = UnitDossiers(linked(A, LONE), (A,), (Stay(LONE.key, LONE.current, "no_al
 LEAVES = dossier(options=(Option("R1", "TypeA|X|P2", {}, "pass", (Estimate("timeNs", 0.6, 0.99, 9, "c"),), change="local-edit",
                                  diff=PairDiff("same", "same", "bytes", "persist"), outputChanges=True),))
 ACCEPT = verdict("accept")
-SEEN = []
 
 
 ROUTES = {"labels": labels, "billed": evented, "assign": assign, "jobs": jobs, "select": selected}
@@ -360,7 +379,6 @@ def spend_cap(used):
     return Budget("apps.replace.budget", 100000, spend=5, used=used)
 
 
-ASKED_JOB = []
 
 # id, route, steps (dicts, or a mutation of the folder), the read of the run, its value
 FLOWS = [
@@ -369,8 +387,7 @@ FLOWS = [
      lambda o: (o.states[0].seen, o.agents[0].started, [r.outcome for r in o.records()]),
      ({"a": "a", "b": "b", "c": "c"}, 3, ["decided"] * 3)),
     ("a-limit-mid-run-records-nothing-for-the-item-and-a-resume-asks-it", "labels",
-     [{"knobs": {"limit_at": (2,)}, "raises": (AgentFailed, "claude_cli_failed: usage limit reached")},
-      lambda tmp: None, {}],
+     [{"knobs": {"limit_at": (2,)}, "raises": (AgentFailed, "claude_cli_failed: usage limit reached")}, {}],
      lambda o: (o.agents[1].started, o.states[0].seen, {r.outcome for r in o.records()}),
      (2, {"a": "a", "b": "b", "c": "c"}, {"decided"})),
     ("a-limit-mid-run-keeps-the-items-before-it", "labels",
@@ -381,10 +398,9 @@ FLOWS = [
      lambda o: (o.records(), logged(o.tmp, "labels")), ([], [])),
     ("a-rejection-reasks-the-conversation-then-respawns-then-drops", "labels",
      [{"keys": "a", "answer": empty, "limits": Limits(turns=2, sessions=2)}],
-     lambda o: (o.agents[0].started, len(o.agents[0].turns), "YOUR ANSWER WAS REJECTED" in o.agents[0].turns[1][2].text,
-                o.records()[0].outcome, len(o.records()[0].problems), o.states[0].seen,
-                logged(o.tmp, "labels")[0]["reason"]["problems"][0].startswith("s1t1")),
-     (2, 4, True, "dropped", 4, {"a": None}, True)),
+     lambda o: (o.agents[0].started, len(o.agents[0].turns), [line for line in o.agents[0].turns[1][2].text.splitlines() if "REJECTED" in line],
+                o.records()[0].outcome, len(o.records()[0].problems), o.states[0].seen, logged(o.tmp, "labels")[0]["reason"]["problems"][0][:4]),
+     (2, 4, ["YOUR ANSWER WAS REJECTED:"], "dropped", 4, {"a": None}, "s1t1")),
     ("a-refusal-ends-the-session-and-the-next-opens-with-the-task", "labels",
      [{"keys": "a", "knobs": {"refuse_at": (1,)}, "limits": Limits(turns=3, sessions=2)}],
      lambda o: (turns(o.agents[0]), o.agents[0].started, o.states[0].seen, o.records()[0].outcome,
@@ -397,10 +413,10 @@ FLOWS = [
     ("a-crash-never-repeats-or-loses-a-decision", "labels",
      [{"knobs": {"crash_at": (2,)}, "raises": (RuntimeError, "connection lost")}, half_record(), {}],
      lambda o: (o.agents[1].started, [r.item for r in o.records()], o.states[0].version), (2, ["a", "b", "c"], 3)),
-    ("a-limit-stops-early-and-the-next-call-resumes", "labels", [{"limit": 1}, lambda tmp: None, {}],
+    ("a-limit-stops-early-and-the-next-call-resumes", "labels", [{"limit": 1}, {}],
      lambda o: (o.agents[0].started, len(o.records())), (1, 3)),
     ("an-inconsistent-state-stops-the-engine", "labels", [{"kind": Broken, "answer": {"label": "x"}, "raises": (ValidationFailed, "broken")}],
-     lambda o: str(o.raised[0]).endswith("broken"), True),
+     lambda o: str(o.raised[0]), "labels: 1 problem(s)\n- broken"),
     # the outbox per charter fingerprint
     ("a-first-run-opens-the-fingerprint-outbox-and-marks-it-active", "labels", [{}],
      lambda o: (sorted(o.hashes(V1.fingerprint)), (o.tmp / "outbox" / "active").read_text(), active_outbox(o.tmp).fingerprint, o.changes()),
@@ -408,14 +424,14 @@ FLOWS = [
     ("the-same-prompt-resumes-its-outbox", "labels", [{"limit": 1}, {}],
      lambda o: (o.agents[1].started, o.changes(), len(o.records())), (2, [], 3)),
     ("a-changed-prompt-starts-a-new-outbox-and-leaves-the-old-byte-for-byte", "labels",
-     [{}, snap(V1.fingerprint), {"charter": V2, "answer": upper}],
-     lambda o: (o.hashes(V1.fingerprint) == SNAP[V1.fingerprint], o.agents[1].started, o.changes(), o.saved()),
-     (True, 3, [f"charter changed: outbox {V1.fingerprint} → {V2.fingerprint} (3 records kept in {V1.fingerprint}, 0 resumed)"],
+     [{}, outbox_kept(V1.fingerprint), {"charter": V2, "answer": upper}],
+     lambda o: (o.rewritten(V1.fingerprint), o.agents[1].started, o.changes(), o.saved()),
+     ([], 3, [f"charter changed: outbox {V1.fingerprint} → {V2.fingerprint} (3 records kept in {V1.fingerprint}, 0 resumed)"],
       {"a": "A", "b": "B", "c": "C"})),
     ("reverting-resumes-the-old-outbox-and-rebuilds-the-projections", "labels",
-     [{"limit": 2}, {"charter": V2, "answer": upper}, snap(V2.fingerprint), {}],
-     lambda o: (o.hashes(V2.fingerprint) == SNAP[V2.fingerprint], o.agents[2].started, o.saved(), o.changes()),
-     (True, 1, {"a": "a", "b": "b", "c": "c"},
+     [{"limit": 2}, {"charter": V2, "answer": upper}, outbox_kept(V2.fingerprint), {}],
+     lambda o: (o.rewritten(V2.fingerprint), o.agents[2].started, o.saved(), o.changes()),
+     ([], 1, {"a": "a", "b": "b", "c": "c"},
       [f"charter changed: outbox {V2.fingerprint} → {V1.fingerprint} (3 records kept in {V2.fingerprint}, 2 resumed)"])),
     ("reverting-again-asks-nothing", "labels", [{"limit": 2}, {"charter": V2, "answer": upper}, {}, {"charter": V2}],
      lambda o: (o.agents[3].started, o.saved()), (0, {"a": "A", "b": "B", "c": "C"})),
@@ -423,10 +439,10 @@ FLOWS = [
      [flat_record, raises_on_open(OutboxError, "outbox_unversioned"), {"raises": (OutboxError, "outbox_unversioned")}],
      lambda o: len(o.raised), 1),
     ("a-crash-on-a-new-fingerprint-resumes-it-without-touching-the-old", "labels",
-     [{}, snap(V1.fingerprint), {"charter": V2, "knobs": {"crash_at": (2,)}, "raises": (RuntimeError, "connection lost")},
+     [{}, outbox_kept(V1.fingerprint), {"charter": V2, "knobs": {"crash_at": (2,)}, "raises": (RuntimeError, "connection lost")},
       half_record(V2.fingerprint), {"charter": V2}],
-     lambda o: (o.agents[2].started, o.changes(), [r.item for r in o.records()], o.hashes(V1.fingerprint) == SNAP[V1.fingerprint]),
-     (2, [], ["a", "b", "c"], True)),
+     lambda o: (o.agents[2].started, o.changes(), [r.item for r in o.records()], o.rewritten(V1.fingerprint)),
+     (2, [], ["a", "b", "c"], [])),
     ("an-active-file-naming-a-missing-or-outside-folder-is-an-error", "labels",
      [active_names("0123456789ab"), raises_on_open(OutboxError, "outbox_missing"), {"raises": (OutboxError, "outbox_missing")},
       active_names("../elsewhere"), raises_on_open(OutboxError, "outbox_active_invalid")],
@@ -449,8 +465,9 @@ FLOWS = [
                              doc["correction"]["text"], doc["inputs"]))(json.loads(charter_bytes(o))),
      (V1.fingerprint, V1.fingerprint, V1.system.text, V1.schema, V1.correction.text, V1.inputs)),
     ("a-resume-keeps-a-matching-charter-json-and-refuses-a-changed-one", "labels",
-     [{"limit": 1}, snap(V1.fingerprint), {"limit": 1}, charter_tampered, {"raises": (CharterMismatch, "charter_mismatch")}],
-     lambda o: (len(o.raised), SNAP[V1.fingerprint]["charter.json"] == SNAP["charter-after-resume"]), (1, True)),
+     [{"limit": 1}, outbox_kept(V1.fingerprint), {"limit": 1}, Keep("resumed", lambda tmp: files_of(tmp / "outbox" / V1.fingerprint)),
+      charter_tampered, {"raises": (CharterMismatch, "charter_mismatch")}],
+     lambda o: (len(o.raised), [n for n in ("charter.json",) if o.kept[V1.fingerprint][n] != o.kept["resumed"][n]]), (1, [])),
     # the engine's events
     ("each-attempt-is-one-event-pointing-to-its-log-entry-with-no-text", "billed", [{}],
      lambda o: (lambda attempts: ([(e.item, e.outcome, e.data["calls"], e.data["rejected"]) for e in attempts],
@@ -469,24 +486,27 @@ FLOWS = [
      (("start", "opened", 2), "end", {"decided": 2, "dropped": 0, "committed": 2, "left": 1}, ("resumed", 2, 1), 3)),
     # grouping assign's charter on the recorded results
     ("changing-the-effort-keeps-the-assign-outbox", "assign", [{"argv": ["--effort", "low"]}, {"argv": ["--effort", "max"]}],
-     lambda o: (o.states, o.agents[0] == o.agents[1]), ([0, 0], True)),
+     lambda o: (o.states, len(set(o.agents)), o.agents[0]), ([0, 0], 1, assign_charter(PromptLibrary.load()).fingerprint)),
     ("an-override-decides-into-a-new-outbox-beside-the-default", "assign",
      [{"argv": []}, lambda tmp: overriding(tmp, "parse/grouping-assign.system.md", "\nOVERRIDE"),
       {"argv": ["--prompts", "{prompts}"]}],
-     lambda o: (o.agents[0] == assign_charter(PromptLibrary.load()).fingerprint,
-                o.agents[1] == assign_charter(PromptLibrary.load(o.lines[0])).fingerprint != o.agents[0],
-                sorted(p.name for p in (GroupingTree(o.tmp).root / "outbox").iterdir() if p.is_dir()) == sorted(o.agents)),
-     (True, True, True)),
+     lambda o: (o.agents, sorted(p.name for p in (GroupingTree(o.tmp).root / "outbox").iterdir() if p.is_dir())),
+     lambda tmp: ([assign_charter(PromptLibrary.load()).fingerprint, assign_charter(PromptLibrary.load(tmp / "prompts")).fingerprint],
+                  sorted([assign_charter(PromptLibrary.load()).fingerprint, assign_charter(PromptLibrary.load(tmp / "prompts")).fingerprint]))),
     ("a-prompt-typo-file-exits-2-before-any-work", "assign", [typo, {"argv": ["--prompts", "{typo}"], "raises": (SystemExit, None)}],
-     lambda o: (o.raised[0].code, "error: prompt_unknown" in o.err, sorted(p.name for p in GroupingTree(o.tmp).root.iterdir())),
-     (2, True, ["items.json", "profiles.json", "screen.json"])),
+     lambda o: (o.raised[0].code, [line for line in o.err.splitlines() if "prompt_unknown" in line], sorted(p.name for p in GroupingTree(o.tmp).root.iterdir())),
+     lambda tmp: (2, [f"perfrepair.grouping: error: prompt_unknown: {tmp}/typo/parse/grouping-asign.system.md matches no prompt in prompts.yaml "
+                      "(known: parse/algorithm-classify.system.md, parse/grouping-assign.system.md, review.system.md, select.system.md, "
+                      "shared/rejection.turn.md)"], ["items.json", "profiles.json", "screen.json"])),
     # the job template
     ("the-log-is-opened-even-when-the-job-asks-nothing", "jobs", [{"things": ()}],
-     lambda o: (o.states, (o.tmp / "log/ai/pick.yaml").is_file(), logged(o.tmp, "pick")), ([0], True, [])),
+     lambda o: (o.states, sorted(p.name for p in (o.tmp / "log/ai").iterdir()), logged(o.tmp, "pick")), ([0], ["pick.yaml"], [])),
     ("the-log-is-appended-never-rewritten-and-numbers-on-across-runs", "jobs",
-     [{"answer": lambda *_: submit("red", reason="first line\n- not an entry\n  third")}, {"answer": lambda *_: submit("blue"), "things": ("a", "b")}],
-     lambda o: ([(e["n"], e["item"]) for e in logged(o.tmp, "pick")], logged(o.tmp, "pick")[0]["submitted"]["reason"]),
-     ([(1, "a"), (2, "b")], "first line\n- not an entry\n  third")),
+     [{"answer": lambda *_: submit("red", reason="first line\n- not an entry\n  third")}, Keep("log", lambda tmp: (tmp / "log/ai/pick.yaml").read_text()),
+      {"answer": lambda *_: submit("blue"), "things": ("a", "b")}],
+     lambda o: ([(e["n"], e["item"]) for e in logged(o.tmp, "pick")], logged(o.tmp, "pick")[0]["submitted"]["reason"],
+                (o.tmp / "log/ai/pick.yaml").read_text()[:len(o.kept["log"])] == o.kept["log"] and len(o.kept["log"])),
+     ([(1, "a"), (2, "b")], "first line\n- not an entry\n  third", Band(lo=1))),
     ("an-empty-whole-document-log-is-taken-over", "jobs",
      [lambda tmp: write_log(tmp, "schemaVersion: 1\njob: pick\nattempts: []\n"), {}],
      lambda o: [e["n"] for e in logged(o.tmp, "pick")], [1]),
@@ -507,11 +527,13 @@ FLOWS = [
      lambda o: (lambda e: (o.states[0], o.jobs[0].kept["a"]["colour"], [c["ok"] for c in e["calls"]], e["calls"][0]["problem"],
                            e["outcome"], e["submitted"]["colour"]))(logged(o.tmp, "pick")[0]),
      (1, "blue", [False, True], "colour 'green' is not red or blue", "decided", "blue")),
-    ("repass-stops-at-two-then-escalates-then-drops", "jobs", [{"answer": asking(ASKED_JOB, lambda *_: submit("green")), "limits": ONE}],
+    ("repass-stops-at-two-then-escalates-then-drops", "jobs", [{"answer": lambda *_: submit("green"), "limits": ONE}],
      lambda o: (o.states[0], [e["tier"]["model"] for e in logged(o.tmp, "pick")], [e["reason"]["source"] for e in logged(o.tmp, "pick")],
-                "attempt 2 was refused: checks" in ASKED_JOB[2][1].text, "EARLIER ATTEMPTS" in ASKED_JOB[3][1].text,
+                [line for line in asked(o)[2].splitlines() if "was refused" in line], [line for line in asked(o)[3].splitlines() if "EARLIER" in line],
                 [(r.outcome, r.tier["model"]) for r in o.records("pick")]),
-     (1, ["small"] * 3 + ["big"] * 3, ["checks"] * 6, True, False, [("dropped", "big")])),
+     (1, ["small"] * 3 + ["big"] * 3, ["checks"] * 6,
+      ["EARLIER ATTEMPTS (fix what each was refused for)", "  - attempt 1 was refused: checks: s1t1: colour 'green' is not red or blue",
+       "  - attempt 2 was refused: checks: s1t1: colour 'green' is not red or blue"], [], [("dropped", "big")])),
     ("an-escalated-answer-records-the-tier-and-the-model-that-gave-it", "jobs",
      [{"answer": lambda model, *_: submit("red") if model == "big" else submit("green"), "limits": ONE}],
      lambda o: (o.states[0], [(r.outcome, r.tier["model"], r.answered) for r in o.records("pick")]), (1, [("decided", "big", "scripted")])),
@@ -583,9 +605,9 @@ FLOWS = [
      ([("keep", "unsure")], "option 'R1' is not one of C1, C2, C3, none")),
     ("an-item-never-settled-is-a-fallback-keep-after-repass-and-escalation", "select",
      [{"dossiers": (A,), "answer": pick_option("C9"), "limits": Limits(1, 1)}],
-     lambda o: ([(r["decision"], r["reason"].startswith("dropped: ")) for r in replaced(o)["replacements"]], len(logged(o.tmp, "select")),
-                replaced(o)["sources"], [c["problem"] for e in logged(o.tmp, "select") for c in e["calls"] if "|" in c["problem"]]),
-     ([("keep", True)], 3, {A.key: "fallback"}, [])),
+     lambda o: ([(r["decision"], r["reason"][:9]) for r in replaced(o)["replacements"]], len(logged(o.tmp, "select")), replaced(o)["sources"],
+                len([c for e in logged(o.tmp, "select") for c in e["calls"]]), [c["problem"] for e in logged(o.tmp, "select") for c in e["calls"] if "|" in c["problem"]]),
+     ([("keep", "dropped: ")], 3, {A.key: "fallback"}, Band(lo=1), [])),
     ("a-unit-pick-writes-a-row-per-member-and-a-rerun-asks-nothing", "select",
      [{"dossiers": (A, C), "units": [linked(A, C)], "answer": first_candidate}, {"answer": pick_option("none")}],
      lambda o: ({k: r["decision"] for k, r in rows_of(o).items()}, o.agents[1].started), ({A.key: "replace", C.key: "replace"}, 0)),
@@ -611,10 +633,10 @@ FLOWS = [
       {"answer": pick_option("none"), "raises": (ValidationFailed, "the option's provider needs set_provider, which is not applied")}],
      lambda o: len(o.raised), 1),
     ("a-hand-edited-record-dropping-the-options-interop-risk-is-caught", "select",
-     [{"dossiers": (A,), "answer": pick_option("C3")}, lambda app: SEEN.append(read_json(app / "replacements.json")["replacements"][0]["risks"]),
+     [{"dossiers": (A,), "answer": pick_option("C3")}, Keep("risks", lambda app: read_json(app / "replacements.json")["replacements"][0]["risks"]),
       edited_record(lambda rows: rows[0]["risks"].remove("unverified_interop")),
       {"answer": pick_option("none"), "raises": (ValidationFailed, "risk unverified_interop implied by the scope or its option")}],
-     lambda o: ("unverified_interop" in SEEN[0], len(o.raised)), (True, 1)),
+     lambda o: (o.kept["risks"], len(o.raised)), (["persisted_data", "key_compatibility", "unverified_interop"], 1)),
     ("a-hand-edited-record-replacing-part-of-a-unit-is-caught", "select",
      [{"dossiers": (A, C), "units": [linked(A, C)], "answer": first_candidate}, edited_record(lambda rows: rows.pop()),
       {"answer": pick_option("none"), "raises": (ValidationFailed, "some members with options have no replacement row")}],
@@ -626,12 +648,13 @@ FLOWS = [
      [{"dossiers": (A, WIRE), "units": [solo(A)], "answer": pick_option("none"), "raises": (ValidationFailed, "in no unit")}],
      lambda o: o.agents[0].started, 0),
     ("a-refused-review-is-the-next-repass-reason-and-the-reviewers-tier-is-one-up", "select",
-     [{"dossiers": (A,), "answer": lambda task, *_: SEEN.append(task.text) or pick_option("C2" if "EARLIER ATTEMPTS" in task.text else "C1", "fast"),
+     [{"dossiers": (A,), "answer": lambda task, *_: pick_option("C2" if "EARLIER ATTEMPTS" in task.text else "C1", "fast"),
        "review": [verdict("refuse", "C2 is measured nearer this input size"), verdict("accept", "C2 is measured nearer this input size")]}],
      lambda o: ([(e["outcome"], e.get("reason"), e.get("review", {}).get("verdict")) for e in logged(o.tmp, "select")],
-                "attempt 1 was refused: review: C2 is measured nearer this input size" in SEEN[1],
+                [line for line in o.agents[0].turns[1][2].text.splitlines() if "was refused" in line],
                 [e["tier"]["model"] for e in logged(o.tmp, "review")], [r["option"] for r in replaced(o)["replacements"]]),
-     ([("refused", {"source": "review", "problems": ["C2 is measured nearer this input size"]}, "refuse"), ("decided", None, "accept")], True,
+     ([("refused", {"source": "review", "problems": ["C2 is measured nearer this input size"]}, "refuse"), ("decided", None, "accept")],
+      ["EARLIER ATTEMPTS (fix what each was refused for)", "  - attempt 1 was refused: review: C2 is measured nearer this input size"],
       ["big", "big"], ["TypeA|ALG-A/MODE-X|P3"])),
     ("unidentified-leaves-the-item-to-a-person", "select",
      [{"dossiers": (A,), "answer": pick_option("C1", "fast"), "review": verdict("unidentified", "the sink is not visible here")}],
@@ -656,14 +679,11 @@ FLOWS = [
 
 @pytest.mark.parametrize("route, steps, read, value", [pytest.param(*row[1:], id=row[0]) for row in FLOWS])
 def test_engine_flow(tmp_path, capsys, route, steps, read, value):
-    ASKED_JOB.clear()
-    SEEN.clear()
-    SNAP.clear()
     filled = [{**s, "argv": [a.format(prompts=tmp_path / "prompts", typo=tmp_path / "typo") for a in s["argv"]]}
               if isinstance(s, dict) and "argv" in s else s for s in steps]
     out = ROUTES[route](tmp_path, filled)
     out.err = capsys.readouterr().err
-    assert read(out) == value
+    assert read(out) == (value(tmp_path) if callable(value) else value)
 
 
 def test_the_outbox_commits_whole_records_once_and_in_order(tmp_path):

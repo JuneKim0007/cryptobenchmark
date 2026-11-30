@@ -6,7 +6,8 @@ from pathlib import Path
 
 import pytest
 import yaml
-from helpers import first_candidate, guide_ends, with_results, LIBRARY
+from helpers import first_candidate, guide_ends, LIBRARY
+from testkit.flows.perf_repair import with_results
 from testkit.capture import log_records
 from repair_fixture import digests
 

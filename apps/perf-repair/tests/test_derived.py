@@ -2,7 +2,7 @@
 rewrote is checked through the sources recorded for the copy the benchmark read."""
 import pytest
 import yaml
-from helpers import ran_with
+from testkit.flows.perf_repair import ran_with
 from cryptobench.shared.digest.tree import file_digest
 from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared.settings.authored import Authored
