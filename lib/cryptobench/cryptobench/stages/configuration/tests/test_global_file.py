@@ -1,55 +1,45 @@
+"""The global.yaml a run reads: --config, then CRYPTOBENCH_CONFIG, then the user's and the repository's; a named file that is missing is
+missing_file naming where it was named; ~ expands; none at all is no_global_config."""
 import pathlib
-import sys
 
 import pytest
 
+from cryptobench.shared.errors.failures import CommandError
 from cryptobench.stages.configuration import global_file
-from failure import reported  # noqa: E402
+
+ENV = "CRYPTOBENCH_CONFIG"
 
 
-def test_a_named_config_that_is_missing_is_refused_by_where_it_was_named(tmp_path, monkeypatch, capsys):
-    absent = tmp_path / "absent.yaml"
-    monkeypatch.setenv("CRYPTOBENCH_CONFIG", str(absent))
-    with pytest.raises(SystemExit) as stopped, reported():
-        global_file.global_config(None)
-    assert stopped.value.code == 66
-    assert f"missing_file: {absent} (CRYPTOBENCH_CONFIG)" in capsys.readouterr().err
-    with pytest.raises(SystemExit) as stopped, reported():
-        global_file.global_config(str(absent))
-    assert stopped.value.code == 66
-    assert f"missing_file: {absent} (--config)" in capsys.readouterr().err
+# id, files, the environment's value, the argument, defaults present, the file read (relative to the tmp folder) or (code, message part)
+ROWS = [
+    ("missing-env-named", [], "absent.yaml", None, True, ("missing_file", "absent.yaml (CRYPTOBENCH_CONFIG)")),
+    ("missing-arg-named", [], None, "absent.yaml", True, ("missing_file", "absent.yaml (--config)")),
+    ("env-when-no-arg", ["named.yaml", "other.yaml"], "named.yaml", None, True, "named.yaml"),
+    ("arg-beats-env", ["named.yaml", "other.yaml"], "named.yaml", "other.yaml", True, "other.yaml"),
+    ("no-default", [], None, None, False, ("no_global_config", "pass --config")),
+    ("home-expanded-arg", ["named.yaml"], None, "~/named.yaml", True, "named.yaml"),
+    ("home-expanded-env", ["named.yaml"], "~/named.yaml", None, True, "named.yaml"),
+    ("home-unknown", [], None, "~nosuchuser_cb/g.yaml", True, ("missing_file", "~nosuchuser_cb/g.yaml (--config)")),
+    ("composition-is-config", [("energy.yaml", "schemaVersion: 1\nlayers: [base.yaml]\n")], None, "energy.yaml", True, "energy.yaml"),
+]
 
 
-def test_the_argument_comes_before_the_environment_which_comes_before_the_defaults(tmp_path, monkeypatch):
-    named, other = tmp_path / "named.yaml", tmp_path / "other.yaml"
-    named.write_text(""), other.write_text("")
-    monkeypatch.setenv("CRYPTOBENCH_CONFIG", str(named))
-    assert global_file.global_config(None) == named.resolve()
-    assert global_file.global_config(str(other)) == other.resolve()
-    monkeypatch.delenv("CRYPTOBENCH_CONFIG")
-    monkeypatch.setattr(pathlib.Path, "home", lambda: tmp_path / "home")
-    monkeypatch.setattr(global_file.paths, "repo", lambda: global_file.paths.Repo(tmp_path / "repo"))
-    with pytest.raises(SystemExit) as stopped, reported():
-        global_file.global_config(None)
-    assert stopped.value.code == 78
-
-
-def test_a_named_config_expands_the_home_folder(tmp_path, monkeypatch):
+@pytest.mark.parametrize("files, env, argument, defaults, expected", [pytest.param(*row[1:], id=row[0]) for row in ROWS])
+def test_global_config(tmp_path, monkeypatch, files, env, argument, defaults, expected):
+    for name, text in (f if isinstance(f, tuple) else (f, "") for f in files):
+        (tmp_path / name).write_text(text)
     monkeypatch.setenv("HOME", str(tmp_path))
-    named = tmp_path / "named.yaml"
-    named.write_text("")
-    assert global_file.global_config("~/named.yaml") == named.resolve()
-    monkeypatch.setenv("CRYPTOBENCH_CONFIG", "~/named.yaml")
-    assert global_file.global_config(None) == named.resolve()
-
-
-def test_a_home_folder_that_cannot_be_found_is_missing_file(monkeypatch):
-    monkeypatch.delenv("CRYPTOBENCH_CONFIG", raising=False)
-    with pytest.raises(global_file.CommandError, match=r"^missing_file: ~nosuchuser_cb/g.yaml \(--config\)$"):
-        global_file.global_config("~nosuchuser_cb/g.yaml")
-
-
-def test_a_composition_is_the_config_like_any_global_file(tmp_path):
-    composition = tmp_path / "energy.yaml"
-    composition.write_text("schemaVersion: 1\nlayers: [base.yaml]\n")
-    assert global_file.global_config(str(composition)) == composition.resolve()
+    monkeypatch.chdir(tmp_path)
+    if env:
+        monkeypatch.setenv(ENV, env)
+    else:
+        monkeypatch.delenv(ENV, raising=False)
+    if not defaults:
+        monkeypatch.setattr(pathlib.Path, "home", lambda: tmp_path / "home")
+        monkeypatch.setattr(global_file.paths, "repo", lambda: global_file.paths.Repo(tmp_path / "repo"))
+    if isinstance(expected, tuple):
+        with pytest.raises(CommandError) as refused:
+            global_file.global_config(argument)
+        assert (refused.value.code, expected[1] in str(refused.value)) == (expected[0], True)
+    else:
+        assert global_file.global_config(argument) == (tmp_path / expected).resolve()
