@@ -19,6 +19,9 @@ from cryptobench.shared.log.flags import LEVEL_ENV
 from cryptobench.shared.stop import child
 from testkit.fakes import WORKER
 
+# every row starts the fake worker as a child
+pytestmark = pytest.mark.process
+
 PIXEL = DeviceRow("56301AAAA00001", "56301AAAA00001", "device", "physical", "Pixel 10", 37, "usb")
 EMU = DeviceRow("emulator:cb-api33", "emulator-5554", "device", "emulator", "sdk", 33, "emulator")
 SAMSUNG = DeviceRow("R58N00000001", "R58N00000001", "unauthorized", connection="usb", reason="device_unauthorized: R58N00000001 is unauthorized; unlock it")

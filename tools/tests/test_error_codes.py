@@ -151,6 +151,7 @@ def kotlin_labels_not_the_tty_s():
     return sorted(labels - set(stdout.LEVEL_LABELS.values()))
 
 
+@pytest.mark.process
 @pytest.mark.parametrize("rule", [unknown_raised, unwritten, uncoded_go_on, hand_labelled, kotlin_labels_not_the_tty_s],
                          ids=["raised-in-glossary", "glossary-written", "go-on-starts-with-code", "no-hand-label", "kotlin-labels-are-tty-s"])
 def test_source_rule(rule):

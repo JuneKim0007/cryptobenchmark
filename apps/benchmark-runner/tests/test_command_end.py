@@ -110,6 +110,9 @@ ROWS = [
                  id="logged-signal-128-plus"),
 ]
 
+# a row whose entry is a script runs it as a child
+ROWS = [pytest.param(*row.values, marks=[*row.marks, *([pytest.mark.process] if isinstance(row.values[0], str) else [])], id=row.id) for row in ROWS]
+
 
 @pytest.mark.parametrize("entry, argv, env, expected", ROWS)
 def test_command_end(entry, argv, env, expected, tmp_path, monkeypatch, capsys):

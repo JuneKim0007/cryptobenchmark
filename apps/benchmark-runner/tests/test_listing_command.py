@@ -7,6 +7,8 @@ import sys
 
 import pytest
 
+pytestmark = pytest.mark.process
+
 PIPELINE = pathlib.Path(__file__).resolve().parents[1] / "pipeline.py"
 FAKE_ADB = """#!/bin/sh
 if [ "$1" = devices ]; then printf 'List of devices attached\\nemulator-5554  device product:p model:m device:d transport_id:1\\nR58N1  unauthorized usb:1-2 transport_id:2\\n'; exit 0; fi
