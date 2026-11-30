@@ -1,88 +1,83 @@
+"""The device folder a command reads: a results root's devices, the one selected, the flag and settings that name it; app ids under it."""
 import argparse
 import json
-from pathlib import Path
 
 import pytest
 
 from cryptobench.shared import paths
-from cryptobench.shared.paths import RunTree
+from cryptobench.shared.errors.input_error import InputError
+from cryptobench.shared.paths import Results, RunTree
 from perfrepair.app.facts.path_id import app_id, path_id, unit_id
 from perfrepair.config.args import add_config_arg, load_settings
-from cryptobench.shared.paths import Results
-from perfrepair.config.device_results import (_warn_if_temp, add_device_results_arg, device_root, fill_device_results,
-                                              select_device)
-from perfrepair.inputs.resolve import InputError
+from perfrepair.config.device_results import _warn_if_temp, add_device_results_arg, device_root, fill_device_results, select_device
+from testkit.compare import Matches
+from testkit.files import tree
 
-
-def device(root, name):
-    (root / name).mkdir(parents=True)
-    (root / name / "manifest.yaml").write_text("schemaVersion: 1\n")
-    return root / name
+DEVICE = {"manifest.yaml": "schemaVersion: 1\n"}
+STOPPED = {"manifest.yaml": "schemaVersion: 1\npartial: {reason: interrupted}\n", "rows.json": "{}"}
 
 
 def parsed(tmp_path, settings, flag=None, root=None):
-    config = tmp_path / "c.yaml"
-    config.write_text(settings)
+    (tmp_path / "c.yaml").write_text(settings)
     parser = argparse.ArgumentParser()
     add_device_results_arg(parser)
     add_config_arg(parser)
-    return parser, parser.parse_args(["--perfrepair-config", str(config), *(["--device-results", str(flag)] if flag else []),
+    return parser, parser.parse_args(["--perfrepair-config", str(tmp_path / "c.yaml"), *(["--device-results", str(flag)] if flag else []),
                                       *(["--results-root", str(root)] if root else [])])
 
 
-def filled(tmp_path, settings, flag=None, root=None):
-    parser, args = parsed(tmp_path, settings, flag, root)
-    fill_device_results(parser, args)
-    return args.device_results
+def refusal(call, tmp):
+    """call's folder relative to tmp, or its refusal line with tmp written {tmp}."""
+    try:
+        return call().relative_to(tmp).as_posix()
+    except InputError as e:
+        return str(e).replace(str(tmp), "{tmp}")
 
 
-def test_only_a_folder_with_a_manifest_is_a_device(tmp_path):
-    device(tmp_path, "a")
-    (tmp_path / "failed" / "discovery").mkdir(parents=True)
-    (tmp_path / ".staging-x" / "discovery").mkdir(parents=True)
-    (tmp_path / "pipeline.log").write_text("")
-    assert Results(tmp_path).devices() == ["a"]
+@pytest.mark.parametrize("layout, devices", [
+    pytest.param({"a": DEVICE, "failed": {"discovery": {}}, ".staging-x": {"discovery": {}}, "pipeline.log": ""}, ["a"],
+                 id="only-a-folder-with-a-manifest"),
+    pytest.param({"a": STOPPED}, [], id="a-stopped-benchmark-with-a-partial-manifest"),
+])
+def test_devices(tmp_path, layout, devices):
+    tree(tmp_path, layout)
+    assert Results(tmp_path).devices() == devices
 
 
-def test_the_only_device_is_used_without_a_setting(tmp_path):
-    only = device(tmp_path, "a")
-    assert select_device(tmp_path, None) == only
+# id, the root's device folders, the id asked for -> the folder's name or the refusal
+SELECTED = [
+    ("the-only-device-without-a-setting", ["a"], None, "a"),
+    ("several-devices-list-them", ["a", "b"], None, "several_device_results: {tmp} holds a, b; set device.id or pass --device-results"),
+    ("an-id-selects", ["a", "b"], "b", "b"),
+    ("an-absent-id-never-falls-back", ["a", "b"], "c", "device_not_in_results: c; {tmp} holds ['a', 'b']"),
+    ("an-empty-root-says-to-run-the-benchmark", [], None, "no_device_results: {tmp} holds no <device id>/manifest.yaml; run the benchmark"),
+]
 
 
-def test_several_devices_are_one_coded_line_listing_them(tmp_path):
-    device(tmp_path, "a")
-    device(tmp_path, "b")
-    with pytest.raises(ValueError, match=r"^several_device_results: .* a, b"):
-        select_device(tmp_path, None)
+@pytest.mark.parametrize("devices, wanted, selected", [pytest.param(*row[1:], id=row[0]) for row in SELECTED])
+def test_select_device(tmp_path, devices, wanted, selected):
+    tree(tmp_path, {d: DEVICE for d in devices})
+    assert refusal(lambda: select_device(tmp_path, wanted), tmp_path) == selected
 
 
-def test_device_id_selects_and_an_absent_one_never_falls_back(tmp_path):
-    device(tmp_path, "a")
-    wanted = device(tmp_path, "b")
-    assert select_device(tmp_path, "b") == wanted
-    with pytest.raises(ValueError, match=r"^device_not_in_results: c; "):
-        select_device(tmp_path, "c")
+# id, results/ layout, perfrepair.yaml, --device-results (under tmp), --results-root given -> the folder (under tmp) or the refusal
+FILLED = [
+    ("the-settings-reach-the-folder", {"a": DEVICE, "b": DEVICE}, "device: {id: b}\n", None, True, "results/b"),
+    ("the-flag-outranks-the-settings", {}, "device: {id: b}\n", "mine", True, "mine"),
+    ("a-bad-id-stops-before-the-only-device", {"a": DEVICE}, "device: {id: 3}\n", None, True,
+     Matches(r"invalid: device\.id 3, .*")),
+    ("a-root-given-as-the-device-folder", {"a": DEVICE}, "", "results", False,
+     "not_device_results: {tmp}/results has no manifest.yaml; pass <root>/<device id>"),
+    ("a-stopped-benchmark-is-not-device-results", {"a": STOPPED}, "", "results/a", False,
+     "not_device_results: {tmp}/results/a has no manifest.yaml; pass <root>/<device id>"),
+]
 
 
-def test_an_empty_root_says_to_run_the_benchmark(tmp_path):
-    with pytest.raises(ValueError, match=r"^no_device_results: "):
-        select_device(tmp_path, None)
-
-
-def test_the_settings_reach_the_folder(tmp_path):
-    device(tmp_path / "results", "a")
-    wanted = device(tmp_path / "results", "b")
-    assert filled(tmp_path, "device: {id: b}\n", root=tmp_path / "results") == wanted
-
-
-def test_the_flag_outranks_the_settings(tmp_path):
-    assert filled(tmp_path, "device: {id: b}\n", tmp_path / "mine", tmp_path / "results") == tmp_path / "mine"
-
-
-def test_a_bad_device_id_stops_instead_of_using_the_only_device(tmp_path):
-    device(tmp_path / "results", "a")
-    with pytest.raises(InputError, match=r"^invalid: device.id 3, "):
-        filled(tmp_path, "device: {id: 3}\n", root=tmp_path / "results")
+@pytest.mark.parametrize("layout, settings, flag, root, folder", [pytest.param(*row[1:], id=row[0]) for row in FILLED])
+def test_fill_device_results(tmp_path, layout, settings, flag, root, folder):
+    tree(tmp_path / "results", layout)
+    parser, args = parsed(tmp_path, settings, flag and tmp_path / flag, tmp_path / "results" if root else None)
+    assert refusal(lambda: fill_device_results(parser, args) or args.device_results, tmp_path) == folder
 
 
 @pytest.mark.parametrize("command", [fill_device_results, lambda parser, args: device_root(parser, args, load_settings(parser, args))],
@@ -92,21 +87,6 @@ def test_neither_flag_is_a_usage_error_naming_both(tmp_path, capsys, command):
     with pytest.raises(SystemExit):
         command(parser, args)
     assert "--device-results" in capsys.readouterr().err
-
-
-def test_a_root_given_as_the_device_folder_is_one_coded_line(tmp_path):
-    device(tmp_path / "results", "a")
-    with pytest.raises(ValueError, match=r"^not_device_results: "):
-        filled(tmp_path, "", tmp_path / "results")
-
-
-def test_a_stopped_benchmark_with_a_partial_manifest_is_neither_a_device_nor_device_results(tmp_path):
-    stopped = device(tmp_path / "results", "a")
-    (stopped / "manifest.yaml").write_text("schemaVersion: 1\npartial: {reason: interrupted}\n")
-    (stopped / "rows.json").write_text("{}")
-    assert Results(tmp_path / "results").devices() == []
-    with pytest.raises(ValueError, match=r"^not_device_results: "):
-        filled(tmp_path, "", stopped)
 
 
 def test_a_temporary_folder_warns_once_and_another_does_not(tmp_path, caplog):
@@ -121,10 +101,10 @@ def test_the_path_id_is_slug_safe_and_follows_the_absolute_path(tmp_path):
     (tmp_path / "my app!").mkdir()
     (tmp_path / "other" / "my app!").mkdir(parents=True)
     made = path_id(tmp_path / "my app!")
-    assert made.startswith("my-app-") and len(made.rsplit("-", 1)[1]) == 8
+    assert made == Matches(r"my-app-[0-9a-z]{8}")
     assert made == path_id(tmp_path / "other" / ".." / "my app!")
     assert made != path_id(tmp_path / "other" / "my app!")
-    assert path_id("/").startswith("app-")
+    assert path_id("/") == Matches(r"app-.*")
 
 
 def test_a_project_root_finds_its_unit_of_a_multi_root_folder(tmp_path):
@@ -139,7 +119,6 @@ def test_a_project_root_finds_its_unit_of_a_multi_root_folder(tmp_path):
 
 def test_validation_reports_several_devices_as_its_error_line(tmp_path, capsys):
     from perfrepair.validation.__main__ import main as validation
-    device(tmp_path / "results", "a")
-    device(tmp_path / "results", "b")
+    tree(tmp_path / "results", {"a": DEVICE, "b": DEVICE})
     assert validation(["--results-root", str(tmp_path / "results")]) == 1
     assert capsys.readouterr().err.splitlines()[-1].startswith("error: several_device_results: ")
