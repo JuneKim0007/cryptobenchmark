@@ -23,7 +23,7 @@ from perfrepair.guide.targets import run_targets
 from perfrepair.inputs.check import target_path, target_perf
 from perfrepair.result.modes import mode_of
 from testkit.capture import log_records
-from testkit.flows.perf_repair import APP, step_names, target_ends
+from testkit.flows.perf_repair import APP, Keep, step_names, target_ends
 
 
 class Go:
@@ -89,8 +89,7 @@ class Failing:
         raise ClaudeCliError("usage limit reached")
 
 
-class Keep:
-    """A step that keeps the model calls app a has had so far, as base.kept."""
+A_CALLS = Keep("a-calls", lambda b: b.calls(at(b, "a")))
 
 
 OK, REUSED = ("ok", None), ("reused", None)
@@ -101,16 +100,16 @@ FLOWS = [
     ("every-app-reaches-its-last-step-and-the-device-stage-runs-once", [Go("ab")],
      lambda b, r, err: (r[0][0], [step_names(r[0][1]).count(s) for s in ("prerequisites", "grouping", "harness", "summary")], target_ends(r[0][1])),
      lambda b: (0, [1, 1, 2, 1], ends(b, "ab", OK, OK))),
-    ("a-new-target-is-the-only-app-that-runs", [Go("a"), Keep(), Go("ab")],
+    ("a-new-target-is-the-only-app-that-runs", [Go("a"), A_CALLS, Go("ab")],
      lambda b, r, err: (r[1][0], b.calls(at(b, "a")) - b.kept, b.calls(at(b, "b")) > 0 and "asked", target_ends(r[1][1]), step_names(r[1][1]).count("harness")),
      lambda b: (0, 0, "asked", ends(b, "ab", REUSED, OK), 1)),
-    ("nothing-changed-runs-no-app-and-asks-nothing", [Go("a"), Keep(), Go("a")],
+    ("nothing-changed-runs-no-app-and-asks-nothing", [Go("a"), A_CALLS, Go("a")],
      lambda b, r, err: (r[1][0], b.calls(at(b, "a")) - b.kept, target_ends(r[1][1])), lambda b: (0, 0, ends(b, "a", REUSED))),
     ("a-changed-source-runs-that-app-again-and-only-it", [Go("ab"), touch_source, Go("ab")],
      lambda b, r, err: target_ends(r[1][1]), lambda b: ends(b, "ab", OK, REUSED)),
     ("changed-scopes-or-a-changed-scoper-run-the-app-again", [Go("a"), touch_scopes, Go("a"), another_scoper, Go("a"), Go("a")],
      lambda b, r, err: [target_ends(e) for _, e in r[1:]], lambda b: [ends(b, "a", OK), ends(b, "a", OK), ends(b, "a", REUSED)]),
-    ("a-changed-harness-digest-runs-the-app-again", [Go("a"), Keep(), another_harness, Go("a"), Go("a")],
+    ("a-changed-harness-digest-runs-the-app-again", [Go("a"), A_CALLS, another_harness, Go("a"), Go("a")],
      lambda b, r, err: ([target_ends(e) for _, e in r[1:]], b.calls(at(b, "a")) - b.kept), lambda b: ([ends(b, "a", OK), ends(b, "a", REUSED)], 0)),
     ("an-explicit-app-runs-even-when-nothing-changed", [Go("a"), Go("a", reuse=False)],
      lambda b, r, err: (target_ends(r[1][1]), step_names(r[1][1]).count("harness")), lambda b: (ends(b, "a", OK), 1)),
@@ -147,7 +146,7 @@ def test_targets(base, monkeypatch, capsys, steps, read, value):
     results = []
     for step in steps:
         if isinstance(step, Keep):
-            base.kept = base.calls(at(base, "a"))
+            base.kept = step.read(base)
         elif isinstance(step, Go):
             if step.patch:
                 step.patch(base, monkeypatch)

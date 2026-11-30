@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 from helpers import LIBRARY, first_candidate, label_charter, logged
-from testkit.flows.perf_repair import with_results
+from testkit.flows.perf_repair import Keep, with_results
 from select_data import APP, doc, dossier, linked, solo
 
 from cryptobench.shared.errors.failures import AgentFailed
@@ -96,13 +96,6 @@ class Ran:
 
     def saved(self):
         return json.loads((self.tmp / "state.json").read_text())
-
-
-@dataclass(frozen=True)
-class Keep:
-    """A step that keeps what read(folder) gives under name, for the row's read."""
-    name: str
-    read: object
 
 
 def mutated(step, out, folder):
