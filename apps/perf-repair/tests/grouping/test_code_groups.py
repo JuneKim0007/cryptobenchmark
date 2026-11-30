@@ -1,22 +1,24 @@
+"""Code-made groups: broken items grouped by their canonical key and never asked; screen changes after assign ask nothing."""
 import json
 
-from grouping_data import BROKEN, by_name, screen
-from helpers import LIBRARY, QUIET
-from grouping_data import FAMILIES
+import pytest
+from grouping_data import BROKEN, FAMILIES, by_name, screen
+from helpers import CATALOG, LIBRARY, QUIET
 
+from cryptobench.shared.document.json_dump import write_json
 from perfrepair.ai.parse.grouping_assign.kind import GroupingKind, charter
-from testkit.fakes.transport import transport
 from perfrepair.ai.runtime.engine.decide import decide
 from perfrepair.ai.runtime.engine.outbox import active_fingerprint, active_outbox
 from perfrepair.dto.grouping_state import Group, code_made
-from helpers import CATALOG
 from perfrepair.dto.screen import Verdict, screen_document
-from cryptobench.shared.document.json_dump import write_json
-from perfrepair.run_dir import built
 from perfrepair.grouping.interop_plan import write_plan
 from perfrepair.grouping.report.checks import report
+from perfrepair.run_dir import built
 from perfrepair.validation.grouping.output import validate_output
 from perfrepair.validation.parse.grouping_assign import SLUG
+from testkit.fakes.transport import transport
+from testkit.flows.perf_repair import Keep
+
 
 def assign(paths):
     kind = GroupingKind(paths, FAMILIES)
@@ -28,19 +30,69 @@ def code_groups_of(knowledge):
     return {gid: g.members for gid, g in knowledge.groups.items() if code_made(gid)}
 
 
+class Assign:
+    """One assign run; its (knowledge, agent) kept under name."""
+
+    def __init__(self, name="last"):
+        self.name = name
+
+
+def screened(broken=BROKEN):
+    return lambda paths: screen(paths, broken)
+
+
+def unknown_status(paths):
+    verdicts = {n: Verdict("broken", "r", "s", BROKEN[n]) if n in BROKEN else Verdict("unknown", "other reason", None, f"A{n}") for n in range(1, 7)}
+    write_json(paths.screen, screen_document(verdicts, CATALOG, built(paths)))
+
+
+FINGERPRINT = Keep("fingerprint", lambda paths: active_fingerprint(paths.root))
+
+
+def asked_keys(paths):
+    return sorted({r.item for r in active_outbox(paths.root).records()} & {GroupingKind(paths, FAMILIES).by_id[n].key for n in (3, 4, 6)})
+
+
+# id, the steps (a screen.json write, an Assign, or a Keep), the read of (paths, kept), its value
+FLOWS = [
+    ("broken-items-are-grouped-by-code-per-canonical-key-and-never-asked", [screened(), Assign()],
+     lambda p, k: (k["last"][1].started, len(active_outbox(p.root).records()), asked_keys(p), sorted(code_groups_of(k["last"][0]).values()),
+                   [g for g in code_groups_of(k["last"][0]) if SLUG.match(g)], json.loads(p.cursor.read_text())["next"]),
+     (3, 3, [], [[3, 4], [6]], [], None)),
+    ("a-screen-change-after-assign-asks-nothing-and-reverting-restores-it",
+     [screened({}), Assign("before"), FINGERPRINT, screened({6: "H1"}), Assign("after"), Keep("broken6", lambda p: report(p, FAMILIES)["items"]["6"]["screen"]),
+      screened({}), Assign("reverted")],
+     lambda p, k: (active_fingerprint(p.root) == k["fingerprint"] and "kept", k["after"][1].started, list(code_groups_of(k["after"][0]).values()), k["broken6"],
+                   k["reverted"][1].started, k["reverted"][0].to_json() == k["before"][0].to_json() and "restored"),
+     ("kept", 0, [[6]], "broken", 0, "restored")),
+    ("an-item-no-longer-screened-out-is-the-only-one-asked", [screened({6: "H1"}), Assign(), screened({}), Assign()],
+     lambda p, k: k["last"][1].started, 1),
+    ("a-status-change-that-asks-the-same-items-keeps-the-outbox", [screened(), Assign(), FINGERPRINT, unknown_status, Assign()],
+     lambda p, k: (active_fingerprint(p.root) == k["fingerprint"] and "kept", k["last"][1].started), ("kept", 0)),
+    ("a-code-key-change-keeps-the-outbox-and-regroups-without-asking",
+     [screened(), Assign(), FINGERPRINT, screened({**BROKEN, 4: "ALG-S/M2"}),
+      Keep("reported", lambda p: sorted(g["members"] for g in report(p, FAMILIES)["groups"] if code_made(g["id"]))), Assign()],
+     lambda p, k: (active_fingerprint(p.root) == k["fingerprint"] and "kept", k["last"][1].started, sorted(code_groups_of(k["last"][0]).values()),
+                   k["reported"]), ("kept", 0, [[3], [4], [6]], [[3], [4], [6]])),
+]
+
+
+@pytest.mark.parametrize("steps, read, value", [pytest.param(*row[1:], id=row[0]) for row in FLOWS])
+def test_assign_across_screens(paths, steps, read, value):
+    kept = {}
+    for step in steps:
+        if isinstance(step, Keep):
+            kept[step.name] = step.read(paths)
+        elif isinstance(step, Assign):
+            kept[step.name] = kept["last"] = assign(paths)
+        else:
+            step(paths)
+    assert read(paths, kept) == value
+
+
 def test_without_screen_json_every_item_is_asked(paths):
     kind = GroupingKind(paths, FAMILIES)
     assert kind.pending() == kind.items() and kind.empty().groups == {}
-
-
-def test_broken_items_are_grouped_by_code_per_canonical_key_and_never_asked(paths):
-    screen(paths)
-    knowledge, agent = assign(paths)
-    assert agent.started == 3 and len(active_outbox(paths.root).records()) == 3
-    assert not {r.item for r in active_outbox(paths.root).records()} & {GroupingKind(paths, FAMILIES).by_id[n].key for n in (3, 4, 6)}
-    assert sorted(code_groups_of(knowledge).values()) == [[3, 4], [6]]
-    assert all(not SLUG.match(gid) for gid in code_groups_of(knowledge))
-    assert json.loads(paths.cursor.read_text())["next"] is None
 
 
 def test_a_code_group_id_is_a_digest_of_its_key_not_of_the_run(paths):
@@ -72,29 +124,6 @@ def test_an_answer_may_not_join_or_amend_a_code_made_group(paths):
     assert gid not in kind.render(kind.by_id[3], knowledge).text
 
 
-def test_a_screen_change_after_assign_asks_nothing_and_reverting_restores_it(paths):
-    screen(paths, {})
-    before, _ = assign(paths)
-    old = active_fingerprint(paths.root)
-    screen(paths, {6: "H1"})
-    after, agent = assign(paths)
-    assert active_fingerprint(paths.root) == old and agent.started == 0
-    assert list(code_groups_of(after).values()) == [[6]]
-    assert report(paths, FAMILIES)["items"]["6"]["screen"] == "broken"
-    screen(paths, {})
-    reverted, agent = assign(paths)
-    assert active_fingerprint(paths.root) == old and agent.started == 0
-    assert reverted.to_json() == before.to_json()
-
-
-def test_an_item_no_longer_screened_out_is_the_only_one_asked(paths):
-    screen(paths, {6: "H1"})
-    assign(paths)
-    screen(paths, {})
-    _, agent = assign(paths)
-    assert agent.started == 1
-
-
 def test_validate_output_holds_broken_items_to_their_code_groups(paths):
     screen(paths)
     assign(paths)
@@ -124,25 +153,3 @@ def test_a_code_made_group_must_be_the_one_screen_json_implies(paths):
     problems = kind.validate(knowledge, [])
     assert any(p.startswith(f"group {gid}: differs from the code-made group") for p in problems)
     assert "group code_0000000000: code-made, but screen.json makes no such group" in problems
-
-
-def test_a_status_change_that_asks_the_same_items_keeps_the_outbox(paths):
-    screen(paths)
-    assign(paths)
-    old = active_fingerprint(paths.root)
-    verdicts = {n: Verdict("broken", "r", "s", BROKEN[n]) if n in BROKEN else Verdict("unknown", "other reason", None, f"A{n}")
-                for n in range(1, 7)}
-    write_json(paths.screen, screen_document(verdicts, CATALOG, built(paths)))
-    _, agent = assign(paths)
-    assert active_fingerprint(paths.root) == old and agent.started == 0
-
-
-def test_a_code_key_change_keeps_the_outbox_and_regroups_without_asking(paths):
-    screen(paths)
-    assign(paths)
-    old = active_fingerprint(paths.root)
-    screen(paths, {**BROKEN, 4: "ALG-S/M2"})
-    reported = [g["members"] for g in report(paths, FAMILIES)["groups"] if code_made(g["id"])]
-    knowledge, agent = assign(paths)
-    assert active_fingerprint(paths.root) == old and agent.started == 0
-    assert sorted(code_groups_of(knowledge).values()) == sorted(reported) == [[3], [4], [6]]
