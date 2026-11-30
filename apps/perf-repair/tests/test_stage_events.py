@@ -1,6 +1,5 @@
 """The device stage's end events say per stage whether it ran, then that it reused."""
 from test_guide import _from_root
-from test_stages import run  # noqa: F401  the recorded run, grouped
 
 from cryptobench.shared.paths import RunTree
 from perfrepair.log.read import read_events

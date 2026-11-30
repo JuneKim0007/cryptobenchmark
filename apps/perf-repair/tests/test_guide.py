@@ -9,7 +9,6 @@ import yaml
 from helpers import first_candidate, guide_ends, with_results, LIBRARY
 from testkit.capture import log_records
 from repair_fixture import digests
-from test_stages import run  # noqa: F401  the recorded run, grouped
 
 from cryptobench.shared.paths import AppTree, GroupingTree
 from cryptobench.shared.paths import BENCHMARK_COVERAGE, EDITS, EVENTS, HARNESS, MANIFEST, PRIMITIVES_MISSING, REPLACEMENTS

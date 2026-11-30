@@ -3,8 +3,8 @@ import io
 import json
 
 from helpers import QUIET
-from test_engine import CHARTER, LabelKind
-from test_engine_events import Billed
+from helpers import label_charter
+from testkit.flows.label_engine import LabelKind, billed
 
 from cryptobench.shared.paths import RunTree
 from perfrepair import failure
@@ -27,7 +27,7 @@ def _scripted(tmp_path, limit=None):
         attach(tmp_path)
         with step("grouping", "build") as s:
             s.count(items=3)
-        decide(LabelKind(), CHARTER, Billed(), tmp_path / "grouping", where=Where("grouping", "assign"), limit=limit,
+        decide(LabelKind(), label_charter({"type": "object"}), billed(), tmp_path / "grouping", where=Where("grouping", "assign"), limit=limit,
                **QUIET)
 
     attach()

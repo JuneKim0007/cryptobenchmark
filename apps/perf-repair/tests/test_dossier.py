@@ -6,7 +6,6 @@ from dataclasses import replace
 from pathlib import Path
 
 from helpers import ANY_EVIDENCE, TIMING, QUIET, measured_alike, row, summary
-from test_stages import run  # noqa: F401  the recorded run, grouped
 
 from perfrepair.catalog.screening import SCREENING, PlatformRule
 from perfrepair.dto.lifecycle import Lifecycle

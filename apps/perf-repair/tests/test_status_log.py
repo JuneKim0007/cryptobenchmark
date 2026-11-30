@@ -3,7 +3,6 @@
 import pytest
 from test_guide import _from_root
 from test_guide_targets import base  # noqa: F401  the guide over fake apps
-from test_stages import run  # noqa: F401  the recorded run, grouped
 
 from cryptobench.shared.paths import RunTree
 from cryptobench.shared.paths import PIPELINE_LOGS, STATUS_LOG

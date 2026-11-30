@@ -115,6 +115,14 @@ def test_the_transport_raises_at_the_calls_named():
     assert answer(None, 1, 1) == {"label": "b"}
 
 
+def test_the_transport_reports_the_fields_it_is_given():
+    from perfrepair.dto.prompt import SystemPrompt, TaskPrompt
+    from testkit.fakes.transport import transport
+    conversation = transport({"label": "a"}, reported={"model": "m", "usage": {"input": 3}}).start(SystemPrompt("t", "S"), {})
+    reply = conversation.ask(TaskPrompt("t", "x", "i"))
+    assert (reply.text, reply.model, reply.usage) == ('{"label": "a"}', "m", {"input": 3})
+
+
 def test_the_launch_loop_runs_a_good_launch_once(tmp_path, monkeypatch):
     def pulled(path):
         path.write_text(json.dumps({"benchmarks": [{"name": "measure[a]", "repeatIterations": 70_000, "warmupIterations": 1,

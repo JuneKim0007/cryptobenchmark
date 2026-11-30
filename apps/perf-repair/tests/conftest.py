@@ -6,6 +6,7 @@ from cryptobench.shared.catalogue import groups as group_catalog_file
 from cryptobench.shared.catalogue.interchange import Interchange
 from helpers import Flow
 from perfrepair.config import current, device_results, dotenv, load
+from testkit.flows.perf_repair import gate_device, recorded_run
 from perfrepair.failure import last_failure
 from perfrepair.catalog import signature
 from cryptobench.shared.errors import policy
@@ -64,6 +65,18 @@ def detached_log(isolated_logging):
 def flow(tmp_path, capsys):
     """The guide across runs on the fake pipeline; @pytest.mark.fake_pipeline(**knobs) sets the pipeline's knobs."""
     return Flow(tmp_path, capsys)
+
+
+@pytest.fixture
+def run(tmp_path):
+    """The recorded run, inbound, built and grouped: the device folder the app steps read."""
+    return recorded_run(tmp_path)
+
+
+@pytest.fixture
+def device(tmp_path, fake_pipeline):
+    """The recorded benchmark as a stored folder, its config beside it, the fake pipeline measuring its deltas."""
+    return gate_device(tmp_path, fake_pipeline)
 
 
 @pytest.fixture

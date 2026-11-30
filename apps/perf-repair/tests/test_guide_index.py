@@ -4,7 +4,6 @@ import shutil
 
 from test_guide import APP
 from test_guide_targets import base  # noqa: F401  the recorded run and two-app loop
-from test_stages import run  # noqa: F401
 
 from cryptobench.shared.paths import AppTree, RunTree
 from perfrepair import failure

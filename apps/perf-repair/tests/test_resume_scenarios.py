@@ -10,7 +10,6 @@ from helpers import LATENCY, LIBRARY, guide_ends
 from testkit.capture import log_records
 from test_guide_targets import Base, apps, steps
 from test_run_lock import HOLD, SRC
-from test_stages import run  # noqa: F401  the recorded run, grouped
 
 from cryptobench.shared.paths import AppTree, RunTree
 from perfrepair.ai.select.command import dry_run

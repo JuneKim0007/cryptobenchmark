@@ -6,7 +6,6 @@ from pathlib import Path
 
 import pytest
 
-from test_stages import run  # noqa: F401  the recorded run, grouped
 
 from cryptobench.shared.paths import GroupingTree
 from perfrepair.catalog.screening import SCREENING

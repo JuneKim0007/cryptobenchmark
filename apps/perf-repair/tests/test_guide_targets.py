@@ -8,7 +8,6 @@ import yaml
 from helpers import first_candidate, model_calls, LIBRARY, guide_ends
 from testkit.capture import log_records
 from test_guide import APP
-from test_stages import run  # noqa: F401  the recorded run, grouped
 
 from cryptobench.shared.paths import AppTree
 from perfrepair.ai.runtime.agent import ScriptedConversations
