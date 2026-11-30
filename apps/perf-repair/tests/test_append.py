@@ -1,5 +1,5 @@
 """files.read_jsonl for its three readers, and the sink's repair of a cut events line through the perf-repair views."""
-
+import pytest
 
 from cryptobench.shared.paths import RunTree
 from cryptobench.shared.paths import EVENTS
@@ -13,19 +13,16 @@ from perfrepair.validation.events import validate_events
 CUT_LINE = '{"schemaVersion": 1, "ts": "2026'
 
 
-def test_a_cut_line_is_skipped_and_the_lines_after_it_read(tmp_path):
-    path = tmp_path / "a.jsonl"
-    path.write_text('{"n": 1}\n' + CUT_LINE + '\n{"n": 2}\n{"n": 3}\n')
-    found = read_jsonl(path)
-    assert found.records == [(1, {"n": 1}), (3, {"n": 2}), (4, {"n": 3})] and found.cut == [2]
-    assert found.bad == [] and not found.partial
-
-
-def test_a_line_that_is_no_cut_prefix_is_bad_not_skipped(tmp_path):
-    path = tmp_path / "a.jsonl"
-    path.write_text('{"n": 1}\n{"n": 1}}\nnot json\n{"n": 2')
-    found = read_jsonl(path)
-    assert [n for n, _ in found.bad] == [2, 3] and found.records == [(1, {"n": 1})] and found.partial
+# id, the file's text -> the records read (line, record), the cut lines, the bad lines and whether it ends partial
+@pytest.mark.parametrize("text, read", [
+    pytest.param('{"n": 1}\n' + CUT_LINE + '\n{"n": 2}\n{"n": 3}\n', ([(1, {"n": 1}), (3, {"n": 2}), (4, {"n": 3})], [2], [], False),
+                 id="a-cut-line-is-skipped-and-the-lines-after-it-read"),
+    pytest.param('{"n": 1}\n{"n": 1}}\nnot json\n{"n": 2', ([(1, {"n": 1})], [], [2, 3], True), id="a-line-that-is-no-cut-prefix-is-bad-not-skipped"),
+])
+def test_read_jsonl(tmp_path, text, read):
+    (tmp_path / "a.jsonl").write_text(text)
+    found = read_jsonl(tmp_path / "a.jsonl")
+    assert (found.records, found.cut, [n for n, _ in found.bad], found.partial) == read
 
 
 def test_the_sink_repairs_a_cut_events_line_and_says_so(tmp_path, logger):
