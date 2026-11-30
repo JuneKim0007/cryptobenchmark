@@ -12,6 +12,8 @@ from cryptobench.shared.log.crypto_log import process_log
 SCHEMA = 4
 RECORD_DOC = DocumentKind("block record", SCHEMA)
 FINISHED, BOOT_CHANGED = "finished", "boot_changed"
+# the per-case verdict lines of energy.py's report_cases, which the end idle reading's energy again words anew
+ENERGY_LINES = ("energy_case_invalid: ", "energy_case_flagged: ")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -118,12 +120,18 @@ def write(blocks, block, span, runs, boot):
     write_text(path, dump_yaml(record), durable=True, exclusive=True)
 
 
-def refreshed(blocks, folders):
-    """Runs whose files a host step rewrote after their record (the end idle reading's energy again): their records' digests follow, durably."""
+def refreshed(blocks, redone, problems):
+    """Runs whose energy the end idle reading redid after their record: redone {process folder: the redo's energy lines}. Each record's
+    digests follow and its energy lines become the redo's, durably; each stale line leaves problems once, so the manifest holds the final verdicts."""
     for record in recorded(blocks.folder).values():
-        runs = [run for run in record["processes"] if blocks.folder / run["folder"] in folders]
+        runs = [run for run in record["processes"] if blocks.folder / run["folder"] in redone]
         for run in runs:
+            stale = [line for line in run["problems"] if line.startswith(ENERGY_LINES)]
+            run["problems"] = [line for line in run["problems"] if not line.startswith(ENERGY_LINES)] + redone[blocks.folder / run["folder"]]
             run["files"] = run_files(blocks.folder / run["folder"], blocks.folder)
+            for line in stale:
+                if line in problems:
+                    problems.remove(line)
         if runs:
             rewritten(blocks, record)
 

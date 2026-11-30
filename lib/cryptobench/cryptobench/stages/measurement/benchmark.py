@@ -184,7 +184,7 @@ def device_cases(run, document, plan_files, captures, benchmark, preparation, in
     def finish():
         redone = energy_end(run, redo, energy.gate)
         for one, folders in redone.items():
-            blocks.refreshed(pass_blocks[one], folders)
+            blocks.refreshed(pass_blocks[one], folders, run.problems)
         return redone
     return passes.run_all(chosen, repetitions, benchmark, measure_one, run.options, finish if energy else None), repetitions * len(chosen)
 
