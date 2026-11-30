@@ -2,6 +2,7 @@ package io.github.junekim0007.cryptobench.config
 
 import io.github.junekim0007.cryptobench.config.global.dto.RunSettings
 import io.github.junekim0007.cryptobench.document.YamlCodec
+import io.github.junekim0007.cryptobench.files.RepositoryFiles
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -19,7 +20,7 @@ class RunSettingsTest {
     @Test
     @Suppress("UNCHECKED_CAST")
     fun eachLimitIsRefusedAsPythonRefusesIt() {
-        val file = listOf("../../../../tests/contracts/documents", "../../../tests/contracts/documents").map { File(it, "run-limits.yaml") }.first { it.isFile }
+        val file = File(RepositoryFiles.documents, "run-limits.yaml")
         for (case in YamlCodec.DOCUMENT.load(file.readText())["cases"] as List<Map<String, Any?>>) {
             val refused = case["refused"] as String?
             val built = runCatching { settings(case["key"] as String, case["value"] as Int) }

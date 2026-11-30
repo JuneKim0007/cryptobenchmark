@@ -2,6 +2,7 @@ package io.github.junekim0007.cryptobench.document
 
 import io.github.junekim0007.cryptobench.document.YamlCodec
 import io.github.junekim0007.cryptobench.document.catalogue.CatalogueOverlays
+import io.github.junekim0007.cryptobench.files.RepositoryFiles
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.io.File
@@ -12,7 +13,7 @@ class ProviderBuildCasesTest {
     @Test
     @Suppress("UNCHECKED_CAST")
     fun eachCaseTakesTheBuildPythonTakes() {
-        val file = listOf("../../../../tests/contracts/catalogue", "../../../tests/contracts/catalogue").map { File(it, "provider-build-cases.yaml") }.first { it.isFile }
+        val file = File(RepositoryFiles.catalogue, "provider-build-cases.yaml")
         val document = YamlCodec.DOCUMENT.load(file.readText())
         val keys = document["builds"] as List<String>
         val overlays = CatalogueOverlays(keys.associateWith { it.substringBefore(" @ ") }, emptyList(), emptyList())
