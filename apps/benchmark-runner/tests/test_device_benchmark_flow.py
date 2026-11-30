@@ -646,9 +646,9 @@ class CrashesOnce(Phone):
         return output
 
 
-def test_a_case_retried_then_measured_leaves_no_line_resume_reads_as_given_up(tmp_path, monkeypatch, capsys):
-    from cryptobench.stages.measurement.validation import rules
+def test_a_case_retried_then_measured_leaves_no_failed_entry_resume_reads_as_given_up(tmp_path, monkeypatch, capsys):
     phone = CrashesOnce(tmp_path, cases=("a", "flaky", "b"), crash=("flaky",))
-    _phone, _files, problems, _results = measured(tmp_path, monkeypatch, {"launchRetries": 1}, phone=phone)
+    _phone, _files, _problems, results = measured(tmp_path, monkeypatch, {"launchRetries": 1}, phone=phone)
     assert "notice: case_retried: case_failed: flaky: " in capsys.readouterr().out
-    assert [line for line in problems if line.startswith(rules.GAVE_UP)] == []
+    records = [record for folder in {p.parent.parent for p in results.rglob("blocks/*")} for record in blocks.recorded(folder).values()]
+    assert records and [entry for record in records for run in record["processes"] for entry in run["failed"]] == []
