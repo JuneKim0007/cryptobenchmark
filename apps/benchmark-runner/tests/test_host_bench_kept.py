@@ -34,20 +34,23 @@ def dying(rows):
     return run
 
 
-def test_rows_written_before_the_jvm_died_are_kept_and_the_death_is_a_problem(tmp_path, monkeypatch):
-    monkeypatch.setattr(benchmark.gradle_runner, "run", dying([{"id": "a"}]))
-    with kept_in([]) as problems:
-        written = benchmark.host_cases(OPTIONS, DOCUMENT, "c", "t", "e", tmp_path, tmp_path, {}, problems, ONE_BLOCK(tmp_path), ORDER)
-    assert json.loads(written[0].read_text())["cases"] == [{"id": "a"}]
-    assert problems == ["bench_failed: error: Execution failed for task ':run'"]
-
-
-def test_a_death_before_any_row_fails_the_run_and_an_earlier_runs_file_is_not_taken_for_this_ones(tmp_path, monkeypatch):
+@pytest.mark.parametrize("rows, kept, problems, exit", [
+    ([{"id": "a"}], [{"id": "a"}], ["bench_failed: error: Execution failed for task ':run'"], None),
+    ([], None, ["error: Execution failed for task ':run'"], 1),
+], ids=["rows-written-before-the-jvm-died-kept-the-death-a-problem", "a-death-before-any-row-fails-not-taking-an-earlier-run-s-file"])
+def test_a_bench_jvm_that_dies(tmp_path, monkeypatch, rows, kept, problems, exit):
     (tmp_path / "benchmark.json").write_text("{}")
-    monkeypatch.setattr(benchmark.gradle_runner, "run", dying([]))
-    with pytest.raises(SystemExit) as stopped, reported():
-        benchmark.host_cases(OPTIONS, DOCUMENT, "c", "t", "e", tmp_path, tmp_path, {}, [], ONE_BLOCK(tmp_path), ORDER)
-    assert stopped.value.code == 1
+    monkeypatch.setattr(benchmark.gradle_runner, "run", dying(rows))
+    run = lambda found: benchmark.host_cases(OPTIONS, DOCUMENT, "c", "t", "e", tmp_path, tmp_path, {}, found, ONE_BLOCK(tmp_path), ORDER)
+    with kept_in([]) as found:
+        if exit is None:
+            written = run(found)
+            assert json.loads(written[0].read_text())["cases"] == kept
+        else:
+            with pytest.raises(SystemExit) as stopped, reported():
+                run(found)
+            assert stopped.value.code == exit
+    assert found == problems
 
 
 def test_a_host_rerun_keeps_the_recorded_blocks_and_benches_only_the_rest(tmp_path, monkeypatch):
