@@ -1,4 +1,5 @@
 """The facade's check over a tree of files; the parse-only JVM step is stubbed except in the tests that name it real."""
+import re
 import shutil
 import subprocess
 import sys
@@ -12,6 +13,7 @@ ROOT = paths.code_root()
 from facade import check as check_module
 from facade.check import check
 from facade.tree import OVERRIDDEN, PACKAGED, direction_problems
+from testkit.compare import Matches
 
 APP_MANIFEST = '<manifest package="demo"><application /></manifest>'
 
@@ -88,89 +90,100 @@ def example_copy(tree, patch):
 def good(checked, tree):
     catalogs = [n for n in checked.nodes if n.kind == "catalog"]
     return (checked.problems, [n.key for n in checked.nodes if n.kind != "catalog"], {n.status for n in catalogs},
-            any(n.path.name == "screening.yaml" for n in catalogs), any(n.path.name == "setup-catalog.yaml" for n in catalogs),
-            all(n.digest for n in catalogs))
+            sorted({n.path.name for n in catalogs} & {"screening.yaml", "setup-catalog.yaml"}), [n.key for n in catalogs if not n.digest])
 
 
 def layered(checked, tree):
-    from cryptobench.shared.results import run_inputs
     nodes = {n.key: n for n in checked.nodes if n.kind != "catalog"}
-    return (checked.problems, (nodes["layers[0]"].path, nodes["layers[0]"].holder.key) == (tree / "base.yaml", "crypto.config"),
-            nodes["crypto.config"].digest == run_inputs.config_digest(tree / "global.yaml") is not None)
+    return checked.problems, nodes["layers[0]"].path, nodes["layers[0]"].holder.key, nodes["crypto.config"].digest
 
 
 def overridden(checked, tree):
     from perfrepair.catalog.screening import SCREENING
     catalogs = {n.path: n.status for n in checked.nodes if n.kind == "catalog"}
-    return (checked.problems, catalogs[tree / "own.yaml"] == OVERRIDDEN, SCREENING in catalogs)
+    return checked.problems, catalogs[tree / "own.yaml"], SCREENING in catalogs
 
 
 def example_resolved(checked, tree):
-    copy = paths.repo(tree / "repo")
     resolved = {n.key: n.path for n in checked.nodes if n.kind != "catalog"}
+    copy = paths.repo(tree / "repo")
     # the example's global.yaml names its test set itself: read strictly, never the stub's default
-    return (checked.problems, (resolved["results"], resolved["crypto.config"], resolved["llm.config"]) ==
-            (copy.default_results, copy.default_global, copy.perfrepair_settings),
+    return (checked.problems, (resolved["results"], resolved["crypto.config"], resolved["llm.config"]),
             yaml.safe_load(copy.default_global.read_text())["selection"]["testSet"])
 
 
-def only(checked, _tree):
-    [problem] = checked.problems
-    return problem
+def example_paths(tree):
+    copy = paths.repo(tree / "repo")
+    return [], (copy.default_results, copy.default_global, copy.perfrepair_settings), "testsets/default_predefined.yaml"
 
 
-def first(checked, _tree):
-    return checked.problems[0]
+def layered_value(tree):
+    from cryptobench.shared.results import run_inputs
+    digest = run_inputs.config_digest(tree / "global.yaml")
+    assert digest is not None
+    return [], tree / "base.yaml", "crypto.config", digest
 
 
-def starting(prefix, *words):
-    """True when some problem starts with prefix (formatted with the tree's p.yaml) and holds every word."""
-    return lambda checked, tree: any(p.startswith(prefix.format(f=tree / "p.yaml")) and all(w in p for w in words) for p in checked.problems)
-
-
-def moved(key, place):
-    return lambda checked, tree: only(checked, tree).startswith(f"placement: {key} is no perfrepair.yaml key; set {place}")
-
-
-# id, the tree's change (an example row returns its own index), the read, its value
-ROWS = [
+# id, the tree's change (an example row returns its own index), the read of the check, its value (a callable takes the tree)
+RESOLVED = [
     ("good-tree-no-problem-every-catalog", None, good,
-     ([], ["settings", "results", "crypto.config", "selection.testSet", "llm.config", "apps.targets[0]"], {PACKAGED}, True, True, True)),
-    ("config-known-by-digest-composition-lists-layers", composed, layered, ([], True, True)),
-    ("missing-path-names-key-and-holder", unlink("global.yaml"), lambda c, t: only(c, t) == f"missing_file: {t / 'global.yaml'} (crypto.config in {t / 's.yaml'})",
-     True),
-    ("results-may-be-absent-not-its-parent", text("s.yaml", "schemaVersion: 1\nresults: no/such/r\ncrypto: {config: global.yaml}\nllm: {config: p.yaml}\n"),
-     lambda c, t: (lambda p: p.startswith("missing_file: ") and "the folder of results" in p)(only(c, t)), True),
-    *((f"moved-key-{key}", text("p.yaml", content), moved(key, place), True) for key, content, place in [
-        ("paths.results", "paths: {results: there}\n", "results in the settings index"),
-        ("device.benchmark.config", "device: {benchmark: {config: g.yaml}}\n", "crypto.config in the settings index"),
-        ("apps.benchmarkConfig", "apps: {benchmarkConfig: g.yaml}\n", "crypto.harnessConfig in the settings index"),
-        ("run.id", "run: {id: one}\n", "run.id in the settings index"),
-        ("run.onExisting", "run: {onExisting: resume}\n", "run.onExisting in the settings index")]),
-    ("wrong-file-selection", text("p.yaml", "selection: {testSet: x}\n"), starting("placement: selection in {f} belongs in the global.yaml"), True),
-    ("wrong-file-crypto", text("p.yaml", "crypto: {config: x}\n"), starting("placement: crypto in {f} belongs in the settings index"), True),
-    ("wrong-file-unknown-key", text("p.yaml", "apps: {names: []}\n"), starting("unknown_key: apps.names in {f}"), True),
-    ("no-targets-before-any-phase", text("p.yaml", "{}\n"), lambda c, t: first(c, t).startswith("no_targets: apps.targets is unset"), True),
-    ("screening-override-listed-overridden", own_screening(None), overridden, ([], True, False)),
-    ("bad-screening-override-caught-by-its-parser", own_screening("schemaVersion: 99\n"),
-     lambda c, t: first(c, t).startswith("invalid: device.screening.catalog"), True),
-    ("llm-side-at-a-crypto-file-sideways", p_yaml(lambda config, _t: config.update(device={"screening": {"catalog": "global.yaml"}})),
-     starting("direction: ", "sideways"), True),
-    ("test-set-back-at-its-config-upward", text("global.yaml", "schemaVersion: 1\nselection: {testSet: global.yaml}\n"),
-     starting("direction: ", "points up"), True),
-    ("targets-file-at-the-index-upward", p_yaml(lambda config, _t: config["apps"].update(targets="s.yaml")), starting("direction: ", "points up"), True),
-    ("both-sides-one-file-sideways", text("s.yaml", "schemaVersion: 1\nresults: r\ncrypto: {config: p.yaml}\nllm: {config: p.yaml}\n"),
-     lambda c, _t: any("sideways" in p for p in direction_problems(c.nodes)), True),
-    ("a-lookup-cannot-decide-the-check", lookups_set, lambda c, t: (c.problems, {n.key: n.path for n in c.nodes}["llm.config"] == t / "p.yaml"),
-     ([], True)),
-    ("example-copy-checks-clean-in-a-config-layout", example_copy, example_resolved, ([], True, "testsets/default_predefined.yaml")),
+     ([], ["settings", "results", "crypto.config", "selection.testSet", "llm.config", "apps.targets[0]"], {PACKAGED},
+      ["screening.yaml", "setup-catalog.yaml"], [])),
+    ("config-known-by-digest-composition-lists-layers", composed, layered, layered_value),
+    ("screening-override-listed-overridden", own_screening(None), overridden, ([], OVERRIDDEN, False)),
+    ("a-lookup-cannot-decide-the-check", lookups_set, lambda c, t: (c.problems, {n.key: n.path for n in c.nodes}["llm.config"]),
+     lambda t: ([], t / "p.yaml")),
+    ("example-copy-checks-clean-in-a-config-layout", example_copy, example_resolved, example_paths),
 ]
 
 
-@pytest.mark.parametrize("change, read, value", [pytest.param(*row[1:], id=row[0]) for row in ROWS])
-def test_check(tree, monkeypatch, change, read, value):
+@pytest.mark.parametrize("change, read, value", [pytest.param(*row[1:], id=row[0]) for row in RESOLVED])
+def test_resolved(tree, monkeypatch, change, read, value):
     index = (change(tree, monkeypatch) if change else None) or tree / "s.yaml"
-    assert read(check(index), tree) == value
+    found = read(check(index), tree)
+    assert found == (value(tree) if callable(value) else value)
+
+
+def problems(which):
+    """The check's problems a row compares: its only one, its first, all of them, or the direction problems of its nodes."""
+    return {"only": lambda c: c.problems if len(c.problems) == 1 else [c.problems], "first": lambda c: c.problems[:1],
+            "all": lambda c: c.problems, "direction": lambda c: direction_problems(c.nodes)}[which]
+
+
+# id, the tree's change, which problems, a pattern one of them matches whole ({f}: the tree's p.yaml, {t}: the tree, {s}: its s.yaml)
+REFUSED = [
+    ("missing-path-names-key-and-holder", unlink("global.yaml"), "only", r"missing_file: {t}/global\.yaml \(crypto\.config in {s}\)"),
+    ("results-may-be-absent-not-its-parent", text("s.yaml", "schemaVersion: 1\nresults: no/such/r\ncrypto: {config: global.yaml}\nllm: {config: p.yaml}\n"),
+     "only", r"missing_file: .*the folder of results.*"),
+    *((f"moved-key-{key}", text("p.yaml", content), "only", re.escape(f"placement: {key} is no perfrepair.yaml key; set {place}") + ".*")
+      for key, content, place in [
+          ("paths.results", "paths: {results: there}\n", "results in the settings index"),
+          ("device.benchmark.config", "device: {benchmark: {config: g.yaml}}\n", "crypto.config in the settings index"),
+          ("apps.benchmarkConfig", "apps: {benchmarkConfig: g.yaml}\n", "crypto.harnessConfig in the settings index"),
+          ("run.id", "run: {id: one}\n", "run.id in the settings index"),
+          ("run.onExisting", "run: {onExisting: resume}\n", "run.onExisting in the settings index")]),
+    ("wrong-file-selection", text("p.yaml", "selection: {testSet: x}\n"), "all", r"placement: selection in {f} belongs in the global\.yaml.*"),
+    ("wrong-file-crypto", text("p.yaml", "crypto: {config: x}\n"), "all", r"placement: crypto in {f} belongs in the settings index.*"),
+    ("wrong-file-unknown-key", text("p.yaml", "apps: {names: []}\n"), "all", r"unknown_key: apps\.names in {f}.*"),
+    ("no-targets-before-any-phase", text("p.yaml", "{}\n"), "first", r"no_targets: apps\.targets is unset.*"),
+    ("bad-screening-override-caught-by-its-parser", own_screening("schemaVersion: 99\n"), "first", r"invalid: device\.screening\.catalog.*"),
+    ("llm-side-at-a-crypto-file-sideways", p_yaml(lambda config, _t: config.update(device={"screening": {"catalog": "global.yaml"}})),
+     "all", r"direction: .*sideways.*"),
+    ("test-set-back-at-its-config-upward", text("global.yaml", "schemaVersion: 1\nselection: {testSet: global.yaml}\n"), "all",
+     r"direction: .*points up.*"),
+    ("targets-file-at-the-index-upward", p_yaml(lambda config, _t: config["apps"].update(targets="s.yaml")), "all", r"direction: .*points up.*"),
+    ("both-sides-one-file-sideways", text("s.yaml", "schemaVersion: 1\nresults: r\ncrypto: {config: p.yaml}\nllm: {config: p.yaml}\n"),
+     "direction", r".*sideways.*"),
+]
+
+
+@pytest.mark.parametrize("change, which, pattern", [pytest.param(*row[1:], id=row[0]) for row in REFUSED])
+def test_refused(tree, monkeypatch, change, which, pattern):
+    index = (change(tree, monkeypatch) if change else None) or tree / "s.yaml"
+    found = problems(which)(check(index))
+    names = {"f": re.escape(str(tree / "p.yaml")), "t": re.escape(str(tree)), "s": re.escape(str(tree / "s.yaml"))}
+    want = Matches(pattern.replace("{f}", names["f"]).replace("{t}", names["t"]).replace("{s}", names["s"]))
+    assert (found == [want]) if which in ("only", "first") else (want in found), found
 
 
 @pytest.mark.gradle
