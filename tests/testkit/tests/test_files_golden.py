@@ -36,7 +36,9 @@ COMPARED = {
     "star-at-the-end": ("g.yaml", "a: {x: 1}\n", {"a": {"y": 2}}, ("a.*",), "equal"),
     "star-in-the-middle": ("g.yaml", "a: {p: {at: 1}, q: {at: 2, k: 1}}\n", {"a": {"p": {"at": 3}, "q": {"at": 4, "k": 1}}}, ("a.*.at",), "equal"),
     "value-differs": ("g.yaml", "a: 1\n", {"a": 2}, None, "differs"),
-    "text-lines": ("g.txt", "one\ntwo\n", "one\ntwo", None, "equal"),
+    "text-equal": ("g.txt", "one\ntwo\n", "one\ntwo\n", None, "equal"),
+    "text-final-newline-differs": ("g.txt", "one\ntwo\n", "one\ntwo", None, "differs"),
+    "text-separator-differs": ("g.txt", "one\r\ntwo\n", "one\ntwo\n", None, "differs"),
 }
 
 
@@ -47,9 +49,9 @@ def test_a_golden_is_compared_parsed_without_stamps_unless_update_is_1(tmp_path,
     monkeypatch.delenv("UPDATE_GOLDEN", raising=False)
     if update:
         monkeypatch.setenv("UPDATE_GOLDEN", update)
-    (tmp_path / name).write_text(stored)
+    (tmp_path / name).write_bytes(stored.encode())
     assert outcome(tmp_path / name, actual, **({"drop": drop} if drop else {})) == expected
-    assert (tmp_path / name).read_text() == stored
+    assert (tmp_path / name).read_bytes().decode() == stored
 
 
 @pytest.mark.parametrize("ci, expected", [(None, "rewritten"), ("true", "refused"), ("1", "refused"), ("false", "rewritten"), ("0", "rewritten")],

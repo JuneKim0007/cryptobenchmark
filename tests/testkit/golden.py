@@ -17,7 +17,8 @@ FORMS = {
     ".jsonl": (lambda text: [json.loads(line) for line in text.splitlines() if line.strip()],
                lambda value: "".join(json.dumps(item) + "\n" for item in value)),
 }
-TEXT = (str.splitlines, lambda lines: "".join(line + "\n" for line in lines))
+# any other golden is raw text: its final newline and line separators compared too
+TEXT = (lambda text: text, lambda text: text)
 
 
 def _without(value, path):
@@ -44,7 +45,7 @@ def _ci() -> bool:
 
 
 def check(path: Path, actual, drop=()):
-    """actual is the document (or its text, parsed by the golden's suffix); a .txt or other golden compares line by line. drop adds key
+    """actual is the document (or its text, parsed by the golden's suffix); a .txt or other golden compares as raw text. drop adds key
     paths to the stamps."""
     parse, dump = FORMS.get(path.suffix, TEXT)
     value = unstamped(parse(actual) if isinstance(actual, str) else actual, drop)
@@ -52,7 +53,7 @@ def check(path: Path, actual, drop=()):
         if _ci():
             pytest.fail(f"{path}: UPDATE_GOLDEN is refused under CI")
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(dump(value))
+        path.write_bytes(dump(value).encode())
         pytest.skip(f"golden rewritten: {path}")
     assert path.is_file(), f"{path}: no golden; run with UPDATE_GOLDEN=1 to write it"
-    assert value == unstamped(parse(path.read_text()), drop), f"{path}: differs (UPDATE_GOLDEN=1 rewrites it)"
+    assert value == unstamped(parse(path.read_bytes().decode()), drop), f"{path}: differs (UPDATE_GOLDEN=1 rewrites it)"
