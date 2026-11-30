@@ -1,389 +1,251 @@
-"""The benchmark gate on the recorded results and the fake pipeline: one gap class per test, the setup fingerprint, the
-delta's merge and anchors; a real device run is not exercised here."""
+"""The benchmark gate on the recorded results and the fake pipeline: the gap class of each used item, what a delta's run record may
+differ in, the gate's delta runs and their anchors, the merge; a real device run is not exercised here."""
 import json
-from pathlib import Path
 
 import pytest
-import yaml
-from helpers import TIMING, ran_with, with_results
-from cryptobench.shared.paths import RunTree
-from cryptobench.shared.paths import MANIFEST
+from helpers import TIMING
+
+from cryptobench.shared.document.document import read_json, read_yaml
+from cryptobench.shared.errors.halt import Halt
+from cryptobench.shared.errors.input_error import InputError
+from cryptobench.shared.paths import MANIFEST, RunTree
 from perfrepair import run_dir as rd
 from perfrepair.device import delta_merge
 from perfrepair.device.delta_estimate import seconds_per_case
 from perfrepair.device.delta_merge import merge_delta
-from perfrepair.device.gate import GatePolicy, benchmark_gate
+from perfrepair.device.gate import GatePolicy
 from perfrepair.device.inbound import write_inbound
 from perfrepair.device.measured_check import measured_check
-from perfrepair.device.setup_fingerprint import case_setups, differing, fingerprint, run_changes
-from perfrepair.dto.benchmark_coverage import (
-    LOST,
-    MEASURED,
-    NEVER_PLANNED,
-    NO_OPERATION,
-    PARTIAL,
-    REFUSED,
-    REPEATS,
-)
+from perfrepair.device.setup_fingerprint import case_setups, differing, run_changes
+from perfrepair.dto.benchmark_coverage import LOST, MEASURED, NEVER_PLANNED, NO_OPERATION, PARTIAL, REFUSED, REPEATS
 from perfrepair.dto.perf_mode import GENERIC_MODE
-from perfrepair.dto.used import UsedItem, UsedSet
-from cryptobench.shared.document.document import read_json
-from cryptobench.shared.document.document import read_yaml
-from perfrepair.grouping.build.stage import build_stage
 from perfrepair.result.configurations import Config, cross_session
-from perfrepair.screen.catalog import screening_catalog
-from cryptobench.shared.errors.halt import Halt
-from cryptobench.shared.errors.input_error import InputError
-from testkit.capture import log_records
-from testkit.fakes.pipeline import ROOT as FAKE_ROOT
+from testkit.files import yaml_file
+from testkit.flows.perf_repair import GATE_FOLDER as FOLDER, GCM, GCM_SLOW, SHA, SHA_LOST, edit_yaml, gate, staged_copy
 
-F = Path(__file__).parent / "fixtures"
-FOLDER = "fake-api36-00000000"
-GCM, GCM_SLOW = "Cipher|AES/GCM/NoPadding|Fast", "Cipher|AES/GCM/NoPadding|Slow"
-SHA, SHA_LOST = "MessageDigest|SHA-256|Fast", "MessageDigest|SHA-256|Slow"
-HMAC = "Mac|HmacSHA256|Slow"
+HMAC, KEYGEN, RANDOM = "Mac|HmacSHA256|Slow", "KeyGenerator|HmacX|Fast", "SecureRandom|X|Fast"
 
 
-@pytest.fixture
-def device(tmp_path, monkeypatch):
-    """The recorded benchmark as a stored folder, with its config beside it and the fake pipeline as the benchmark."""
-    monkeypatch.setenv("FAKE_DEVICE_ID", FOLDER)
-    (tmp_path / "set.yaml").write_text("schemaVersion: 1\ninclude: [{type: Cipher}]\n")
-    config = tmp_path / "global.yaml"
-    config.write_text("schemaVersion: 1\nselection: {testSet: set.yaml}\nproviders: {bundled: []}\n")
-    folder = with_results(tmp_path / "results" / FOLDER)
-    ran_with(folder, config)
-    manifest = read_yaml(RunTree(folder).manifest)
-    manifest.update(deviceId=FOLDER, config=str(config))
-    del manifest["retried"]
-    (RunTree(folder).manifest).write_text(yaml.safe_dump(manifest, sort_keys=False))
-    # the recorded lost case's item: the probe holds it, so a delta's row has a verdict
-    path = folder / manifest["files"]["probe"]
-    probe = read_yaml(path)
-    probe["providers"][1]["services"].append({"type": "MessageDigest", "algorithm": "SHA-256", "className": "b.D"})
-    path.write_text(yaml.safe_dump(probe, sort_keys=False))
-    trial = read_yaml(folder / manifest["files"]["trial"])
-    trial["services"].append({"provider": "Slow", "type": "MessageDigest", "algorithm": "SHA-256", "instantiates": True,
-                              "defaultRun": {"works": True, "inputSize": 1024}})
-    (folder / manifest["files"]["trial"]).write_text(yaml.safe_dump(trial, sort_keys=False))
-    inventory = read_yaml(folder / manifest["files"]["inventory"])
-    inventory["providers"]["Slow"]["MessageDigest"] = {"SHA-256": {"runs": True}}
-    (folder / manifest["files"]["inventory"]).write_text(yaml.safe_dump(inventory, sort_keys=False))
-    write_inbound(folder)
-    build_stage(RunTree(folder).manifest, folder, screening_catalog(None), echo=lambda _: None)
-    return folder
+def manifest_edit(change):
+    return lambda folder: edit_yaml(RunTree(folder).manifest, change)
 
 
-def used(*items):
-    return UsedSet(9, {}, tuple(UsedItem(i, "site", ("a",)) for i in items))
+def plan_allocation(folder):
+    edit_yaml(folder / "preparation/prepared.yaml", lambda doc: [c.update(metrics=["TIME", "ALLOCATION"]) for c in doc["cases"]])
 
 
-def check(folder, *items, perf=TIMING):
-    return measured_check(folder, frozenset(items), perf)
-
-
-def rewrite(folder, name, change):
-    doc = json.loads((folder / name).read_text())
-    change(doc)
-    (folder / name).write_text(json.dumps(doc))
-    write_inbound(folder)
-
-
-def test_every_planned_key_with_enough_runs_is_measured(device):
-    seen = check(device, GCM)
-    assert seen.items() == {GCM: MEASURED} and seen.gaps == () and seen.measured == 1
-
-
-def test_a_used_item_nothing_plans_is_never_planned(device):
-    assert check(device, "KeyGenerator|HmacX|Fast").items() == {"KeyGenerator|HmacX|Fast": NEVER_PLANNED}
-
-
-def test_a_planned_case_without_rows_is_lost_once_then_repeats(device):
-    first = check(device, SHA_LOST)
-    assert first.items() == {SHA_LOST: LOST} and first.gaps[0].case == "d_slow" and first.gaps[0].action == "delta"
-    manifest = read_yaml(RunTree(device).manifest)
-    (RunTree(device).manifest).write_text(yaml.safe_dump({**manifest, "retried": ["d_slow"]}, sort_keys=False))
-    again = check(device, SHA_LOST)
-    assert again.items() == {SHA_LOST: REPEATS} and again.delta() == () and again.gaps[0].action == "coded"
-
-
-def test_a_provider_refusal_from_the_run_log_is_coded_and_keeps_its_reason(device):
-    seen = check(device, HMAC)
-    assert seen.items() == {HMAC: REFUSED} and seen.delta() == () and "BadKey" in seen.gaps[0].reason
-
-
-def test_a_metric_the_case_planned_and_lacks_is_partial(device):
-    prepared = read_yaml(device / "preparation/prepared.yaml")
-    for c in prepared["cases"]:
-        c["metrics"] = ["TIME", "ALLOCATION"]
-    (device / "preparation/prepared.yaml").write_text(yaml.safe_dump(prepared))
-    seen = check(device, GCM_SLOW, perf=GENERIC_MODE)
-    assert seen.items() == {GCM_SLOW: PARTIAL} and seen.gaps[0].metric == "allocationCount" and seen.measured == 1
-
-
-def test_the_operations_come_from_the_benchmarks_manifest(device):
-    manifest = read_yaml(RunTree(device).manifest)
-    (RunTree(device).manifest).write_text(yaml.safe_dump({**manifest, "operations": {"Cipher": ["ENCRYPT"]}}, sort_keys=False))
-    assert check(device, SHA).items() == {SHA: NO_OPERATION} and check(device, GCM).items() == {GCM: MEASURED}
-
-
-def test_a_type_with_no_harness_operation_is_coded_from_the_harness_list(device):
-    seen = check(device, "SecureRandom|X|Fast")
-    assert seen.items() == {"SecureRandom|X|Fast": NO_OPERATION} and seen.delta() == ()
-    assert seen.gaps[0].reason.startswith("no_harness_operation")
-
-
-@pytest.mark.parametrize("field, edit", [
-    ("deviceId", lambda m, e: m.update(deviceId="other")),
-    ("runtime.fingerprint", lambda m, e: m["runtime"].update(fingerprint="other")),
-    ("runtime.compilationMode", lambda m, e: m["runtime"].update(compilationMode="quicken")),
-    ("processes", lambda m, e: m["files"].update(processes=["benchmark/benchmark.json"])),
-    ("energy", lambda m, e: m.update(energy={"source": "manafa", "kind": "estimated"})),
-])
-def test_a_setup_field_that_differs_is_named(device, field, edit):
-    stored = fingerprint(device)
-    manifest, effective = read_yaml(RunTree(device).manifest), read_yaml(device / "configuration/effective.yaml")
-    edit(manifest, effective)
-    (RunTree(device).manifest).write_text(yaml.safe_dump(manifest))
-    (device / "configuration/effective.yaml").write_text(yaml.safe_dump(effective))
-    assert any(line.startswith(f"{field}:") for line in differing(stored, fingerprint(device)))
-
-
-RECORD_FIELDS = [
-    ("run.harness.energy.capture", lambda r: r["run"].update(harness={"energy": {"capture": "measured"}})),
-    ("run.seed", lambda r: r["run"].update(seed=9)),
-    ("run.passes.timing.samples", lambda r: r["run"].update(passes={"timing": {"samples": 3}})),
-    ("run.thermalGate.temperatureKeptCelsius", lambda r: r["run"].update(thermalGate={"temperatureKeptCelsius": 9})),
-    ("code.runner", lambda r: r["code"].update(runner="edited")),
-    ("code.timed", lambda r: r["code"].update(timed="edited")),
-    ("suppressErrors", lambda r: r.update(suppressErrors=["EMULATOR"])),
-    ("device.build.securityPatch", lambda r: r.update(device={"build": {"securityPatch": "2099-01-01"}})),
+# id, the stored folder's edit, the used items, the perf mode, the read of the coverage, its value
+COVERAGE = [
+    ("every-planned-key-with-enough-runs-is-measured", None, (GCM,), TIMING,
+     lambda s: (s.items(), s.gaps, s.measured), ({GCM: MEASURED}, (), 1)),
+    ("a-used-item-nothing-plans-is-never-planned", None, (KEYGEN,), TIMING, lambda s: s.items(), {KEYGEN: NEVER_PLANNED}),
+    ("a-planned-case-without-rows-is-lost-once", None, (SHA_LOST,), TIMING,
+     lambda s: (s.items(), s.gaps[0].case, s.gaps[0].action), ({SHA_LOST: LOST}, "d_slow", "delta")),
+    ("a-lost-case-retried-repeats", manifest_edit(lambda m: m.update(retried=["d_slow"])), (SHA_LOST,), TIMING,
+     lambda s: (s.items(), s.delta(), s.gaps[0].action), ({SHA_LOST: REPEATS}, (), "coded")),
+    ("a-provider-refusal-from-the-run-log-is-coded-and-keeps-its-reason", None, (HMAC,), TIMING,
+     lambda s: (s.items(), s.delta(), "BadKey" in s.gaps[0].reason), ({HMAC: REFUSED}, (), True)),
+    ("a-metric-the-case-planned-and-lacks-is-partial", plan_allocation, (GCM_SLOW,), GENERIC_MODE,
+     lambda s: (s.items(), s.gaps[0].metric, s.measured), ({GCM_SLOW: PARTIAL}, "allocationCount", 1)),
+    ("an-operation-the-benchmarks-manifest-lacks", manifest_edit(lambda m: m.update(operations={"Cipher": ["ENCRYPT"]})), (SHA,), TIMING,
+     lambda s: s.items(), {SHA: NO_OPERATION}),
+    ("an-operation-the-benchmarks-manifest-lists", manifest_edit(lambda m: m.update(operations={"Cipher": ["ENCRYPT"]})), (GCM,), TIMING,
+     lambda s: s.items(), {GCM: MEASURED}),
+    ("a-type-with-no-harness-operation-is-coded-from-the-harness-list", None, (RANDOM,), TIMING,
+     lambda s: (s.items(), s.delta(), s.gaps[0].reason.startswith("no_harness_operation")), ({RANDOM: NO_OPERATION}, (), True)),
 ]
 
 
-@pytest.mark.parametrize("field, edit", RECORD_FIELDS, ids=[f[0] for f in RECORD_FIELDS])
-def test_a_run_record_field_that_differs_is_named(device, tmp_path, field, edit):
+@pytest.mark.parametrize("edit, items, perf, read, value", [pytest.param(*row[1:], id=row[0]) for row in COVERAGE])
+def test_coverage(device, edit, items, perf, read, value):
+    if edit:
+        edit(device)
+    assert read(measured_check(device, frozenset(items), perf)) == value
+
+
+def record(change):
+    return lambda folder: edit_yaml(RunTree(folder).manifest, lambda m: change(m["run"]))
+
+
+def run_keys(**keys):
+    return record(lambda r: r["run"].update(keys))
+
+
+def no_record(folder):
+    edit_yaml(RunTree(folder).manifest, lambda m: m.pop("run"))
+
+
+# id, the stored record's edit, the delta's record's edit, narrowed, each line's field (or the whole line)
+RUN_CHANGES = [
+    ("run.harness.energy.capture", None, record(lambda r: r["run"].update(harness={"energy": {"capture": "measured"}})), False,
+     ["run.harness.energy.capture"]),
+    ("run.seed", None, run_keys(seed=9), False, ["run.seed"]),
+    ("run.passes.timing.samples", None, run_keys(passes={"timing": {"samples": 3}}), False, ["run.passes.timing.samples"]),
+    ("run.thermalGate.temperatureKeptCelsius", None, run_keys(thermalGate={"temperatureKeptCelsius": 9}), False,
+     ["run.thermalGate.temperatureKeptCelsius"]),
+    ("code.runner", None, record(lambda r: r["code"].update(runner="edited")), False, ["code.runner"]),
+    ("code.timed", None, record(lambda r: r["code"].update(timed="edited")), False, ["code.timed"]),
+    ("suppressErrors", None, record(lambda r: r.update(suppressErrors=["EMULATOR"])), False, ["suppressErrors"]),
+    ("device.build.securityPatch", None, record(lambda r: r.update(device={"build": {"securityPatch": "2099-01-01"}})), False,
+     ["device.build.securityPatch"]),
+    ("a-delta-may-differ-in-selection", None, record(lambda r: r.update(selection="other")), False, []),
+    ("a-delta-may-differ-in-order", None, record(lambda r: r.update(order={"scheme": "shuffled", "seed": 1})), False, []),
+    ("a-delta-may-differ-in-checkout", None, record(lambda r: r.update(commit="other", clean=False)), False, []),
+    ("a-delta-may-differ-in-a-not-data-run-key", run_keys(resumeBlockRuns=10, seed=0), run_keys(resumeBlockRuns=5, seed=0), False, []),
+    ("but-not-in-a-data-one", run_keys(resumeBlockRuns=10, seed=0), run_keys(resumeBlockRuns=5, seed=9), False, ["run.seed"]),
+    ("a-narrowed-delta-may-cut-the-stored-passes-and-variants",
+     record(lambda r: r.update(run={"passes": {"timing": {"samples": 1}, "energy": {"samples": 1}}, "variants": ["fixed", "notFixed"]})),
+     record(lambda r: r.update(run={"passes": {"timing": {"samples": 1}}, "variants": ["fixed"]})), True, []),
+    ("an-unnarrowed-delta-may-not",
+     record(lambda r: r.update(run={"passes": {"timing": {"samples": 1}, "energy": {"samples": 1}}, "variants": ["fixed", "notFixed"]})),
+     record(lambda r: r.update(run={"passes": {"timing": {"samples": 1}}, "variants": ["fixed"]})), False,
+     ["run.passes.energy.samples", "run.variants"]),
+    ("a-stored-benchmark-without-a-run-record-is-a-mismatch", no_record, None, False, ["run: no run record stored; the benchmark is measured again"]),
+]
+
+
+@pytest.mark.parametrize("stored, delta, narrowed, named", [pytest.param(*row[1:], id=row[0]) for row in RUN_CHANGES])
+def test_run_changes(device, tmp_path, stored, delta, narrowed, named):
     staged = staged_copy(device, tmp_path)
-    manifest = read_yaml(RunTree(staged).manifest)
-    edit(manifest["run"])
-    RunTree(staged).manifest.write_text(yaml.safe_dump(manifest))
-    assert [line.split(":")[0] for line in run_changes(device, staged, False)] == [field]
-
-
-@pytest.mark.parametrize("edit", [lambda r: r.update(selection="other"), lambda r: r.update(order={"scheme": "shuffled", "seed": 1}),
-                                  lambda r: r.update(commit="other", clean=False)], ids=["selection", "order", "checkout"])
-def test_a_delta_may_differ_in_selection_order_and_checkout(device, tmp_path, edit):
-    staged = staged_copy(device, tmp_path)
-    manifest = read_yaml(RunTree(staged).manifest)
-    edit(manifest["run"])
-    RunTree(staged).manifest.write_text(yaml.safe_dump(manifest))
-    assert run_changes(device, staged, False) == []
-
-
-def test_a_delta_may_differ_in_a_not_data_run_key_but_not_in_a_data_one(device, tmp_path):
-    staged = staged_copy(device, tmp_path)
-    for folder, run in ((device, {"resumeBlockRuns": 10, "seed": 0}), (staged, {"resumeBlockRuns": 5, "seed": 0})):
-        manifest = read_yaml(RunTree(folder).manifest)
-        manifest["run"]["run"].update(run)
-        RunTree(folder).manifest.write_text(yaml.safe_dump(manifest))
-    assert run_changes(device, staged, False) == []
-    manifest = read_yaml(RunTree(staged).manifest)
-    manifest["run"]["run"].update(seed=9)
-    RunTree(staged).manifest.write_text(yaml.safe_dump(manifest))
-    assert [line.split(":")[0] for line in run_changes(device, staged, False)] == ["run.seed"]
-
-
-def test_a_narrowed_delta_may_cut_the_stored_passes_and_variants(device, tmp_path):
-    for folder, passes, variants in ((device, {"timing": {"samples": 1}, "energy": {"samples": 1}}, ["fixed", "notFixed"]),
-                                    (staged_copy(device, tmp_path), {"timing": {"samples": 1}}, ["fixed"])):
-        manifest = read_yaml(RunTree(folder).manifest)
-        manifest["run"]["run"] = {"passes": passes, "variants": variants}
-        RunTree(folder).manifest.write_text(yaml.safe_dump(manifest))
-    assert run_changes(device, folder, True) == [] and [line.split(":")[0] for line in run_changes(device, folder, False)] == [
-        "run.passes.energy.samples", "run.variants"]
-
-
-def test_a_stored_benchmark_without_a_run_record_is_a_mismatch(device, tmp_path):
-    staged = staged_copy(device, tmp_path)
-    manifest = read_yaml(RunTree(device).manifest)
-    del manifest["run"]
-    RunTree(device).manifest.write_text(yaml.safe_dump(manifest))
-    assert run_changes(device, staged, False)[0].startswith("run: no run record stored")
-
-
-def test_a_new_bundled_provider_differs(device):
-    stored = fingerprint(device)
-    path = device / read_yaml(RunTree(device).manifest)["files"]["probe"]
-    probe = read_yaml(path)
-    probe["providers"].append({"name": "New", "version": "1", "origin": "bundled", "artifact": "g:a:1", "services": []})
-    path.write_text(yaml.safe_dump(probe))
-    assert [line.split(":")[0] for line in differing(stored, fingerprint(device))] == ["bundled"]
+    for folder, edit in ((device, stored), (staged, delta)):
+        if edit:
+            edit(folder)
+    found = run_changes(device, staged, narrowed)
+    assert len(found) == len(named) and [line if " " in n else line.split(":")[0] for line, n in zip(found, named)] == named, found
 
 
 def test_an_override_reaching_a_case_differs(device):
     stored = case_setups(device)
-    prepared = read_yaml(device / "preparation/prepared.yaml")
-    prepared["cases"][0]["resolvedParameters"] = {"tagBits": 96}
-    (device / "preparation/prepared.yaml").write_text(yaml.safe_dump(prepared))
+    edit_yaml(device / "preparation/prepared.yaml", lambda plan: plan["cases"][0].update(resolvedParameters={"tagBits": 96}))
     assert any("resolvedParameters" in line for line in differing(stored["g_fast"], case_setups(device)["g_fast"]))
 
 
-def gate(folder, *items, policy=None, perf=TIMING):
-    lines, policy = [], policy or GatePolicy()
-    with log_records("lines", into=lines):
-        return benchmark_gate(folder, "used", used(*items), perf, policy, True, lines.append, FAKE_ROOT), lines
+def rows_of(folder):
+    return {r.rowId: r for r in rd.load_rows(folder)}
 
 
-def test_a_lost_case_is_measured_once_merged_and_the_benchmark_keeps_its_rows(device, monkeypatch):
-    monkeypatch.setenv("FAKE_HEAL", "1")
-    before = {c["id"] for c in read_json(device / "benchmark/benchmark.json")["cases"]}
-    (coverage, merged), lines = gate(device, GCM, SHA_LOST)
-    assert merged and coverage.items() == {GCM: MEASURED, SHA_LOST: MEASURED}
+def delta_of(folder, key):
+    return read_yaml(RunTree(folder).manifest)["deltas"][0][key]
+
+
+def lines_with(lines, *words):
+    return any(all(w in line for w in words) for line in lines)
+
+
+def lost_measured(device, coverage, merged, lines):
     manifest = read_yaml(RunTree(device).manifest)
     cases = {c["id"]: c for c in read_json(device / manifest["files"]["benchmark"])["cases"]}
-    assert set(cases) == before | {"d_slow"} and cases["d_slow"]["session"] == manifest["deltas"][0]["session"]
-    assert "session" not in cases["g_fast"] and any(line.startswith("delta:     ") for line in lines)
-    assert {r.rowId: r.session for r in rd.load_rows(device)}["d_slow"] == manifest["deltas"][0]["session"]
+    session = manifest["deltas"][0]["session"]
     doc = read_yaml(RunTree(device).log.benchmark_coverage)
-    assert doc["attempts"] == {"used": 1} and doc["deltas"][0]["added"] == ["d_slow"] and doc["totals"]["gaps"] == 0
+    return (merged, coverage.items(), sorted(cases), cases["d_slow"]["session"] == session, "session" in cases["g_fast"],
+            any(line.startswith("delta:     ") for line in lines), rows_of(device)["d_slow"].session == session,
+            doc["attempts"], doc["deltas"][0]["added"], doc["totals"]["gaps"])
 
 
-def test_a_lost_case_lost_again_repeats_and_does_not_stop(device):
-    (coverage, merged), _ = gate(device, SHA_LOST)
-    assert merged and coverage.items() == {SHA_LOST: REPEATS} and coverage.delta() == ()
+def stored_fingerprint(device):
+    edit_yaml(RunTree(device).manifest, lambda m: m["runtime"].update(fingerprint="the-stored-build"))
+    SNAP["manifest"] = RunTree(device).manifest.read_bytes()
 
 
-def test_on_gap_stop_measures_nothing_and_lists_every_gap(device):
-    with pytest.raises(Halt) as e:
-        gate(device, SHA_LOST, "KeyGenerator|HmacX|Fast", policy=GatePolicy(on_gap="stop"))
-    assert e.value.code == "not_benchmarked" and "KeyGenerator|HmacX|Fast" in e.value.detail and SHA_LOST in e.value.detail
-    assert "deltas" not in read_yaml(RunTree(device).manifest)
+def unchecked(device, coverage, merged, lines):
+    config = Config("digest", None, 1024, None)
+    rows = rows_of(device)
+    return (merged, any(line.startswith("device gate: setup_unchecked:") and "no anchor" in line for line in lines),
+            delta_of(device, "comparison"), read_yaml(RunTree(device).log.benchmark_coverage)["deltas"][0]["comparison"],
+            lines_with(lines, "unchecked", "drifted, unchecked"), rows["d_slow"].drift,
+            bool(cross_session([config], {config: rows["d_fast"]}, {config: rows["d_slow"]})))
 
 
-def test_a_coded_gap_alone_starts_no_delta_and_does_not_stop(device):
-    (coverage, merged), _ = gate(device, HMAC, "SecureRandom|X|Fast")
-    assert not merged and len(coverage.coded()) == 2 and not (device / "delta").exists()
+SNAP = {}
+CASES = ["d_fast", "d_slow", "g_fast", "g_slow"]
+
+# id, the fake pipeline's knobs, the stored folder's edit, the used items, the policy, on a device, the raise, the read, its value
+GATE = [
+    ("a-lost-case-is-measured-once-merged-and-the-benchmark-keeps-its-rows", {"heal": True}, None, (GCM, SHA_LOST), GatePolicy(), True, None,
+     lost_measured, (True, {GCM: MEASURED, SHA_LOST: MEASURED}, CASES, True, False, True, True, {"used": 1}, ["d_slow"], 0)),
+    ("a-lost-case-lost-again-repeats-and-does-not-stop", {}, None, (SHA_LOST,), GatePolicy(), True, None,
+     lambda d, c, m, lines: (m, c.items(), c.delta()), (True, {SHA_LOST: REPEATS}, ())),
+    ("on-gap-stop-measures-nothing-and-lists-every-gap", {}, None, (SHA_LOST, KEYGEN), GatePolicy(on_gap="stop"), True, (Halt, None),
+     lambda d, e, m, lines: (e.code, KEYGEN in e.detail and SHA_LOST in e.detail, "deltas" in read_yaml(RunTree(d).manifest)),
+     ("not_benchmarked", True, False)),
+    ("a-coded-gap-alone-starts-no-delta-and-does-not-stop", {}, None, (HMAC, RANDOM), GatePolicy(), True, None,
+     lambda d, c, m, lines: (m, len(c.coded()), (d / "delta").exists()), (False, 2, False)),
+    ("a-setup-that-differs-refuses-the-delta-naming-the-field-before-the-measuring-session", {"fingerprint": "another-build"},
+     stored_fingerprint, (SHA_LOST,), GatePolicy(), True, (Halt, None),
+     lambda d, e, m, lines: (e.code, "runtime.fingerprint" in e.detail, RunTree(d).manifest.read_bytes() == SNAP["manifest"],
+                             "benchmark" in read_yaml(d / "delta/results" / RunTree(FOLDER).manifest)["files"]),
+     ("setup_mismatch", True, True, False)),
+    ("on-setup-mismatch-rerun-measures-the-whole-benchmark-with-the-gap-added", {"fingerprint": "another-build", "heal": True}, None,
+     (SHA_LOST,), GatePolicy(on_mismatch="rerun"), True, None,
+     lambda d, c, m, lines: (m, c.items(), lines_with(lines, "the whole benchmark"), read_yaml(RunTree(d).manifest)["runtime"]["fingerprint"],
+                             delta_of(d, "rerun")),
+     (True, {SHA_LOST: MEASURED}, True, "another-build", True)),
+    ("another-device-connected-is-refused-before-the-delta", {"device_id": "another-device"}, None, (SHA_LOST,), GatePolicy(), True,
+     (InputError, "device_id_changed"), lambda d, e, m, lines: (d / "delta").exists(), False),
+    ("anchors-that-drift-mark-the-delta-setup-drift-and-its-estimates-are-not-sent", {"heal": True, "scale": 3}, None, (GCM, SHA, SHA_LOST),
+     GatePolicy(), True, None,
+     lambda d, c, m, lines: (m, lines_with(lines, "setup_drift", "d_fast"), rows_of(d)["d_slow"].drift, rows_of(d)["d_fast"].drift,
+                             delta_of(d, "comparison")), (True, True, True, False, "setup_drift")),
+    ("anchors-that-agree-leave-the-delta-undrifted", {"heal": True}, None, (SHA, SHA_LOST), GatePolicy(), True, None,
+     lambda d, c, m, lines: (m, lines_with(lines, "setup_drift"), rows_of(d)["d_slow"].drift), (True, False, False)),
+    ("a-delta-with-no-anchor-is-unchecked-and-says-why", {"heal": True, "select": True}, None, (SHA_LOST,), GatePolicy(), True, None,
+     unchecked, (True, True, "unchecked", "unchecked", True, False, True)),
+    ("anchors-whose-cases-the-overrides-changed-leave-the-delta-unchecked", {"heal": True, "rename_cases": True}, None, (SHA, SHA_LOST),
+     GatePolicy(), True, None,
+     lambda d, c, m, lines: (m, any(line.startswith("device gate: setup_unchecked:") and "overrides" in line for line in lines),
+                             delta_of(d, "comparison")), (True, True, "unchecked")),
+    ("a-delta-on-a-host-says-drift-is-unreliable-there", {"heal": True}, manifest_edit(lambda m: m.update(mode="host")), (SHA, SHA_LOST),
+     GatePolicy(), False, None,
+     lambda d, c, m, lines: any("drift is unreliable on a host" in line for line in lines if line.startswith("device gate (used): delta")), True),
+]
 
 
-def test_a_setup_that_differs_refuses_the_delta_naming_the_field_before_the_measuring_session(device, monkeypatch):
-    monkeypatch.setenv("FAKE_FINGERPRINT", "another-build")
-    manifest = read_yaml(RunTree(device).manifest)
-    manifest["runtime"]["fingerprint"] = "the-stored-build"
-    (RunTree(device).manifest).write_text(yaml.safe_dump(manifest, sort_keys=False))
-    before = (RunTree(device).manifest).read_bytes()
-    with pytest.raises(Halt) as e:
-        gate(device, SHA_LOST)
-    assert e.value.code == "setup_mismatch" and "runtime.fingerprint" in e.value.detail
-    assert (RunTree(device).manifest).read_bytes() == before
-    # only the probe ran: its manifest lists no benchmark
-    assert "benchmark" not in read_yaml(device / "delta/results" / RunTree(FOLDER).manifest)["files"]
-
-
-def test_on_setup_mismatch_rerun_measures_the_whole_benchmark_with_the_gap_added(device, monkeypatch):
-    monkeypatch.setenv("FAKE_FINGERPRINT", "another-build")
-    monkeypatch.setenv("FAKE_HEAL", "1")
-    (coverage, merged), lines = gate(device, SHA_LOST, policy=GatePolicy(on_mismatch="rerun"))
-    assert merged and coverage.items() == {SHA_LOST: MEASURED} and any("the whole benchmark" in line for line in lines)
-    manifest = read_yaml(RunTree(device).manifest)
-    assert manifest["runtime"]["fingerprint"] == "another-build" and manifest["deltas"][0]["rerun"] is True
+@pytest.mark.parametrize("knobs, edit, items, policy, on_device, raises, read, value", [pytest.param(*row[1:], id=row[0]) for row in GATE])
+def test_gate(device, fake_pipeline, knobs, edit, items, policy, on_device, raises, read, value):
+    SNAP.clear()
+    fake_pipeline(**knobs)
+    if edit:
+        edit(device)
+    if raises:
+        with pytest.raises(raises[0], match=raises[1]) as stopped:
+            gate(device, *items, policy=policy, on_device=on_device)
+        assert read(device, stopped.value, None, None) == value
+    else:
+        (coverage, merged), lines = gate(device, *items, policy=policy, on_device=on_device)
+        assert read(device, coverage, merged, lines) == value
 
 
 def test_the_estimate_ignores_a_delta_call_and_counts_the_whole_run(tmp_path):
-    logs = RunTree(tmp_path).log.pipeline
-    logs.mkdir(parents=True)
-    (logs / "a.log").write_text("# bench\n$ pipeline --results /r\ntook:      prepare and measure in 80.0s\n"
-                                "# bench\n$ pipeline --results /r/d/delta/results\ntook:      prepare and measure in 2.0s\n")
+    yaml_file(RunTree(tmp_path).log.pipeline / "a.log", "# bench\n$ pipeline --results /r\ntook:      prepare and measure in 80.0s\n"
+                                                       "# bench\n$ pipeline --results /r/d/delta/results\ntook:      prepare and measure in 2.0s\n")
     assert seconds_per_case(tmp_path, 40) == 2.0
 
 
-def test_another_device_connected_is_refused_before_the_delta(device, monkeypatch):
-    monkeypatch.setenv("FAKE_DEVICE_ID", "another-device")
-    with pytest.raises(InputError, match="device_id_changed"):
-        gate(device, SHA_LOST)
-    assert not (device / "delta").exists()
+def dies_at_the_switch(results, document):
+    raise KeyboardInterrupt
 
 
-def test_anchors_that_drift_mark_the_delta_setup_drift_and_its_estimates_are_not_sent(device, monkeypatch):
-    monkeypatch.setenv("FAKE_HEAL", "1")
-    monkeypatch.setenv("FAKE_SCALE", "3")
-    (_, merged), lines = gate(device, GCM, SHA, SHA_LOST)
-    assert merged and any("setup_drift" in line and "d_fast" in line for line in lines)
-    rows = {r.rowId: r for r in rd.load_rows(device)}
-    assert rows["d_slow"].drift and not rows["d_fast"].drift
-    assert read_yaml(RunTree(device).manifest)["deltas"][0]["comparison"] == "setup_drift"
+# id, the ids the merge adds, the switch patched, the raise, the stored folder's rows after it (a subset or none of them)
+MERGES = [
+    ("a-merge-refuses-an-id-the-benchmark-holds", {"g_fast"}, None, (InputError, "merge_refused"), None),
+    ("an-interrupted-merge-leaves-the-stored-benchmark-whole", {"added"}, dies_at_the_switch, (KeyboardInterrupt, None), set()),
+    ("a-merge-adds-only-and-the-folder-reads-back", {"added"}, None, None, {"g_fast", "added"}),
+]
 
 
-def test_anchors_that_agree_leave_the_delta_undrifted(device, monkeypatch):
-    monkeypatch.setenv("FAKE_HEAL", "1")
-    (_, merged), lines = gate(device, SHA, SHA_LOST)
-    assert merged and not any("setup_drift" in line for line in lines)
-    assert not {r.rowId: r for r in rd.load_rows(device)}["d_slow"].drift
-
-
-def test_a_delta_with_no_anchor_is_unchecked_and_says_why(device, monkeypatch):
-    monkeypatch.setenv("FAKE_HEAL", "1")
-    monkeypatch.setenv("FAKE_SELECT", "1")
-    (_, merged), lines = gate(device, SHA_LOST)
-    assert merged and any(line.startswith("device gate: setup_unchecked:") and "no anchor" in line for line in lines)
-    assert read_yaml(RunTree(device).manifest)["deltas"][0]["comparison"] == "unchecked"
-    assert read_yaml(RunTree(device).log.benchmark_coverage)["deltas"][0]["comparison"] == "unchecked"
-    assert any("unchecked" in line and "drifted, unchecked" in line for line in lines)
-    rows = {r.rowId: r for r in rd.load_rows(device)}
-    config = Config("digest", None, 1024, None)
-    assert not rows["d_slow"].drift and cross_session([config], {config: rows["d_fast"]}, {config: rows["d_slow"]})
-
-
-def test_anchors_whose_cases_the_overrides_changed_leave_the_delta_unchecked(device, monkeypatch):
-    monkeypatch.setenv("FAKE_HEAL", "1")
-    monkeypatch.setenv("FAKE_RENAME_CASES", "1")
-    (_, merged), lines = gate(device, SHA, SHA_LOST)
-    assert merged and any(line.startswith("device gate: setup_unchecked:") and "overrides" in line for line in lines)
-    assert read_yaml(RunTree(device).manifest)["deltas"][0]["comparison"] == "unchecked"
-
-
-def test_a_delta_on_a_host_says_drift_is_unreliable_there(device, monkeypatch):
-    monkeypatch.setenv("FAKE_HEAL", "1")
-    manifest = read_yaml(RunTree(device).manifest)
-    (RunTree(device).manifest).write_text(yaml.safe_dump({**manifest, "mode": "host"}, sort_keys=False))
-    lines = []
-    benchmark_gate(device, "used", used(SHA, SHA_LOST), TIMING, GatePolicy(), False, lines.append, FAKE_ROOT)
-    assert any("drift is unreliable on a host" in line for line in lines if line.startswith("device gate (used): delta"))
-
-
-def staged_copy(device, tmp_path):
-    staged = tmp_path / "staged" / FOLDER
-    staged.parent.mkdir()
-    import shutil
-    shutil.copytree(device, staged)
-    doc = read_json(staged / "benchmark/benchmark.json")
-    doc["cases"].append({**doc["cases"][0], "id": "added"})
-    (staged / "benchmark/benchmark.json").write_text(json.dumps(doc))
-    plan = read_yaml(staged / "preparation/prepared.yaml")
-    plan["cases"].append({**plan["cases"][0], "id": "added"})
-    (staged / "preparation/prepared.yaml").write_text(yaml.safe_dump(plan))
-    return staged
-
-
-def test_a_merge_refuses_an_id_the_benchmark_holds(device, tmp_path):
-    with pytest.raises(InputError, match="merge_refused"):
-        merge_delta(device, staged_copy(device, tmp_path), {"g_fast"}, "s", "checked")
-
-
-def test_an_interrupted_merge_leaves_the_stored_benchmark_whole(device, tmp_path, monkeypatch):
+@pytest.mark.parametrize("ids, switch, raises, rows", [pytest.param(*row[1:], id=row[0]) for row in MERGES])
+def test_merge(device, tmp_path, monkeypatch, ids, switch, raises, rows):
     before = {name: (device / name).read_bytes() for name in (MANIFEST, "benchmark/benchmark.json", "preparation/prepared.yaml")}
-
-    def dies_at_the_switch(results, document):
-        raise KeyboardInterrupt
-    monkeypatch.setattr(delta_merge, "write_manifest", dies_at_the_switch)
-    with pytest.raises(KeyboardInterrupt):
-        merge_delta(device, staged_copy(device, tmp_path), {"added"}, "s", "checked")
-    assert {name: (device / name).read_bytes() for name in before} == before
-    write_inbound(device)
-    assert "added" not in {r.rowId for r in rd.load_rows(device)}
-
-
-def test_a_merge_adds_only_and_the_folder_reads_back(device, tmp_path):
-    merged = merge_delta(device, staged_copy(device, tmp_path), {"added"}, "s", "checked")
-    write_inbound(device)
-    assert merged.added == ("added",) and {"g_fast", "added"} <= {r.rowId for r in rd.load_rows(device)}
-    assert (device / "benchmark/benchmark.json").is_file()
+    staged = staged_copy(device, tmp_path)
+    if switch:
+        monkeypatch.setattr(delta_merge, "write_manifest", switch)
+    if raises:
+        with pytest.raises(raises[0], match=raises[1]):
+            merge_delta(device, staged, ids, "s", "checked")
+        assert {name: (device / name).read_bytes() for name in before} == before
+    else:
+        assert merge_delta(device, staged, ids, "s", "checked").added == tuple(sorted(ids))
+    if rows is not None:
+        write_inbound(device)
+        found = set(rows_of(device))
+        assert rows <= found if rows else "added" not in found

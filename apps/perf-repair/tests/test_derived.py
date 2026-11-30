@@ -8,7 +8,7 @@ from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared.settings.authored import Authored
 from perfrepair.device import derived
 from perfrepair.device.delta_config import write_delta_config, write_rerun_config
-from test_benchmark_gate import GCM_SLOW, device  # noqa: F401
+from testkit.flows.perf_repair import GCM_SLOW
 
 BASE = "schemaVersion: 1\nselection: {testSet: set.yaml}\nrun: {processRepetitions: 3}\n"
 
@@ -128,7 +128,7 @@ def test_sources(tmp_path, monkeypatch, read, value):
     assert read(tmp_path, base, monkeypatch) == value
 
 
-def test_a_delta_and_a_rerun_refuse_a_config_edited_since_the_run(device, tmp_path):  # noqa: F811
+def test_a_delta_and_a_rerun_refuse_a_config_edited_since_the_run(device, tmp_path):
     config = tmp_path / "global.yaml"
     config.write_text(config.read_text() + "run: {processRepetitions: 2}\n")
     for write in (lambda: write_delta_config(config, device, {GCM_SLOW}), lambda: write_rerun_config(config, device, {GCM_SLOW})):

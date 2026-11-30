@@ -1,26 +1,35 @@
 """perf-repair's stored folders the flow tests start from: the recorded run, grouped by a scripted model, and the recorded benchmark as a
 stored device folder the fake pipeline measures deltas of."""
+import json
 import shutil
 
 import yaml
 
 from cryptobench.shared import paths
 from cryptobench.shared.digest.tree import file_digest
-from cryptobench.shared.document.document import read_yaml
+from cryptobench.shared.document.document import read_json, read_yaml
 from cryptobench.shared.paths import GroupingTree, RunTree
 from perfrepair.ai.parse.grouping_assign.kind import GroupingKind, charter
 from perfrepair.ai.runtime.agent import ScriptedConversations
 from perfrepair.ai.runtime.engine.decide import decide
 from perfrepair.ai.runtime.prompt import PromptLibrary
 from perfrepair.data_handler.inbound.__main__ import main as inbound
+from perfrepair.device.gate import GatePolicy, benchmark_gate
 from perfrepair.device.inbound import write_inbound
+from perfrepair.dto.perf_mode import PerfMode
+from perfrepair.dto.used import UsedItem, UsedSet
 from perfrepair.grouping.build.stage import build_stage
 from perfrepair.grouping.report.checks import report
 from perfrepair.screen.catalog import screening_catalog
+from testkit.capture import log_records
+from testkit.fakes.pipeline import ROOT as FAKE_ROOT
 from testkit.files import yaml_file
 
 RECORDED = paths.code_root() / "apps/perf-repair/tests/fixtures/results/test-api36-00000000"
 GATE_FOLDER = "fake-api36-00000000"
+GCM, GCM_SLOW = "Cipher|AES/GCM/NoPadding|Fast", "Cipher|AES/GCM/NoPadding|Slow"
+SHA, SHA_LOST = "MessageDigest|SHA-256|Fast", "MessageDigest|SHA-256|Slow"
+TIMING = PerfMode(("latency", "throughput"))
 
 
 def same_name(task, *_):
@@ -75,3 +84,33 @@ def gate_device(tmp_path, fake_pipeline):
     write_inbound(folder)
     build_stage(tree.manifest, folder, screening_catalog(None), echo=lambda _: None)
     return folder
+
+
+def used(*items):
+    return UsedSet(9, {}, tuple(UsedItem(i, "site", ("a",)) for i in items))
+
+
+def gate(folder, *items, policy=None, perf=TIMING, on_device=True):
+    """The gate over the used items on the fake pipeline: its (coverage, merged) and the lines it said."""
+    lines = []
+    with log_records("lines", into=lines):
+        return benchmark_gate(folder, "used", used(*items), perf, policy or GatePolicy(), on_device, lines.append, FAKE_ROOT), lines
+
+
+def rewrite(folder, name, change):
+    """A stored json file changed in place, the folder's rows read again."""
+    doc = json.loads((folder / name).read_text())
+    change(doc)
+    (folder / name).write_text(json.dumps(doc))
+    write_inbound(folder)
+
+
+def staged_copy(device, tmp_path):
+    """The stored folder copied beside it with one case added: a delta's results."""
+    staged = tmp_path / "staged" / GATE_FOLDER
+    shutil.copytree(device, staged)
+    doc = read_json(staged / "benchmark/benchmark.json")
+    doc["cases"].append({**doc["cases"][0], "id": "added"})
+    (staged / "benchmark/benchmark.json").write_text(json.dumps(doc))
+    edit_yaml(staged / "preparation/prepared.yaml", lambda plan: plan["cases"].append({**plan["cases"][0], "id": "added"}))
+    return staged

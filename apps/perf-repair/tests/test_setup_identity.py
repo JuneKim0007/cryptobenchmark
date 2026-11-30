@@ -6,7 +6,7 @@ import yaml
 from cryptobench.shared.paths import RunTree
 from cryptobench.shared.document.document import read_yaml
 from perfrepair.device.setup_fingerprint import differing, fingerprint, provider_setup
-from test_benchmark_gate import device  # noqa: F401
+from testkit.flows.perf_repair import edit_yaml
 from test_device_stage import ALL_RAN, setup  # noqa: F401
 from test_device_stage import device as stage
 
@@ -24,6 +24,12 @@ def edited(folder, manifest=lambda m: None, effective=lambda e: None, extra=None
 FIELDS = [
     ("deviceId", lambda f: edited(f, lambda m: m.update(deviceId="other")), ["deviceId"]),
     ("mode", lambda f: edited(f, lambda m: m.update(mode="host")), ["mode"]),
+    ("runtime.fingerprint", lambda f: edited(f, lambda m: m["runtime"].update(fingerprint="other")), ["runtime.fingerprint"]),
+    ("runtime.compilationMode", lambda f: edited(f, lambda m: m["runtime"].update(compilationMode="quicken")), ["runtime.compilationMode"]),
+    ("processes", lambda f: edited(f, lambda m: m["files"].update(processes=["benchmark/benchmark.json"])), ["processes"]),
+    ("energy", lambda f: edited(f, lambda m: m.update(energy={"source": "manafa", "kind": "estimated"})), ["energy"]),
+    ("bundled", lambda f: edit_yaml(f / read_yaml(RunTree(f).manifest)["files"]["probe"], lambda p: p["providers"].append(
+        {"name": "New", "version": "1", "origin": "bundled", "artifact": "g:a:1", "services": []})), ["bundled"]),
     ("runtime.sdkInt", lambda f: edited(f, lambda m: m["runtime"].update(sdkInt=35)), ["runtime.sdkInt"]),
     ("runtime.javaRuntimeVersion", lambda f: edited(f, lambda m: m["runtime"].update(javaRuntimeVersion="x")), ["runtime.javaRuntimeVersion"]),
     ("effective run block left to the run record", lambda f: edited(f, effective=lambda e: e["run"].update(orderSeed=3)), []),
