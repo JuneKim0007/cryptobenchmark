@@ -24,6 +24,7 @@ PROBED = [f"discovery/probe_{STAMP}.yaml", f"discovery/trial_{STAMP}.yaml"]
 CONFIGURED = ["configuration/effective.yaml", "configuration/inventory.yaml"]
 WRITTEN = sorted(CONFIGURED + PROBED + ["discovery/unidentified.yaml"])
 FILES = ["probe", "trial", "unidentified", "inventory", "effective"]
+WROTE = [("discovery", f"probe_{STAMP}.yaml"), ("discovery", f"trial_{STAMP}.yaml"), ("configuration", "effective.yaml")]
 LABELS = ["results_in_temp", "config", "wrote", "wrote", "wrote", "probe_counted", "catalogue_identified", "config_summary", "took"]
 
 
@@ -72,19 +73,19 @@ def under(folder, files):
     return [f"{folder}/{f}" for f in files]
 
 
-# id, route, ProbeKt, ConfigureKt, files there before, the refusal, the files after, the found files' folder
+# id, route, ProbeKt, ConfigureKt, files there before, the refusal's pattern, the files after, the found files' folder
 ROWS = [
     ("published", "published", probe_kt(), configure_kt(), {}, None, under("results/<unit>", WRITTEN), "results/<unit>"),
     ("staged", "staged", probe_kt(), configure_kt(), {}, None, under("stage", WRITTEN), "stage"),
     ("in-place-overwrite", "in_place", probe_kt(), configure_kt(), {"unit/discovery/probe_20250101T000000Z.yaml": "{}\n"}, None,
      under("unit", WRITTEN), "unit"),
     ("configure-refused-kept-under-failed", "published", probe_kt(), configure_kt(refuse=True),
-     {"results/<unit>/manifest.yaml": "earlier\n", "results/<unit>/configuration/x": ""}, "nothing_selected",
+     {"results/<unit>/manifest.yaml": "earlier\n", "results/<unit>/configuration/x": ""}, "^nothing_selected: ",
      ["results/<unit>/configuration/x", "results/<unit>/manifest.yaml"]
      + under(f"results/<unit>/{paths.FAILED}/<stamp>", PROBED + ["configuration/report.yaml"]), None),
-    ("fail-before-capture-keeps-nothing", "published", probe_kt(capture=False), configure_kt(), {"results/.keep": ""}, "probe_failed",
+    ("fail-before-capture-keeps-nothing", "published", probe_kt(capture=False), configure_kt(), {"results/.keep": ""}, "^probe_failed: ",
      ["results/.keep"], None),
-    ("capture-without-trial-kept", "published", probe_kt(trial=False), configure_kt(), {}, "missing_file",
+    ("capture-without-trial-kept", "published", probe_kt(trial=False), configure_kt(), {}, "^missing_file: .*trial_",
      under(f"results/<unit>/{paths.FAILED}/<stamp>", [f"discovery/probe_{STAMP}.yaml"]), None),
 ]
 
@@ -100,9 +101,8 @@ def test_discover_route(tmp_path, monkeypatch, route, probe, configure, before, 
     with log_attach.command_run(), log_records("lines") as lines:
         process_log.coded("results_in_temp: before the folder is known")
         if refused:
-            with pytest.raises(CommandError) as stopped:
+            with pytest.raises(CommandError, match=refused):
                 ROUTES[route](tmp_path)
-            assert stopped.value.code == refused
         else:
             found = ROUTES[route](tmp_path)
     assert listed(tmp_path) == sorted(after)
@@ -112,11 +112,18 @@ def test_discover_route(tmp_path, monkeypatch, route, probe, configure, before, 
         assert (tmp_path / "results" / UNIT / "manifest.yaml").read_text() == before["results/<unit>/manifest.yaml"]
     if found_in:
         folder = tmp_path / found_in.replace("<unit>", UNIT)
-        assert (found.discovery, found.effective, found.capture, list(found.files)) == (
-            folder / "discovery", folder / "configuration/effective.yaml", folder / f"discovery/probe_{STAMP}.yaml", FILES)
+        assert (found.discovery, found.effective, found.capture, found.trial, list(found.files)) == (
+            folder / "discovery", folder / "configuration/effective.yaml", folder / f"discovery/probe_{STAMP}.yaml",
+            folder / f"discovery/trial_{STAMP}.yaml", FILES)
         said = [line.split(":", 1) for line in lines]
-        wrote = [pathlib.Path(text.strip()) for label, text in said if label == "wrote"]
-        assert [label for label, _ in said] == LABELS + (["results"] if route == "published" else [])
-        assert [p.name for p in wrote] == [f"probe_{STAMP}.yaml", f"trial_{STAMP}.yaml", "effective.yaml"]
+        published = route == "published"
+        assert [label for label, _ in said] == LABELS + (["results"] if published else [])
+        tail = lines[-3:] if published else lines[-2:] + [None]
+        assert (lines[1], tail[0], tail[1].startswith("took:      discover and configure in "), tail[2]) == (
+            f"config:    {tmp_path / 'global.yaml'}", "config_summary: 0 entries, 0 skipped, 0 warnings", True,
+            f"results:   {folder}" if published else None)
         # a published run wrote into its stage, which the publish moved away
-        assert all(p.exists() != (route == "published") for p in wrote)
+        wrote = [pathlib.Path(text.strip()) for label, text in said if label == "wrote"]
+        where = [(p.relative_to(tmp_path / "results").parts[0].startswith(discover.results_layout.STAGING_PREFIX), p.exists(),
+                  p.relative_to(tmp_path / "results").parts[1:]) if published else (False, True, p.relative_to(folder).parts) for p in wrote]
+        assert where == [(published, not published, rel) for rel in WROTE]
