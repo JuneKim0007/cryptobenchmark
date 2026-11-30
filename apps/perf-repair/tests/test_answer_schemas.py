@@ -45,15 +45,25 @@ def test_every_reason_is_not_blank(name):
     assert not matches(reasons[0], " \n") and matches(reasons[0], "x")
 
 
-def test_assign_limits_come_from_the_gate():
-    new, amend = ASSIGN["properties"]["newGroup"]["properties"], ASSIGN["properties"]["amend"]["items"]["properties"]
-    assert new["description"]["maxLength"] == amend["description"]["maxLength"] == MAX_DESCRIPTION
-    for node in (ASSIGN["properties"]["group"], new["id"]):
-        assert SLUG.pattern in node["pattern"]
-        assert matches(node, "") and matches(node, "aes-gcm") and not matches(node, '""')
-        assert not matches(node, "code_0123456789") and not matches(node, "Bad Id")
-    assert amend["group"]["pattern"] == SLUG.pattern and not matches(amend["group"], "")
+NEW, AMEND = ASSIGN["properties"]["newGroup"]["properties"], ASSIGN["properties"]["amend"]["items"]["properties"]
+GROUP_FIELDS = {"group": ASSIGN["properties"]["group"], "newGroup.id": NEW["id"], "amend.group": AMEND["group"]}
 
+
+def test_assign_limits_come_from_the_gate():
+    assert NEW["description"]["maxLength"] == AMEND["description"]["maxLength"] == MAX_DESCRIPTION
+    assert [SLUG.pattern in GROUP_FIELDS[f]["pattern"] for f in ("group", "newGroup.id")] == [True, True]
+    assert AMEND["group"]["pattern"] == SLUG.pattern
+
+
+# id, an assign group field and a text -> whether its pattern takes the text
+@pytest.mark.parametrize("name, text, taken", [
+    *(pytest.param(f, text, taken, id=f"{f}-{label}") for f in ("group", "newGroup.id") for text, taken, label in (
+        ("", True, "empty-is-no-group"), ("aes-gcm", True, "a-slug"), ('""', False, "quotes"), ("code_0123456789", False, "a-code-made-id"),
+        ("Bad Id", False, "not-a-slug"))),
+    pytest.param("amend.group", "", False, id="amend.group-empty"),
+])
+def test_group_pattern(name, text, taken):
+    assert matches(GROUP_FIELDS[name], text) is taken
 
 
 @pytest.mark.parametrize("name", SCHEMAS)
