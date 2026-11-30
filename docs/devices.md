@@ -19,7 +19,7 @@
 | `no permissions` | `device_no_permissions` |
 | any other state, or `sys.boot_completed` not `1` | `device_not_booted` |
 | `pm list features` fails, runs past its 30 s `features` ceiling or lists no `feature:` line, or another process holds the phone's lock (`locks/<serial>`, [results.md](results.md#device-folder)) so the call is not made | `form_unknown` note: form `-`, the row stays ready |
-| `ro.serialno` blank or `unknown` with no AVD name, or one key on two ready transports | `unstable_id` note: keyed by the transport serial, never resumed |
+| `ro.serialno` blank or `unknown` with no AVD name, or one key on two ready transports | `unstable_id` note: keyed by the transport serial |
 | nothing listed | `warning: no_device: ...`, exit 0 |
 | `adb devices -l` fails | `device_lost: ...` when adb names a lost transport, else `adb devices -l: <message>`; exit 1 |
 

@@ -149,7 +149,7 @@ def classify(serial: str, state: str, fields: dict[str, str], props: dict[str, s
 
 
 def unstable(row: DeviceRow, why: str) -> DeviceRow:
-    return dataclasses.replace(row, key=row.transport, note=f"unstable_id: {row.transport}: {why}; keyed by its transport serial, never resumed")
+    return dataclasses.replace(row, key=row.transport, note=f"unstable_id: {row.transport}: {why}; keyed by its transport serial")
 
 
 def deduplicated(rows: list[DeviceRow]) -> list[DeviceRow]:

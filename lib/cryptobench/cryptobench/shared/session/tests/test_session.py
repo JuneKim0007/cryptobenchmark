@@ -40,7 +40,7 @@ def test_select_all_runs_every_ready_physical_device_with_the_defaults(folder):
     result = resolved(folder, "defaults: {suites: [tier1.yaml]}\n")
     assert [(t.name, t.key, t.transport, t.order) for t in result.targets] == [("56301AAAA00001", "56301AAAA00001", "56301AAAA00001", 0),
                                                                                ("HT0000000002", "HT0000000002", "HT0000000002", 0)]
-    assert by_name(result)["HT0000000002"].unstable and by_name(result)["56301AAAA00001"].config == folder / "global.yaml"
+    assert by_name(result)["56301AAAA00001"].config == folder / "global.yaml"
     assert result.notices == ["host_benchmark_not_set: host.benchmark is false"]
 
 

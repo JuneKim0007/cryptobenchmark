@@ -23,7 +23,6 @@ class TargetSpec:
     order: int
     # physical or emulator, the device row's; host on the host: the one device-or-host decision every reader asks
     kind: str
-    unstable: bool = False
     # the device's form, a label only; None on the host or when unread
     form: str | None = None
 
@@ -121,7 +120,7 @@ def resolve(session: Session, rows: list[DeviceRow], aliases: dict[str, str], co
         if problem:
             skipped.append((name, problem))
         else:
-            device = {} if row is None else {"unstable": row.note is not None, "form": row.form}
+            device = {} if row is None else {"form": row.form}
             targets.append(TargetSpec(name, key, transport, files[0], files[1], order, kind, **device))
 
     for key, named in _devices(session, rows, aliases, skipped).items():
