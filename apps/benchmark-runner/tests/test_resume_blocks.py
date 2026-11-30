@@ -62,8 +62,9 @@ def snapshot(folder, names):
             for name in names}
 
 
-def lines(capsys, prefix):
-    return [line for line in capsys.readouterr().out.splitlines() if line.startswith(prefix)]
+def lines(out, prefix):
+    """The lines of out, the output read once, that start with prefix."""
+    return [line for line in out.splitlines() if line.startswith(prefix)]
 
 
 SEVEN = {"processRepetitions": 7, "resumeBlockRuns": 2}
@@ -106,7 +107,7 @@ def test_a_stop_at_a_block_boundary_keeps_every_finished_block(tmp_path, monkeyp
     assert processes(rerun.device) == [f"process-{n}" for n in range(1, 5)]
     capsys.readouterr()
     rerun(SEVEN)
-    assert lines(capsys, "notice: resumed:") == ["notice: resumed: kept blocks 1-2 (runs 1-4), restarting at run 5"]
+    assert lines(capsys.readouterr().out, "notice: resumed:") == ["notice: resumed: kept blocks 1-2 (runs 1-4), restarting at run 5"]
     [aside] = rerun.aside()
     assert not list((aside / "benchmark").glob("process-*")) and processes(rerun.device) == [f"process-{n}" for n in range(1, 8)]
     assert paths.finished(rerun.device)
@@ -157,7 +158,7 @@ def test_a_changed_identity_starts_fresh_and_names_what_changed(tmp_path, monkey
     stop = stopped(rerun, SEVEN, launch=2 * 5 + 2)
     capsys.readouterr()
     rerun({**SEVEN, **change(monkeypatch)})
-    assert lines(capsys, "notice: identity_changed") == [f"notice: identity_changed: {named}; starting fresh"]
+    assert lines(capsys.readouterr().out, "notice: identity_changed") == [f"notice: identity_changed: {named}; starting fresh"]
     assert stop.launches == 2 * 7
     [aside] = rerun.aside()
     assert [f"process-{n}" for n in range(1, 7)] == sorted((p.name for p in (aside / "benchmark").glob("process-*")), key=lambda n: int(n[8:]))
@@ -203,7 +204,7 @@ def test_a_fresh_run_blocks_in_the_configured_size(tmp_path, monkeypatch, capsys
     stopped(rerun, SEVEN, launch=2 * 5 + 2)
     capsys.readouterr()
     rerun({**SEVEN, "resumeBlockRuns": 3, "launchRetries": 1})
-    assert lines(capsys, "notice: identity_changed") == ["notice: identity_changed: run.launchRetries; starting fresh"]
+    assert lines(capsys.readouterr().out, "notice: identity_changed") == ["notice: identity_changed: run.launchRetries; starting fresh"]
     assert [record(rerun.device, n)["runs"] for n in range(1, 4)] == [{"first": 1, "last": 3}, {"first": 4, "last": 6}, {"first": 7, "last": 7}]
     assert {record(rerun.device, n)["size"] for n in range(1, 4)} == {3}
 
@@ -213,7 +214,7 @@ def test_blocks_larger_than_the_run_are_one_block_and_a_stop_in_it_keeps_nothing
     stop = stopped(rerun, {"processRepetitions": 3}, launch=2 * 2 + 1)
     capsys.readouterr()
     rerun({"processRepetitions": 3})
-    assert not lines(capsys, "notice: resumed:") and stop.launches == 2 * 3
+    assert not lines(capsys.readouterr().out, "notice: resumed:") and stop.launches == 2 * 3
     assert record(rerun.device, 1)["runs"] == {"first": 1, "last": 3} and len(rerun.aside()) == 1
 
 
@@ -222,7 +223,7 @@ def test_blocks_of_one_run_keep_every_run_before_the_stop(tmp_path, monkeypatch,
     stop = stopped(rerun, {"processRepetitions": 3, "resumeBlockRuns": 1}, launch=2 * 2 + 2)
     capsys.readouterr()
     rerun({"processRepetitions": 3, "resumeBlockRuns": 1})
-    assert lines(capsys, "notice: resumed:") == ["notice: resumed: kept blocks 1-2 (runs 1-2), restarting at run 3"] and stop.launches == 2
+    assert lines(capsys.readouterr().out, "notice: resumed:") == ["notice: resumed: kept blocks 1-2 (runs 1-2), restarting at run 3"] and stop.launches == 2
 
 
 def test_one_run_one_block_kept_whole_when_only_the_manifest_was_missing(tmp_path, monkeypatch, capsys):
@@ -232,7 +233,7 @@ def test_one_run_one_block_kept_whole_when_only_the_manifest_was_missing(tmp_pat
     stop = Stop(rerun.phone, monkeypatch)
     capsys.readouterr()
     rerun()
-    assert lines(capsys, "notice: resumed:") == ["notice: resumed: kept block 1 (run 1), every run of it measured"] and stop.launches == 0
+    assert lines(capsys.readouterr().out, "notice: resumed:") == ["notice: resumed: kept block 1 (run 1), every run of it measured"] and stop.launches == 0
     assert paths.finished(rerun.device) and paths.RunTree(rerun.device).benchmark.json.is_file()
 
 
@@ -242,7 +243,7 @@ def test_a_finished_run_is_never_resumed(tmp_path, monkeypatch, capsys):
     stop = Stop(rerun.phone, monkeypatch)
     capsys.readouterr()
     rerun(SEVEN)
-    assert not lines(capsys, "notice: resumed:") and stop.launches == 2 * 7
+    assert not lines(capsys.readouterr().out, "notice: resumed:") and stop.launches == 2 * 7
 
 
 def test_a_kept_runs_changed_case_file_is_rejected_and_only_that_case_launched_again_in_it(tmp_path, monkeypatch, capsys):
@@ -305,7 +306,7 @@ def test_passes_resume_each_pass_from_its_own_first_unfinished_block(tmp_path, m
     stopped(rerun, run, launch=2 * 3 + 2 * 1 + 1)
     capsys.readouterr()
     rerun(run)
-    assert lines(capsys, "notice: resumed:") == ["notice: resumed: timing pass: kept blocks 1-3 (runs 1-3), every run of it measured",
+    assert lines(capsys.readouterr().out, "notice: resumed:") == ["notice: resumed: timing pass: kept blocks 1-3 (runs 1-3), every run of it measured",
                                          "notice: resumed: allocation pass: kept block 1 (run 1), restarting at run 2"]
     benchmark = paths.RunTree(rerun.device).benchmark.root
     assert sorted(p.name for p in benchmark.glob("*/process-*")) == ["process-1", "process-1", "process-2", "process-2", "process-3", "process-3"]
@@ -319,9 +320,9 @@ def test_the_same_passes_in_another_order_start_fresh(tmp_path, monkeypatch, cap
     stopped(rerun, run, launch=2 * 3 + 2 * 1 + 1)
     capsys.readouterr()
     rerun({**run, "passes": {"allocation": allocation, "timing": timing}})
-    out = capsys.readouterr().out.splitlines()
-    assert [line for line in out if line.startswith("notice: identity_changed")] == ["notice: identity_changed: run.passes; starting fresh"]
-    assert not [line for line in out if line.startswith("notice: resumed:")]
+    out = capsys.readouterr().out
+    assert lines(out, "notice: identity_changed") == ["notice: identity_changed: run.passes; starting fresh"]
+    assert not lines(out, "notice: resumed:")
 
 
 def test_a_kept_run_brings_its_problem_lines_so_the_manifest_equals_an_uninterrupted_one(tmp_path, monkeypatch):
@@ -347,7 +348,8 @@ def test_a_new_fingerprint_is_another_device_folder_and_the_stopped_one_stays_as
     monkeypatch.setattr(test_rerun_safety, "PROBE", {**PROBE, "runtime": {**PROBE["runtime"], "fingerprint": "fake/other/build"}})
     capsys.readouterr()
     rerun(SEVEN)
-    assert not lines(capsys, "notice: resumed:") and not lines(capsys, "notice: identity_changed")
+    out = capsys.readouterr().out
+    assert not lines(out, "notice: resumed:") and not lines(out, "notice: identity_changed")
     assert sorted(p.relative_to(stopped_folder).as_posix() for p in stopped_folder.rglob("*")) == before
     assert len([p for p in rerun.root.iterdir() if p.is_dir() and not p.name.startswith(".")]) == 2
 
@@ -360,7 +362,7 @@ def test_the_same_build_facts_and_suppressed_errors_resume(tmp_path, monkeypatch
     monkeypatch.setattr(test_rerun_safety, "FLAGS", {**test_rerun_safety.FLAGS, "suppress_errors": "EMULATOR, UNLOCKED"})
     capsys.readouterr()
     rerun(SEVEN)
-    assert lines(capsys, "notice: resumed:") == ["notice: resumed: kept blocks 1-2 (runs 1-4), restarting at run 5"]
+    assert lines(capsys.readouterr().out, "notice: resumed:") == ["notice: resumed: kept blocks 1-2 (runs 1-4), restarting at run 5"]
     assert record(rerun.device, 1)["identity"]["device"]["build"] == FACTS["build"]
     assert record(rerun.device, 1)["identity"]["suppressErrors"] == ["EMULATOR", "UNLOCKED"]
 
@@ -386,7 +388,7 @@ def test_another_commit_of_the_same_code_resumes_and_the_manifest_run_is_every_b
     monkeypatch.setattr(run_record, "checkout", lambda: {**real(), "commit": "0" * 40, "clean": False})
     capsys.readouterr()
     rerun(SEVEN)
-    assert not lines(capsys, "notice: identity_changed")
+    assert not lines(capsys.readouterr().out, "notice: identity_changed")
     run = manifest_of(rerun.device)["run"]
     assert run["commit"] == "0" * 40 and run == record(rerun.device, 3)["identity"]
     assert run_record.changed(record(rerun.device, 1)["identity"], run) == []
@@ -422,7 +424,7 @@ def test_an_old_format_record_starts_fresh_naming_the_schema(tmp_path, monkeypat
         path.write_text(yaml.safe_dump(old))
     capsys.readouterr()
     rerun(SEVEN)
-    assert lines(capsys, "notice: identity_changed") == ["notice: identity_changed: schema, suppressErrors; starting fresh"]
+    assert lines(capsys.readouterr().out, "notice: identity_changed") == ["notice: identity_changed: schema, suppressErrors; starting fresh"]
 
 
 def test_a_block_record_lists_each_launch_again_with_the_code_that_caused_it(tmp_path, monkeypatch):
@@ -486,7 +488,7 @@ def test_a_kept_energy_run_failing_one_case_is_measured_again_whole_so_no_earlie
     paths.RunTree(rerun.device).benchmark.root.joinpath("energy/process-2/cases/a.json").write_text("{}")
     capsys.readouterr()
     rerun(ENERGY_THREE)
-    assert "notice: resumed: energy pass: kept block 1 (run 1), restarting at run 2" in lines(capsys, "notice: resumed:")
+    assert "notice: resumed: energy pass: kept block 1 (run 1), restarting at run 2" in lines(capsys.readouterr().out, "notice: resumed:")
     assert energy_of(rerun, 1) == kept and kept["idleBaseline"] == "idle_start_only"
     for process in (2, 3):
         assert energy_of(rerun, process) == {"idleBaseline": "interpolated", "cases": {"a": {"by": 2}, "b": {"by": 2}}}
