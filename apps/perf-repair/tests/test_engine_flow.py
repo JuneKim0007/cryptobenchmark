@@ -7,7 +7,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import pytest
-from helpers import LIBRARY, label_charter, logged, with_results
+from helpers import LIBRARY, first_candidate, label_charter, logged, with_results
+from select_data import APP, doc, dossier, linked, solo
 
 from cryptobench.shared.errors.failures import AgentFailed
 from cryptobench.shared.errors.validation import ValidationFailed
@@ -31,7 +32,12 @@ from perfrepair.ai.tools.registry import Registry
 from perfrepair.data_handler.inbound.__main__ import main as inbound
 from perfrepair.dto.charter import read_charter
 from perfrepair.dto.decision import OutboxRecord
+from perfrepair.dto.change import PairDiff
+from perfrepair.dto.dossier import Estimate, Option
 from perfrepair.dto.prompt import CorrectionPrompt, TaskPrompt
+from perfrepair.dto.unit import PairInterop, Stay, UnitDossiers
+from perfrepair.ai.select.command import select_units
+from cryptobench.shared.document.document import read_json
 from perfrepair.grouping.__main__ import main as grouping
 from perfrepair.log import attach
 from perfrepair.log.read import read_events
@@ -68,6 +74,7 @@ class Ran:
     events: list = field(default_factory=list)
     raised: list = field(default_factory=list)
     err: str = ""
+    app: Path = None
     warned: list = field(default_factory=list)
 
     def records(self, sub=""):
@@ -269,7 +276,82 @@ def turns(agent):
     return [(s, t, type(m)) for s, t, m in agent.turns]
 
 
-ROUTES = {"labels": labels, "billed": evented, "assign": assign, "jobs": jobs}
+def selected(tmp, steps):
+    """Select over the dossiers a step writes (dossiers, units, no_options, perf, or a whole document), then its answer; review puts a
+    reviewer one tier up that answers by review."""
+    out = Ran(tmp)
+    app = tmp / APP
+    for step in steps:
+        if callable(step):
+            step(app)
+            continue
+        if "dossiers" in step:
+            app.mkdir(parents=True, exist_ok=True)
+            (app / "app.json").write_text(json.dumps({"root": str(tmp.resolve())}))
+            written = step.get("doc") or doc(*step["dossiers"], units=step.get("units"), no_options=step.get("no_options", ()))
+            (app / "dossiers.json").write_text(json.dumps({**written, **({"perfMode": step["perf"]} if "perf" in step else {})}))
+        if "answer" not in step:
+            continue
+        agent = transport(step["answer"])
+        spawned_at = agent
+        if "review" in step:
+            def at(tier, select=agent, review=transport(step["review"])):
+                return select if tier.model == "small" else review
+            spawned_at = Spawned(agent, Tier("scripted", "small", "low"), None, at, LADDER)
+        out.agents.append(agent)
+        call(step, out, lambda: out.states.append(select_units(tmp, APP, spawned_at, LIBRARY, step.get("limits", Limits()),
+                                                               review="review" in step, echo=lambda _: None)))
+    out.app = app
+    return out
+
+
+def pick_option(option, reason="timeNs ratio 0.62, pImprove 0.99"):
+    return {"tool": "submit", "args": {"option": option, "reason": reason}}
+
+
+def edited_record(change):
+    def edit(app):
+        record = active_outbox(app / "replace").path(1)
+        doc_ = read_json(record)
+        change(doc_["decision"]["replacements"])
+        record.write_text(json.dumps(doc_))
+    return edit
+
+
+def drop_provider(rows):
+    rows[0]["edits"] = [e for e in rows[0]["edits"] if e["kind"] != "set_provider"]
+
+
+def replaced(o):
+    return read_json(o.app / "replacements.json")
+
+
+def rows_of(o):
+    return {r["scope"]: r for r in replaced(o)["replacements"]}
+
+
+def bad_scope_line():
+    bad = doc(A)
+    bad["dossiers"][0]["scope"]["line"] = 99
+    return bad
+
+
+A = dossier()
+C = dossier(file="src/Pair.kt", options=(Option("R1", "TypeA|ALG-A/MODE-X|P2", {"ivLength": 12, "tagMode": "full"}, "pass",
+                                               (Estimate("timeNs", 0.8, 0.99, 40, "OP1 key 128 input 1024"),)),),
+            sinks=("local",), key_source="derived")
+NONE_SCOPE = dossier(file="src/Lone.kt").key
+WIRE = dossier(file="src/Wire.kt", sinks=("network",), key_source="derived")
+LONE = dossier(file="src/Lone.kt", options=())
+STAYS = UnitDossiers(linked(A, LONE), (A,), (Stay(LONE.key, LONE.current, "no_alternative"),),
+                     (PairInterop("TypeA|ALG-A/MODE-X|P1", "TypeA|ALG-A/MODE-X|P2", "pass"),))
+LEAVES = dossier(options=(Option("R1", "TypeA|X|P2", {}, "pass", (Estimate("timeNs", 0.6, 0.99, 9, "c"),), change="local-edit",
+                                 diff=PairDiff("same", "same", "bytes", "persist"), outputChanges=True),))
+ACCEPT = verdict("accept")
+SEEN = []
+
+
+ROUTES = {"labels": labels, "billed": evented, "assign": assign, "jobs": jobs, "select": selected}
 SPEND = {"input": 4, "output": 4}
 
 
@@ -484,12 +566,96 @@ FLOWS = [
      [{"answer": lambda model, task, *_: verdict("unidentified", "not visible") if task.name == "review" else submit("red"),
        "review": Limits(), "reported": lambda tier: {"model": f"{tier.model}-model"}}],
      lambda o: [(r.decision, r.tier["model"], r.answered) for r in o.records("pick")], [({"unidentified": "not visible"}, "big", "big-model")]),
+    # select, and its reviewer one tier up
+    ("a-pick-becomes-rows-whose-edits-risks-and-metrics-code-wrote", "select",
+     [{"dossiers": (A,), "no_options": [(NONE_SCOPE, "none_available")], "answer": pick_option("C1")}],
+     lambda o: (replaced(o)["sources"], rows_of(o)[A.key]["option"], rows_of(o)[A.key]["risks"], [e["kind"] for e in rows_of(o)[A.key]["edits"]],
+                rows_of(o)[A.key]["edits"][1]["parameters"], rows_of(o)[A.key]["deciding"], [(e["submitted"], e["app"]) for e in logged(o.tmp, "select")],
+                set(replaced(o)["replacements"][0])),
+     ({NONE_SCOPE: "static", A.key: "llm"}, "TypeA|ALG-A/MODE-X|P2", ["persisted_data", "key_compatibility"], ["set_provider", "pin_parameters"],
+      {"ivLength": 12, "tagMode": "full"}, ["timeNs"], [({"option": "C1", "reason": "timeNs ratio 0.62, pImprove 0.99"}, APP)],
+      {"scope", "decision", "option", "edits", "risks", "reason", "deciding", "accepted", "needs"})),
+    ("none-keeps-every-member-and-an-unknown-alias-is-corrected", "select",
+     [{"dossiers": (A,), "answer": [pick_option("R1", "r"), pick_option("none", "unsure")]}],
+     lambda o: ([(r["decision"], r["reason"]) for r in replaced(o)["replacements"]], logged(o.tmp, "select")[0]["calls"][0]["problem"]),
+     ([("keep", "unsure")], "option 'R1' is not one of C1, C2, C3, none")),
+    ("an-item-never-settled-is-a-fallback-keep-after-repass-and-escalation", "select",
+     [{"dossiers": (A,), "answer": pick_option("C9"), "limits": Limits(1, 1)}],
+     lambda o: ([(r["decision"], r["reason"].startswith("dropped: ")) for r in replaced(o)["replacements"]], len(logged(o.tmp, "select")),
+                replaced(o)["sources"], [c["problem"] for e in logged(o.tmp, "select") for c in e["calls"] if "|" in c["problem"]]),
+     ([("keep", True)], 3, {A.key: "fallback"}, [])),
+    ("a-unit-pick-writes-a-row-per-member-and-a-rerun-asks-nothing", "select",
+     [{"dossiers": (A, C), "units": [linked(A, C)], "answer": first_candidate}, {"answer": pick_option("none")}],
+     lambda o: ({k: r["decision"] for k, r in rows_of(o).items()}, o.agents[1].started), ({A.key: "replace", C.key: "replace"}, 0)),
+    ("a-changed-dossier-is-asked-again-and-its-old-record-stays-history", "select",
+     [{"dossiers": (A,), "answer": pick_option("C1")},
+      {"dossiers": (A,), "perf": ["latency", "throughput", "memAlloc", "energy"], "answer": pick_option("none")}],
+     lambda o: (o.agents[1].started, len(active_outbox(o.app / "replace").records()), replaced(o)["replacements"][0]["decision"]), (1, 2, "keep")),
+    ("a-scope-that-left-the-dossiers-replays-without-its-row", "select",
+     [{"dossiers": (A, WIRE), "answer": pick_option("C1")}, {"dossiers": (WIRE,), "answer": pick_option("none")}],
+     lambda o: (list(o.states[1].replacements), o.agents[1].started), ([WIRE.key], 0)),
+    ("a-unit-that-regrouped-is-a-new-item-and-its-old-record-adds-no-row", "select",
+     [{"dossiers": (A, C), "units": [linked(A, C)], "answer": first_candidate}, {"dossiers": (A, C), "answer": pick_option("none")}],
+     lambda o: (o.agents[1].started, {r.decision for r in o.states[1].replacements.values()}), (2, {"keep"})),
+    ("a-member-that-stays-is-a-static-keep-beside-its-replaced-partner", "select",
+     [{"dossiers": (A,), "units": [STAYS], "no_options": [(LONE.key, "no_alternative")], "answer": pick_option("C1")}],
+     lambda o: ({k: r["decision"] for k, r in rows_of(o).items()}, replaced(o)["sources"]),
+     ({A.key: "replace", LONE.key: "keep"}, {A.key: "llm", LONE.key: "static"})),
+    ("a-hand-edited-record-with-other-pins-is-caught", "select",
+     [{"dossiers": (A,), "answer": pick_option("C1")}, edited_record(lambda rows: rows[0]["edits"][1]["parameters"].update(ivLength=16)),
+      {"answer": pick_option("none"), "raises": (ValidationFailed, "not exactly the option's pins")}], lambda o: len(o.raised), 1),
+    ("a-hand-edited-record-missing-a-required-kind-is-caught", "select",
+     [{"dossiers": (A,), "answer": pick_option("C1")}, edited_record(drop_provider),
+      {"answer": pick_option("none"), "raises": (ValidationFailed, "the option's provider needs set_provider, which is not applied")}],
+     lambda o: len(o.raised), 1),
+    ("a-hand-edited-record-dropping-the-options-interop-risk-is-caught", "select",
+     [{"dossiers": (A,), "answer": pick_option("C3")}, lambda app: SEEN.append(read_json(app / "replacements.json")["replacements"][0]["risks"]),
+      edited_record(lambda rows: rows[0]["risks"].remove("unverified_interop")),
+      {"answer": pick_option("none"), "raises": (ValidationFailed, "risk unverified_interop implied by the scope or its option")}],
+     lambda o: ("unverified_interop" in SEEN[0], len(o.raised)), (True, 1)),
+    ("a-hand-edited-record-replacing-part-of-a-unit-is-caught", "select",
+     [{"dossiers": (A, C), "units": [linked(A, C)], "answer": first_candidate}, edited_record(lambda rows: rows.pop()),
+      {"answer": pick_option("none"), "raises": (ValidationFailed, "some members with options have no replacement row")}],
+     lambda o: len(o.raised), 1),
+    ("a-malformed-dossiers-file-stops-before-any-call", "select",
+     [{"dossiers": (A,), "doc": bad_scope_line(), "answer": pick_option("none"), "raises": (ValidationFailed, "id is not scope_id")}],
+     lambda o: o.agents[0].started, 0),
+    ("a-dossier-in-no-unit-stops-before-any-call", "select",
+     [{"dossiers": (A, WIRE), "units": [solo(A)], "answer": pick_option("none"), "raises": (ValidationFailed, "in no unit")}],
+     lambda o: o.agents[0].started, 0),
+    ("a-refused-review-is-the-next-repass-reason-and-the-reviewers-tier-is-one-up", "select",
+     [{"dossiers": (A,), "answer": lambda task, *_: SEEN.append(task.text) or pick_option("C2" if "EARLIER ATTEMPTS" in task.text else "C1", "fast"),
+       "review": [verdict("refuse", "C2 is measured nearer this input size"), verdict("accept", "C2 is measured nearer this input size")]}],
+     lambda o: ([(e["outcome"], e.get("reason"), e.get("review", {}).get("verdict")) for e in logged(o.tmp, "select")],
+                "attempt 1 was refused: review: C2 is measured nearer this input size" in SEEN[1],
+                [e["tier"]["model"] for e in logged(o.tmp, "review")], [r["option"] for r in replaced(o)["replacements"]]),
+     ([("refused", {"source": "review", "problems": ["C2 is measured nearer this input size"]}, "refuse"), ("decided", None, "accept")], True,
+      ["big", "big"], ["TypeA|ALG-A/MODE-X|P3"])),
+    ("unidentified-leaves-the-item-to-a-person", "select",
+     [{"dossiers": (A,), "answer": pick_option("C1", "fast"), "review": verdict("unidentified", "the sink is not visible here")}],
+     lambda o: ([(r["decision"], r["reason"]) for r in replaced(o)["replacements"]], replaced(o)["sources"]),
+     ([("keep", "review: the sink is not visible here")], {A.key: "fallback"})),
+    ("the-reviewer-reads-the-answer-and-evidence-through-its-tools", "select",
+     [{"dossiers": (A,), "answer": pick_option("C1", "fast"),
+       "review": [{"tool": "read_output", "args": {}}, {"tool": "read_evidence", "args": {}}, ACCEPT]}],
+     lambda o: ([(e["item"].startswith("select:"), e["label"].startswith("select src/Box.kt"), [c["tool"] for c in e["calls"]])
+                 for e in logged(o.tmp, "review")], replaced(o)["replacements"][0]["decision"]),
+     ([(True, True, ["read_output", "read_evidence", "verdict"])], "replace")),
+    ("a-pick-that-edits-code-is-reviewed", "select", [{"dossiers": (A,), "answer": pick_option("C1", "fast"), "review": ACCEPT}],
+     lambda o: (len(logged(o.tmp, "review")), bool(replaced(o)["replacements"][0]["edits"])), (1, True)),
+    ("none-is-never-reviewed", "select", [{"dossiers": (A,), "answer": pick_option("none", "unsure"), "review": ACCEPT}],
+     lambda o: ([(e["outcome"], "review" in e) for e in logged(o.tmp, "select")], logged(o.tmp, "review"),
+                replaced(o)["replacements"][0]["decision"]), ([("decided", False)], [], "keep")),
+    ("a-recommendation-edits-no-code-and-is-not-reviewed", "select",
+     [{"dossiers": (LEAVES,), "doc": doc(LEAVES, max_change="local-edit"), "answer": pick_option("C1", "fast"), "review": ACCEPT}],
+     lambda o: ([(r["decision"], r["edits"]) for r in replaced(o)["replacements"]], logged(o.tmp, "review")), ([("recommend", [])], [])),
 ]
 
 
 @pytest.mark.parametrize("route, steps, read, value", [pytest.param(*row[1:], id=row[0]) for row in FLOWS])
 def test_engine_flow(tmp_path, capsys, route, steps, read, value):
     ASKED_JOB.clear()
+    SEEN.clear()
     SNAP.clear()
     filled = [{**s, "argv": [a.format(prompts=tmp_path / "prompts", typo=tmp_path / "typo") for a in s["argv"]]}
               if isinstance(s, dict) and "argv" in s else s for s in steps]

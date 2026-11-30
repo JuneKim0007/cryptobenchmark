@@ -52,7 +52,9 @@ CHARTER = "grouping/outbox/{active}/charter.json"
 
 # id, fixtures (the folder's first), the hand edit, the validator, its problems: file -> each problem's pattern ({run}, {active} filled)
 ROWS = [
-    ("the-recorded-run-has-none", ("run",), lambda f: None, run_problems, {}),
+    ("the-recorded-run-has-none-and-one-shared-group", ("run",), lambda f: None,
+     lambda f: {**run_problems(f), "shared": [str(sum(len(g["members"]) == 2 for g in json.loads(GroupingTree(f).groups.read_text())["groups"]))]},
+     {"shared": ["1"]}),
     ("an-item-in-two-groups", ("run",), lambda f: edit_json(GroupingTree(f).groups, lambda d: d["groups"][0]["members"].append(
         d["groups"][1]["members"][0])), run_problems, {"grouping/groups.json": [
             "item 3: in 2 groups", "item 3: the catalog places it elsewhere, but in group cipher-s-aes-gcm-nopadding; rerun assign",
