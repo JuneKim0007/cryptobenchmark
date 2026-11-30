@@ -64,7 +64,8 @@ def check_primitives(run: Path, rows) -> dict[str, list[str]]:
 
 def check_suggestions(run: Path) -> dict[str, list[str]]:
     path = RunTree(run).bundled_suggestions
-    return {BUNDLED_SUGGESTIONS: validate_suggestions(read_yaml(path))} if path.is_file() else {}
+    suggestions = read_yaml(path, missing=None)
+    return {} if suggestions is None else {BUNDLED_SUGGESTIONS: validate_suggestions(suggestions)}
 
 
 def check_used(run: Path, grouping: GroupingTree) -> dict[str, list[str]]:

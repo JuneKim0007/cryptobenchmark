@@ -31,7 +31,7 @@ def load_grouping(device: Path) -> Grouping | None:
     paths = GroupingTree(device)
     if not paths.groups.is_file() or not paths.profiles.is_file():
         return None
-    checks = read_json(paths.checks)["findings"] if paths.checks.is_file() else []
+    checks = read_json(paths.checks, missing={"findings": []})["findings"]
     screen = rd.load_screen(paths) or {}
     return Grouping(read_json(paths.groups), read_json(paths.profiles)["profiles"], checks,
                     {str(i): v.canonical for i, v in screen.items()})
@@ -64,7 +64,8 @@ def app_violations(app: Path, apps: Path | None = None, per_call: frozenset[tupl
     if not scopes_file.is_file():
         return _absent((scopes_file,), app.name)
     scopes = [Scope.from_json(s) for s in rd.read_scopes(scopes_file)["scopes"]]
-    units = read_units(read_json(units_file)) if units_file.is_file() else []
+    units = read_json(units_file, missing=None)
+    units = [] if units is None else read_units(units)
     return scoping_invariants(scopes, units, Sources(source_root(app, apps, root)), per_call)
 
 

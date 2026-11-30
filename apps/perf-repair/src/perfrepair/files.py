@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from cryptobench.shared.document.document import DocumentKind, read_json, read_yaml
+from cryptobench.shared.document.document import REFUSED, DocumentKind, read_json, read_yaml
 from cryptobench.shared.document.write import write_text
 
 
@@ -13,13 +13,14 @@ def read_text(path: Path) -> str:
     return Path(path).read_text()
 
 
-def read_document(path: Path) -> dict:
-    return read_json(path) if Path(path).suffix == ".json" else read_yaml(path)
+def read_document(path: Path, missing=REFUSED) -> dict:
+    return read_json(path, missing=missing) if Path(path).suffix == ".json" else read_yaml(path, missing=missing)
 
 
-def read_versioned(kind: DocumentKind, path: Path) -> dict:
-    """The document at path, refused with kind's InputError unless its schemaVersion is one kind accepts."""
-    return kind.check(read_document(path), path)
+def read_versioned(kind: DocumentKind, path: Path, missing=REFUSED) -> dict:
+    """The document at path, refused with kind's InputError unless its schemaVersion is one kind accepts; missing as read_yaml's."""
+    document = read_document(path, missing)
+    return document if document is missing else kind.check(document, path)
 
 
 @dataclass(frozen=True)

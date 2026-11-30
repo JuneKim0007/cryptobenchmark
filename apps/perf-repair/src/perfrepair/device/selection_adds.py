@@ -33,7 +33,7 @@ def includes(items: list[Item], keep: frozenset[str], refused: frozenset[str]) -
 def write_test_set(test_set: Path, folder: Path, rules: list[dict]) -> Path:
     """The base test set with the rules added to its include; an empty include already plans the whole inventory."""
     # a missing test set is the pipeline's to refuse, with its own coded line
-    document = (read_yaml(test_set) or {}) if Path(test_set).is_file() else {}
+    document = read_yaml(test_set, missing={}) or {}
     if not document.get("include") or not rules:
         return Path(test_set)
     added = [r for r in rules if r not in document["include"]]

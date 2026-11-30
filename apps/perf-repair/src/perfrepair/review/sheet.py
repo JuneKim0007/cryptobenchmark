@@ -42,7 +42,8 @@ def _optional(path: Path) -> dict:
 def _item_facts(grouping: GroupingTree) -> dict[str, dict]:
     if not grouping.items.is_file():
         return {}
-    profiles = read_profiles(_optional(grouping.profiles)) if grouping.profiles.is_file() else {}
+    profiles = read_json(grouping.profiles, missing=None)
+    profiles = {} if profiles is None else read_profiles(profiles)
     facts = {}
     for i in read_items(read_json(grouping.items)):
         signature = profiles[i.id].signature if i.id in profiles else None

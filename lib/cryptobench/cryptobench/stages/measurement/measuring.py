@@ -67,7 +67,7 @@ def pull_pins(device, process):
     pins.unlink(missing_ok=True)
     device.pull_optional(f"{device.files}/{paths.CPU_PINS}", pins)
     if kept:
-        write_text(pins, dump_yaml(kept | ((read_yaml(pins) or {}) if pins.is_file() else {})))
+        write_text(pins, dump_yaml(kept | (read_yaml(pins, missing={}) or {})))
 
 
 def session_arguments(run):

@@ -17,10 +17,6 @@ from .recommendations import recommendations
 from .scope_row import scope_row
 
 
-def _optional(path, read=read_json) -> dict | None:
-    return read(path) if path.is_file() else None
-
-
 def funnel(sites: int, rows: list[dict], with_options: int) -> dict:
     units = unit_counts(rows)
     return {"sites": sites, "scopes": len(rows), "units": units["units"], "withOptions": with_options,
@@ -39,7 +35,7 @@ def _with_units(rows: list[dict], of_unit: dict) -> list[dict]:
 
 def _named(paths: AppTree) -> dict:
     """The project and source beside the id: two projects can share a last folder name."""
-    doc = _optional(paths.facts) or {}
+    doc = read_json(paths.facts, missing=None) or {}
     root = doc.get("root")
     return {"project": project_name(root) if root else paths.app, "source": root}
 
@@ -59,19 +55,19 @@ def build_report(paths: AppTree, mode: Mode) -> dict:
     sites = read_sites(paths.sites)["sites"]
     scopes = read_scopes(paths.scopes)["scopes"]
     of_unit = units_by_scope(read_units(read_json(paths.units)))
-    dossiers_doc = _optional(paths.dossiers)
+    dossiers_doc = read_json(paths.dossiers, missing=None)
     found = (dossiers_doc or {}).get("dossiers") or []
     dossiers = {d["scope"]["id"]: d for d in found + ((dossiers_doc or {}).get("upgrades") or [])}
-    replaced = _optional(paths.replacements) or {}
+    replaced = read_json(paths.replacements, missing=None) or {}
     replacements = {r["scope"]: r for r in replaced.get("replacements") or []}
     sources = replaced.get("sources") or {}
     upgrades = load_upgrades(paths.upgrades)
     applied = [u for u in upgrades if u.status == UPGRADED]
     replacements |= {u.scope: u.replacement().to_json() for u in applied}
     sources = {**sources, **{u.scope: u.source for u in applied}}
-    edits_doc = _optional(paths.edits)
+    edits_doc = read_json(paths.edits, missing=None)
     edits = {e["scope"]: e for e in (edits_doc or {}).get("edits") or []}
-    harness = _optional(paths.harness, read_yaml) or {}
+    harness = read_yaml(paths.harness, missing=None) or {}
     inputs = {s["id"]: s.get("inputs") for s in harness.get("scopes") or []}
     check = read_device_check(paths, list(inputs))
     rows = _with_units([scope_row(s, dossiers.get(s["id"]), replacements.get(s["id"]), sources.get(s["id"]),

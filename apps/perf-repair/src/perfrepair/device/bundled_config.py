@@ -20,7 +20,7 @@ def configured(base: Path) -> frozenset[str]:
 
 def last_applied(folder: Path) -> list[dict]:
     path = RunTree(folder).bundled_suggestions
-    return applied_entries(read_yaml(path)) if path.is_file() else []
+    return applied_entries(read_yaml(path, missing=None))
 
 
 def harness_config(device: Path, chosen: Path | None, app_folder: Path) -> Path | None:

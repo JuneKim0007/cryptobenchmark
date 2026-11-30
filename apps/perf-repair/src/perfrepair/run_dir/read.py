@@ -10,7 +10,7 @@ from ..dto.screen import Verdict, read_screen, read_screen_catalog, read_screen_
 from ..dto.site import DOSSIERS_DOC, EDITS_DOC, SCOPES_DOC, SITES_DOC
 from ..dto.upgrade import Upgrade, read_upgrades
 from ..dto.used import UsedSet
-from ..files import read_versioned
+from ..files import REFUSED, read_versioned
 from cryptobench.shared.document.document import read_json
 from cryptobench.shared.digest.tree import file_digest
 
@@ -57,8 +57,8 @@ def read_scopes(path: Path) -> dict:
     return read_versioned(SCOPES_DOC, path)
 
 
-def read_sites(path: Path) -> dict:
-    return read_versioned(SITES_DOC, path)
+def read_sites(path: Path, missing=REFUSED) -> dict:
+    return read_versioned(SITES_DOC, path, missing)
 
 
 def read_edits(path: Path) -> dict:
@@ -67,7 +67,8 @@ def read_edits(path: Path) -> dict:
 
 def load_upgrades(path: Path) -> list[Upgrade]:
     """What each broken use became; none before the upgrade step ran."""
-    return read_upgrades(read_json(path)) if Path(path).is_file() else []
+    document = read_json(path, missing=None)
+    return [] if document is None else read_upgrades(document)
 
 
 def read_dossiers(path: Path) -> dict:
@@ -77,5 +78,6 @@ def read_dossiers(path: Path) -> dict:
 def load_used(device: Path) -> UsedSet | None:
     """None without used.json: every item counts as used."""
     path = RunTree(device).used
-    return UsedSet.from_json(read_json(path)) if path.is_file() else None
+    document = read_json(path, missing=None)
+    return None if document is None else UsedSet.from_json(document)
 

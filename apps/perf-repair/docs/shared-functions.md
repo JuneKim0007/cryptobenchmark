@@ -56,7 +56,7 @@
 | `read_dossiers(path)` | `src/perfrepair/run_dir/read.py` | `read_versioned(DOSSIERS_DOC, path)` | ai.select.units, ai.select.upgrades, guide.app_steps, repair.__main__ |
 | `read_edits(path)` | `src/perfrepair/run_dir/read.py` | `read_versioned(EDITS_DOC, path)` | check.apps, guide.app_steps, repair.__main__ |
 | `read_scopes(path)` | `src/perfrepair/run_dir/read.py` | `read_versioned(SCOPES_DOC, path)` | check.apps, device.missing_rows, guide.app_steps, repair.__main__ +2 |
-| `read_sites(path)` | `src/perfrepair/run_dir/read.py` | `read_versioned(SITES_DOC, path)` | device.bundled_missing, device.missing_rows, device.used, report.app_report |
+| `read_sites(path, missing)` | `src/perfrepair/run_dir/read.py` | `read_versioned(SITES_DOC, path, missing)` | device.bundled_missing, device.missing_rows, device.used, report.app_report |
 | `read_engines(path)` | `src/perfrepair/scope/engines.py` | - | scope.build, scope.units.shapes, validation.scoping.invariants |
 | `origin(e, engines, depth)` | `src/perfrepair/scope/lifecycle/origins.py` | - | scope.lifecycle.depth1, scope.lifecycle.read, scope.lifecycle.settle |
 | `as_call(n)` | `src/perfrepair/scope/syntax/calls.py` | - | scope.lifecycle.depth1, scope.lifecycle.origins, scope.lifecycle.settle, scope.lifecycle.slice +1 |

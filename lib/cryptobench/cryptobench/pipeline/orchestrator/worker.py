@@ -120,5 +120,5 @@ def ended(code: int) -> str:
 def all_skipped(results: str) -> str | None:
     """The all_cases_skipped line of the run's manifest: every case a coded preparation skip, nothing measured."""
     manifest = paths.RunTree(Path(results)).manifest
-    problems = (read_yaml(manifest).get("problems") or []) if manifest.is_file() else []
+    problems = read_yaml(manifest, missing={}).get("problems") or []
     return next((line for line in problems if line.startswith(f"{ALL_CASES_SKIPPED}:")), None)

@@ -57,12 +57,13 @@ def _stage(folder: Path) -> str:
 
 
 def _count(path: Path, key: str) -> int | str:
-    return len(read_json(path)[key]) if path.is_file() else ""
+    document = read_json(path, missing=None)
+    return "" if document is None else len(document[key])
 
 
 def _patterns(path: Path) -> dict:
     """Scopes per category and those the default put there; blank without scopes.json."""
-    scopes = read_json(path)["scopes"] if path.is_file() else None
+    scopes = read_json(path, missing={"scopes": None})["scopes"]
     if scopes is None:
         return {k: "" for k in (*PATTERNS, UNKNOWN_DEFAULT)}
     return {**{p: sum(s["pattern"] == p for s in scopes) for p in PATTERNS},

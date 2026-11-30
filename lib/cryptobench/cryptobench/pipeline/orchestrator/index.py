@@ -38,7 +38,7 @@ def run_cases(row: Row, unit: Path) -> list[dict]:
     tree = paths.RunTree(unit)
     base = {"suite": row.suite, "device": unit.parent.name, "target": row.target}
     effective = read_yaml(tree.configuration.effective, missing={})
-    prepared = read_yaml(tree.preparation.prepared).get("cases", []) if tree.preparation.prepared.is_file() else []
+    prepared = read_yaml(tree.preparation.prepared, missing={}).get("cases", [])
     skips = skipped.records(read_yaml(tree.preparation.skipped, missing={}))
     measured = runs_measured(tree.benchmark.json)
     cases = [{"id": c["id"], **base, "configured": True, "prepared": True, "skip": None, "runs": measured.get(c["id"], 0), "from": c.get("from")}

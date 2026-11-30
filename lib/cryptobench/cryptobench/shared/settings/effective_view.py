@@ -12,7 +12,8 @@ def read(effective_file):
     effective = pathlib.Path(effective_file)
     document = read_yaml(effective)
     report_file = paths.Configuration(effective.parent).report
-    report = skipped.REPORT_DOC.check(read_yaml(report_file), report_file) if report_file.is_file() else {}
+    report = read_yaml(report_file, missing=None)
+    report = {} if report is None else skipped.REPORT_DOC.check(report, report_file)
     return {
         "document": document,
         "warnings": report.get("warnings") or [],

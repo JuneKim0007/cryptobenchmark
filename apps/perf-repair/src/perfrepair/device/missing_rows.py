@@ -56,7 +56,7 @@ def _primitive(engine_type: str, algorithm: str | None) -> str:
 
 def _sites(device: Path, app: str) -> list[dict]:
     path = AppTree(device, app).sites
-    return read_sites(path)["sites"] if path.is_file() else []
+    return read_sites(path, missing={"sites": []})["sites"]
 
 
 def _facts(device: Path, app: str) -> dict:
