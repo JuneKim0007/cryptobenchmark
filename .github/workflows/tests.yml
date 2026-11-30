@@ -19,6 +19,11 @@ jobs:
         run: make -C apps/perf-repair check
       - name: runner, cli, tools and the test kit
         run: python3 -m pytest apps/benchmark-runner/tests apps/benchmark-runner/energy/tests apps/benchmark-runner/analysis/tests apps/cli/tests tools/tests lib/cryptobench/cryptobench tests/testkit
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
       - name: tests that start Gradle
         run: python3 -m pytest -m gradle
       - name: paths check

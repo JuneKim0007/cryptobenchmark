@@ -20,7 +20,8 @@ def use(monkeypatch, root=ROOT, **knobs) -> Path:
 
 
 def copied(into: Path) -> Path:
-    """A writable copy of the fake root, for a test that writes its own pipeline.py there (test_deadline_kill). The copy finds no
-    recorded results by its place: run it with FAKE_BARE or name them with FAKE_RECORDED."""
+    """A writable copy of the fake root: test_outbound.py's bench_root, a distinct root path, which test_deadline_kill.py imports and
+    writes its own pipeline.py into. The copy finds no recorded results by its place: run it with FAKE_BARE or name them with
+    FAKE_RECORDED."""
     shutil.copytree(ROOT, into, ignore=shutil.ignore_patterns("__pycache__"))
     return into
