@@ -45,7 +45,7 @@ def reported(step: Callable[[], object]) -> int:
             run.outcome = "interrupted"
             return exit_line(e)
         except Exception as e:
-            run.outcome = "error" if coded(e) else "bug"
+            run.outcome = "failed" if coded(e) else "bug"
             if coded(e):
                 _last = Failed(code_of(e), e.detail, e) if isinstance(e, Halt) else Failed(code_of(e), str(e))
             # a Halt's finding is its record already; a nested command's caller records its failure

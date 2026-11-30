@@ -37,7 +37,7 @@ Each line starts with a code word, then what it is about, then `: <detail>`; `lo
 
 | event | line |
 |---|---|
-| `run_start`, `run_end` | `run <run id> <ts>: <command>`; `end <run id>: <exit> (<s>)` |
+| `run_start`, `run_end` | `run <run id> <ts>: <command>`; `end <run id>: <outcome> (<s>)`, outcome `ok`, `failed`, `bug`, `interrupted` or `exit <n>` |
 | `finding` from `terminate` ([stops.md](stops.md)) | `<code> <subject>: [<action>: ]<detail>[; see <ref>]; next: <next step>`; the subject is the item (and `app <app>`), else `app <app> at <step>` or `guide <step>` for the guide, else `<stage> <step>`; the action is shown when it is `warn` or `skip` |
 | guide `target` end | `ok`, `reused` or `not_run app <app>[: <detail>]`; a stopped app has its `terminate` or `bug` line only |
 | device stage end | `ran` or `reused device <stage>: <reason>`; `failed device <stage>: <error>` for a failure no `terminate` reported |

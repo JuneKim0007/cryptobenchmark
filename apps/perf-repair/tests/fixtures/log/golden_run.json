@@ -175,7 +175,7 @@
    "kind": "static",
    "item": null,
    "app": null,
-   "outcome": "error",
+   "outcome": "failed",
    "durationMs": "MS",
    "tokens": null,
    "costUsd": null,
@@ -188,7 +188,7 @@
   "run RUN TS: app --app a",
   "not_on_device P app a: warn: P is not on the device; next: add it to providers.bundled in global.yaml and rerun the device stage",
   "missing_file error: x",
-  "end RUN: error (Ns)"
+  "end RUN: failed (Ns)"
  ],
  "runLog": [
   "[info] run RUN started: app --app a",
@@ -196,7 +196,7 @@
   "[info] missing_input: an input line",
   "[warn] not_on_device: P: P is not on the device; next: add it to providers.bundled in global.yaml and rerun the device stage",
   "[error] missing_file: x",
-  "[info] run RUN ended: error in Ns"
+  "[info] run RUN ended: failed in Ns"
  ],
  "stderr": "an input line\nwarning: P: not_on_device: P is not on the device; next: add it to providers.bundled in global.yaml and rerun the device stage\nerror: missing_file: x\n"
 }
