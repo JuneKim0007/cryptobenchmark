@@ -56,5 +56,7 @@ def test_names(names, tmp_path, read, expected):
         with pytest.raises(NamesError) as refused:
             read(names, tmp_path)
         assert (refused.value.code, expected[2] is None or expected[2] in str(refused.value)) == (expected[1], True)
+        if expected[1] == "names_schema":
+            assert str(refused.value) == f"names_schema: {tmp_path / 'names.yaml'}: {expected[2]}"
     else:
         assert read(names, tmp_path) == expected

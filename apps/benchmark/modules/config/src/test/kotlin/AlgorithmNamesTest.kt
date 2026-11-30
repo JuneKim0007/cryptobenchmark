@@ -76,10 +76,15 @@ class AlgorithmNamesTest {
         assertEquals(emptyList<String>(), words(YamlCodec.DOCUMENT.load(text)).filter { word -> word.any { it.code > 127 } })
     }
 
+    // read() names the file after the code; the shared refusals go through parse()
     @Test
-    fun aSchemaOneNamesFileIsRefusedWithACode() {
-        assertEquals("unsupported_schema_version: name-index.yaml: 1, this build reads 2",
-            assertThrows(IllegalArgumentException::class.java) { AlgorithmNames.read("schemaVersion: 1\nnames:\n  MessageDigest:\n    SHA-256: [SHA256]\n") }.message)
+    fun aSchemaOneNamesFileOrOneWithoutSpellingsIsReadRefusedNamingTheFile() {
+        for ((text, message) in listOf(
+            "schemaVersion: 1\nnames:\n  MessageDigest:\n    SHA-256: [SHA256]\n" to "unsupported_schema_version: name-index.yaml: 1, this build reads 2",
+            "schemaVersion: 2\nsized: {}\n" to "names_schema: name-index.yaml: no spellings: section",
+        )) {
+            assertEquals(message, assertThrows(IllegalArgumentException::class.java) { AlgorithmNames.read(text) }.message)
+        }
     }
 
     @Test
