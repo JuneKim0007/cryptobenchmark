@@ -252,6 +252,8 @@ def test_row(tmp_path, monkeypatch, knobs, patch, answers, review, want):
 
 
 def test_the_scope_reads_the_sinks_and_the_comparison_from_the_source(tmp_path):
+    for n in "abc":
+        (tmp_path / n).mkdir()
     assert [(s.sinks, s.lifecycle.outputCompared) for s in (_scoped(tmp_path / n, src, 3) for n, src in
             (("a", CALC_VERIFICATION), ("b", AGAINST_A_STORED_ONE), ("c", COMPARED_HERE)))] == [
         (("return",), False), (("return",), False), (("return",), True)]
