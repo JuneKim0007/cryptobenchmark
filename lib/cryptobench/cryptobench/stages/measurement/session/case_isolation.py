@@ -7,7 +7,7 @@ from cryptobench.shared.errors.failures import ALL_CASES_SKIPPED, AllSkipped
 from cryptobench.shared.errors.line import one_line
 from cryptobench.shared.device.adb import ONE_PASSED, PASSED, DeviceError, DeviceLost
 from cryptobench.shared.results import skipped
-from cryptobench.stages.measurement.session import skips
+from cryptobench.stages.measurement.session import failed as case_failed, skips
 from cryptobench.shared.log.crypto_log import process_log
 
 CASE_ARGUMENT = "case"   # CaseFilter.ARGUMENT
@@ -30,7 +30,7 @@ def planned(device, test_class, arguments, plan_skips):
     records = skipped.records(recorded(plan_skips)) if REFUSED_PLAN in output else []
     if records and all(skips.coded(record) for record in records):
         for case, code in dict(skips.coded(record) for record in records).items():
-            process_log.coded(skips.line(case, code))
+            process_log.coded(case_failed.failure(case, code, case_failed.SKIPPED).line)
         raise AllSkipped(f"{ALL_CASES_SKIPPED}: every case of {test_class} is refused by the plan check: {len(records)} skips, listed in {paths.SKIPPED}")
     raise DeviceError(f"{test_class} planned no case on the device:\n{device.report(output)}")
 
@@ -45,16 +45,17 @@ def recorded(plan_skips):
 
 
 def launch_case(device, test_class, arguments, case, pulled):
-    """None, or the failure line; the case's benchmarkData, when the device wrote one, stays at pulled for the rules to judge."""
+    """None, or the case's Failure, its class the instrumentation's; the case's benchmarkData, when the device wrote one, stays at pulled for
+    the rules to judge."""
     row = instrumentation.Instrumented(test_class, cleared=(device.data,), passed=ONE_PASSED)
     try:
         instrumentation.once(device, row, *arguments, "-e", CASE_ARGUMENT, case, step="case")
     except timeouts.StepTimeout as error:
         # killing adb leaves the test running on the device; the next case must not start beside it
         device.force_stop()
-        return f"case_failed: {case}: {error}"
+        return case_failed.failure(case, "timeout", case_failed.TIMEOUT, str(error).removeprefix("timeout: "))
     except instrumentation.Failed as failed:
-        return f"case_failed: {case}: {one_line(device.report(failed.output) or 'no output')}"
+        return case_failed.failure(case, failed.kind, failed.kind, one_line(device.report(failed.output) or "no output"))
     pulled.unlink(missing_ok=True)
     device.pull_optional(device.data, pulled)
     return None

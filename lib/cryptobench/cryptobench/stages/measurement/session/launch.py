@@ -1,16 +1,15 @@
 """The only place a timed run of a case starts: each attempt is held for temperature, launched between the hooks, then judged."""
 from cryptobench.shared.device.adb import DeviceLost
 from cryptobench.shared import paths
-from cryptobench.shared.errors.coded import code_in
 from cryptobench.shared.errors.line import one_line
-from cryptobench.stages.measurement.session import case_isolation, dynamic_temperature, skips
+from cryptobench.stages.measurement.session import case_isolation, dynamic_temperature, failed as case_failed
 from cryptobench.stages.measurement.validation import rejected, rules
 from cryptobench.stages.measurement import start_margin as eq
 from cryptobench.shared.log.crypto_log import process_log
 
 
 def hooked_case(process, case, hooks, run_case):
-    """A hook that fails around a case costs that case its result, a case_failed line, never the session; the hooks it started still close."""
+    """A hook that fails around a case costs that case its result, a hook Failure, never the session; the hooks it started still close."""
     started, failure = [], None
     for hook in hooks:
         try:
@@ -33,11 +32,11 @@ def hooked_case(process, case, hooks, run_case):
 
 
 def hook_failed(case, hook, step, error):
-    return f"case_failed: {case}: hook_failed: {type(hook).__name__}.{step}: {type(error).__name__}: {one_line(error)}"
+    return case_failed.failure(case, "hook_failed", case_failed.HOOK, f"{type(hook).__name__}.{step}: {type(error).__name__}: {one_line(error)}")
 
 
 def run_of_case(device, plan, process, case, hooks, pulled):
-    """None, or the case's failure line; a short energy window whose relaunch fails every retry keeps its short result (decision 32)."""
+    """None, or the case's Failure; a short energy window whose relaunch fails every retry keeps its short result (decision 32)."""
     short = []
     failure = attempts(device, plan, process, case, hooks, pulled, short)
     if failure and short:
@@ -48,7 +47,7 @@ def run_of_case(device, plan, process, case, hooks, pulled):
 
 
 def attempts(device, plan, process, case, hooks, pulled, short):
-    """None, or the case's failure line. Heat discards the run and measures it again; a lost device is waited for and the same case held and
+    """None, or the case's Failure. Heat discards the run and measures it again; a lost device is waited for and the same case held and
     launched again; a case the device's preparation skipped with a final code is case_skipped, never launched again; an attempt that fails
     a rule (validation/rules.py), ends hot or unreadable, or loses the device moves to rejected/; a rule failure, like any other, is
     retried, then the next case goes on. Every launch again is one process.relaunched entry; short takes the bytes of a window launched
@@ -64,7 +63,7 @@ def attempts(device, plan, process, case, hooks, pulled, short):
         attempt += 1
         try:
             if not gate.hold(case):
-                return f"case_failed: {case}: temperature_unreadable"
+                return case_failed.failure(case, "temperature_unreadable", case_failed.TEMPERATURE)
             # the gate's start reading goes to the Thermal hook and its end reading comes back for the verdict, so a run is read once at each end
             process.start_reading, process.end_reading = gate.take_start(), None
             failure = hooked_case(process, case, hooks, lambda: case_isolation.launch_case(device, plan.test_class, arguments, case, pulled))
@@ -78,7 +77,7 @@ def attempts(device, plan, process, case, hooks, pulled, short):
         losses = 0
         if verdict == dynamic_temperature.UNREADABLE:
             aside("temperature_unreadable", "no skin reading after the run")
-            return f"case_failed: {case}: temperature_unreadable after the run"
+            return case_failed.failure(case, "temperature_unreadable", case_failed.TEMPERATURE, "after the run")
         if verdict == eq.HOT:
             aside("temperature_discarded", "the run ended at or above the kept temperature")
             discards += 1
@@ -101,12 +100,12 @@ def attempts(device, plan, process, case, hooks, pulled, short):
             return None
         if failed:
             rejected.moved(plan.unit, result, attempt, failed)
-        reason = failure or f"case_failed: {case}: {failed[0].code}: {failed[0].detail}"
+        reason = failure or case_failed.failure(case, failed[0].code, case_failed.RULE, failed[0].detail)
         code = failure and plan.reconnect.retried(lambda: plan.refused(case), "the skip record read")
         if code:
-            return skips.line(case, code)
+            return case_failed.failure(case, code, case_failed.SKIPPED)
         if retries == 0:
             return reason
         retries -= 1
-        again(failed[0].code if failed else code_in(reason.split(f"{case}: ", 1)[-1]) or "case_failed")
-        process_log.coded(f"case_retried: {one_line(reason)}; {retries} retries left")
+        again(reason.code)
+        process_log.coded(f"case_retried: {one_line(reason.line)}; {retries} retries left")

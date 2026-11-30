@@ -14,7 +14,7 @@ from cryptobench.shared.errors.line import one_line
 from cryptobench.shared.errors.failures import ALL_CASES_SKIPPED, AllSkipped, CommandError
 from cryptobench.shared import paths
 from cryptobench.shared.device import reconnect
-from cryptobench.stages.measurement.session import blocks, case_isolation, energy_hook, passes, skips, variant_order, warmup, window
+from cryptobench.stages.measurement.session import blocks, case_isolation, energy_hook, failed as case_failed, passes, skips, variant_order, warmup, window
 from cryptobench.stages.measurement.session import measure as measure_session
 from cryptobench.stages.measurement.validation import expectation, report
 from cryptobench.stages.measurement import case_files
@@ -116,7 +116,7 @@ def dry_skips(output, calls, preparation, alone):
     cases = list(dict.fromkeys(DRY_CASE.findall(output)))
     skipped = [case for case in cases if case not in measured and case in final]
     for case in skipped:
-        process_log.coded(skips.line(case, final[case]))
+        process_log.coded(case_failed.failure(case, final[case], case_failed.SKIPPED).line)
     if alone and not measured and skipped and len(skipped) == len(cases):
         raise AllSkipped(f"{ALL_CASES_SKIPPED}: every case of EnergyDryBenchmark is a coded preparation skip: {len(skipped)} cases, listed in {paths.SKIPPED}")
 

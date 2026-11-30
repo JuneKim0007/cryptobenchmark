@@ -9,7 +9,7 @@ from cryptobench.shared.document.dump import dump_yaml
 from cryptobench.shared.document.write import write_text
 from cryptobench.shared.log.crypto_log import process_log
 
-SCHEMA = 3
+SCHEMA = 4
 RECORD_DOC = DocumentKind("block record", SCHEMA)
 FINISHED, BOOT_CHANGED = "finished", "boot_changed"
 
@@ -41,6 +41,11 @@ def size(folder, configured):
     return next((record["size"] for record in recorded(folder).values()), configured)
 
 
+def refused(record, where="block record"):
+    """Why a record of another schema is never read: no reader or shim for it; the freeze that wrote it can audit it."""
+    return f"unsupported_schema_version: {where}: {record.get('schemaVersion')}, this build reads {SCHEMA}; audit it from its freeze"
+
+
 def where(folder, label, block):
     return f"{label + ' pass ' if label else ''}block {block} ({paths.Measurement(folder).block(block)})"
 
@@ -59,8 +64,9 @@ def run_files(run, pass_folder):
 
 def measured(blocks, folder, measure, keep, redo, problems):
     """A recorded block's runs go through keep(repetition), their recorded problem lines joining problems, but a run blocks.redo names, whose
-    cases go through redo(repetition, failed, its recorded lines) and whose record entry is then rewritten; any other block is measured run by run, each run's
-    lines being what measure(repetition) added to problems and its relaunches what it returns, then recorded."""
+    cases go through redo(repetition, findings, its recorded failed entries) and whose record entry is then rewritten; any other block is measured
+    run by run, each run's lines being what measure(repetition) added to problems, its relaunches and failures the process it returns (None: none),
+    then recorded."""
     kept = recorded(blocks.folder)
     for block, first, last in ranges(blocks.repetitions, blocks.size):
         if block in kept:
@@ -70,8 +76,9 @@ def measured(blocks, folder, measure, keep, redo, problems):
                 if run["repetition"] not in blocks.redo:
                     keep(run["repetition"])
                     continue
-                relaunched = redo(run["repetition"], blocks.redo[run["repetition"]], tuple(run["problems"]))
-                run.update(run_entry(blocks, folder, run["repetition"], problems[before:], run["relaunched"] + relaunched))
+                process = redo(run["repetition"], blocks.redo[run["repetition"]], tuple(run["failed"]))
+                relaunched, failed = ran(process)
+                run.update(run_entry(blocks, folder, run["repetition"], problems[before:], run["relaunched"] + relaunched, run["failed"] + failed))
                 run["findings"] = blocks.check(run)
             if any(run["repetition"] in blocks.redo for run in kept[block]["processes"]):
                 rewritten(blocks, kept[block])
@@ -79,17 +86,22 @@ def measured(blocks, folder, measure, keep, redo, problems):
         start, runs = blocks.boot(), []
         for repetition in range(first, last + 1):
             before = len(problems)
-            relaunched = measure(repetition) or []
-            runs.append(run_entry(blocks, folder, repetition, problems[before:], relaunched))
+            relaunched, failed = ran(measure(repetition))
+            runs.append(run_entry(blocks, folder, repetition, problems[before:], relaunched, failed))
         for run in runs:
             run["findings"] = blocks.check(run)
         write(blocks, block, (first, last), runs, (start, blocks.boot()))
 
 
-def run_entry(blocks, folder, repetition, lines, relaunched):
+def ran(process):
+    """A measured process's relaunches and failed entries; a host run's (None) has neither."""
+    return (list(process.relaunched), [failure.record for failure in process.failures]) if process is not None else ([], [])
+
+
+def run_entry(blocks, folder, repetition, lines, relaunched, failed):
     into = folder(repetition)
     return {"repetition": repetition, "folder": into.relative_to(blocks.folder).as_posix(), "problems": list(lines), "relaunched": list(relaunched),
-            "files": run_files(into, blocks.folder)}
+            "failed": list(failed), "files": run_files(into, blocks.folder)}
 
 
 def write(blocks, block, span, runs, boot):

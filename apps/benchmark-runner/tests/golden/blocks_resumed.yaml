@@ -1,8 +1,8 @@
 block-1:
-- - 'case_failed: b: INSTRUMENTATION_RESULT: shortMsg=Process crashed.'
-- - 'case_failed: b: INSTRUMENTATION_RESULT: shortMsg=Process crashed.'
+- - 'case_failed: b: crash: INSTRUMENTATION_RESULT: shortMsg=Process crashed.'
+- - 'case_failed: b: crash: INSTRUMENTATION_RESULT: shortMsg=Process crashed.'
 block-2:
-- - 'case_failed: b: INSTRUMENTATION_RESULT: shortMsg=Process crashed.'
+- - 'case_failed: b: crash: INSTRUMENTATION_RESULT: shortMsg=Process crashed.'
 manifest:
-- 'case_failed: b: INSTRUMENTATION_RESULT: shortMsg=Process crashed.'
+- 'case_failed: b: crash: INSTRUMENTATION_RESULT: shortMsg=Process crashed.'
 - 'not_measured: b'

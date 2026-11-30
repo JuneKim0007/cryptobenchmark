@@ -1,9 +1,9 @@
 """A case the device's preparation refused with a code codes.yaml holds as an outcome or an error: final, never launched again in its
-process, one case_skipped line; any other failure keeps its retries."""
+process, one skipped Failure; any other failure keeps its retries."""
 from cryptobench.shared.errors.glossary import codes
 from cryptobench.shared.results import skipped
+from cryptobench.stages.measurement.session.failed import SKIPPED
 
-CASE_SKIPPED = "case_skipped"
 FINAL_KINDS = ("outcome", "error")
 
 
@@ -18,9 +18,5 @@ def recorded(document):
     return dict(found for record in skipped.records(document) if (found := coded(record)))
 
 
-def line(case, code):
-    return f"{CASE_SKIPPED}: {case}: {code}"
-
-
 def every_case(failures):
-    return bool(failures) and all(failure.startswith(f"{CASE_SKIPPED}: ") for failure in failures)
+    return bool(failures) and all(failure.cls == SKIPPED for failure in failures)

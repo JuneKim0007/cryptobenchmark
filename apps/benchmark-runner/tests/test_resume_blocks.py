@@ -121,7 +121,7 @@ def test_a_block_record_names_its_identity_runs_boot_and_files(tmp_path, monkeyp
     rerun(SEVEN)
     third = record(rerun.device, 3)
     assert {key: third[key] for key in ("schemaVersion", "pass", "block", "runs", "repetitions", "size", "bootId", "outcome")} == {
-        "schemaVersion": 3, "pass": None, "block": 3, "runs": {"first": 5, "last": 6}, "repetitions": 7, "size": 2,
+        "schemaVersion": 4, "pass": None, "block": 3, "runs": {"first": 5, "last": 6}, "repetitions": 7, "size": 2,
         "bootId": {"start": "boot-1", "end": "boot-1"}, "outcome": "finished"}
     assert [run["folder"] for run in third["processes"]] == ["process-5", "process-6"] and third["processes"][0]["problems"] == []
     assert third["processes"][0]["relaunched"] == []
@@ -427,7 +427,9 @@ def test_an_old_format_record_starts_fresh_naming_the_schema(tmp_path, monkeypat
 def test_a_block_record_lists_each_launch_again_with_the_code_that_caused_it(tmp_path, monkeypatch):
     rerun = Rerun(tmp_path, monkeypatch, Phone(tmp_path, crash={"b"}))
     rerun({"launchRetries": 1})
-    assert record(rerun.device, 1)["processes"][0]["relaunched"] == [{"case": "b", "attempt": 1, "code": "case_failed"}]
+    first = record(rerun.device, 1)["processes"][0]
+    assert first["relaunched"] == [{"case": "b", "attempt": 1, "code": "crash"}]
+    assert first["failed"] == [{"case": "b", "code": "crash", "class": "crash", "detail": "INSTRUMENTATION_RESULT: shortMsg=Process crashed."}]
 
 
 def test_block_end_records_each_runs_findings_and_validation_yaml_holds_the_last_check_of_every_run(tmp_path, monkeypatch):
@@ -537,3 +539,20 @@ def test_a_block_s_problem_lines_mix_failures_and_notices_in_the_order_they_were
     if os.environ.get("UPDATE_GOLDEN"):
         golden.write_text(yaml.safe_dump(shown, sort_keys=False, width=200))
     assert shown == yaml.safe_load(golden.read_text())
+
+
+def test_a_record_of_the_older_schema_is_refused_loudly_and_its_pass_measured_fresh(tmp_path, monkeypatch, capsys):
+    rerun = Rerun(tmp_path, monkeypatch)
+    rerun({"processRepetitions": 4, "resumeBlockRuns": 2})
+    for block in (1, 2):
+        path = paths.RunTree(rerun.device).benchmark.block(block)
+        old = yaml.safe_load(path.read_text())
+        old["schemaVersion"] = 3
+        path.write_text(yaml.safe_dump(old))
+    paths.RunTree(rerun.device).manifest.unlink()
+    capsys.readouterr()
+    rerun({"processRepetitions": 4, "resumeBlockRuns": 2})
+    out = capsys.readouterr().out.splitlines()
+    assert any("block_unverified" in line and "unsupported_schema_version: block record: 3, this build reads 4; audit it from its freeze" in line
+               for line in out)
+    assert not [line for line in out if line.startswith("notice: resumed:")]

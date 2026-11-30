@@ -1,10 +1,10 @@
 block-1:
-- - 'case_failed: crash: INSTRUMENTATION_RESULT: shortMsg=Process crashed.'
+- - 'case_failed: crash: crash: INSTRUMENTATION_RESULT: shortMsg=Process crashed.'
   - 'cpu_pin_failed: a: sched_setaffinity EINVAL'
 block-2:
-- - 'case_failed: crash: INSTRUMENTATION_RESULT: shortMsg=Process crashed.'
+- - 'case_failed: crash: crash: INSTRUMENTATION_RESULT: shortMsg=Process crashed.'
   - 'cpu_pin_failed: a: sched_setaffinity EINVAL'
 manifest:
-- 'case_failed: crash: INSTRUMENTATION_RESULT: shortMsg=Process crashed.'
+- 'case_failed: crash: crash: INSTRUMENTATION_RESULT: shortMsg=Process crashed.'
 - 'cpu_pin_failed: a: sched_setaffinity EINVAL'
 - 'not_measured: crash'

@@ -63,7 +63,7 @@ class MinWindow:
         entry = process.samples[case]
         self.decided[case] = entry["samples"]
         process_log.coded(f"short_window: {case}: {entry['windowSeconds']:.2f} s with {entry['samples']} samples kept, below {self.minimum} s; "
-             f"its relaunch failed: {failure}")
+             f"its relaunch failed: {failure.line}")
 
     def seeded(self, path):
         """A kept process's energy-samples.yaml: its cases' counts decide this run's."""

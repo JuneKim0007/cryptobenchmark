@@ -4,7 +4,7 @@ import time
 from cryptobench.shared.settings.effective_view import RunView
 from cryptobench.shared.device import instrumentation, timeouts
 from cryptobench.stages.measurement.session import case_isolation
-from cryptobench.stages.measurement.session import passes, skips
+from cryptobench.stages.measurement.session import failed as case_failed, passes
 from cryptobench.stages.measurement.session.measure import COUNTED
 from cryptobench.stages.measurement import thermal
 from cryptobench.shared.device.adb import DeviceError, DeviceLost
@@ -80,7 +80,7 @@ def once(device, test_class, arguments, selected, iterations, gate, left_out, sk
     found = {case: code for case, code in skipped().items() if case in selected} if failed else {}
     after = thermal.read(device)
     for case, code in found.items():
-        process_log.progress("warm-up", skips.line(case, code))
+        process_log.progress("warm-up", case_failed.failure(case, code, case_failed.SKIPPED).line)
     left_out.update(found)
     counted = COUNTED.search(output)
     if failed and not (found and counted and int(counted.group(2)) == len(found)):

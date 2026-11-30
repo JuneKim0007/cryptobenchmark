@@ -1,9 +1,12 @@
 """The campaign audit over a hand-made results root: read only, one audit.yaml."""
 import json
 
+import pytest
 import yaml
 
 from cryptobench.shared import paths
+from cryptobench.shared.errors.glossary import exit_of
+from cryptobench.shared.errors.input_error import InputError
 from cryptobench.stages.measurement.session import blocks
 from cryptobench.stages.measurement.validation import audit
 
@@ -16,9 +19,9 @@ def case_file(path, case, median):
                                                 "metrics": {"timeNs": {"runs": [median] * 3}}}]}))
 
 
-def unit(root, medians):
+def unit(root, medians, name="dev/suite", schema=blocks.SCHEMA):
     """One energy pass of len(medians) runs, cases a and b; a's medians as given; one rejected attempt and one relaunch of a."""
-    folder = root / "dev/suite"
+    folder = root / name
     (folder / "manifest.yaml").parent.mkdir(parents=True)
     (folder / "manifest.yaml").write_text("{}\n")
     pass_folder = paths.RunTree(folder).benchmark.root / "energy"
@@ -29,10 +32,10 @@ def unit(root, medians):
         case_file(into / "cases/b.json", "b", 100.0)
         (into / "order.txt").write_text("a\nb\n")
         (into / "energy-samples.yaml").write_text(yaml.safe_dump({"cases": {"b": {"samples": 3, "windowSeconds": 1.0, "shortWindow": n == 1}}}))
-        processes.append({"repetition": n, "folder": into.relative_to(pass_folder).as_posix(), "problems": [],
+        processes.append({"repetition": n, "folder": into.relative_to(pass_folder).as_posix(), "problems": [], "failed": [],
                           "relaunched": [{"case": "a", "attempt": 1, "code": "miscalibrated"}] if n == 2 else [],
                           "files": blocks.run_files(into, pass_folder)})
-    record = {"schemaVersion": blocks.SCHEMA, "pass": "energy", "block": 1, "identity": {"run": RUN}, "processes": processes}
+    record = {"schemaVersion": schema, "pass": "energy", "block": 1, "identity": {"run": RUN}, "processes": processes}
     (pass_folder / "blocks").mkdir()
     (pass_folder / "blocks/block-1.yaml").write_text(yaml.safe_dump(record))
     why = folder / "rejected/20261118T000000Z/energy/process-2/why.yaml"
@@ -60,3 +63,16 @@ def test_superseded_units_are_not_audited_and_few_runs_flag_nothing(tmp_path):
     (tmp_path / "dev/suite/superseded/x/manifest.yaml").write_text("{}\n")
     document = audit.audit(tmp_path)
     assert list(document["units"]) == ["dev/suite"] and document["units"]["dev/suite"]["energy"]["cases"]["a"]["outliers"] == []
+
+
+def test_a_unit_of_an_older_record_schema_is_refused_by_its_line_and_the_others_are_audited(tmp_path, capsys):
+    unit(tmp_path, [100.0, 101.0], "old/suite", schema=blocks.SCHEMA - 1)
+    unit(tmp_path, [100.0, 101.0], "new/suite")
+    with pytest.raises(InputError, match=r"^unsupported_schema_version: 1 of 2 units refused, the others audited in ") as stopped:
+        audit.written(tmp_path)
+    assert exit_of(stopped.value.code) == 65
+    document = yaml.safe_load((tmp_path / paths.AUDIT).read_text())
+    assert document["units"]["new/suite"]["energy"]["runs"] == 2
+    refused = document["units"]["old/suite"]["refused"]
+    assert refused.startswith("unsupported_schema_version: ") and refused.endswith(f": {blocks.SCHEMA - 1}, this build reads {blocks.SCHEMA}; audit it from its freeze")
+    assert refused in capsys.readouterr().out

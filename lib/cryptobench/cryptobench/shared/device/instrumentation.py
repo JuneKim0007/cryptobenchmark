@@ -10,12 +10,18 @@ from typing import Callable
 
 from cryptobench.shared.device.adb import PASSED, DeviceError, instrumentation_report
 
+# the instrumentation's own words for a crashed app and an app it could not start; anything else is a failed test
+CRASHED, NOT_LAUNCHED = re.compile(r"shortMsg=Process crashed"), re.compile(r"Could not launch")
+CRASH, LAUNCH_TIMEOUT, TEST_FAILED = "crash", "launch_timeout", "test_failed"
+
+
 class Failed(DeviceError):
-    """The test class ran and did not pass; output is what it printed."""
+    """The test class ran and did not pass; output is what it printed, kind how: crash, launch_timeout or test_failed."""
 
     def __init__(self, test_class, output):
         super().__init__(f"{test_class} failed on the device:\n" + instrumentation_report(output))
         self.output = output
+        self.kind = CRASH if CRASHED.search(output) else LAUNCH_TIMEOUT if NOT_LAUNCHED.search(output) else TEST_FAILED
 
 
 @dataclasses.dataclass(frozen=True)

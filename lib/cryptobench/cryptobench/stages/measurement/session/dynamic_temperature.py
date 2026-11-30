@@ -4,6 +4,7 @@ import dataclasses, itertools
 
 from cryptobench.stages.measurement import thermal
 from cryptobench.shared.log.crypto_log import process_log
+from cryptobench.stages.measurement.session import failed as case_failed
 from cryptobench.stages.measurement.session.gate_history import GateHistory
 from cryptobench.stages.measurement import start_margin as eq
 from cryptobench.shared.errors.coded import Coded
@@ -147,7 +148,7 @@ class DynamicTemperature:
         if self.settings.on_discard_limit == STOP:
             raise Terminated(line + "; benchmark stopped")
         process_log.coded(line + "; moving to the next case")
-        return f"case_failed: {line}"
+        return case_failed.failure(case, "temperature_discard_limit", case_failed.TEMPERATURE, f"{self.settings.discard_limit} runs discarded")
 
 
 @dataclasses.dataclass(frozen=True)

@@ -20,7 +20,8 @@ BASE = pathlib.Path(__file__).with_name("golden") / "problems_base.yaml"
 ADDED = ("case_skipped: ", "cpu_pin_failed: ", "short_window: ", "boot_changed: ", "block_unverified: ", "identity_changed: ", "not_converted: ",
          "not_merged: ", "energy_not_joined: ", "runtime_differs: ", "errors_suppressed: ", "rails_packets_skipped: ", "rails_buffer_full: ",
          "energy_case_invalid: ", "energy_case_flagged: ", "temperature_unpollable: ")
-RENAMED = {"TEMPERATURE SET BUT DEVICE CAN'T POLL: ": "temperature_unpollable: "}
+RENAMED = {"TEMPERATURE SET BUT DEVICE CAN'T POLL: ": "temperature_unpollable: ",
+           "case_failed: crash: INSTRUMENTATION_RESULT: ": "case_failed: crash: crash: INSTRUMENTATION_RESULT: "}
 
 
 class UnpinnedPhone(Phone):

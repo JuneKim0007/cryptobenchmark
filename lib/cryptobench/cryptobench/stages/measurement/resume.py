@@ -103,7 +103,7 @@ def content(target, folder, record, cases, findings):
     want = expectation.of(record["identity"]["run"], record["pass"])
     again = {}
     for run in record["processes"]:
-        checked = rules.RunFolder(target, folder / run["folder"], folder, run["repetition"], tuple(run["problems"]), run["files"])
+        checked = rules.RunFolder(target, folder / run["folder"], folder, run["repetition"], tuple(run["failed"]), run["files"])
         found = rules.check_run(checked, want)
         findings[checked.run] = found
         failed = rules.failed(found)
@@ -129,7 +129,7 @@ def unverified(record, block, now):
         return record
     try:
         if not blocks.RECORD_DOC.accepts(record.get("schemaVersion")):
-            return f"schemaVersion {record.get('schemaVersion')}"
+            return blocks.refused(record)
         changed = run_record.changed(record["identity"], now)
         if changed:
             return f"identity differs from this run's: {', '.join(changed)}"
@@ -140,8 +140,8 @@ def unverified(record, block, now):
             return "its runs are not the block's"
         if [run["repetition"] for run in record["processes"]] != list(range(record["runs"]["first"], record["runs"]["last"] + 1)):
             return "its processes are not the block's runs"
-        if any(not {"problems", "relaunched", "files"} <= set(run) for run in record["processes"]):
-            return "a process entry lacks problems, relaunched or files"
+        if any(not {"problems", "relaunched", "failed", "files"} <= set(run) for run in record["processes"]):
+            return "a process entry lacks problems, relaunched, failed or files"
     except (KeyError, TypeError, AttributeError) as error:
         return f"malformed: {type(error).__name__}: {error}"
     return None

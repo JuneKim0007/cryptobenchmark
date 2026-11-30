@@ -96,7 +96,7 @@ def test_a_collapsed_launch_is_rejected_measured_again_and_kept_if_the_second_is
 
 def test_a_launch_collapsed_three_times_fails_the_case_and_every_attempt_is_kept(monkeypatch, tmp_path):
     failure, count, process, unit = launches(monkeypatch, tmp_path, [1, 1, 1])
-    assert count == 3 and failure.startswith("case_failed: a: miscalibrated: measure[a]: 1 calls")
+    assert count == 3 and failure.line.startswith("case_failed: a: rule: miscalibrated: measure[a]: 1 calls") and failure.cls == "rule"
     assert len(list((unit / "rejected").iterdir())) == 3 and [r["attempt"] for r in process.relaunched] == [1, 2]
     assert not (unit / "benchmark/cases/a.json").exists()
 
@@ -106,20 +106,25 @@ def test_a_good_launch_runs_once(monkeypatch, tmp_path):
     assert (outcome, count, process.relaunched) == (None, 1, []) and not (unit / "rejected").exists()
 
 
-def run_folder(tmp_path, order, files, problems=(), record=None):
+def run_folder(tmp_path, order, files, failed=(), record=None):
     into = tmp_path / "benchmark"
     (into / "cases").mkdir(parents=True)
     (into / "order.txt").write_text("".join(f"{case}\n" for case in order))
     for case in files:
         data(into / "cases" / f"{case}.json", name=f"measure[{case}]")
-    return rules.RunFolder(tmp_path, into, into, 1, tuple(problems), record)
+    return rules.RunFolder(tmp_path, into, into, 1, tuple(failed), record)
 
 
 def test_check_run_names_a_missing_case_but_not_one_the_run_gave_up_on_and_notes_an_extra_file(tmp_path):
-    run = run_folder(tmp_path, ["a", "b", "c"], ["a", "x"], ["case_failed: b: Process crashed."])
+    run = run_folder(tmp_path, ["a", "b", "c"], ["a", "x"], [{"case": "b", "code": "crash", "class": "crash", "detail": "Process crashed."}])
     found = [(f.code, f.case, f.severity, f.run) for f in rules.check_run(run, SINGLE)]
     assert found == [("case_missing", "c", "fail", "process-1"), ("case_extra", "x", "note", "process-1")]
     assert rules.redone(rules.check_run(run, SINGLE)) == ["c"]
+
+
+def test_a_reason_that_names_another_case_marks_only_its_own_case(tmp_path):
+    run = run_folder(tmp_path, ["a", "b"], ["a"], [{"case": "b", "code": "hook_failed", "class": "hook", "detail": "the hook of a: broke"}])
+    assert run.gave_up("b") and not run.gave_up("a") and run.expected == ["a"]
 
 
 def test_files_match_record_names_the_case_whose_file_changed_and_a_run_file(tmp_path):

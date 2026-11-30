@@ -103,7 +103,7 @@ def test_a_pulled_result_that_names_another_case_is_refused_and_never_stored(tmp
     phone, problems = Stale(tmp_path, "b", written, cases=("a", "b", "c")), []
     process, = session(phone, tmp_path, problems)
     assert [b["name"] for b in json.loads(process.data.read_text())["benchmarks"]] == ["measure[a]", "measure[c]"]
-    assert problems == [f"case_failed: b: result_mismatch: the pulled benchmarkData.json names {named}, not measure[b]"]
+    assert problems == [f"case_failed: b: rule: result_mismatch: the pulled benchmarkData.json names {named}, not measure[b]"]
     assert sorted(p.name for p in (process.into / "cases").iterdir()) == ["a.json", "c.json"]
     [rejected] = (tmp_path / "rejected").iterdir()
     assert sorted(p.name for p in (rejected / "process-1").iterdir()) == ["b.json", "why.yaml"]
@@ -120,7 +120,7 @@ def test_a_case_that_fails_a_rule_once_its_plan_is_pulled_is_rejected_and_launch
     with kept_in(problems):
         process, = measure_session.run_session(phone, plan, 1, [], lambda _r: tmp_path / "benchmark", problems)
     assert [named for _test, named in phone.ran] == ["a", "b", "a"]
-    assert problems == ["case_failed: a: sample_count: 1 samples, 2 expected"]
+    assert problems == ["case_failed: a: rule: sample_count: 1 samples, 2 expected"]
     assert process.relaunched == [{"case": "a", "attempt": 1, "code": "sample_count"}]
     assert [b["name"] for b in json.loads(process.data.read_text())["benchmarks"]] == ["measure[b]"]
     assert len(list((tmp_path / "rejected").iterdir())) == 2

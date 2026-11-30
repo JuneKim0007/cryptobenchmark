@@ -4,7 +4,7 @@ import types
 
 import yaml
 
-from cryptobench.stages.measurement.session import dynamic_temperature, launch, measure, window
+from cryptobench.stages.measurement.session import dynamic_temperature, failed as case_failed, launch, measure, window
 from cryptobench.stages.measurement.validation import expectation
 
 
@@ -56,7 +56,7 @@ def test_a_relaunch_that_fails_every_retry_keeps_the_short_window_flagged(tmp_pa
     def launched(_device, _class, _arguments, _case, into):
         if not left:
             into.unlink(missing_ok=True)
-            return "case_failed: a: Process crashed."
+            return case_failed.failure("a", "crash", case_failed.CRASH, "Process crashed.")
         pulled_file(into, *left.pop(0))
     monkeypatch.setattr(launch.case_isolation, "launch_case", launched)
     sizing = window.MinWindow(5, 10, lambda samples: ("-e", "cryptobench.samples", str(samples)))
@@ -67,9 +67,9 @@ def test_a_relaunch_that_fails_every_retry_keeps_the_short_window_flagged(tmp_pa
     assert launch.run_of_case(None, plan, process, "a", [], pulled) is None
     assert json.loads(pulled.read_text())["benchmarks"][0]["metrics"]["timeNs"]["runs"] == [2e5] * 10
     assert process.samples == {"a": {"samples": 10, "windowSeconds": 2.0, "shortWindow": True}}
-    assert [entry["code"] for entry in process.relaunched] == ["short_window", "case_failed"]
+    assert [entry["code"] for entry in process.relaunched] == ["short_window", "crash"]
     assert sizing.decided == {"a": 10}
-    assert "notice: short_window: a: 2.00 s with 10 samples kept, below 5 s; its relaunch failed: case_failed: a: Process crashed." in capsys.readouterr().out
+    assert "notice: short_window: a: 2.00 s with 10 samples kept, below 5 s; its relaunch failed: case_failed: a: crash: Process crashed." in capsys.readouterr().out
 
 
 def test_a_later_process_launches_the_count_the_first_decided_and_only_flags_a_short_window(tmp_path, monkeypatch, capsys):

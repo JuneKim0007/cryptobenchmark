@@ -135,7 +135,7 @@ def test_an_unreadable_start_retries_then_moves_to_the_next_case(tmp_path, monke
     _phone, _files, problems, _results = measured(tmp_path, monkeypatch, CASE)
     assert heat.slept == [1, 1] and len(heat.launches) == 1
     assert [p.split(":")[0] for p in problems].count("temperature_unreadable") == 1
-    assert any(p.startswith("case_failed: a: temperature_unreadable") for p in problems)
+    assert any(p.startswith("case_failed: a: temperature: temperature_unreadable") for p in problems)
 
 
 def test_an_unreadable_poll_never_counts_as_a_pass(monkeypatch):

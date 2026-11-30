@@ -7,7 +7,7 @@ from cryptobench.shared.errors.failures import ALL_CASES_SKIPPED, AllSkipped
 from cryptobench.shared.errors.line import one_line
 from cryptobench.stages.measurement import case_files
 from cryptobench.shared.device import reconnect
-from cryptobench.stages.measurement.session import blocks, case_isolation, launch, skips
+from cryptobench.stages.measurement.session import blocks, case_isolation, failed as case_failed, launch, skips
 from cryptobench.stages.measurement.validation import rejected, rules
 from cryptobench.shared.device.adb import DeviceError, DeviceLost
 from cryptobench.shared.device.plan import clear_outputs
@@ -52,6 +52,7 @@ class Process:
     repetition: int
     into: pathlib.Path
     cases: list = dataclasses.field(default_factory=list)
+    # [failed.Failure] of the cases this process gave up or skipped
     failures: list = dataclasses.field(default_factory=list)
     start_reading: object = None
     end_reading: object = None
@@ -61,7 +62,7 @@ class Process:
     relaunched: list = dataclasses.field(default_factory=list)
     # {case: [Finding]}: a kept run's cases a restart launches again; empty measures every case
     redo: dict = dataclasses.field(default_factory=dict)
-    # the kept run's recorded problem lines, so its given-up cases stay given up
+    # the kept run's recorded failed entries, so its given-up cases stay given up
     recorded: tuple = ()
 
     def earlier(self, path, key="cases"):
@@ -120,14 +121,14 @@ def run_session(device, plan, repetitions, hooks, folder, problems):
 
     def measured(repetition):
         processes.append(one_process(device, plan, Process(repetition, folder(repetition)), hooks, repetitions, problems))
-        return processes[-1].relaunched
+        return processes[-1]
     if plan.blocks is None:
         for repetition in range(1, repetitions + 1):
             measured(repetition)
     else:
-        def redone(repetition, failed, lines):
-            processes.append(one_process(device, plan, Process(repetition, folder(repetition), redo=failed, recorded=lines), hooks, repetitions, problems))
-            return processes[-1].relaunched
+        def redone(repetition, failed, recorded):
+            processes.append(one_process(device, plan, Process(repetition, folder(repetition), redo=failed, recorded=recorded), hooks, repetitions, problems))
+            return processes[-1]
         blocks.measured(plan.blocks, folder, measured, lambda repetition: plan.kept(Process(repetition, folder(repetition))), redone, problems)
     for hook in reversed(hooks):
         hook.after_session(processes)
@@ -217,7 +218,7 @@ def each_case(device, plan, process, hooks):
         failure = launch.run_of_case(device, plan, process, case, hooks, case_files.path(process.into, case))
         process_log.progress("case", f"{number} of {len(process.cases)} {case} {verdict(failure)}")
         if failure:
-            process_log.coded(failure)
+            process_log.coded(failure.line)
             process.failures.append(failure)
         else:
             measured.append(case)
@@ -227,13 +228,15 @@ def each_case(device, plan, process, hooks):
         raise AllSkipped(f"{ALL_CASES_SKIPPED}: every case of {plan.test_class} is a coded preparation skip: {len(process.failures)} cases, "
                          f"listed in {paths.SKIPPED}")
     if not measured:
-        raise DeviceError(f"{plan.test_class} failed on the device for every case:\n" + "\n".join(process.failures or ["no case planned"]))
+        raise DeviceError(f"every_case_failed: {plan.test_class} failed on the device for every case:\n"
+                          + "\n".join([failure.line for failure in process.failures] or ["no case planned"]))
 
 
 def completed(device, plan, process, hooks):
     """check_run at the process's end, its plan pulled: a case without a file, or whose file now fails a rule, is launched once more in this
     process, before the next one starts."""
-    run = rules.RunFolder(plan.unit, process.into, process.into, process.repetition, process.recorded + tuple(process.failures), sized=process.samples)
+    run = rules.RunFolder(plan.unit, process.into, process.into, process.repetition, process.recorded + tuple(f.record for f in process.failures),
+                          sized=process.samples)
     findings = rules.failed(rules.check_run(run, plan.expectation))
     again(device, plan, process, hooks, run.run, {case: [f for f in findings if f.case == case] for case in rules.redone(findings)})
 
@@ -247,12 +250,12 @@ def again(device, plan, process, hooks, run, failed):
         failure = launch.run_of_case(device, plan, process, case, hooks, case_files.path(process.into, case))
         process_log.progress("case", f"{case} launched again ({found[0].code}) {verdict(failure)}")
         if failure:
-            process_log.coded(failure)
+            process_log.coded(failure.line)
             process.failures.append(failure)
     if failed:
         case_files.merge(process.into, [case for case in process.cases if case_files.path(process.into, case).is_file()], process.data)
 
 
 def verdict(failure):
-    return "ok" if not failure else "skipped" if skips.every_case([failure]) else "failed"
+    return "ok" if not failure else "skipped" if failure.cls == case_failed.SKIPPED else "failed"
 

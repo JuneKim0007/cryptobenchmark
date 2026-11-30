@@ -943,6 +943,7 @@ codes:
   consumption_failed: {kind: outcome}
   cpu_not_locked: {kind: outcome}
   cpu_pin_failed: {kind: notice}
+  crash: {kind: outcome}
   crypto_failed: {kind: error}
   crypto_not_run: {kind: outcome}
   crypto_ok: {kind: outcome}
@@ -987,6 +988,7 @@ codes:
   energy_pass_skipped: {kind: notice}
   energy_sources_differ: {kind: error}
   errors_suppressed: {kind: warning}
+  every_case_failed: {kind: error}
   exclude_matches_nothing: {kind: notice}
   extension_function: {kind: outcome}
   facts_unknown: {kind: error}
@@ -1036,6 +1038,7 @@ codes:
   key_size_not_in_guide: {kind: error}
   keystore_born_key: {kind: outcome}
   keystore_unsupported: {kind: outcome}
+  launch_timeout: {kind: outcome}
   miscalibrated: {kind: notice}
   no_data: {kind: notice}
   parallel_unavailable: {kind: notice}
@@ -1054,6 +1057,7 @@ codes:
   target_root_skipped: {kind: warning}
   temperature_discarded: {kind: notice}
   temperature_unpollable: {kind: notice}
+  test_failed: {kind: outcome}
   unstable_id: {kind: notice}
   library_outside_checkout: {kind: error, default: stop}
   log_level_invalid: {kind: error, class: usage}

@@ -11,7 +11,6 @@ FAIL, NOTE = "fail", "note"
 # PASS: a run row of the pass sized by its window (min_window, the energy pass) only
 CASE, RUN, PASS = "case", "run", "pass"
 # a problem line that names a case the run gave up on: no file is expected for it
-GAVE_UP = ("case_failed: ", "case_skipped: ")
 # androidx targets about 100 ms a sample; collapsed samples seen on a device were under 0.1 ms
 SHORT_SAMPLE_MS = 1.0
 # androidx ends a warm-up at 8 s whether or not the timing has settled; it does not report which happened
@@ -92,12 +91,13 @@ def warmup_near_cap(result, _expectation):
 
 @dataclasses.dataclass(frozen=True)
 class RunFolder:
-    """One run as check_run reads it: problems its recorded lines, files its record's digests (None before a record exists)."""
+    """One run as check_run reads it: failed its record's failed entries ({case, code, class, detail}), files its record's digests (None
+    before a record exists)."""
     unit: pathlib.Path
     folder: pathlib.Path
     pass_folder: pathlib.Path
     repetition: int
-    problems: tuple = ()
+    failed: tuple = ()
     files: dict | None = None
     # energy-samples.yaml's cases while the process still holds them; None reads the file
     sized: dict | None = None
@@ -113,7 +113,7 @@ class RunFolder:
         return order.read_text().split() if order.is_file() and paths.Measurement(self.folder).cases.is_dir() else None
 
     def gave_up(self, case):
-        return any(line.startswith(GAVE_UP) and f" {case}:" in line for line in self.problems)
+        return any(entry["case"] == case for entry in self.failed)
 
     @property
     def expected(self):

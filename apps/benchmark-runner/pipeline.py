@@ -12,7 +12,7 @@ from cryptobench.shared.log.attach import LIBRARY_ROOT, attach, command_run
 from cryptobench.shared.log import problems as run_problems
 from cryptobench.shared.log.flags import LogParser
 from cryptobench.shared.log.crypto_log import process_log
-from cryptobench.shared.log.stdout import IDENTITY, WROTE
+from cryptobench.shared.log.stdout import IDENTITY
 from cryptobench.shared.log.tty import answer
 from cryptobench.pipeline.orchestrator import plan as session_plan
 from cryptobench.pipeline.orchestrator import run as session_run
@@ -266,7 +266,7 @@ def main():
     if options.check_session:
         return session_plan.check(options.check_session, results_root(options), lambda: global_config(None))
     if options.audit:
-        return process_log.data(WROTE, audit.written(pathlib.Path(options.audit).expanduser().resolve()))
+        return audit.written(pathlib.Path(options.audit).expanduser().resolve())
     configuration = global_config(options.config)
     # before any build; --identify runs no stage and starts no Gradle for a flat config, a composition is resolved by CheckConfigKt
     checked = None if options.identify else config_check.parsed(configuration)

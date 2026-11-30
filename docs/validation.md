@@ -12,8 +12,8 @@ Every pulled `cases/<id>.json` is held against one rules table (`lib/cryptobench
 | `sample_count` | fail | `timeNs.runs` is not the samples the launch asked for (the energy pass: the case's `energy-samples.yaml` count, its relaunch's else its first launch's; the single pass: the case's `harness.iterations` in `prepared.yaml`, unchecked when none) |
 | `warmup_near_cap` | note | `warmupIterations` × the median sample ≥ 6 s (`WARMUP_NEAR_CAP_S`): the warm-up probably ended at androidx's 8 s limit instead of settling; printed `note: warmup_near_cap: ...` |
 
-- A fail: the attempt's file moves to `rejected/<UTC>/[<pass>/]process-<n>/<id>.json` beside `why.yaml` (`schemaVersion`, `case`, `run`, `attempt`, `findings`), the line is `case_failed: <id>: <code>: <detail>`, and the case is retried as a failed launch (`launchRetries`); the main tree holds only files that passed.
-- Every launch again is one `{case, attempt, code}` in the process's `relaunched` of its block record: a fail's code, a failed launch's code (`case_failed` when it carries none), `device_lost`, `temperature_discarded`, `short_window`.
+- A fail: the attempt's file moves to `rejected/<UTC>/[<pass>/]process-<n>/<id>.json` beside `why.yaml` (`schemaVersion`, `case`, `run`, `attempt`, `findings`), the line is `case_failed: <id>: rule: <code>: <detail>`, and the case is retried as a failed launch (`launchRetries`); the main tree holds only files that passed.
+- Every launch again is one `{case, attempt, code}` in the process's `relaunched` of its block record: a fail's code, a failed launch's class code (`crash`, `launch_timeout`, `test_failed`, `timeout`, `hook_failed`), `device_lost`, `temperature_discarded`, `short_window`.
 - An attempt that ends hot (`temperature_discarded`) or unreadable (`temperature_unreadable`), or loses the device (`device_lost`), moves to `rejected/` the same way, its `why.yaml` holding one finding with that code; `why.yaml` alone when no file was pulled.
 
 ## Run rules
@@ -22,7 +22,7 @@ Every pulled `cases/<id>.json` is held against one rules table (`lib/cryptobench
 
 | code | severity | condition |
 |---|---|---|
-| `case_missing` | fail | a case of `order.txt` with no `cases/<id>.json` and no `case_failed: <id>:` or `case_skipped: <id>:` line of the run |
+| `case_missing` | fail | a case of `order.txt` with no `cases/<id>.json` and no entry in the run's `failed` |
 | `case_extra` | note | a `cases/*.json` the run did not launch |
 | `files_differ` | fail | a file missing, added or changed against the block record's `files`; the case named when the file is `cases/<id>.json` |
 | `short_window` | note | energy pass only: `energy-samples.yaml` flags the case `shortWindow` (kept below `minWindowSeconds`), or `energy.json` gives it `short_window`; one note per case |
@@ -39,6 +39,6 @@ In the device folder, part of the unit (a publish moves it aside with `manifest.
 
 ## Audit
 
-`pipeline.py --audit RESULTS` (`lib/cryptobench/cryptobench/stages/measurement/validation/audit.py`) reads, never changes: every unit under `RESULTS` holding `manifest.yaml` and `benchmark/`, outside `superseded/` and `rejected/`, through its block records (`schemaVersion` 3 only) and `check_run`.
+`pipeline.py --audit RESULTS` (`lib/cryptobench/cryptobench/stages/measurement/validation/audit.py`) reads, never changes: every unit under `RESULTS` holding `manifest.yaml` and `benchmark/`, outside `superseded/` and `rejected/`, through its block records and `check_run`; a unit holding a record of another `schemaVersion` is refused by its line (`refused:` in its entry), the other units are audited, and the audit ends `unsupported_schema_version: <n> of <m> units refused, ...`, exit 65.
 
 `RESULTS/audit.yaml`: `schemaVersion: 1`, `units: {<unit>: {<pass or single>: {runs, cases: {<id>: {runsPresent, relaunched, rejected, findings {code: runs}, outliers}}}}}`; `outliers`: the runs whose median of `timeNs.runs` is outside Tukey's fences (1.5 × IQR) over the case's runs, from 4 runs on; flagged only.

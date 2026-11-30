@@ -51,7 +51,7 @@ def test_a_case_hook_that_fails_costs_that_case_only(tmp_path, step):
     phone, problems = Phone(tmp_path, cases=("a", "b", "c")), []
     hooks = [Recorded(phone, "outer"), Recorded(phone, "inner", fails=step, case="b")]
     process, = session(phone, tmp_path, hooks, problems)
-    assert problems == [f"case_failed: b: hook_failed: Recorded.{step}: RuntimeError: inner {step} broke"]
+    assert problems == [f"case_failed: b: hook: hook_failed: Recorded.{step}: RuntimeError: inner {step} broke"]
     assert [b["name"] for b in json.loads(process.data.read_text())["benchmarks"]] == ["measure[a]", "measure[c]"]
     ran = [s for s in phone.log if s.startswith("instrument")]
     assert ran == (["instrument CryptoBenchmark a", "instrument CryptoBenchmark c"] if step == "before_case" else
