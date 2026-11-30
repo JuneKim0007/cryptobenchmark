@@ -132,3 +132,13 @@ def test_the_launch_loop_runs_a_good_launch_once(tmp_path, monkeypatch):
 def test_the_fake_pipeline_answers_identify_by_its_knobs(env, code, line):
     done = subprocess.run([sys.executable, str(PIPELINE), "--identify"], capture_output=True, text=True, env={**os.environ, **env})
     assert done.returncode == code and line in done.stdout
+
+
+def test_fake_gradle_answers_by_main_class_and_records_each_call(monkeypatch):
+    from cryptobench.shared.device import gradle_runner
+    from testkit.fakes.gradle import fake_gradle
+    calls = fake_gradle(monkeypatch, ProbeKt=lambda arguments: [arguments], CheckConfigKt=lambda _a: ["- {}"])
+    assert gradle_runner.run("a b", False, main_class="ProbeKt") == ["a b"] and gradle_runner.output_of("g.yaml", "CheckConfigKt") == ["- {}"]
+    with pytest.raises(AssertionError, match="BenchKt: no fake answer"):
+        gradle_runner.run("x", False, main_class="BenchKt")
+    assert calls == [("ProbeKt", "a b"), ("CheckConfigKt", "g.yaml"), ("BenchKt", "x")]
