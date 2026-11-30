@@ -6,7 +6,7 @@ from cryptobench.shared.catalogue import groups as group_catalog_file
 from cryptobench.shared.catalogue.interchange import Interchange
 from helpers import Flow
 from perfrepair.config import current, device_results, dotenv, load
-from testkit.flows.perf_repair import Targets, gate_device, recorded_run
+from testkit.flows.perf_repair import HMAC, SHA, Targets, gate_device, recorded_run, target
 from perfrepair.failure import last_failure
 from perfrepair.catalog import signature
 from cryptobench.shared.errors import policy
@@ -83,6 +83,14 @@ def device(tmp_path, fake_pipeline):
 def base(run, tmp_path_factory):
     """The guide over apps.targets on the recorded run."""
     return Targets(run, tmp_path_factory.mktemp("targets"))
+
+
+@pytest.fixture
+def scoped(flow):
+    """The flow filtered by apps, with two targets: one calling SHA-256, one HmacSHA256."""
+    flow.filter = True
+    flow.sha, flow.hmac = target(flow, "sha", SHA), target(flow, "hmac", HMAC)
+    return flow
 
 
 @pytest.fixture

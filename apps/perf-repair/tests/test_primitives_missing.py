@@ -3,17 +3,11 @@ import json
 
 import pytest
 import yaml
-from test_device_flows import (  # noqa: F401  the flows' fixtures
-    CONSCRYPT,
-    SHA,
-    guide,
-    run_targets,
-    scoped,
-    target,
-)
+from testkit.flows.perf_repair import CONSCRYPT, SHA, flow_targets, target
 
 from cryptobench.shared.paths import AppTree, GroupingTree, RunTree
 from perfrepair.device import missing_rows
+from perfrepair.guide.command import main as guide
 from perfrepair.device.missing_rows import (
     bundled_rows,
     measured_rows,
@@ -175,10 +169,10 @@ def _pointers(flow_):
     return [e for e in read_events(RunTree(flow_.device).log.events) if e.data.get("pointer")]
 
 
-def test_host_apply_says_nothing_is_applied_and_lists_the_row(scoped, capsys):  # noqa: F811
+def test_host_apply_says_nothing_is_applied_and_lists_the_row(scoped, capsys):
     scoped.bundled = {"fromApps": "apply"}
     root = target(scoped, "tls", SHA, ships=CONSCRYPT)
-    run_targets(scoped, root)
+    flow_targets(scoped, root)
     assert not (RunTree(scoped.device).bundled_config).exists()
     rows = {r["provider"]: r for r in listed(scoped.device)["missing"] if r["primitive"] is None}
     assert rows["Conscrypt"]["reason"] == HOST_CANNOT_BUILD and rows["Conscrypt"]["coordinates"] == [CONSCRYPT]
@@ -187,17 +181,17 @@ def test_host_apply_says_nothing_is_applied_and_lists_the_row(scoped, capsys):  
     assert scoped.device_runs() == 2
 
 
-def test_host_with_a_configured_provider_does_not_probe_again(scoped):  # noqa: F811
+def test_host_with_a_configured_provider_does_not_probe_again(scoped):
     scoped.global_yaml.write_text(scoped.global_yaml.read_text().replace("bundled: []", f"bundled: [{{artifact: '{CONSCRYPT}', create: a.X}}]"))
     root = target(scoped, "tls", SHA, ships=CONSCRYPT)
-    run_targets(scoped, root)
+    flow_targets(scoped, root)
     assert scoped.device_runs() == 2
     rows = {r["provider"]: r for r in listed(scoped.device)["missing"] if r["primitive"] is None}
     assert rows["Conscrypt"]["reason"] == HOST_CANNOT_BUILD
 
 
 def _guide_out(flow_, capsys, root):
-    """The guide's whole stdout, which run_targets filters."""
+    """The guide's whole stdout, which flow_targets filters."""
     path = flow_.settings()
     document = yaml.safe_load(path.read_text())
     document["apps"] = {"targets": [str(root)], "perfMode": ["latency", "throughput"]}
@@ -206,14 +200,14 @@ def _guide_out(flow_, capsys, root):
     return capsys.readouterr().out.splitlines()
 
 
-def test_the_pointer_is_the_last_line_when_the_guide_stops(scoped, capsys):  # noqa: F811
+def test_the_pointer_is_the_last_line_when_the_guide_stops(scoped, capsys):
     scoped.stops = {"bundled_missing": "stop"}
     _guide_out(scoped, capsys, scoped.sha)
     assert len(_pointers(scoped)) == 1
     assert [r["action"] for r in listed(scoped.device)["missing"] if r["provider"] == "BC" and r["primitive"] is None] == [STOPPED]
 
 
-def test_a_clean_rerun_keeps_only_the_benchmarks_coded_gap(scoped, capsys):  # noqa: F811
+def test_a_clean_rerun_keeps_only_the_benchmarks_coded_gap(scoped, capsys):
     _guide_out(scoped, capsys, scoped.sha)
     assert listed(scoped.device)["missing"] != []
     # with the filter off no bundled step runs and this app's site resolves; the gate checks the whole plan, whose
@@ -223,11 +217,11 @@ def test_a_clean_rerun_keeps_only_the_benchmarks_coded_gap(scoped, capsys):  # n
     assert [(r["reason"], r["action"]) for r in listed(scoped.device)["missing"]] == [("not_benchmarked", "skipped")]
 
 
-def test_not_screened_stops_with_every_name_listed_and_next_naming_the_file(scoped, capsys, monkeypatch):  # noqa: F811
+def test_not_screened_stops_with_every_name_listed_and_next_naming_the_file(scoped, capsys, monkeypatch):
     from perfrepair.device import primitives
     scoped.bundled = {}
     monkeypatch.setattr(primitives, "status_of", lambda _: {})
-    run_targets(scoped, scoped.sha)
+    flow_targets(scoped, scoped.sha)
     path = RunTree(scoped.device).log.primitives_missing
     failed = json.dumps([e for e in scoped.events() if e["data"].get("code") == "prerequisites_failed"])
     assert "primitive_not_screened" in failed and str(path) in failed

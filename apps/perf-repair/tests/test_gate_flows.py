@@ -9,7 +9,7 @@ from perfrepair import run_dir as rd
 from cryptobench.shared.document.document import read_json
 from cryptobench.shared.document.document import read_yaml
 from perfrepair.guide.command import main as guide
-from test_device_flows import CALLS, GCM_FAST, HMAC, SHA, target
+from testkit.flows.perf_repair import CALLS, GCM_FAST, HMAC, SHA, target
 
 pytestmark = [pytest.mark.usefixtures("asked_by_model"), pytest.mark.fake_pipeline(select=True)]
 GCM_CALL = 'javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")'
