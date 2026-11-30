@@ -1,11 +1,9 @@
-import re
-from pathlib import Path
-
 import pytest
 
 from perfrepair.dto.lifecycle import Lifecycle
 from perfrepair.scope.engines import read_engines
 from perfrepair.source.language import of_file
+from testkit.flows.perf_repair.lifecycle import LIFECYCLE, read
 
 pytest.importorskip("tree_sitter")
 pytest.importorskip("tree_sitter_java")
@@ -14,16 +12,7 @@ pytest.importorskip("tree_sitter_kotlin")
 from perfrepair.scope.lifecycle.read import read_site  # noqa: E402
 from perfrepair.scope.syntax.parser import parse  # noqa: E402
 
-F = Path(__file__).parent / "fixtures" / "lifecycle"
-CALL = re.compile(r"(\w+)\.getInstance\(\"[^\"]*\"\)")
-
-
-def read(file: str, marker: str) -> Lifecycle:
-    text = (F / file).read_text()
-    line = next(n for n, t in enumerate(text.splitlines(), 1) if t.rstrip().endswith(f"// site: {marker}"))
-    m = CALL.search(text.splitlines()[line - 1])
-    site = {"line": line, "call": m.group(0), "engineType": m.group(1)}
-    return read_site(parse(text, of_file(file)), site, read_engines()).lifecycle
+F = LIFECYCLE
 
 
 def steps(lc: Lifecycle) -> list[tuple]:
