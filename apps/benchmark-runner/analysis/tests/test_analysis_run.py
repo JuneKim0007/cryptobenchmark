@@ -1,4 +1,5 @@
 """analyze.py and charts.py on one bench builder: the charts written, the values read back, the console lines."""
+import difflib
 import json
 import pathlib
 from types import SimpleNamespace
@@ -9,6 +10,7 @@ import yaml
 import analyze
 import charts
 from cryptobench.shared.stats.descriptive import summarize
+from testkit.compare import Band
 
 HERE = pathlib.Path(__file__).resolve().parent
 FIXTURE, PREPARED = HERE / "fixture_benchmark.json", HERE / "fixture_prepared.yaml"
@@ -95,6 +97,7 @@ def go(tmp_path, capsys):
             built, cfg, written = analyze.build(bench, root, str(settings), str(prepared or ""))
         printed = capsys.readouterr()
         return SimpleNamespace(folder=folder, root=root, written=written, cases=built, cfg=cfg, bench=bench, printed=printed.out + printed.err,
+                               stdout=printed.out,
                                text=lambda name: (root / name).read_text(), data=lambda name: json.loads((root / name).read_text()),
                                manifest=lambda: yaml.safe_load((root / "manifest.yaml").read_text()))
     return run
@@ -120,7 +123,7 @@ WRITTEN = [
      lambda go: (lambda o: o.root.relative_to(o.folder).as_posix())(
          go(**{**CHARTS, "effective": lambda f: {"runId": "r2", "analysis": {"dir": str(f / "out" / "<run-id>")}}})), "out/r2"),
     ("charts-missing-from-prepared-is-group-zero",
-     lambda go: (lambda o: (bool(o.written), all("0-unidentified" in str(p) for p in o.written)))(go(**{**CHARTS, "groups": {}})), (True, True)),
+     lambda go: sorted({p.relative_to(o.root).parts[0] for o in [go(**{**CHARTS, "groups": {}})] for p in o.written}), ["0-unidentified"]),
     ("count-time-only-writes-no-count-output",
      lambda go: (lambda o: ([p.name for p in sorted(o.written, key=lambda p: p.name)], "allocation" in o.text("summary.md"),
                             list(o.root.glob("chart-data-*.json")), "countMetrics" in o.manifest()))(go(cases=TIME_ONLY, **COUNT)),
@@ -137,8 +140,8 @@ WRITTEN = [
      lambda go: names(go(**RUN_LEVEL, effective={"runId": "r", "analysis": {"charts": ["stability", "iqrBars"]}})), ["stability.png"]),
     ("run-level-an-empty-list-draws-none", lambda go: names(go(**RUN_LEVEL, effective={"runId": "r", "analysis": {"charts": []}})), []),
     ("run-level-allocation-vs-time-when-allocation-exists",
-     lambda go: ("allocationCount-vs-time.png" in names(go(cases=WITH_ALLOC, groups=COUNT_GROUPS, script="analyze")),
-                 "allocationCount-vs-time.png" in names(go(cases=TIME_ONLY[:1], groups=COUNT_GROUPS, script="analyze"))), (True, False)),
+     lambda go: (names(go(cases=WITH_ALLOC, groups=COUNT_GROUPS, script="analyze"), "-vs-time"),
+                 names(go(cases=TIME_ONLY[:1], groups=COUNT_GROUPS, script="analyze"), "-vs-time")), (["allocationCount-vs-time.png"], [])),
 ]
 
 
@@ -154,14 +157,14 @@ def chart_data(o):
 
 def throughput(o):
     data = by_id(o.data("chart-data.json"))
-    return (data["a64"]["unit"], round(data["a64"]["shown"]["median"] - 64 / 100.0 * 1000, 6), data["g"]["unit"], data["g"]["shown"]["median"] > 0)
+    return data["a64"]["unit"], data["a64"]["shown"]["median"], data["g"]["unit"], data["g"]["shown"]["median"]
 
 
 def count_summary(o):
     text = o.text("summary.md")
     section = text.split("## allocationCount")[1]
-    return ("## allocationCount: allocations per call (n = 5 runs per case)" in text, "| 5 | 3 | 3 | 5 | 3 3 3 4 5 |" in section,
-            "iqr" in section.lower())
+    return ([line for line in text.splitlines() if line.startswith("## allocationCount")],
+            [line for line in section.splitlines() if "| 3 3 3 4 5 |" in line], section.lower().count("iqr"))
 
 
 def count_data(o):
@@ -174,65 +177,87 @@ def audit(o):
     return (found["checked"], found["mismatches"])
 
 
+def said(o, words):
+    """The stdout lines holding words."""
+    return [line for line in o.stdout.splitlines() if words in line]
+
+
 def audit_difference(o):
     found = o.manifest()["auditAgainstJetpack"]
     # relative to the reported value
-    return (found["mismatches"], round(found["maxRelativeDifference"]["cov"] - 0.01 / 1.01, 9),
-            "disagree with the statistics androidx reported" in o.printed)
+    return found["mismatches"], found["maxRelativeDifference"]["cov"], said(o, "disagree with the statistics androidx reported")
 
 
 def cov_limit(go):
     calm = go(**RUN_LEVEL, effective={"runId": "r", "analysis": {"statistic": {"meanUpToCovPercent": 100}}})
     strict = go(**RUN_LEVEL, effective={"runId": "r", "analysis": {"statistic": {"meanUpToCovPercent": 0.0001}}})
-    return (sum(c["noisy"] for c in calm.cases), sum(c["noisy"] for c in strict.cases) == len(strict.cases), strict.cfg["limit"])
+    return sum(c["noisy"] for c in calm.cases), sum(c["noisy"] for c in strict.cases), len(strict.cases), strict.cfg["limit"]
 
 
 def estimated(o):
     from chart_model import summarize_count
     first = json.loads(o.bench.read_text())["cases"][0]
-    return ("energy_estimated: energyJ is estimated by manafa, not measured." in o.printed,
-            o.text("summary.md").endswith("\nenergyJ is estimated by manafa, not measured.\n"),
-            summarize_count(first, {}, "energyJ")["label"].endswith("(estimated)"))
+    return ([line for line in o.printed.splitlines() if "energy_estimated" in line], o.text("summary.md").splitlines()[-1],
+            summarize_count(first, {}, "energyJ")["label"])
 
 
 def variant_rows(o):
     first = next(c for c in json.loads(FIXTURE.read_text())["cases"] if c["type"] == "MessageDigest")
     lines = [line for line in o.text("summary.md").splitlines() if line.startswith(f"| {first['algorithm']} ")]
-    return [line.split(" | ")[1] for line in lines] == [f"{first['operation']} fixed", f"{first['operation']} notFixed"]
+    return [line.split(" | ")[1] for line in lines]
 
 
 READ = [
     ("charts-data-carries-n-noisy-and-lead", lambda go: chart_data(go(**CHARTS)), (50, False, True, "mean", "median")),
-    ("charts-summary-has-the-noisy-column", lambda go: "| noisy |" in go(**CHARTS).text("summary.md"), True),
+    ("charts-summary-has-the-noisy-column", lambda go: [c.strip() for c in next(
+        line for line in go(**CHARTS).text("summary.md").splitlines() if "| noisy |" in line).split("|")].count("noisy"), 1),
     ("charts-manifest-runs-per-case-and-noisy", lambda go: (lambda m: (m["runsPerCase"], m["noisy"]))(go(**CHARTS).manifest()), ([50], 2)),
-    ("charts-throughput-for-payload-groups-ms-otherwise", lambda go: throughput(go(**CHARTS)), ("MB/s", 0, "ms/op", True)),
+    ("charts-throughput-for-payload-groups-ms-otherwise", lambda go: throughput(go(**CHARTS)), ("MB/s", pytest.approx(64 / 100.0 * 1000, abs=1e-6), "ms/op", Band(lo=1e-300))),
     ("charts-a-config-limit-moves-the-noisy-line",
-     lambda go: all(c["noisy"] for c in go(**{**CHARTS, "effective": {"runId": "r3", "analysis": {
-         "statistic": {"headline": "auto", "meanUpToCovPercent": 0.0001}}}}).data("chart-data.json")), True),
-    ("count-summary-states-n-and-range-without-iqr", lambda go: count_summary(go(cases=WITH_ALLOC, **COUNT)), (True, True, False)),
+     lambda go: [c["noisy"] for c in go(**{**CHARTS, "effective": {"runId": "r3", "analysis": {
+         "statistic": {"headline": "auto", "meanUpToCovPercent": 0.0001}}}}).data("chart-data.json")], [True] * 5),
+    ("count-summary-states-n-and-range-without-iqr", lambda go: count_summary(go(cases=WITH_ALLOC, **COUNT)),
+     (["## allocationCount: allocations per call (n = 5 runs per case)"],
+      ["| symmetric-cipher | AES (P) | ENCRYPT | 128 | 64B | 5 | 3 | 3 | 5 | 3 3 3 4 5 |", "| hash | SHA-256 (P) | DIGEST | - | 64B | 5 | 3 | 3 | 5 | 3 3 3 4 5 |"], 0)),
     ("count-data-and-manifest", lambda go: count_data(go(cases=WITH_ALLOC, **COUNT)), ([3.0, 3.0, 3.0, 4.0, 5.0], 0.0, [5], [50])),
     ("audit-equal-statistics-pass", lambda go: audit(go(cases=audited(TRUTH), **AUDIT)), (1, [])),
     ("audit-a-difference-is-named-in-manifest-and-log",
      lambda go: audit_difference(go(cases=audited(dict(TRUTH, coefficientOfVariation=TRUTH["coefficientOfVariation"] * 1.01)), **AUDIT)),
-     (["c"], 0, True)),
+     (["c"], pytest.approx(0.01 / 1.01, abs=1e-9), ["notice: statistics_differ: 1 cases disagree with the statistics androidx reported for "
+                                                    "the same runs (first: c); see auditAgainstJetpack in manifest.yaml"])),
     ("audit-nothing-reported-not-audited-not-failed", lambda go: audit(go(cases=audited(None), **AUDIT)), (0, [])),
-    ("run-level-cov-limit-is-the-configured-one", cov_limit, (0, True, 0.0001)),
+    ("run-level-cov-limit-is-the-configured-one", cov_limit, (0, 17, 17, 0.0001)),
     ("run-level-statistics-are-the-shared-ones",
      lambda go: (lambda ns: round(ns["cov"] - ns["sd"] / ns["mean"], 7))(go(**RUN_LEVEL).cases[0]["ns"]), 0),
     ("energy-estimated-run-is-marked",
      lambda go: estimated(go(**{**FIXTURE_ALONE, "fixture": with_energy({"iterations": 9, "runs": [0.5], "source": "manafa", "kind": "estimated"})})),
-     (True, True, True)),
+     (["energy_estimated: energyJ is estimated by manafa, not measured."], "energyJ is estimated by manafa, not measured.", "energyJ (estimated)")),
     ("energy-measured-run-writes-the-table-it-always-wrote",
-     lambda go: (lambda rails: ("estimated" in rails, rails == go(**FIXTURE_ALONE).text("summary.md")))(go(**{
+     lambda go: (lambda rails: (rails.count("estimated"), [d for d in difflib.unified_diff(go(**FIXTURE_ALONE).text("summary.md").splitlines(),
+                                                                                           rails.splitlines(), lineterm="")]))(go(**{
          **FIXTURE_ALONE, "fixture": with_energy({"iterations": 9, "runs": [0.5], "source": "rails", "kind": "measured"})}).text("summary.md")),
-     (False, True)),
-    ("variants-each-on-its-own-summary-row", lambda go: variant_rows(go(**{**FIXTURE_ALONE, "fixture": variant_twins})), True),
-    ("console-charts-missing-groups-said-out-loud",
-     lambda go: "5 of 5 cases have no chartGroup" in go(**{**CHARTS, "groups": {}}).printed, True),
-    ("console-run-level-cases-without-a-group-reported", lambda go: "without a chartGroup" in go(**FIXTURE_ALONE).printed, True),
+     (0, [])),
+    ("variants-each-on-its-own-summary-row", lambda go: variant_rows(go(**{**FIXTURE_ALONE, "fixture": variant_twins})), ["DIGEST fixed", "DIGEST notFixed"]),
 ]
 
 
 @pytest.mark.parametrize("read, value", [pytest.param(read, value, id=name) for name, read, value in READ])
 def test_read(go, read, value):
     assert read(go) == value
+
+
+# id, the bench, the words, the stdout lines that hold them ({folder}: the run's folder); the old tests read stdout alone
+CONSOLE = [
+    ("charts-missing-groups-said-out-loud", {**CHARTS, "groups": {}}, "5 of 5 cases have no chartGroup", [
+        "notice: chart_group_missing: 5 of 5 cases have no chartGroup in {folder}/prepared.yaml; they are drawn as group 0. Run preparation "
+        "again: groups come from the service type, not from this script."]),
+    ("run-level-cases-without-a-group-reported", FIXTURE_ALONE, "without a chartGroup", [
+        "notice: chart_group_missing: cases without a chartGroup in no prepared.yaml are left off the group charts. Pass prepared.yaml, from a "
+        "preparation run that writes chartGroup."]),
+]
+
+
+@pytest.mark.parametrize("bench, words, lines", [pytest.param(*row[1:], id=row[0]) for row in CONSOLE])
+def test_console(go, bench, words, lines):
+    out = go(**bench)
+    assert said(out, words) == [line.format(folder=out.folder) for line in lines]
