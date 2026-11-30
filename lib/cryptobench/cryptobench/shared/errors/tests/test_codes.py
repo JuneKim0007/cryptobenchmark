@@ -6,6 +6,9 @@ from cryptobench.shared.log import tiers
 from cryptobench.shared.log.levels import KINDS, level_of
 from cryptobench.shared.stop.codes import CODES, CODES_LIST
 
+# a floor: the table is generated, so an unread glossary must not pass as no rows
+assert {"missing_file", "interrupted", "not_on_device"} <= set(codes())
+
 
 @pytest.mark.parametrize("code", list(codes()))
 def test_each_code(code):

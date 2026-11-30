@@ -26,14 +26,18 @@ LONG = "device_failed: " + "x" * 600 + "\nsecond line"
 
 
 def coded_classes():
-    """Every class the library's sources declare directly on Coded."""
+    """Every class the library's sources declare directly on Coded (a bare or a module-qualified base), imported."""
+    found = []
     for path in sorted(LIB.rglob("*.py")):
         if "tests" in path.relative_to(LIB).parts:
             continue
         for node in ast.parse(path.read_text()).body:
-            if isinstance(node, ast.ClassDef) and "Coded" in {getattr(base, "id", "") for base in node.bases}:
+            if isinstance(node, ast.ClassDef) and "Coded" in {getattr(base, "id", getattr(base, "attr", "")) for base in node.bases}:
                 module = ".".join(("cryptobench", *path.relative_to(LIB).with_suffix("").parts))
-                yield getattr(importlib.import_module(module), node.name)
+                found.append(getattr(importlib.import_module(module), node.name))
+    # the scan and the interpreter agree once every module is imported: no subclass the scan missed
+    assert set(found) == set(Coded.__subclasses__()) and found, (found, Coded.__subclasses__())
+    return found
 
 
 def signalled(signum):

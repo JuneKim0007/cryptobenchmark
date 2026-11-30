@@ -21,8 +21,10 @@ LABELS = {"error", "usage", "warning", "notice", "skipped"}
 
 
 def printed_codes():
-    """Each code a Kotlin main prints as its own stderr line, from the sources."""
-    return sorted({code for path in PRINTED for code in CODED.findall(path.read_text())} - LABELS)
+    """Each code a Kotlin main prints as its own stderr line, from the sources; not_merged (Merge.kt) is the scan's floor."""
+    found = sorted({code for path in PRINTED for code in CODED.findall(path.read_text())} - LABELS)
+    assert "not_merged" in found, found
+    return found
 
 
 @pytest.mark.parametrize("lines, out", [

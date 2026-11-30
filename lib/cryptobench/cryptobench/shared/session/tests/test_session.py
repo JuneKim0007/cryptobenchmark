@@ -121,8 +121,9 @@ def test_resolve(text, rows, aliases, expected, folder):
             assert getattr(named[name], field) == (folder / value if field == "config" else value), (name, field)
     skipped = [(name, line.format(folder=folder)) for name, line in expected.get("skipped", [])]
     assert "skipped" not in expected or sorted(result.skipped) == sorted(skipped)
-    for (name, line), (found, why) in zip(expected.get("skipped_start", []), result.skipped):
-        assert len(result.skipped) == 1 and found == name and why.startswith(line), why
+    if "skipped_start" in expected:
+        assert [name for name, _ in result.skipped] == [name for name, _ in expected["skipped_start"]], result.skipped
+        assert all(why.startswith(line) for (_, line), (_, why) in zip(expected["skipped_start"], result.skipped)), result.skipped
     assert "notices" not in expected or result.notices == expected["notices"]
     assert "groups" not in expected or [[t.name for t in g] for g in targets.groups(result.targets)] == expected["groups"]
     assert "nothing" not in expected or str(targets.nothing_to_measure(result)).startswith(expected["nothing"])
