@@ -1,8 +1,7 @@
 """log/status.py: the status view, a line per outcome keyed by its code word; one fake guide run end to end."""
 
 import pytest
-from test_guide import _from_root
-from test_guide_targets import base  # noqa: F401  the guide over fake apps
+from testkit.flows.perf_repair import guide_from_root
 
 from cryptobench.shared.paths import RunTree
 from cryptobench.shared.paths import PIPELINE_LOGS, STATUS_LOG
@@ -62,7 +61,7 @@ def test_a_finding_names_its_code_item_app_and_where_to_look():
     assert status_line(e).startswith("perf_mode_unmeasured energyJ")
 
 
-def test_a_guide_run_renders_exactly_its_outcomes(base, logger, monkeypatch):  # noqa: F811
+def test_a_guide_run_renders_exactly_its_outcomes(base, logger, monkeypatch):
     a, b = base.app("a"), base.app("b")
     monkeypatch.setenv("FAKE_FAIL_APP", path_id(b))
     attach()
@@ -83,7 +82,7 @@ def test_a_guide_run_renders_exactly_its_outcomes(base, logger, monkeypatch):  #
 
 def test_a_first_run_whose_pipeline_fails_still_reports_it_in_the_device_folder(tmp_path, capsys, logger, monkeypatch):
     monkeypatch.setenv("FAKE_INTERRUPT", "1")
-    code, _ = _from_root(tmp_path, capsys)
+    code, _ = guide_from_root(tmp_path)
     device = tmp_path / "results" / "fake-api36-00000000"
     status = (RunTree(device).log.status).read_text().splitlines()
     assert code == 1 and not (RunTree(device).manifest).exists()

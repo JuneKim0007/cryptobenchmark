@@ -8,7 +8,7 @@ import pytest
 import yaml
 from helpers import LATENCY, LIBRARY, guide_ends
 from testkit.capture import log_records
-from test_guide_targets import Base, apps, steps
+from testkit.flows.perf_repair import Targets as Base, step_names as steps, target_ends as apps
 from test_run_lock import HOLD, SRC
 
 from cryptobench.shared.paths import AppTree, RunTree
