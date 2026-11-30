@@ -287,12 +287,12 @@ def test_another_model_keeps_the_outbox_and_asks_no_decided_item_again(tmp_path)
     assert (b.item, b.tier["model"], b.answered) == ("b", "other", "other-answered")
 
 
-def test_a_spend_cap_stops_the_job_after_logging_the_attempt(tmp_path):
+def test_a_spend_cap_keeps_the_paid_decision_and_stops_before_the_next_attempt(tmp_path):
     budget = Budget("apps.replace.budget", 100000, spend=5)
     j = job_of(Pick, tmp_path, budget=budget, things=("a", "b"), usage={"input": 4, "output": 4})
     with pytest.raises(SpendCapReached, match="^spend_cap_reached: .*spendCap is 5"):
         j.run()
-    assert len(logged(tmp_path, "pick")) == 1
+    assert len(logged(tmp_path, "pick")) == 1 and [r.item for r in active_outbox(tmp_path / "pick").records()] == ["a"]
 
 
 def test_one_command_shares_one_spend_count_across_the_job_its_reviewer_and_cache_tokens(tmp_path):
@@ -305,12 +305,12 @@ def test_one_command_shares_one_spend_count_across_the_job_its_reviewer_and_cach
     reviewer = ReviewJob(s.at(next_tier(s.tier, s.ladder)), LIBRARY,
                          AttemptLog(tmp_path, "review", Where("test", "review"), echo=lambda _: None), registry)
     j = Pick(s, LIBRARY, AttemptLog(tmp_path, "pick", Where("test", "pick"), echo=lambda _: None), registry,
-             store=tmp_path / "pick", reviewer=reviewer)
+             store=tmp_path / "pick", reviewer=reviewer, things=("a", "b"))
     # the reviewer's 80 cached and uncached tokens, then the job's 80 on the same count, pass 150
     with pytest.raises(SpendCapReached, match=r"used 160 tokens \(\$0.5000"):
         j.run()
     assert budget.used == 160 and len(logged(tmp_path, "review")) == len(logged(tmp_path, "pick")) == 1
-    assert active_outbox(tmp_path / "pick").records() == []
+    assert [r.item for r in active_outbox(tmp_path / "pick").records()] == ["a"]
 
 
 def test_a_cap_already_passed_stops_before_any_model_call_and_halts_like_a_provider_failure(tmp_path):

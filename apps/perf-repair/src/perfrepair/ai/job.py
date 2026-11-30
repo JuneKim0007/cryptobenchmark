@@ -198,8 +198,6 @@ class Job:
                 raise
             outcome = DECIDED if ctx.submitted is not None and reason is None else REFUSED
             self._entry(item, attempt, tier, asked, ctx, outcome, reason, verdict, None, elapsed_ms(started))
-            if self.spawned.budget is not None:
-                self.spawned.budget.check()
             if reason is None:
                 if verdict and verdict[0] == UNIDENTIFIED:
                     # the reviewer decided the item is a person's: the record names its tier and model
