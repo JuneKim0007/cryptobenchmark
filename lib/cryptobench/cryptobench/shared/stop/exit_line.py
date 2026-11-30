@@ -20,8 +20,9 @@ INTERRUPTED, BUG_CODE, SUBPROCESS_FAILED = "interrupted", "bug", "subprocess_fai
 
 
 def coded(error: BaseException) -> bool:
-    """An error that declares its code (Coded, a Halt, a `.code` field) or starts with a glossary code is its own line."""
-    return isinstance(error, Coded) or hasattr(error, "code") and not isinstance(error, SystemExit) or code_in(str(error)) in codes()
+    """An error that declares a glossary code (Coded, a Halt, a `.code` codes.yaml holds) or starts with one is its own line; an HTTPError's
+    status is no code."""
+    return isinstance(error, Coded) or not isinstance(error, SystemExit) and code_of(error) in codes() or code_in(str(error)) in codes()
 
 
 def signal_name(signum: int) -> str:
