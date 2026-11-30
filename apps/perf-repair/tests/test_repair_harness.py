@@ -107,20 +107,41 @@ def test_dependencies_skip_locals_parameters_lambdas_and_imports():
     assert dependencies(kotlin, language.KOTLIN, [], load("kotlin")) == ["offset"]
 
 
-def test_validators_refuse_broken_documents(tmp_path):
-    paths = commands(tmp_path)
-    edits = read_json(paths.edits)
-    bad = {**edits, "edits": edits["edits"] + [{"scope": "x", "status": "rejected", "reason": "guess", "diff": ""}]}
-    assert len(validate_edits(bad, APP, {s.id for s in SCOPES})) == 2
-    doc = yaml.safe_load(paths.harness.read_text())
-    doc["scopes"][0]["dependencies"] = ["z", "a"]
-    doc["scopes"] = doc["scopes"][:2]
-    problems = validate_harness(doc, APP, paths.root, edits)
-    assert any("applied edits" in p for p in problems) and any("dependencies are not sorted" in p for p in problems)
-    doc["scopes"][0]["notMeasurable"] = "factory"
-    assert any("notMeasurable 'factory'" in p for p in validate_harness(doc, APP, paths.root, edits))
+def scope_field(n, **fields):
+    return lambda doc: doc["scopes"][n].update(fields)
+
+
+def one_item(doc):
     doc["scopes"][1]["current"] = doc["scopes"][1]["option"]
-    assert any("are not two items" in p for p in validate_harness(doc, APP, paths.root, edits))
+
+
+def truncated(doc):
+    doc["scopes"] = doc["scopes"][:2]
+
+
+# id, the hand edit of harness.yaml -> the harness validator's problems ({0}, {1}: the first and second scope's id)
+@pytest.mark.parametrize("edit, problems", [
+    pytest.param(truncated, ["scopes are not exactly the applied edits, in id order"], id="scopes-that-are-not-the-applied-edits"),
+    pytest.param(scope_field(0, dependencies=["z", "a"]), ["{0}: dependencies are not sorted and unique"], id="unsorted-dependencies"),
+    pytest.param(scope_field(0, notMeasurable="factory"), ["{0}: notMeasurable 'factory'"], id="a-not-measurable-reason-outside-the-vocabulary"),
+    pytest.param(one_item, ["{1}: current 'Cipher|AES/GCM/NoPadding|Fast' and option 'Cipher|AES/GCM/NoPadding|Fast' are not two items"],
+                 id="current-and-option-are-not-two-items"),
+    pytest.param(scope_field(0, inverse={"partner": "gone", "role": "produce"}),
+                 ["{0}: inverse {{'partner': 'gone', 'role': 'produce'}} is not a role and an applied partner"], id="an-inverse-partner-not-applied"),
+])
+def test_harness_refused(tmp_path, edit, problems):
+    paths = commands(tmp_path)
+    doc = yaml.safe_load(paths.harness.read_text())
+    ids = [sc["id"] for sc in doc["scopes"][:2]]
+    edit(doc)
+    assert validate_harness(doc, APP, paths.root, read_json(paths.edits)) == [p.format(*ids) for p in problems]
+
+
+def test_the_edits_validator_refuses_an_unknown_scope_and_reason(tmp_path):
+    edits = read_json(commands(tmp_path).edits)
+    bad = {**edits, "edits": edits["edits"] + [{"scope": "x", "status": "rejected", "reason": "guess", "diff": ""}]}
+    assert validate_edits(bad, APP, {s.id for s in SCOPES}) == [
+        "x: not a scope of demo", "x: rejected needs a coded reason and an empty diff"]
 
 
 def test_an_applied_scope_without_a_dossier_is_a_coded_refusal(tmp_path, capsys):
@@ -152,14 +173,6 @@ def test_inverse_partners_come_from_links_of_applied_scopes_only():
     units = [Unit("u", ("p", "c", "x"), (link, other))]
     assert inverse_partners(units, {"p", "c", "x"}) == {"p": {"partner": "c", "role": "produce"}, "c": {"partner": "p", "role": "consume"}}
     assert inverse_partners(units, {"p", "x"}) == {}
-
-
-def test_the_validator_refuses_an_inverse_partner_not_applied(tmp_path):
-    paths = commands(tmp_path)
-    edits = read_json(paths.edits)
-    doc = yaml.safe_load(paths.harness.read_text())
-    doc["scopes"][0]["inverse"] = {"partner": "gone", "role": "produce"}
-    assert any("applied partner" in p for p in validate_harness(doc, APP, paths.root, edits))
 
 
 TWO = """class V {
