@@ -1,126 +1,124 @@
 """The guide's pair check across runs on the fake pipeline: pass, fail, could not run, reuse; no model, no device."""
-import logging
-
+import pytest
 import yaml
-from helpers import FLOW_APP as APP, Flow
+from helpers import FLOW_APP as APP
 
+from cryptobench.shared.document.document import read_json
 from cryptobench.shared.paths import AppTree, RunTree
 from perfrepair.app.facts.path_id import path_id
 from perfrepair.device.interop import check_pairs
 from perfrepair.dto.interop import failed_pairs
-from cryptobench.shared.document.document import read_json
 from perfrepair.grouping import interop_plan
 from perfrepair.guide.command import main as guide
-from cryptobench.shared.log.emit import EVENT_ATTR
+from testkit.capture import log_records
+from testkit.compare import Band
+from testkit.flows.perf_repair import Keep
 
 
-def oracle_runs(f: Flow) -> list[int]:
+def oracle_runs(f):
     """Pairs per oracle run."""
     log = f.root / "interop.log"
     return [int(n) for n in log.read_text().splitlines()] if log.is_file() else []
 
 
-def dossiers(f: Flow) -> dict:
-    return read_json(AppTree(f.device, path_id(APP)).dossiers)
+def offered(f):
+    return [o for d in read_json(AppTree(f.device, path_id(APP)).dossiers)["dossiers"] for o in d["options"]]
 
 
-def coded(caplog, code: str) -> int:
-    return sum(getattr(r, EVENT_ATTR, {}).get("data", {}).get("code") == code for r in caplog.records)
+def no_options(f):
+    return {n["reason"] for n in read_json(AppTree(f.device, path_id(APP)).dossiers)["noOptions"]}
 
 
-def test_every_pair_passing_reaches_the_options_as_pass(flow):
+def coded(events, code):
+    return [e.detail for e in events if e.data.get("code") == code]
+
+
+def run(f, patch):
+    f.run()
+
+
+def knob(value):
+    return lambda f, patch: patch.setenv("FAKE_INTEROP", value)
+
+
+def edit_yaml_of(*names, change):
+    def edit(f, patch):
+        for name in names:
+            path = getattr(f.paths, name)
+            doc = yaml.safe_load(path.read_text())
+            change(doc)
+            path.write_text(yaml.safe_dump(doc, sort_keys=False))
+    return edit
+
+
+def hold_back(f, patch):
+    held = frozenset(next(g for g in read_json(f.paths.groups)["groups"] if len(g["runnable"]) > 1)["runnable"][:2])
+    patch.setattr(interop_plan, "_across", lambda _, a, b: {a, b} == held)
+
+
+def named_folder(f, patch):
+    guide(["--app", str(APP), "--agent", "dry-run", "--perfrepair-config", str(f.settings()), *f.where(), "--stop-after-device", "--device"])
+    f.capsys.readouterr()
+
+
+def guided_named(f, patch):
+    guide(["--app", str(APP), "--agent", "dry-run", "--perfrepair-config", str(f.settings()), "--device-results", str(f.device)])
+
+
+PAIRS = Keep("pairs", lambda f: oracle_runs(f)[0])
+STAMPS = Keep("stamps", lambda f: (f.paths.interop.stat().st_mtime_ns, RunTree(f.device).manifest.stat().st_mtime_ns))
+ANOTHER_SETUP = edit_yaml_of("interop", change=lambda d: d.update(setup={"deviceId": "another"}))
+
+# id, the steps (a change of the flow given monkeypatch, or a Keep), the read of (flow, kept, the events), its value (a callable takes kept)
+FLOWS = [
+    ("every-pair-passing-reaches-the-options-as-pass", [run],
+     lambda f, k, ev: (oracle_runs(f)[0], read_json(f.paths.groups)["interop"]["status"], {o["interop"] for o in offered(f)}, f.problems()),
+     (Band(lo=1), "checked", {"pass"}, {})),
+    ("a-failed-pair-is-out-of-the-options-before-the-model", [knob("fail:Fast"), run],
+     lambda f, k, ev: (len(failed_pairs(read_json(f.paths.groups))) > 0 and "failed", [o["item"] for o in offered(f) if o["item"].endswith("|Fast")],
+                       "interop_failed" in no_options(f), f.problems()), ("failed", [], True, {})),
+    ("a-pair-the-oracle-could-not-decide-is-a-coded-line-and-stays-labelled", [knob("not_checkable:Fast"), run],
+     lambda f, k, ev: (len(coded(ev, "interop_unverified")) > 0 and "coded", [d for d in coded(ev, "interop_unverified") if ": not_checkable: " not in d],
+                       "not_checkable" in {o["interop"] for o in offered(f)}, f.problems()), ("coded", [], True, {})),
+    ("an-unchanged-rerun-runs-no-oracle-and-writes-nothing", [run, PAIRS, STAMPS, run],
+     lambda f, k, ev: (oracle_runs(f), f.ended("inbound")[0], f.ended("screen")[0],
+                       (f.paths.interop.stat().st_mtime_ns, RunTree(f.device).manifest.stat().st_mtime_ns) == k["stamps"] and "unwritten"),
+     lambda k: ([k["pairs"]], "reused", "reused", "unwritten")),
+    ("another-setup-runs-the-check-again", [run, lambda f, p: f.add_provider(), run], lambda f, k, ev: (len(oracle_runs(f)), f.problems()), (2, {})),
+    ("only-a-pair-with-no-verdict-runs-and-the-others-are-kept",
+     [run, PAIRS, edit_yaml_of("interop", "interop_plan", change=lambda d: d.update(pairs=d["pairs"][1:])), run],
+     lambda f, k, ev: (oracle_runs(f), f.problems()), lambda k: ([k["pairs"], 1], {})),
+    ("a-verdict-at-another-key-size-runs-again", [run, PAIRS, edit_yaml_of("interop", change=lambda d: d["pairs"][0].update(keySize=1)), run],
+     lambda f, k, ev: oracle_runs(f), lambda k: [k["pairs"], 1]),
+    ("a-named-folder-runs-no-oracle-and-says-so-in-one-coded-line", [named_folder, guided_named],
+     lambda f, k, ev: (oracle_runs(f), len(coded(ev, "interop_unverified")), read_json(f.paths.groups)["interop"]["status"]), ([], 1, "not_run")),
+]
+
+
+@pytest.mark.parametrize("steps, read, value", [pytest.param(*row[1:], id=row[0]) for row in FLOWS])
+def test_interop_flow(flow, monkeypatch, steps, read, value):
+    kept = {}
+    with log_records("events") as events:
+        for step in steps:
+            if isinstance(step, Keep):
+                kept[step.name] = step.read(flow)
+            else:
+                step(flow, monkeypatch)
+    assert read(flow, kept, events) == (value(kept) if callable(value) else value)
+
+
+# id, the change before check_pairs (given flow and monkeypatch), on a device, the read of the check, its value
+CHECKS = [
+    ("a-pair-the-plan-holds-back-counts-among-the-pairs-and-reads-not-checkable", hold_back, True,
+     lambda done, f: (done.planned - len(done.results), sum(r.result == "not_checkable" for r in done.results)), (0, 1)),
+    ("verdicts-of-another-setup-do-not-stay-when-the-check-cannot-run", ANOTHER_SETUP, False,
+     lambda done, f: (done.pending - done.planned, done.planned, len(oracle_runs(f)), oracle_runs(f)[-1] - done.planned,
+                      read_json(f.paths.groups)["interop"]["status"]), (0, Band(lo=1), 1, 0, "not_run")),
+]
+
+
+@pytest.mark.parametrize("change, device, read, value", [pytest.param(*row[1:], id=row[0]) for row in CHECKS])
+def test_check_pairs(flow, monkeypatch, change, device, read, value):
     flow.run()
-    [pairs] = oracle_runs(flow)
-    assert pairs > 0
-    groups = read_json(flow.paths.groups)
-    assert groups["interop"]["status"] == "checked"
-    labels = {o["interop"] for d in dossiers(flow)["dossiers"] for o in d["options"]}
-    assert labels == {"pass"} and flow.problems() == {}
-
-
-def test_a_failed_pair_is_out_of_the_options_before_the_model(flow, monkeypatch):
-    monkeypatch.setenv("FAKE_INTEROP", "fail:Fast")
-    flow.run()
-    assert failed_pairs(read_json(flow.paths.groups))
-    doc = dossiers(flow)
-    offered = {o["item"] for d in doc["dossiers"] for o in d["options"]}
-    assert not any(item.endswith("|Fast") for item in offered)
-    assert "interop_failed" in {n["reason"] for n in doc["noOptions"]}
-    assert flow.problems() == {}
-
-
-def test_a_pair_the_oracle_could_not_decide_is_a_coded_line_and_stays_labelled(flow, monkeypatch, caplog):
-    monkeypatch.setenv("FAKE_INTEROP", "not_checkable:Fast")
-    with caplog.at_level(logging.INFO, "perfrepair"):
-        flow.run()
-    lines = [getattr(r, EVENT_ATTR)["detail"] for r in caplog.records if getattr(r, EVENT_ATTR, {}).get("data", {}).get("code") == "interop_unverified"]
-    assert lines and all(": not_checkable: " in line for line in lines)
-    labels = {o["interop"] for d in dossiers(flow)["dossiers"] for o in d["options"]}
-    assert "not_checkable" in labels and flow.problems() == {}
-
-
-def test_a_pair_the_plan_holds_back_counts_among_the_pairs_and_reads_not_checkable(flow, monkeypatch):
-    flow.run()
-    held = frozenset(next(g for g in read_json(flow.paths.groups)["groups"] if len(g["runnable"]) > 1)["runnable"][:2])
-    monkeypatch.setattr(interop_plan, "_across", lambda _, a, b: {a, b} == held)
-    done = check_pairs(flow.device, None, True)
-    assert done.planned == len(done.results) and sum(r.result == "not_checkable" for r in done.results) == 1
-
-
-def test_an_unchanged_rerun_runs_no_oracle_and_writes_nothing(flow):
-    flow.run()
-    [pairs] = oracle_runs(flow)
-    before = flow.paths.interop.stat().st_mtime_ns, (RunTree(flow.device).manifest).stat().st_mtime_ns
-    flow.run()
-    assert oracle_runs(flow) == [pairs] and flow.ended("inbound")[0] == flow.ended("screen")[0] == "reused"
-    assert (flow.paths.interop.stat().st_mtime_ns, (RunTree(flow.device).manifest).stat().st_mtime_ns) == before
-
-
-def test_another_setup_runs_the_check_again(flow):
-    flow.run()
-    flow.add_provider()
-    flow.run()
-    assert len(oracle_runs(flow)) == 2 and flow.problems() == {}
-
-
-def test_verdicts_of_another_setup_do_not_stay_when_the_check_cannot_run(flow):
-    flow.run()
-    doc = yaml.safe_load(flow.paths.interop.read_text())
-    flow.paths.interop.write_text(yaml.safe_dump({**doc, "setup": {"deviceId": "another"}}, sort_keys=False))
-    done = check_pairs(flow.device, None, False)
-    assert done.pending == done.planned > 0 and oracle_runs(flow) == [done.planned]
-    assert read_json(flow.paths.groups)["interop"]["status"] == "not_run"
-
-
-def test_only_a_pair_with_no_verdict_runs_and_the_others_are_kept(flow):
-    flow.run()
-    [pairs] = oracle_runs(flow)
-    for path in (flow.paths.interop, flow.paths.interop_plan):
-        doc = yaml.safe_load(path.read_text())
-        doc["pairs"] = doc["pairs"][1:]
-        path.write_text(yaml.safe_dump(doc, sort_keys=False))
-    flow.run()
-    assert oracle_runs(flow) == [pairs, 1]
-    assert flow.problems() == {}
-
-
-def test_a_verdict_at_another_key_size_runs_again(flow):
-    flow.run()
-    [pairs] = oracle_runs(flow)
-    doc = yaml.safe_load(flow.paths.interop.read_text())
-    doc["pairs"][0]["keySize"] = 1
-    flow.paths.interop.write_text(yaml.safe_dump(doc, sort_keys=False))
-    flow.run()
-    assert oracle_runs(flow) == [pairs, 1]
-
-
-def test_a_named_folder_runs_no_oracle_and_says_so_in_one_coded_line(flow, caplog):
-    guide(["--app", str(APP), "--agent", "dry-run", "--perfrepair-config", str(flow.settings()), *flow.where(),
-           "--stop-after-device", "--device"])
-    flow.capsys.readouterr()
-    with caplog.at_level(logging.INFO, "perfrepair"):
-        guide(["--app", str(APP), "--agent", "dry-run", "--perfrepair-config", str(flow.settings()), "--device-results",
-               str(flow.device)])
-    assert oracle_runs(flow) == []
-    assert coded(caplog, "interop_unverified") == 1
-    assert read_json(flow.paths.groups)["interop"]["status"] == "not_run"
+    change(flow, monkeypatch)
+    assert read(check_pairs(flow.device, None, device), flow) == value
