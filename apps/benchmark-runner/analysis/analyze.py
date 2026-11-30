@@ -15,15 +15,16 @@ from cryptobench.shared.stats.units import number
 from outliers import split  # noqa: E402
 from cryptobench.shared import paths
 from cryptobench.shared.document.write import write_text
-from cryptobench.shared.log.crypto_log import INFO_LINE, process_log
+from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.shared.log.tty import answer
+from cryptobench.shared.stop.exit_line import ran
 
 NO_VALUE = "-"
 RUN_LEVEL = ("throughput", "latency", "stability")
 
 
 def summarize(case, groups, cfg):
-    runs, removed = split(chart_model.runs_of(case))
+    runs, removed = split(chart_model.runs_of(case), case.get("id"))
     ns = descriptive.summarize(runs)
     size, units = case["inputSize"], cfg["units"]
     def rate(nanos): return units.throughput_of(nanos, size)
@@ -51,7 +52,7 @@ def summary(rows, out, units, note=None):
                      f"| {number(r['latency'], NO_VALUE)} | {number(r['rate'], NO_VALUE)} | {r['cov']:.1%} | {r['removed']} | {_cleaning_cells(r)} |")
     write_text(paths.Analysis(out).summary, "\n".join(lines + (["", note] if note else [])) + "\n")
     if note:
-        INFO_LINE(f"note: {note}")
+        process_log.coded(f"energy_estimated: {note}")
 
 
 def build(benchmark_file, out, effective_file="", prepared_file=""):
@@ -94,4 +95,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    ran(main)

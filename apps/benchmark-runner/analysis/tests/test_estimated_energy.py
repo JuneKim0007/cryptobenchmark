@@ -14,9 +14,11 @@ def with_energy(tmp_path, block):
     return path
 
 
-def test_an_estimated_run_is_marked(tmp_path):
+def test_an_estimated_run_is_marked(tmp_path, capsys):
     path = with_energy(tmp_path, {"iterations": 9, "runs": [0.5], "source": "manafa", "kind": "estimated"})
     analyze.build(path, tmp_path)
+    printed = capsys.readouterr()
+    assert "energy_estimated: energyJ is estimated by manafa, not measured." in printed.out + printed.err
     assert (tmp_path / "summary.md").read_text().endswith("\nenergyJ is estimated by manafa, not measured.\n")
     case = json.loads(path.read_text())["cases"][0]
     assert chart_model.summarize_count(case, {}, "energyJ")["label"].endswith("(estimated)")

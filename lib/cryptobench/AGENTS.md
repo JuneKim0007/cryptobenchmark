@@ -143,7 +143,7 @@ cryptobench/shared/stats/units.py : DisplayUnits: nanoseconds per call in the ch
 cryptobench/shared/stop/__init__.py : package of the terminator: the code table and terminate(); how a child process is stopped
 cryptobench/shared/stop/child.py : stop(process, grace, poll): SIGTERM to the child's group, up to grace seconds, SIGKILL to the group, wait (a Ctrl-C during the grace kills at once); PIPELINE_GRACE_SECONDS 120; stop_like_ctrl_c(): SIGINT, SIGTERM and SIGHUP raise Interrupted, a KeyboardInterrupt with its signal's number
 cryptobench/shared/stop/codes.py : the code table, loaded from the glossary: every stop, warn and skip code once with its default action, the actions stops.<code> may choose (none: fixed, and why), exit and next step
-cryptobench/shared/stop/exit_line.py : exit_line(), the one failure line a command ends with and its exit: a coded error its class, subprocess_failed, interrupted with its signal (128+n), else bug_line() with its traceback in the record
+cryptobench/shared/stop/exit_line.py : exit_line(), the one failure line a command ends with and its exit: a coded error its class, subprocess_failed, interrupted with its signal (128+n), else bug_line() with its traceback in the record; ran(main), a child script's main through it
 cryptobench/shared/stop/terminate.py : terminate(): the action resolved, one finding event with data.code, action and next (the code's, or next_step), then Halt, warn or skip; halt_of(): a fixed stop's Halt handed back
 cryptobench/shared/stop/tests/ : pytest tests of the code table, halt_of and the child stop
 cryptobench/shared/versions/__init__.py : package of dependency versions

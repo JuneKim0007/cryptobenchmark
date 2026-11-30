@@ -9,6 +9,7 @@ from chart_input import process_cases
 from chart_model import TIME
 from cryptobench.shared import paths
 from cryptobench.shared.document.write import write_text
+from cryptobench.shared.stop.exit_line import ran
 
 
 def spread(values):
@@ -45,4 +46,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    ran(main)

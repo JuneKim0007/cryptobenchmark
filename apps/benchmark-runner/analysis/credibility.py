@@ -16,6 +16,7 @@ from cryptobench.shared.stats import descriptive, inference
 from cryptobench.shared.stats.equations import median_ranks
 from cryptobench.shared.stats.units import number
 from cryptobench.shared.log.tty import answer
+from cryptobench.shared.stop.exit_line import ran
 
 METRICS = {TIME: "ns/op", ENERGY: "J/op"}
 MIN_WITHIN_NORMALITY = 8        # fewer samples in a process make its own Q-Q score mean little
@@ -179,4 +180,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    ran(main)

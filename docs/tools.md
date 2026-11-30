@@ -65,6 +65,8 @@ python3 apps/benchmark-runner/analysis/analyze.py <benchmark.json> <out dir> [<e
 - Stability chart gate: `analysis.statistic.meanUpToCovPercent`, default 5%.
 - A row's `variant` follows its op (`ENCRYPT notFixed`) in every table and its name in every chart (both scripts), so an item's two variants are two rows and two series, never one.
 - Without `prepared.yaml` the cases have no chart group; a warning says so.
+- An estimated energyJ is noted in `summary.md` and said as `energy_estimated: energyJ is estimated by <sources>, not measured.`
+- Each analysis script ends bad input (`invalid_json`, `missing_field`) or any other failure in one line through `exit_line.ran`.
 
 ### charts.py
 
@@ -111,7 +113,7 @@ python3 apps/benchmark-runner/analysis/credibility.py <out dir> <benchmark.json 
 
 - A run is an outlier at Z = 3.0 sample SDs from the mean of the other runs.
 - Drops the farthest outlier one at a time.
-- More than 20 drops keeps every run.
+- More than 20 drops keeps every run, said as `outliers_kept: <id>: more than 20 of <n> runs lie beyond 3 sd; every run is kept`.
 
 ## module-isolation
 

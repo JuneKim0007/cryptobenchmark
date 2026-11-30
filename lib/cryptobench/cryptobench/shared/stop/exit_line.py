@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import signal
 import subprocess
+import sys
 import traceback
 
 from cryptobench.shared.errors.coded import Coded, code_in, code_of
@@ -58,3 +59,11 @@ def bug_line(error: BaseException, *, trace: bool | None = False) -> int:
     if trace or trace is None and where is None:
         dump(text)
     return exit_of(BUG_CODE)
+
+
+def ran(main) -> None:
+    """A child script's main: bad input or any other failure is its one exit_line and exit, never a bare traceback."""
+    try:
+        main()
+    except (Exception, KeyboardInterrupt) as error:
+        sys.exit(exit_line(error))

@@ -20,6 +20,7 @@ import chart_report  # noqa: E402
 from cryptobench.shared import paths
 from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.shared.log.tty import answer
+from cryptobench.shared.stop.exit_line import ran
 
 
 def build(benchmark_file, prepared_file, effective_file, results):
@@ -63,4 +64,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    ran(main)

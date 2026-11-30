@@ -1,6 +1,8 @@
 """Outlier filter: keep every run when none is an outlier, else drop the farthest from the mean one at a time."""
 import statistics
 
+from cryptobench.shared.log.crypto_log import process_log
+
 Z = 3.0  # TEMP (issue): an outlier lies more than Z sample standard deviations from the others' mean
 MAX_REMOVED = 20
 
@@ -12,8 +14,8 @@ def _beyond(value, others):
     return spread > 0 and abs(value - statistics.fmean(others)) / spread > Z
 
 
-def split(runs):
-    """Returns (kept, removed); more than MAX_REMOVED removals falls back to keeping every run."""
+def split(runs, case=None):
+    """Returns (kept, removed); more than MAX_REMOVED removals falls back to keeping every run, said as outliers_kept."""
     runs = list(runs)
     if not any(_beyond(value, runs[:i] + runs[i + 1:]) for i, value in enumerate(runs)):
         return runs, []
@@ -27,5 +29,6 @@ def split(runs):
         removed.append(kept[farthest])
         kept = rest
         if len(removed) > MAX_REMOVED:
+            process_log.coded(f"outliers_kept: {case}: more than {MAX_REMOVED} of {len(runs)} runs lie beyond {Z:g} sd; every run is kept")
             return runs, []
     return kept, removed

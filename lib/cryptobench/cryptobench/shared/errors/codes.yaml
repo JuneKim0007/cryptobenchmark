@@ -1001,6 +1001,7 @@ codes:
   energy_capability_unknown: {kind: error}
   energy_case_flagged: {kind: notice, tier: very_important}
   energy_case_invalid: {kind: notice, tier: very_important}
+  energy_estimated: {kind: outcome, tier: very_important}
   energy_failed: {kind: notice, tier: very_important}
   energy_install_failed: {kind: error}
   energy_kinds_differ: {kind: error}
@@ -1064,6 +1065,7 @@ codes:
   launch_timeout: {kind: outcome}
   miscalibrated: {kind: notice, tier: very_important}
   no_data: {kind: notice, tier: very_important}
+  outliers_kept: {kind: notice}
   parallel_unavailable: {kind: notice}
   parser_missing: {kind: notice}
   perfetto_sessions_started: {kind: warning, class: device}
