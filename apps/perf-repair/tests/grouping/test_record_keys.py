@@ -8,7 +8,7 @@ from helpers import LIBRARY, QUIET
 from grouping_data import FAMILIES
 
 from perfrepair.ai.parse.grouping_assign.kind import GroupingKind, charter
-from perfrepair.ai.runtime.agent import ScriptedConversations
+from testkit.fakes.transport import transport
 from perfrepair.ai.runtime.engine.decide import decide
 from perfrepair.ai.runtime.engine.outbox import active_fingerprint, active_outbox
 from cryptobench.shared.catalogue.grouping import Item, items_document, read_items, read_profiles, profiles_document
@@ -20,7 +20,7 @@ from perfrepair.dto.grouping_state import Answer
 
 
 def assign(paths, agent=None):
-    agent = agent or ScriptedConversations(by_name)
+    agent = agent or transport(by_name)
     kind = GroupingKind(paths, FAMILIES)
     return decide(kind, charter(LIBRARY), agent, paths.root, **QUIET), agent
 

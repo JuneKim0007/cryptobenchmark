@@ -1,11 +1,11 @@
 import json
 
-from grouping_data import by_name
+from grouping_data import BROKEN, by_name, screen
 from helpers import LIBRARY, QUIET
 from grouping_data import FAMILIES
 
 from perfrepair.ai.parse.grouping_assign.kind import GroupingKind, charter
-from perfrepair.ai.runtime.agent import ScriptedConversations
+from testkit.fakes.transport import transport
 from perfrepair.ai.runtime.engine.decide import decide
 from perfrepair.ai.runtime.engine.outbox import active_fingerprint, active_outbox
 from perfrepair.dto.grouping_state import Group, code_made
@@ -18,18 +18,9 @@ from perfrepair.grouping.report.checks import report
 from perfrepair.validation.grouping.output import validate_output
 from perfrepair.validation.parse.grouping_assign import SLUG
 
-BROKEN = {3: "ALG-S/M1", 4: "ALG-S/M1", 6: "H1"}
-
-
-def screen(paths, broken=BROKEN):
-    verdicts = {n: Verdict("broken", "r", "s", broken[n]) if n in broken else Verdict("accepted", "r", "s", f"A{n}")
-                for n in range(1, 7)}
-    write_json(paths.screen, screen_document(verdicts, CATALOG, built(paths)))
-
-
 def assign(paths):
     kind = GroupingKind(paths, FAMILIES)
-    agent = ScriptedConversations(by_name)
+    agent = transport(by_name)
     return decide(kind, charter(LIBRARY), agent, paths.root, **QUIET), agent
 
 

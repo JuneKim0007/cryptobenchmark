@@ -1,6 +1,10 @@
 import re
 
 import yaml
+from cryptobench.shared.document.json_dump import write_json
+from helpers import CATALOG
+from perfrepair.dto.screen import Verdict, screen_document
+from perfrepair.run_dir import built
 from helpers import LIBRARY
 
 from perfrepair.ai.parse.grouping_assign.kind import charter
@@ -70,3 +74,12 @@ def by_name(task, *_):
             return {"group": group["id"], "newGroup": {"id": "", "description": ""}, "amend": [], "reason": "same"}
     slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
     return {"group": "", "newGroup": {"id": slug, "description": f"the function {name}"}, "amend": [], "reason": "new"}
+
+
+BROKEN = {3: "ALG-S/M1", 4: "ALG-S/M1", 6: "H1"}
+
+
+def screen(paths, broken=BROKEN):
+    verdicts = {n: Verdict("broken", "r", "s", broken[n]) if n in broken else Verdict("accepted", "r", "s", f"A{n}")
+                for n in range(1, 7)}
+    write_json(paths.screen, screen_document(verdicts, CATALOG, built(paths)))

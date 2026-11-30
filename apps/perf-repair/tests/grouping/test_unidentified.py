@@ -4,6 +4,7 @@ import shutil
 
 import pytest
 import yaml
+from testkit.files import yaml_file
 
 from cryptobench.shared.catalogue import groups as groups_module
 from cryptobench.shared.catalogue.algorithms import DIRECTORY, load as load_catalogues
@@ -33,7 +34,7 @@ def catalogs(tmp_path):
     names["spellings"]["Cipher"][NAME] = []
     shutil.copytree(DIRECTORY, tmp_path / "algorithms")
     names_path = tmp_path / "algorithms" / NAMES_CATALOG.name
-    names_path.write_text(yaml.safe_dump(names))
+    yaml_file(names_path, names)
     return tmp_path, Names.load(names_path)
 
 
@@ -42,12 +43,12 @@ def _catalog(tmp_path, family: str, entry: dict | None):
     if family == UNIDENTIFIED:
         doc["groups"][family]["algorithms"].append(ID)
     path = tmp_path / f"groups-{family}.yaml"
-    path.write_text(yaml.safe_dump(doc))
+    yaml_file(path, doc)
     if entry is not None:
         file = tmp_path / "algorithms" / f"{family}_catalogue.yaml"
         catalogue = yaml.safe_load(file.read_text())
         catalogue["algorithms"][ID] = entry
-        file.write_text(yaml.safe_dump(catalogue))
+        yaml_file(file, catalogue)
     return load(path, FAMILIES, _names(tmp_path), load_catalogues(tmp_path / "algorithms", FAMILIES))
 
 
@@ -101,7 +102,7 @@ def test_one_id_in_a_family_and_in_unidentified_is_refused(tmp_path):
     doc = yaml.safe_load(CATALOG.read_text())
     doc["groups"][UNIDENTIFIED]["algorithms"].append("MessageDigest|MD5")
     path = tmp_path / "groups.yaml"
-    path.write_text(yaml.safe_dump(doc))
+    yaml_file(path, doc)
     with pytest.raises(GroupsError, match="listed in a family and in unidentified"):
         load(path)
 

@@ -5,12 +5,13 @@ from pathlib import Path
 
 import pytest
 import yaml
+from testkit.files import yaml_file
 from helpers import LIBRARY, QUIET
 from helpers import CATALOG as SCREEN_CATALOG
 
 from cryptobench.shared.paths import GroupingTree
 from perfrepair.ai.parse.grouping_assign.kind import GroupingKind, charter
-from perfrepair.ai.runtime.agent import ScriptedConversations
+from testkit.fakes.transport import transport
 from perfrepair.ai.runtime.engine.decide import decide
 from perfrepair.ai.runtime.engine.kind import project
 from perfrepair.ai.runtime.engine.outbox import active_outbox
@@ -91,7 +92,7 @@ def new_group(task, *_):
 
 def run(paths, answers=new_group):
     kind = GroupingKind(paths, FAMILIES)
-    agent = ScriptedConversations(answers)
+    agent = transport(answers)
     return decide(kind, charter(LIBRARY), agent, paths.root, **QUIET), agent, kind
 
 
@@ -187,7 +188,7 @@ def test_a_rebuild_keeps_each_decision_s_run_and_date(paths):
     for row in next(iter(document["families"].values())):
         row["provenance"]["decisions"][0].update(run="earlier", date="2026-01-01")
         row["description"] = "edited"
-    paths.group_candidates.write_text(yaml.safe_dump(document))
+    yaml_file(paths.group_candidates, document)
     report(paths, FAMILIES)
     again = next(iter(yaml.safe_load(paths.group_candidates.read_text())["families"].values()))
     assert {(r["provenance"]["decisions"][0]["run"], r["provenance"]["decisions"][0]["date"]) for r in again} == {("earlier", "2026-01-01")}
@@ -267,7 +268,7 @@ def test_the_committed_catalog_loads_and_each_row_agrees_with_the_signature():
 ])
 def test_a_bad_group_is_refused(tmp_path, group, code):
     path = tmp_path / "groups.yaml"
-    path.write_text(yaml.safe_dump({"schemaVersion": 4, "source": "t", "groups": {"mac.secret": group}}))
+    yaml_file(path, {"schemaVersion": 4, "source": "t", "groups": {"mac.secret": group}})
     with pytest.raises(GroupsError, match=code):
         load(path)
 
@@ -289,17 +290,17 @@ def test_a_family_with_entries_and_no_section_is_refused(tmp_path):
     doc = yaml.safe_load(CATALOG.read_text())
     doc["groups"].pop("cipher.pair")
     path = tmp_path / "groups.yaml"
-    path.write_text(yaml.safe_dump(doc))
+    yaml_file(path, doc)
     with pytest.raises(GroupsError, match="groups_invalid: cipher.pair: entries and no section"):
         load(path)
 
 
 def test_a_stray_family_and_an_old_schema_are_refused(tmp_path):
     path = tmp_path / "groups.yaml"
-    path.write_text(yaml.safe_dump({"schemaVersion": 4, "source": "t", "groups": {"nope": {"exemplars": []}}}))
+    yaml_file(path, {"schemaVersion": 4, "source": "t", "groups": {"nope": {"exemplars": []}}})
     with pytest.raises(GroupsError, match="not a family"):
         load(path)
-    path.write_text(yaml.safe_dump({"schemaVersion": 3, "source": "t", "groups": {}}))
+    yaml_file(path, {"schemaVersion": 3, "source": "t", "groups": {}})
     with pytest.raises(GroupsError, match="^unsupported_schema_version: groups.yaml: 3, this build reads 4$"):
         load(path)
     assert catalog_file.CATALOG == CATALOG
@@ -395,6 +396,6 @@ def test_a_listed_name_with_an_open_contract_has_no_row_so_the_model_decides():
 ])
 def test_a_bad_unidentified_group_is_refused_at_load(tmp_path, held, code):
     path = tmp_path / "groups.yaml"
-    path.write_text(yaml.safe_dump({"schemaVersion": 4, "source": "t", "groups": {"unidentified": held}}))
+    yaml_file(path, {"schemaVersion": 4, "source": "t", "groups": {"unidentified": held}})
     with pytest.raises(GroupsError, match=code):
         load(path)

@@ -4,12 +4,12 @@ import pytest
 from grouping_data import by_name
 from helpers import LIBRARY, QUIET
 from grouping_data import FAMILIES
-from test_code_groups import screen
+from grouping_data import screen
 
 from cryptobench.shared.paths import AppTree, RunTree, app_dir
 from perfrepair.dto.site import SITES_SCHEMA_VERSION
 from perfrepair.ai.parse.grouping_assign.kind import GroupingKind, charter
-from perfrepair.ai.runtime.agent import ScriptedConversations
+from testkit.fakes.transport import transport
 from perfrepair.ai.runtime.engine.decide import decide
 from perfrepair.device.used import used_set, write_used
 from cryptobench.shared.catalogue.grouping import profiles_document, read_profiles
@@ -44,7 +44,7 @@ def via(used):
 
 def assign(paths):
     kind = GroupingKind(paths, FAMILIES)
-    agent = ScriptedConversations(by_name)
+    agent = transport(by_name)
     decide(kind, charter(LIBRARY), agent, paths.root, **QUIET)
     return agent.started
 
