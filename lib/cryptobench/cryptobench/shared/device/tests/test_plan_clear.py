@@ -23,17 +23,16 @@ def pushed(device, _problems):
 
 @pytest.mark.parametrize("answers, act, commands, warned", [
     ({"pidof": "77\n"}, cleared(1), ["pidof", "kill", "[", "rm"], []),
-    ({"rm -f": KEPT}, cleared(1), None, WARNED),
-    ({"rm -f": KEPT}, cleared(2), None, WARNED),
-    ({"cmd": "Success"}, pushed, ["pidof", "rm", "state"], []),
+    ({"rm -f": KEPT}, cleared(1), ["pidof", "rm"], WARNED),
+    ({"rm -f": KEPT}, cleared(2), ["pidof", "rm", "pidof", "rm"], WARNED),
+    ({"cmd": "Success"}, pushed, ["push", "cmd", "cmd", "pidof", "rm", "state"], []),
 ], ids=["stale-captures-stopped-first", "kept-file-one-warning", "kept-again-not-warned-twice", "push-clears-before-the-state-read"])
 def test_clear_outputs(answers, act, commands, warned, capsys):
     device, problems = ScriptedShell(answers, sdk=36), []
     device.push_files = lambda *_files: device.calls.append("push")
     with kept_in(problems):
         act(device, problems)
-    called = [c.split()[0] for c in device.calls]
-    assert commands is None or [c for c in called if c in commands] == commands
+    assert [c.split()[0] for c in device.calls] == commands
     assert problems == warned and capsys.readouterr().out.count("output_kept") == len(warned)
 
 

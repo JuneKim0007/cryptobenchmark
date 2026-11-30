@@ -8,6 +8,8 @@ from cryptobench.shared.stop.codes import CODES, CODES_LIST
 
 # a floor: the table is generated, so an unread glossary must not pass as no rows
 assert {"missing_file", "interrupted", "not_on_device"} <= set(codes())
+# both tiers a code may take are in use, and both are stored
+assert {tiers.tier_of(code) for code in codes()} == {tiers.VERY_IMPORTANT, tiers.IMPORTANT} <= tiers.STORED
 
 
 @pytest.mark.parametrize("code", list(codes()))

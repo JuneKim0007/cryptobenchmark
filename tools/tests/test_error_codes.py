@@ -145,10 +145,10 @@ def hand_labelled():
 
 
 def kotlin_labels_not_the_tty_s():
-    """A Kotlin main's level label is the terminal's own (stdout.WARNING, stdout.ERROR)."""
+    """The level labels the Kotlin mains print are exactly the terminal's warning, error and notice labels."""
     labels = {f"{m.group(1)}: " for path in tracked(KOTLIN, "*.kt") if "/src/main/" in path.as_posix()
-              for m in re.finditer(r'"(warning|error|notice): ', path.read_text())}
-    return sorted(labels - set(stdout.LEVEL_LABELS.values()))
+              for m in re.finditer(r'"(warning|error|notice|debug|warn|note): ', path.read_text())}
+    return sorted(labels ^ {stdout.WARNING, stdout.ERROR, stdout.NOTICE})
 
 
 @pytest.mark.process

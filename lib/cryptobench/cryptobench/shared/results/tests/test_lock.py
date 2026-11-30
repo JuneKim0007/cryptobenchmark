@@ -21,7 +21,7 @@ def ended_pid():
 
 
 @pytest.mark.parametrize("written, holder", [
-    (ended_pid, None), (lambda: str(os.getppid()), None), (None, None),
+    pytest.param(ended_pid, None, marks=pytest.mark.process), (lambda: str(os.getppid()), None), (None, None),
     pytest.param("held", "pid", marks=pytest.mark.process),
 ], ids=["pid-ended-is-free", "released-live-pid-is-free", "absent-is-free", "held-names-its-pid"])
 def test_holder(written, holder):

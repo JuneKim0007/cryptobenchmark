@@ -95,7 +95,7 @@ TIMEOUT = expired("features", ["adb", "-s", PHONE, *probe.FEATURES])
                                                     "note": "unstable_id: 192.168.56.101:5555: the emulator names no AVD and ro.serialno is unknown"}),
     (genymotion(None), "192.168.56.101:5555", {"kind": "emulator", "connection": "emulator", "key": "192.168.56.101:5555",
                                                "note": "unstable_id: 192.168.56.101:5555: the emulator names no AVD and ro.serialno is blank"}),
-    ({"features": {"emulator-5554": "feature:android.software.leanback\n"}}, "emulator-5554", {"form": "tv", "form_note": None}),
+    ({"features": {"emulator-5554": "feature:android.software.leanback\n"}}, "emulator-5554", {"form": "tv", "every_form_note": None}),
     ({"features": {PHONE: failed("error: closed")}}, PHONE,
      {"reason": None, "form": None, "form_note": FORM_UNKNOWN + f"device_lost: adb -s {PHONE} shell pm list features: error: closed"}),
     ({"features": {PHONE: failed("cmd: Can't find service: package")}}, PHONE,
@@ -116,9 +116,12 @@ def test_enumerate(adb, transport, expected):
     knobs, calls = dict(adb), []
     held = knobs.pop("held", None)
     with held_lock(held) if held else nullcontext() as pid:
-        [row] = [r for r in probe.enumerate_devices(fake_adb(calls=calls, **knobs)) if r.transport == transport]
+        rows = probe.enumerate_devices(fake_adb(calls=calls, **knobs))
+    [row] = [r for r in rows if r.transport == transport]
     for field, value in expected.items():
-        if field == "reason":
+        if field == "every_form_note":
+            assert [r.form_note for r in rows] == [value] * len(rows)
+        elif field == "reason":
             assert (row.reason or "").split(":", 1)[0] == (value or "")
         elif field == "reason_says":
             assert value in row.reason
@@ -127,6 +130,8 @@ def test_enumerate(adb, transport, expected):
         else:
             assert getattr(row, field) == value, field
     assert held is None or (("-s", transport, *probe.FEATURES) in calls) == (transport != held)
+    # once released, the phone's form is read again
+    assert held is None or {r.transport: r.form for r in probe.enumerate_devices(fake_adb(**knobs))}[held] == "phone"
 
 
 @pytest.mark.parametrize("adb, result", [
@@ -151,7 +156,8 @@ def test_listing_read(adb, result):
     ("R58N00000001", {"ro.hardware": "goldfish"}, "emulator"),
     ("R58N00000001", {"ro.hardware": "frankel", "ro.boot.qemu": "0"}, "physical"),
     ("R58N00000001", {}, "physical"),
-])
+], ids=["emulator-serial", "boot-qemu", "kernel-qemu", "vbox86-hardware", "ranchu-hardware", "goldfish-hardware", "first-signal-decides-physical",
+        "no-signal-physical"])
 def test_kind_of(serial, props, kind):
     assert probe.kind_of(serial, props) == kind
 

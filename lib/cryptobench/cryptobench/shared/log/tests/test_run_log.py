@@ -16,6 +16,7 @@ from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.shared.log.emit import LOGGER, emit, step
 from cryptobench.shared.log.event import FIELDS, SCHEMA_VERSION, Event
 from cryptobench.shared.paths import KEPT_CRYPTO_LOG, UNIT_CRYPTO_LOG
+from cryptobench.shared.results import layout
 from cryptobench.shared.stop.codes import CODES_LIST
 from cryptobench.shared.stop.terminate import terminate
 from testkit.logs import run_logged
@@ -42,7 +43,6 @@ def every_field(run):
 
 
 def before_the_folder(bind):
-    logging.getLogger(f"{ROOT}.config.load").debug("setting a: 1 (default)")
     bind()
     logging.getLogger(f"{ROOT}.inputs").info("after")
 
@@ -103,7 +103,7 @@ EARLY = {"root": LIBRARY, "bound": "never", "outcome": "failed"}
 ROWS = [
     pytest.param(lambda _b: emit("grouping", "build", "end", outcome="ok", durationMs=3, data={"counts": {"items": 2}}), {}, every_field,
                  id="every-field-of-the-schema"),
-    pytest.param(before_the_folder, {"bound": "by-script"}, lambda run: [e["detail"] for e in run.events if e["event"] == "log"] == [
+    pytest.param(before_the_folder, {"bound": "by-script", "before": lambda: logging.getLogger(f"{ROOT}.config.load").debug("setting a: 1 (default)")}, lambda run: [e["detail"] for e in run.events if e["event"] == "log"] == [
         "setting a: 1 (default)", "after"] and run.events[0]["event"] == "run_start" and run.events[1]["outcome"] == "debug"
         and run.events[1]["stage"] == "config", id="before-the-folder-kept-in-order"),
     pytest.param(lambda _b: emit("x", "y", "end"), {"folder": "absent"}, lambda run: not run.folder.exists(), id="missing-folder-never-created"),
@@ -123,17 +123,18 @@ ROWS = [
                  lambda run: (run.folder / "ends.log").read_text() == "z\n", id="view-appends-beside-events"),
     pytest.param(step_and_terminate, {"root": "runner"}, lambda run: [(e["step"], e["event"]) for e in run.events[1:-1]] == [
         ("session", "start"), ("session", "end"), ("session", "finding")] and run.events[2]["data"] == {"counts": {"cases": 2}}
-        and run.events[3]["data"]["code"] == WARN and len({e["run"] for e in run.events}) == 1, id="terminate-writes-its-finding"),
-    pytest.param(lambda _b: process_log.coded("plan_not_pulled: adb lost"),
+        and run.events[3]["data"]["code"] == WARN and len({e["run"] for e in run.events}) == 1 and run.events[0]["event"] == "run_start"
+        and run.events[-1]["outcome"] == "ok", id="terminate-writes-its-finding"),
+    pytest.param(lambda _b: layout.announce(log_attach.SINK.folder) or process_log.coded("plan_not_pulled: adb lost"),
                  {"root": LIBRARY, "env": {log_attach.RUN_ENV: f"20260101T000000Z-abcdef {os.getppid()} "}},
-                 lambda run: [(e["event"], e["run"]) for e in run.events] == [("log", "20260101T000000Z-abcdef")], id="parent-named-run-joined"),
+                 lambda run: [(e["event"], e["run"]) for e in run.events] == [("log", "20260101T000000Z-abcdef")] * 2, id="parent-named-run-joined"),
     pytest.param(session_lines, {"root": LIBRARY}, lambda run: {"[debug] worker_started: host tier1: pipeline.py --bench",
                                                                 "[debug] worker_ended: host tier1: finished: results/dev-host/tier1"} <= set(run.text),
                  id="session-debug-lines"),
     pytest.param(BEFORE_FOLDER, EARLY, early_kept, id="early-failure-kept-in-user-logs"),
-    *[pytest.param(raising(error), {**EARLY, "raised": SystemExit, "outcome": outcome}, lambda run, n=folders: len(kept()) == n, id=name)
-      for error, outcome, folders, name in ((SystemExit(69), "failed", 1, "early-fail-exit"), (SystemExit(2), "failed", 0, "early-usage"),
-                                            (SystemExit(0), "failed", 0, "early-exit-0"), (SystemExit(None), "failed", 0, "early-bare-exit"))],
+    *[pytest.param(raising(error), {**EARLY, "raised": SystemExit}, lambda run, n=folders: len(kept()) == n, id=name)
+      for error, folders, name in ((SystemExit(69), 1, "early-fail-exit"), (SystemExit(2), 0, "early-usage"), (SystemExit(0), 0, "early-exit-0"),
+                                   (SystemExit(None), 0, "early-bare-exit"))],
     pytest.param(BEFORE_FOLDER, {**EARLY, "outcome": "ok"}, lambda run: kept() == [], id="early-finished-keeps-none"),
     pytest.param(BEFORE_FOLDER, {**EARLY, "user_logs": "under-a-file"}, lambda run: run.err.startswith("warning: log_unwritable: "),
                  id="early-folder-unwritable"),

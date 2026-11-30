@@ -70,7 +70,8 @@ def test_exit_line(error, line, exit, capsys):
     assert capsys.readouterr() == ("", f"error: {line}\n")
 
 
-@pytest.mark.parametrize("error, code", [(DeviceError("no_device: x"), "no_device"), (DeviceError("adb exited 1"), None),
-                                         (BundledError("wrong_type: g.yaml: x"), "wrong_type")], ids=["leading-code", "prose", "bundled"])
-def test_code_carried(error, code):
-    assert error.code == code
+@pytest.mark.parametrize("error, code, value_error", [(DeviceError("no_device: x"), "no_device", False), (DeviceError("adb exited 1"), None, False),
+                                                      (BundledError("wrong_type: g.yaml: x"), "wrong_type", True)],
+                         ids=["leading-code", "prose", "bundled-is-an-input-value-error"])
+def test_code_carried(error, code, value_error):
+    assert error.code == code and isinstance(error, ValueError) == value_error

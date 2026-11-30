@@ -9,7 +9,8 @@ MEDIA = (f"/sdcard/Android/media/{PACKAGE}/cryptobench", f"/sdcard/Android/media
 LEGACY = (f"/sdcard/Android/data/{PACKAGE}/files/cryptobench", f"/sdcard/Android/data/{PACKAGE}/cache", "/data/local/tmp/trace_output.pb")
 
 
-@pytest.mark.parametrize("sdk, plan, output, capture", [(26, *LEGACY), (28, *LEGACY), (29, *MEDIA), (30, *MEDIA), (36, *MEDIA)])
+@pytest.mark.parametrize("sdk, plan, output, capture", [(26, *LEGACY), (28, *LEGACY), (29, *MEDIA), (30, *MEDIA), (36, *MEDIA)],
+                         ids=["api26-legacy", "api28-legacy", "api29-media", "api30-media", "api36-media"])
 def test_device_dirs(sdk, plan, output, capture):
     dirs = paths.DeviceDirs(sdk)
     assert (str(dirs.plan), str(dirs.output), str(dirs.jetpack_trace)) == (plan, output, capture)

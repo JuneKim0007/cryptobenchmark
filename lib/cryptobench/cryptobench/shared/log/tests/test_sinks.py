@@ -16,7 +16,7 @@ from testkit.logs import run_logged
 ROOT = log_attach.LIBRARY_ROOT
 pytestmark = pytest.mark.isolated_logging(ROOT, "perfrepair", "logtest")
 ALWAYS = None
-# each line a run of every form logs, with the lowest threshold that shows it (ALWAYS: a data line)
+# each line a run of every form logs, in order, with the lowest threshold that shows it (ALWAYS: a data line); errors go to stderr
 EVERY = [
     (CRYPTO_ERROR, "error: refused_plan: the failure"), (CRYPTO_WARN, "warning: output_kept: f: permission denied"),
     (CRYPTO_NOTICE, "notice: short_window: a: 1 s"), (CRYPTO_NOTICE, "notice: run_superseded: x moved"),
@@ -53,8 +53,8 @@ def every_form(_bind):
 
 
 def flag_row(argv, threshold):
-    shown = sorted(line for level, line in EVERY if level is ALWAYS or level >= threshold)
-    return pytest.param(every_form, {"argv": argv}, {"shown": shown, "err": "error: refused_plan: the failure\nerror: at 40\n", "text": FILE,
+    shown = "".join(f"{line}\n" for level, line in EVERY if level is ALWAYS or CRYPTO_ERROR > level >= threshold)
+    return pytest.param(every_form, {"argv": argv}, {"out": shown, "err": "error: refused_plan: the failure\nerror: at 40\n", "text": FILE,
                                                      "codes": CODES, "problems": PROBLEMS}, id="flag-" + ("-".join(argv) or "none"))
 
 
@@ -168,8 +168,6 @@ def test_line_reaches(script, knobs, expect, tmp_path):
     run = run_logged(tmp_path, script, **knobs)
     raised = expect.get("raised")
     assert type(run.raised) is raised if raised else run.raised is None, run.raised
-    if "shown" in expect:
-        assert sorted(run.out.splitlines() + run.err.splitlines()) == expect["shown"]
     for name in ("out", "err"):
         if name in expect:
             assert getattr(run, name) == expect[name].format(folder=tmp_path)

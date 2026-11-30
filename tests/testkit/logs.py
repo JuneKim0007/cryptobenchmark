@@ -73,9 +73,10 @@ class Logged:
 
 
 def run_logged(folder, script, *, root=log_attach.LIBRARY_ROOT, argv=None, bound="first", unwritable=False, buffer_limit=None,
-               stdout=None, problems=True, outcome="ok", env=None, views=()):
+               stdout=None, problems=True, outcome="ok", env=None, views=(), before=None):
     """One command run under root: argv's log flags applied (None: none), the folder bound before script ("first"), by script(bind)
-    ("by-script") or never; knobs: an unwritable folder, a smaller sink buffer, a closed stdout, the env during the run, the sink's views."""
+    ("by-script") or never; knobs: an unwritable folder, a smaller sink buffer, a closed stdout, the env during the run, the sink's views, before(): records logged once attached and before the run opens; outcome: the run's when
+    script returns."""
     out, err, found, raised = io.StringIO(), io.StringIO(), [] if problems else None, None
     with pytest.MonkeyPatch.context() as patch, redirect_stdout(Closed() if stdout == "closed" else out), redirect_stderr(err):
         if stdout == "closed":
@@ -90,6 +91,8 @@ def run_logged(folder, script, *, root=log_attach.LIBRARY_ROOT, argv=None, bound
             apply_log_flags(parser.parse_args(argv))
         bind = lambda: log_attach.attach(root, views, folder)
         log_attach.attach(root, views)
+        if before is not None:
+            before()
         if unwritable:
             folder.chmod(0o500)
         try:
