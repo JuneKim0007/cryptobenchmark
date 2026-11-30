@@ -142,3 +142,11 @@ def test_fake_gradle_answers_by_main_class_and_records_each_call(monkeypatch):
     with pytest.raises(AssertionError, match="BenchKt: no fake answer"):
         gradle_runner.run("x", False, main_class="BenchKt")
     assert calls == [("ProbeKt", "a b"), ("CheckConfigKt", "g.yaml"), ("BenchKt", "x")]
+
+
+def test_fake_gradle_hands_run_its_failed_callback(monkeypatch):
+    from cryptobench.shared.device import gradle_runner
+    from testkit.fakes.gradle import fake_gradle
+    said = []
+    fake_gradle(monkeypatch, ConvertKt=lambda _arguments, failed: failed("nothing_converted: x") or [])
+    assert gradle_runner.run("a", False, main_class="ConvertKt", failed=said.append) == [] and said == ["nothing_converted: x"]
