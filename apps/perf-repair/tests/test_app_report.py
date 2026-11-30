@@ -19,8 +19,6 @@ from perfrepair.report.__main__ import main
 from perfrepair.report.command import app_report, device_summary
 from perfrepair.validation.report import validate_report
 from perfrepair.validation.summary import validate_summary
-from testkit.compare import Matches
-from testkit.compare import Matches
 
 F = Path(__file__).parent / "fixtures" / "report"
 A, B, C, D, E = "a00000000001", "b00000000002", "c00000000003", "d00000000004", "e00000000005"
@@ -130,6 +128,8 @@ UNCHECKED = plan({A: {"interop": {"check": "same_output", "result": "unchecked",
                   B: {"status": "not_measurable", "reason": "no_operation"},
                   C: {"status": "not_comparable", "interop": {"check": "same_output", "result": "not_comparable",
                                                               "reason": "identity_only_output: X has no value equality"}}})
+FUNNEL = {"sites": 6, "scopes": 5, "units": 4, "withOptions": 4, "recommend": 0, "replace": 4, "unitsReplace": 3, "applied": 3,
+          "compiled": 2, "interopPassed": 1}
 NO_DEVICE_RUN = {"status": "not_run", "reason": "no_device_run: checked/scoped/scoped-plan.yaml absent"}
 
 # id, the edit to the app's files, what is read of (report, app) -> its value
@@ -147,8 +147,7 @@ ROWS = [
      ("static", "skipped")),
     ("a-rejected-edit", None, field(E, "edit"), {"status": "rejected", "reason": "call_moved"}),
     ("a-row-carries-no-number", None, lambda doc, app: {"metrics", "verdict", "label", "thermal", "measuredBy"} & set(rows(doc)[A]), set()),
-    ("the-funnel", None, lambda doc, app: doc["funnel"], {"sites": 6, "scopes": 5, "units": 4, "withOptions": 4, "recommend": 0,
-                                                          "replace": 4, "unitsReplace": 3, "applied": 3, "compiled": 2, "interopPassed": 1}),
+    ("the-funnel", None, lambda doc, app: doc["funnel"], FUNNEL),
     ("the-built-report-validates", None, lambda doc, app: validate_report(doc, "shop"), []),
     ("the-markdown-carries-the-steps-and-the-primitive-evidence", None, lines("- compile: primitive_only", "Primitive evidence", "- timeNs"),
      [*EVIDENCE, "- compile: primitive_only: missing_input: inputSize for in", *EVIDENCE, *EVIDENCE, *EVIDENCE]),
@@ -161,7 +160,7 @@ ROWS = [
     ("the-validator-refuses-a-guessed-input", None, problems(lambda bad: rows(bad)[C].update(
         inputs={"inputSize": 1024, "keySize": None, "from": "guess"})), [f"{C}: inputs {{'inputSize': 1024, 'keySize': None, 'from': 'guess'}}"]),
     ("the-validator-refuses-a-wrong-funnel", None, problems(lambda bad: bad["funnel"].update(compiled=3)),
-     [Matches(r"funnel \{.*'compiled': 3, .*\} is not the recount of the scope rows")]),
+     [f"funnel {({**FUNNEL, 'compiled': 3})} is not the recount of the scope rows"]),
     ("rows-carry-the-pattern", edit_json("scopes", scope_row(A, pattern="fixed", patternReason="held_in_field")),
      field(A, "pattern", "patternReason"), ("fixed", "held_in_field")),
     ("the-report-names-the-project-and-source", named_project,
