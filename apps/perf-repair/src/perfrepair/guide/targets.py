@@ -87,7 +87,7 @@ def _one(base: Guide, root: Path, device: bool, reuse: bool) -> AppResult:
 
 
 def _not_run(base: Guide, root: Path, halted: AppResult) -> AppResult:
-    return AppResult(replace(base, app_root=root).app_id, NOT_RUN, f"{halted.app} hit a provider failure, which any app would")
+    return AppResult(replace(base, app_root=root).app_id, NOT_RUN, f"{halted.app} stopped on {halted.code}, which every app would")
 
 
 def _refused(base: Guide) -> list[AppResult]:
