@@ -17,7 +17,7 @@ from cryptobench.shared.errors.glossary import STOP
 from cryptobench.shared.errors.halt import Halt
 from cryptobench.shared.stop.codes import CODES, OVERRIDABLE
 from cryptobench.shared.stop.terminate import terminate
-from helpers import captured_events
+from testkit.capture import log_records
 
 SRC = Path(__file__).parents[1] / "src" / "perfrepair"
 CODED = re.compile(r"^([a-z][a-z0-9]*(?:_[a-z0-9]+)+|[a-z]+)(?::|$)")
@@ -92,7 +92,7 @@ def fire(code, **kw):
 
 
 def test_a_default_stop_is_one_event_then_a_halt_with_its_next_step():
-    with captured_events() as events:
+    with log_records("events") as events:
         with pytest.raises(Halt) as e:
             fire("perf_mode_unmeasured")
     [event] = events
@@ -102,7 +102,7 @@ def test_a_default_stop_is_one_event_then_a_halt_with_its_next_step():
 
 
 def test_a_default_warning_returns_and_says_so_in_its_line():
-    with captured_events() as events:
+    with log_records("events") as events:
         assert fire("not_on_device", item="P", app="a") == "warn"
     assert status_line(events[0]).startswith("not_on_device ") and "warn" in status_line(events[0])
 

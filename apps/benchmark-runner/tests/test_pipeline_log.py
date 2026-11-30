@@ -1,7 +1,6 @@
 """pipeline.py's log: a run's records reach crypto.log and events.jsonl beside its manifest, its failure line among them; the tty level is a flag."""
 import json
 import pathlib
-import logging
 import re
 import os
 import subprocess
@@ -13,9 +12,7 @@ import pytest
 import pipeline
 from cryptobench.shared.errors.failures import CommandError
 from cryptobench.shared.log import attach as log_attach
-from cryptobench.shared.log.emit import LOGGER
 from cryptobench.shared.log.flags import LEVEL_ENV
-from cryptobench.shared.log.tty import TTY
 from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.shared.paths import UNIT_CRYPTO_LOG, KEPT_CRYPTO_LOG, RunTree
 from cryptobench.shared.results import layout
@@ -24,15 +21,8 @@ PIPELINE = Path(pipeline.__file__)
 
 
 @pytest.fixture
-def restored(monkeypatch):
-    monkeypatch.delenv(log_attach.RUN_ENV, raising=False)
-    root = logging.getLogger(log_attach.LIBRARY_ROOT)
-    kept = [(list(lg.handlers), lg.level) for lg in (root, LOGGER)] + [TTY.level]
-    yield
-    log_attach.SINK.close()
-    for lg, (handlers, level) in zip((root, LOGGER), kept):
-        lg.handlers[:], lg.level = handlers, level
-    TTY.level = kept[-1]
+def restored(isolated_logging):
+    isolated_logging(log_attach.LIBRARY_ROOT)
 
 
 def test_a_failed_run_logs_its_notice_its_data_line_and_its_error_line_beside_its_folder(tmp_path, monkeypatch, capsys, restored):

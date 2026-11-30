@@ -9,18 +9,17 @@ from perfrepair import run_dir as rd
 from cryptobench.shared.document.document import read_json
 from cryptobench.shared.document.document import read_yaml
 from perfrepair.guide.command import main as guide
-from test_device_flows import CALLS, GCM_FAST, HMAC, SHA, F, Flow, target
+from test_device_flows import CALLS, GCM_FAST, HMAC, SHA, target
 
 pytestmark = pytest.mark.usefixtures("asked_by_model")
 GCM_CALL = 'javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")'
 
 
 @pytest.fixture
-def flow(tmp_path, capsys, monkeypatch):
-    monkeypatch.setenv("CRYPTOBENCH_ROOT", str(F / "device"))
-    monkeypatch.setenv("FAKE_SELECT", "1")
+def flow(flow, fake_pipeline, tmp_path, monkeypatch):
+    fake_pipeline(select=True)
     monkeypatch.setitem(CALLS, GCM_FAST, GCM_CALL)
-    f = Flow(tmp_path, capsys)
+    f = flow
     f.filter = True
     (tmp_path / "x.yaml").write_text("schemaVersion: 1\ninclude: [{type: Mac}]\n")
     f.sha, f.gcm, f.hmac = target(f, "sha", SHA), target(f, "gcm", GCM_FAST), target(f, "hmac", HMAC)

@@ -6,7 +6,8 @@ import sys
 
 import pytest
 import yaml
-from helpers import LATENCY, LIBRARY, captured_events, guide_ends
+from helpers import LATENCY, LIBRARY, guide_ends
+from testkit.capture import log_records
 from test_guide import FAKE_ROOT
 from test_guide_targets import Base, apps, steps
 from test_run_lock import HOLD, SRC
@@ -43,7 +44,7 @@ class Probe(Base):
     def go(self, roots, device=False, reuse=True, conversations=None, **fields):
         g = Guide(self.run_dir, None, fields.pop("mode", LATENCY), conversations or self.answer, LIBRARY, echo=lambda _: None,
                   **fields)
-        with captured_events() as events:
+        with log_records("events") as events:
             code = run_targets(g, roots, device, reuse)
         return code, events
 
@@ -98,7 +99,7 @@ def test_s3_ctrl_c_mid_app_still_writes_the_summary_and_index_then_raises(p, mon
     monkeypatch.setattr(app_steps, "repair_main", lambda argv: (_ for _ in ()).throw(KeyboardInterrupt()))
     g = Guide(p.run_dir, None, LATENCY, p.answer, LIBRARY, echo=lambda _: None)
     (RunTree(p.run_dir).apps_index).unlink()
-    with captured_events() as events, pytest.raises(KeyboardInterrupt):
+    with log_records("events") as events, pytest.raises(KeyboardInterrupt):
         run_targets(g, [a, b], False, True)
     assert "summary" in steps(events) and (RunTree(p.run_dir).apps_index).is_file()
     assert [(app, outcome) for app, outcome, _ in apps(events)] == [(path_id(a), "stop")]

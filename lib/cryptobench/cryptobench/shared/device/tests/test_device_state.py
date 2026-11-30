@@ -23,9 +23,7 @@ class Phone:
         self.stopped = True
 
 
-@pytest.fixture(autouse=True)
-def disk(monkeypatch):
-    monkeypatch.setattr(state, "host_free", lambda _root: 200.0)
+pytestmark = pytest.mark.parametrize("host_disk", [200.0], indirect=True, ids=["host-200"])
 
 
 def test_with_no_rules_every_check_is_recorded_and_nothing_judged(tmp_path, capsys):

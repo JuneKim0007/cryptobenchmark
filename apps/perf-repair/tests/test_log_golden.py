@@ -5,9 +5,7 @@ import re
 import sys
 from pathlib import Path
 
-import pytest
 
-from cryptobench.shared.log import attach as log_attach
 from cryptobench.shared.log.emit import emit, step
 from cryptobench.shared.log.event import DECISION
 from cryptobench.shared.paths import KEPT_CRYPTO_LOG, RunTree
@@ -17,16 +15,6 @@ from perfrepair.log import attach
 
 GOLDEN = Path(__file__).parent / "fixtures" / "log" / "golden_run.json"
 TIMED = ("end", "run_end")
-
-
-@pytest.fixture
-def logger():
-    root = logging.getLogger("perfrepair")
-    before, level = list(root.handlers), root.level
-    root.handlers[:] = []
-    yield root
-    log_attach.SINK.close()
-    root.handlers[:], root.level = before, level
 
 
 def fake_run(folder: Path) -> int:

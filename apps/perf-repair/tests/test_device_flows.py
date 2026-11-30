@@ -6,23 +6,18 @@ from pathlib import Path
 
 import pytest
 import yaml
-from helpers import model_calls
+from helpers import FLOW_APP as APP
 
-from cryptobench.shared.paths import AppTree, GroupingTree, RunTree
+from cryptobench.shared.paths import AppTree, RunTree
 from perfrepair import run_dir as rd
 from perfrepair.ai.runtime.engine.outbox import active_fingerprint
-from perfrepair.check.run import validate_run
 from cryptobench.shared.document.document import read_json
 from cryptobench.shared.catalogue import groups as group_catalog_file
 from perfrepair.catalog import signature
 from perfrepair.app.facts.path_id import path_id
 from perfrepair.guide.command import main as guide
-from perfrepair.screen.catalog import screening_catalog
 
 F = Path(__file__).parent / "fixtures"
-APP = F / "app"
-FOLDER = "fake-api36-00000000"
-BUNDLED_FIRST = "bundled: [{artifact: 'g:a:1', create: g.Aaa, alias: Aaa}]"
 OLD_ITEMS = 4
 INTERCHANGE = signature.interchange
 LOAD = group_catalog_file.load
@@ -34,71 +29,6 @@ def _real_catalog(monkeypatch):
     monkeypatch.setattr(signature, "interchange", INTERCHANGE)
     monkeypatch.setattr(group_catalog_file, "load", LOAD)
     group_catalog_file.group_catalog.cache_clear()
-
-
-class Flow:
-    def __init__(self, tmp_path, capsys):
-        self.tmp, self.capsys = tmp_path, capsys
-        self.root, self.global_yaml = tmp_path / "results", tmp_path / "global.yaml"
-        self.device = self.root / FOLDER
-        self.paths = GroupingTree(self.device)
-        self.global_yaml.write_text("schemaVersion: 1\nselection: {testSet: x.yaml}\nproviders: {bundled: []}\n")
-        self.grouping = {}
-        self.filter = False
-        self.bundled = {}
-        self.stops = {}
-
-    def settings(self, text=None):
-        path = self.tmp / "perfrepair.yaml"
-        document = {"device": {"grouping": self.grouping, "filterByApps": self.filter, "bundled": self.bundled},
-                    "apps": {"perfMode": ["latency", "throughput"]}, "stops": self.stops}
-        path.write_text(text if text is not None else yaml.safe_dump(document))
-        return path
-
-    def where(self):
-        return ["--results-root", str(self.root), "--config", str(self.global_yaml)]
-
-    def run(self, text=None):
-        guide(["--app", str(APP), "--agent", "dry-run", "--perfrepair-config", str(self.settings(text)), *self.where()])
-        return [line for line in self.capsys.readouterr().out.splitlines() if line.startswith(("device ", "guide "))]
-
-    def calls(self):
-        return model_calls(self.device, "grouping")
-
-    def device_runs(self):
-        log = self.root / "runs.log"
-        return len(log.read_text().splitlines()) if log.is_file() else 0
-
-    def add_provider(self):
-        self.global_yaml.write_text(self.global_yaml.read_text().replace("bundled: []", BUNDLED_FIRST))
-
-    def remove_provider(self):
-        self.global_yaml.write_text(self.global_yaml.read_text().replace(BUNDLED_FIRST, "bundled: []"))
-
-    def events(self):
-        """The last run's events."""
-        events = [json.loads(e) for e in (self.device / "log" / "events.jsonl").read_text().splitlines()]
-        return [e for e in events if e["run"] == events[-1]["run"]]
-
-    def ended(self, step, stage="device"):
-        """A step's outcome and counts in the last run."""
-        last = [e for e in self.events() if (e["stage"], e["step"], e["event"]) == (stage, step, "end")]
-        return (last[-1]["outcome"], last[-1]["data"].get("counts", {})) if last else (None, {})
-
-    def found(self, code):
-        """The last run's findings of a code: step, outcome and items."""
-        return [(e["step"], e["outcome"], e["data"].get("items")) for e in self.events()
-                if e["event"] == "finding" and e["data"].get("code") == code]
-
-    def problems(self):
-        out = validate_run(self.device, screening_catalog(None))
-        return {k: v for k, v in out.items() if v}
-
-
-@pytest.fixture
-def flow(tmp_path, capsys, monkeypatch):
-    monkeypatch.setenv("CRYPTOBENCH_ROOT", str(F / "device"))
-    return Flow(tmp_path, capsys)
 
 
 def _group_by_name(paths):

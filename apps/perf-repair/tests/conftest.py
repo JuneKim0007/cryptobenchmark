@@ -1,15 +1,13 @@
-import logging
 import os
-from pathlib import Path
 
 import pytest
 
 from cryptobench.shared.catalogue import groups as group_catalog_file
 from cryptobench.shared.catalogue.interchange import Interchange
+from helpers import Flow
 from perfrepair.config import current, device_results, dotenv, load
 from perfrepair.failure import last_failure
 from perfrepair.catalog import signature
-from cryptobench.shared.log import attach as log_attach
 from cryptobench.shared.errors import policy
 
 
@@ -43,24 +41,32 @@ def no_real_model(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def fake_benchmark_root(monkeypatch):
+def fake_benchmark_root(fake_pipeline):
     """The guide reads --identify before its apps; no test reaches the real pipeline, which starts Gradle."""
-    monkeypatch.setenv("CRYPTOBENCH_ROOT", str(Path(__file__).parent / "fixtures" / "guide"))
+    fake_pipeline()
 
 
 @pytest.fixture(autouse=True)
-def detached_log():
+def detached_log(isolated_logging):
     """A command's attach() lasts for its process; each test starts without its handlers, level or stops reader."""
-    loggers = [logging.getLogger("perfrepair"), logging.getLogger("cryptobench.event")]
-    kept = [(list(logger.handlers), logger.level) for logger in loggers]
+    isolated_logging("perfrepair")
     yield
     policy.reset()
     current.reset()
     last_failure()
-    log_attach.SINK.close()
-    for logger, (handlers, level) in zip(loggers, kept):
-        logger.handlers[:] = handlers
-        logger.setLevel(level)
+
+
+@pytest.fixture
+def flow(tmp_path, capsys, fake_pipeline, request):
+    """The guide across runs on the fake pipeline; parametrize it indirectly with the pipeline's knobs."""
+    fake_pipeline(**getattr(request, "param", {}))
+    return Flow(tmp_path, capsys)
+
+
+@pytest.fixture
+def logger(isolated_logging):
+    """The perfrepair logger with no handler but the tty's, for a test that attaches its own."""
+    return isolated_logging("perfrepair", clear=True)
 
 
 @pytest.fixture
@@ -76,24 +82,3 @@ def no_group_catalog(monkeypatch):
 def asked_by_model(monkeypatch, no_group_catalog):
     """No interchange rule and no catalog, so every item not screened out is asked: for tests of asking, whatever the fixture's names."""
     monkeypatch.setattr(signature, "interchange", lambda: Interchange({}, frozenset()))
-
-
-@pytest.fixture(autouse=True)
-def log_level_restored(monkeypatch):
-    """A command's --log-level sets the tty and CRYPTOBENCH_LOG_LEVEL for the process; each test starts from neither."""
-    from cryptobench.shared.log.flags import LEVEL_ENV
-    from cryptobench.shared.log.tty import TTY
-    monkeypatch.delenv(LEVEL_ENV, raising=False)
-    level, stream = TTY.level, TTY.info_stream
-    yield
-    TTY.level, TTY.info_stream = level, stream
-
-
-@pytest.fixture(autouse=True)
-def user_home(tmp_path_factory, monkeypatch):
-    """A failed command's early log goes under the user's home: a test's goes under a temporary one."""
-    home = tmp_path_factory.mktemp("home")
-    # matplotlib's font cache stays the real home's, or each test rebuilds it
-    monkeypatch.setenv("MPLCONFIGDIR", os.environ.get("MPLCONFIGDIR") or str(Path.home() / ".matplotlib"))
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("XDG_STATE_HOME", str(home / ".local/state"))

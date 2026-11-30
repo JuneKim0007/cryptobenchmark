@@ -2,7 +2,7 @@
 import logging
 
 import yaml
-from test_device_flows import APP, Flow, flow  # noqa: F401  the fixture
+from helpers import FLOW_APP as APP, Flow
 
 from cryptobench.shared.paths import AppTree, RunTree
 from perfrepair.app.facts.path_id import path_id

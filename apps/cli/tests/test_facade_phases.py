@@ -1,7 +1,5 @@
 """The phases over perf-repair's fake pipeline: real guide children with the dry-run gateway, no JVM, no phone, no model."""
-import contextlib
 import json
-import logging
 import os
 import pathlib
 import subprocess
@@ -11,14 +9,14 @@ import pytest
 import yaml
 
 from cryptobench.shared import paths
-from cryptobench.shared.log.emit import LINE_ATTR, LOGGER
 from facade import phases
+from testkit.capture import log_records
+from testkit.fakes.pipeline import ROOT as FAKE_ROOT
 
 ROOT = paths.code_root()
 from facade.index import read_index
 
 FIXTURES = ROOT / "apps/perf-repair/tests/fixtures"
-FAKE_ROOT = FIXTURES / "device"
 APP = FIXTURES / "app"
 DEVICE = "fake-api36-00000000"
 
@@ -31,23 +29,6 @@ def index(tmp_path):
     (tmp_path / "p.yaml").write_text(yaml.safe_dump({"aiGateway": {"use": "dry-run"}, "apps": {"targets": [str(APP)], "perfMode": ["latency", "throughput"]}}))
     (tmp_path / "s.yaml").write_text("schemaVersion: 1\nresults: r\nrun: {id: one}\ncrypto: {config: global.yaml}\nllm: {config: p.yaml}\n")
     return read_index(tmp_path / "s.yaml")
-
-
-@contextlib.contextmanager
-def lines_of():
-    """The facade's log lines as the terminal shows them, without their level label."""
-    found = []
-
-    class Lines(logging.Handler):
-        def emit(self, record):
-            if getattr(record, LINE_ATTR, False):
-                found.append(record.getMessage())
-    handler = Lines()
-    LOGGER.addHandler(handler)
-    try:
-        yield found
-    finally:
-        LOGGER.removeHandler(handler)
 
 
 def runs(index):
@@ -72,7 +53,7 @@ def test_both_phases_run_the_benchmark_once_and_the_second_on_the_first_ones_fol
     decoy.parent.mkdir(parents=True)
     decoy.write_text("schemaVersion: 1\nselection: {testSet: nope.yaml}\n")
     monkeypatch.setenv("HOME", str(decoy.parents[2]))
-    with lines_of() as found:
+    with log_records("lines") as found:
         code = phases.run_phases(index, {"tree": [{"key": "settings"}]}, root=FAKE_ROOT)
     device = index.results / DEVICE
     # every pipeline call names crypto.config or a file the guide derived from it inside the device folder
@@ -106,7 +87,7 @@ def test_the_first_phase_alone_calls_no_model_and_measures_once(index):
 
 def test_a_first_phase_failure_stops_the_second(index, monkeypatch):
     monkeypatch.setenv("FAKE_INTERRUPT", "1")
-    with lines_of() as found:
+    with log_records("lines") as found:
         code = phases.run_phases(index, {}, root=FAKE_ROOT)
     assert code == 1 and verdicts(found)[0].startswith("facade crypto: crypto_failed: ") and "exit=1" in verdicts(found)[0]
     assert verdicts(found)[1:] == ["facade guided: guided_not_run: the crypto phase failed"]

@@ -4,7 +4,8 @@ from dataclasses import dataclass, replace
 
 import pytest
 import yaml
-from helpers import LIBRARY, captured_events, logged
+from helpers import LIBRARY, logged
+from testkit.capture import log_records
 
 from perfrepair.ai.attempt.escalate import next_tier
 from perfrepair.ai.job import Job
@@ -321,10 +322,10 @@ def test_one_command_shares_one_spend_count_across_the_job_its_reviewer_and_cach
 def test_the_job_s_end_names_its_outcome(tmp_path, raised, outcome):
     def broken(*_):
         raise raised
-    with captured_events() as events, pytest.raises(type(raised)):
+    with log_records("events") as events, pytest.raises(type(raised)):
         job(tmp_path, broken).run()
     assert [e.outcome for e in events if e.event == END] == [outcome]
-    with captured_events() as events:
+    with log_records("events") as events:
         job(tmp_path / "ok", lambda *_: submit("red")).run()
     assert [e.outcome for e in events if e.event == END] == ["ok"]
 

@@ -13,7 +13,6 @@ from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared.log import attach as log_attach
 from cryptobench.shared.log.attach import attach, command_run
 from cryptobench.shared.log.crypto_log import process_log
-from cryptobench.shared.log.emit import LOGGER
 from cryptobench.shared.log.flags import LEVEL_ENV, add_log_flags, apply_log_flags
 from cryptobench.shared.log.levels import CRYPTO_DEBUG, CRYPTO_ERROR, CRYPTO_INFO, CRYPTO_NOTICE, CRYPTO_WARN, KINDS, level_of
 from cryptobench.shared.log.tty import TTY, set_tty_level
@@ -26,14 +25,8 @@ RUN = re.compile(r".+ \[info\] run \S+ (started|ended): .+")
 
 
 @pytest.fixture(autouse=True)
-def restored(monkeypatch):
-    monkeypatch.delenv(LEVEL_ENV, raising=False)
-    levels = (TTY.level, LOGGER.level, logging.getLogger(ROOT).level)
-    handlers = (list(LOGGER.handlers), list(logging.getLogger(ROOT).handlers))
-    yield
-    log_attach.SINK.close()
-    TTY.level, LOGGER.level, logging.getLogger(ROOT).level = levels
-    LOGGER.handlers[:], logging.getLogger(ROOT).handlers[:] = handlers
+def restored(isolated_logging):
+    isolated_logging(ROOT)
 
 
 def flags(*argv):

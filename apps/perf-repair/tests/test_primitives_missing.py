@@ -6,7 +6,6 @@ import yaml
 from test_device_flows import (  # noqa: F401  the flows' fixtures
     CONSCRYPT,
     SHA,
-    flow,
     guide,
     run_targets,
     scoped,

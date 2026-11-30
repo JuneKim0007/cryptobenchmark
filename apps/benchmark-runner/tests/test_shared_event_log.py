@@ -1,12 +1,10 @@
 """The runner can attach the library's event log: step() and terminate() write events.jsonl in a temporary device folder."""
 import json
-import logging
 
 import pytest
 
-from cryptobench.shared.log import attach as log_attach
 from cryptobench.shared.log.attach import attach, command_run
-from cryptobench.shared.log.emit import LOGGER, step
+from cryptobench.shared.log.emit import step
 from cryptobench.shared.paths import RunTree
 from cryptobench.shared.stop.codes import CODES_LIST
 from cryptobench.shared.stop.terminate import terminate
@@ -15,13 +13,8 @@ ROOT = "runner"
 
 
 @pytest.fixture
-def loggers():
-    found = [logging.getLogger(ROOT), LOGGER]
-    kept = [(list(lg.handlers), lg.level) for lg in found]
-    yield
-    log_attach.SINK.close()
-    for lg, (handlers, level) in zip(found, kept):
-        lg.handlers[:], lg.level = handlers, level
+def loggers(isolated_logging):
+    isolated_logging(ROOT)
 
 
 def test_the_runner_attaches_the_sink_and_step_and_terminate_write_events_jsonl(tmp_path, loggers):

@@ -19,11 +19,6 @@ def fake_run(failing_step=None):
     return run, calls
 
 
-@pytest.fixture(autouse=True)
-def cache(tmp_path, monkeypatch):
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
-
-
 def test_the_first_use_builds_the_venv_with_every_requirements_file_and_the_second_reuses_it():
     run, calls = fake_run()
     python = install.installed("manafa", run)

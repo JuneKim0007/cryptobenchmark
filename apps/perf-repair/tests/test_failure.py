@@ -18,7 +18,8 @@ from perfrepair.failure import reported
 from cryptobench.shared.errors.coded import code_of
 from cryptobench.shared.settings.bundled import BundledError
 from cryptobench.shared.errors.validation import ValidationFailed, require
-from helpers import captured_events, with_results
+from helpers import with_results
+from testkit.capture import log_records
 
 F = Path(__file__).parent / "fixtures" / "results" / "test-api36-00000000" / "manifest.yaml"
 
@@ -95,7 +96,7 @@ def test_a_failed_validator_carries_artifact_invalid_and_no_failure_is_coded_by_
 
 
 def test_a_failed_validator_is_one_error_event_with_its_code(capsys):
-    with captured_events() as events:
+    with log_records("events") as events:
         assert reported(lambda: require("items", ["bad row"])) == 1
     [error] = [e for e in events if e.event == "error"]
     assert error.data["code"] == "artifact_invalid" and "items: 1 problem(s)" in capsys.readouterr().err

@@ -3,7 +3,7 @@ primitives.tsv and dossiers; a scope reads only its pattern's variant."""
 import shutil
 
 import pytest
-from test_device_flows import APP, F, Flow, run_targets
+from test_device_flows import APP, run_targets
 
 from cryptobench.shared.paths import AppTree, RunTree
 from perfrepair.app.facts.path_id import path_id
@@ -36,11 +36,7 @@ class Uses {{
 """
 
 
-@pytest.fixture
-def flow(tmp_path, capsys, monkeypatch):
-    monkeypatch.setenv("CRYPTOBENCH_ROOT", str(F / "device"))
-    monkeypatch.setenv("FAKE_VARIANTS", "1")
-    return Flow(tmp_path, capsys)
+pytestmark = pytest.mark.parametrize("flow", [{"variants": True}], indirect=True, ids=["variants"])
 
 
 def _app(flow):

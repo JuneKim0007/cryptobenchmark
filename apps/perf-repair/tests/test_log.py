@@ -1,27 +1,14 @@
 """log/: perf-repair's views derived from the events they were written from, coded errors and bug.log."""
 import json
-import logging
 
-import pytest
 
 from cryptobench.shared.paths import RunTree
 from cryptobench.shared.paths import AI_LOGS
 from perfrepair import failure
 from perfrepair.log import attach
 from cryptobench.shared.log.emit import emit
-from cryptobench.shared.log import attach as log_attach
 from perfrepair.log.read import read_events
 from perfrepair.log.views import render
-
-
-@pytest.fixture
-def logger():
-    root = logging.getLogger("perfrepair")
-    before, level = list(root.handlers), root.level
-    root.handlers[:] = []
-    yield root
-    log_attach.SINK.close()
-    root.handlers[:], root.level = before, level
 
 
 def _run(folder, body):

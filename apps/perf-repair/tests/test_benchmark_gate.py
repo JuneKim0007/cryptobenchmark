@@ -1,14 +1,11 @@
 """The benchmark gate on the recorded results and the fake pipeline: one gap class per test, the setup fingerprint, the
 delta's merge and anchors; a real device run is not exercised here."""
-import contextlib
 import json
-import logging
 from pathlib import Path
 
 import pytest
 import yaml
 from helpers import TIMING, ran_with, with_results
-from cryptobench.shared.log.emit import LINE_ATTR, LOGGER
 from cryptobench.shared.paths import RunTree
 from cryptobench.shared.paths import MANIFEST
 from perfrepair import run_dir as rd
@@ -37,6 +34,8 @@ from perfrepair.result.configurations import Config, cross_session
 from perfrepair.screen.catalog import screening_catalog
 from cryptobench.shared.errors.halt import Halt
 from cryptobench.shared.errors.input_error import InputError
+from testkit.capture import log_records
+from testkit.fakes.pipeline import ROOT as FAKE_ROOT
 
 F = Path(__file__).parent / "fixtures"
 FOLDER = "fake-api36-00000000"
@@ -48,7 +47,7 @@ HMAC = "Mac|HmacSHA256|Slow"
 @pytest.fixture
 def device(tmp_path, monkeypatch):
     """The recorded benchmark as a stored folder, with its config beside it and the fake pipeline as the benchmark."""
-    monkeypatch.setenv("CRYPTOBENCH_ROOT", str(F / "device"))
+    monkeypatch.setenv("CRYPTOBENCH_ROOT", str(FAKE_ROOT))
     monkeypatch.setenv("FAKE_DEVICE_ID", FOLDER)
     (tmp_path / "set.yaml").write_text("schemaVersion: 1\ninclude: [{type: Cipher}]\n")
     config = tmp_path / "global.yaml"
@@ -230,25 +229,10 @@ def test_an_override_reaching_a_case_differs(device):
     assert any("resolvedParameters" in line for line in differing(stored["g_fast"], case_setups(device)["g_fast"]))
 
 
-@contextlib.contextmanager
-def logged_into(lines):
-    """The gate's coded log lines, as the terminal shows them without their level label, beside its echo lines."""
-    class Lines(logging.Handler):
-        def emit(self, record):
-            if getattr(record, LINE_ATTR, False):
-                lines.append(record.getMessage())
-    handler = Lines()
-    LOGGER.addHandler(handler)
-    try:
-        yield
-    finally:
-        LOGGER.removeHandler(handler)
-
-
 def gate(folder, *items, policy=None, perf=TIMING):
     lines, policy = [], policy or GatePolicy()
-    with logged_into(lines):
-        return benchmark_gate(folder, "used", used(*items), perf, policy, True, lines.append, F / "device"), lines
+    with log_records("lines", into=lines):
+        return benchmark_gate(folder, "used", used(*items), perf, policy, True, lines.append, FAKE_ROOT), lines
 
 
 def test_a_lost_case_is_measured_once_merged_and_the_benchmark_keeps_its_rows(device, monkeypatch):
@@ -363,7 +347,7 @@ def test_a_delta_on_a_host_says_drift_is_unreliable_there(device, monkeypatch):
     manifest = read_yaml(RunTree(device).manifest)
     (RunTree(device).manifest).write_text(yaml.safe_dump({**manifest, "mode": "host"}, sort_keys=False))
     lines = []
-    benchmark_gate(device, "used", used(SHA, SHA_LOST), TIMING, GatePolicy(), False, lines.append, F / "device")
+    benchmark_gate(device, "used", used(SHA, SHA_LOST), TIMING, GatePolicy(), False, lines.append, FAKE_ROOT)
     assert any("drift is unreliable on a host" in line for line in lines if line.startswith("device gate (used): delta"))
 
 

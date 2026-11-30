@@ -1,7 +1,5 @@
 """files.read_jsonl for its three readers, and the sink's repair of a cut events line through the perf-repair views."""
-import logging
 
-import pytest
 
 from cryptobench.shared.paths import RunTree
 from cryptobench.shared.paths import EVENTS
@@ -9,21 +7,10 @@ from perfrepair import failure
 from perfrepair.files import read_jsonl
 from perfrepair.log import attach
 from cryptobench.shared.log.emit import emit
-from cryptobench.shared.log import attach as log_attach
 from perfrepair.log.read import Follower, read_events
 from perfrepair.validation.events import validate_events
 
 CUT_LINE = '{"schemaVersion": 1, "ts": "2026'
-
-
-@pytest.fixture
-def logger():
-    root = logging.getLogger("perfrepair")
-    before, level = list(root.handlers), root.level
-    root.handlers[:] = []
-    yield root
-    log_attach.SINK.close()
-    root.handlers[:], root.level = before, level
 
 
 def test_a_cut_line_is_skipped_and_the_lines_after_it_read(tmp_path):

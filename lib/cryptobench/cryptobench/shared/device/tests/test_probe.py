@@ -207,7 +207,6 @@ HOLD = ("import sys; from cryptobench.shared import paths; from cryptobench.shar
 
 
 def test_a_phone_a_run_holds_gets_no_features_call(tmp_path, monkeypatch):
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
     holder = subprocess.Popen([sys.executable, "-c", HOLD, "56301AAAA00001"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
                               env={**os.environ, "PYTHONPATH": str(pathlib.Path(paths.__file__).parents[3])})
     assert holder.stdout.readline().strip() == "held"
@@ -225,7 +224,6 @@ def test_a_phone_a_run_holds_gets_no_features_call(tmp_path, monkeypatch):
 
 
 def test_a_lock_file_whose_pid_has_ended_is_free(tmp_path, monkeypatch):
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
     ended = subprocess.run([sys.executable, "-c", "import os; print(os.getpid())"], capture_output=True, text=True).stdout.strip()
     paths.phone_lock("56301AAAA00001").parent.mkdir(parents=True)
     paths.phone_lock("56301AAAA00001").write_text(ended)
@@ -234,7 +232,6 @@ def test_a_lock_file_whose_pid_has_ended_is_free(tmp_path, monkeypatch):
 
 
 def test_a_released_lock_file_naming_a_live_pid_is_free(tmp_path, monkeypatch):
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
     paths.phone_lock("56301AAAA00001").parent.mkdir(parents=True)
     paths.phone_lock("56301AAAA00001").write_text(str(os.getppid()))
     assert DeviceLock.holder(paths.phone_lock("56301AAAA00001")) is None

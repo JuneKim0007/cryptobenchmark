@@ -10,7 +10,6 @@ from cryptobench.shared.log import sink as sink_module
 from cryptobench.shared.log.attach import attach, command_run
 from cryptobench.shared.log.emit import LOGGER, emit, step
 from cryptobench.shared.log.event import FIELDS, SCHEMA_VERSION, Event
-from cryptobench.shared.log.tty import TTY
 from cryptobench.shared.paths import RunTree
 
 ROOT = "logtest"
@@ -18,15 +17,8 @@ CUT_LINE = '{"schemaVersion": 1, "ts": "2026'
 
 
 @pytest.fixture(autouse=True)
-def logger():
-    loggers = [logging.getLogger(ROOT), LOGGER]
-    kept = [(list(lg.handlers), lg.level) for lg in loggers]
-    for lg in loggers:
-        lg.handlers[:] = [h for h in lg.handlers if h is TTY]
-    yield loggers[0]
-    log_attach.SINK.close()
-    for lg, (handlers, level) in zip(loggers, kept):
-        lg.handlers[:], lg.level = handlers, level
+def logger(isolated_logging):
+    return isolated_logging(ROOT, LOGGER.name, clear=True)
 
 
 def _run(folder, body, outcome="ok"):
