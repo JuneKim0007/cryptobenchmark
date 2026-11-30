@@ -47,6 +47,7 @@ def test_a_streamed_install_that_fails_relays_its_lines_and_words_the_failure_as
     phone, relayed = device
     real = timeouts.streamed
     monkeypatch.setattr(adb.timeouts, "streamed", lambda step, command, out, err, **options: real(step, [sys.executable, "-c", INSTALL], out, err))
-    with pytest.raises(DeviceError, match="^gradle install failed:\nno device$"):
+    monkeypatch.setattr(adb.gradle_runner, "relay", relayed.append)
+    with pytest.raises(DeviceError, match="^install_failed: no device; check the device's storage"):
         phone.install()
     assert sorted(relayed) == ["* What went wrong:", "> Task :android:installRelease", "no device"]

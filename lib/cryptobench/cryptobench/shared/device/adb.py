@@ -2,7 +2,7 @@
 import os, re
 from pathlib import Path
 
-from cryptobench.shared.device import timeouts
+from cryptobench.shared.device import gradle_runner, timeouts
 from cryptobench.shared import paths
 from cryptobench.shared.errors.coded import Coded
 from cryptobench.shared.log.tty import dump, relay
@@ -128,15 +128,15 @@ class Device:
         return self.shell(f"cat {paths.DeviceDirs.BOOT_ID}").strip()
 
     def install(self, properties=()):
-        command = [str(self.root / "gradlew"), "-p", str(self.root), *properties, ":android:installRelease", ":android:installReleaseAndroidTest"]
-        result = timeouts.streamed("install", command, relay, relay, env=self.environment) if self.stream \
-            else timeouts.run("install", command, capture_output=True, text=True, env=self.environment)
+        result = gradle_runner.build(self.root, [*properties, ":android:installRelease", ":android:installReleaseAndroidTest"], "install",
+                                     self.environment, self.stream)
         if result.returncode != 0:
             output = (result.stdout + result.stderr).splitlines()
             if self.stacktrace and not self.stream:
                 dump("\n".join(output))
-            reason = output[output.index("* What went wrong:") + 1:] if "* What went wrong:" in output else output[-5:]
-            raise DeviceError("gradle install failed:\n" + "\n".join(line for line in reason[:10] if line.strip() and not line.startswith("* Try:")))
+            token = re.search(r"INSTALL_FAILED_\w+", "\n".join(output))
+            reason = token.group(0) if token else gradle_runner.failure_message(output).splitlines()[0]
+            raise DeviceError(f"install_failed: {reason}; check the device's storage, its install prompts and its USB debugging")
 
     def instrument(self, test_class, *arguments, step="instrument"):
         command = [str(self.adb), "shell", "am", "instrument", "-w", "-r", "-e", "class", f"{PACKAGE}.{test_class}",

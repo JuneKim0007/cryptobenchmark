@@ -15,7 +15,7 @@ WRAPPER = paths.repo().gradlew
 CLI = paths.repo().benchmark_cli
 # the wrapper prints these on stdout the first time it unpacks a distribution, before the tool runs
 BOOTSTRAP = ("Downloading https://services.gradle.org/", "Set executable permissions for:", "Unzipping ", "Welcome to Gradle")
-NOISE = ("FAILURE:", "BUILD FAILED", "* Try:", "* Get more help", "* What went wrong", "> Process 'command", "Run with --", "* Exception is:")
+NOISE = ("> Task ", "FAILURE:", "BUILD FAILED", "* Try:", "* Get more help", "* What went wrong", "> Process 'command", "Run with --", "* Exception is:")
 
 
 def failure_message(output):
@@ -33,6 +33,12 @@ def failure_message(output):
             following = False
     fallback = [line for line in output if line.strip() and not line.startswith(NOISE)]
     return "\n".join(reported or fallback[-5:])[:2000]
+
+
+def build(root, tasks, step, env, stream=False):
+    """A build of root's own tasks (an install, a compile), not a CLI main: the finished process; streamed, both pipes are relayed."""
+    command = [str(root / "gradlew"), "-p", str(root), *tasks]
+    return timeouts.streamed(step, command, relay, relay, env=env) if stream else timeouts.run(step, command, capture_output=True, text=True, env=env)
 
 
 class ToolFailed(Exception):

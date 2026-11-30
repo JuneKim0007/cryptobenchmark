@@ -1037,6 +1037,7 @@ codes:
   identity_changed: {kind: notice, tier: very_important}
   ignored_on_host: {kind: notice}
   input_preparation_failed: {kind: error}
+  install_failed: {kind: error, class: device}
   instance_refused: {kind: outcome}
   instantiation_failed: {kind: outcome}
   instantiation_fails: {kind: outcome}

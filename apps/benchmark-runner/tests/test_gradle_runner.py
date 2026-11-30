@@ -1,5 +1,9 @@
+import re
 import sys
+import types
 import unittest
+
+import pytest
 
 from cryptobench.shared.device import gradle_runner  # noqa: E402
 
@@ -26,3 +30,15 @@ def test_the_wrappers_first_run_lines_are_not_the_tools_output():
                  "Set executable permissions for: /home/u/.gradle/wrapper/dists/gradle-9.5.1/bin/gradle\n"
                  "model: jvm\nsdkInt: 0\n")
     assert gradle_runner.tool_lines(first_run) == ["model: jvm", "sdkInt: 0"]
+
+
+@pytest.mark.parametrize("printed, refused", [
+    ("Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]\n", "install_failed: INSTALL_FAILED_INSUFFICIENT_STORAGE; "),
+    ("> Task :android:installRelease\n* What went wrong:\nno device\n", "install_failed: no device; "),
+], ids=["install-token", "gradle-reason"])
+def test_a_failed_install_is_worded_by_the_one_failure_text(tmp_path, monkeypatch, printed, refused):
+    from cryptobench.shared.device.adb import Device, DeviceError
+    from cryptobench.shared.device import gradle_runner as runner
+    monkeypatch.setattr(runner, "build", lambda *_a, **_k: types.SimpleNamespace(returncode=1, stdout=printed, stderr=""))
+    with pytest.raises(DeviceError, match=f"^{re.escape(refused)}"):
+        Device(tmp_path, False, False).install()
