@@ -27,23 +27,29 @@ def _without(value, path):
     if not isinstance(value, dict):
         return value
     if not rest:
-        return {key: item for key, item in value.items() if key != head}
+        return {key: item for key, item in value.items() if head not in (key, "*")}
     return {key: _without(item, rest) if key == head or head == "*" else item for key, item in value.items()}
 
 
-def unstamped(value, drop=STAMPS):
-    """value without each dotted key path in drop ("a.b" below a, "*" any key); a list's items each lose them."""
-    for path in drop:
+def unstamped(value, drop=()):
+    """value without the top-level STAMPS and each dotted key path in drop ("a.b" below a, "*" any key at that place); a list's items
+    each lose them."""
+    for path in (*STAMPS, *drop):
         value = _without(value, path)
     return value
 
 
-def check(path: Path, actual, drop=STAMPS):
-    """actual is the document (or its text, parsed by the golden's suffix); a .txt or other golden compares line by line."""
+def _ci() -> bool:
+    return os.environ.get("CI", "").lower() in ("true", "1")
+
+
+def check(path: Path, actual, drop=()):
+    """actual is the document (or its text, parsed by the golden's suffix); a .txt or other golden compares line by line. drop adds key
+    paths to the stamps."""
     parse, dump = FORMS.get(path.suffix, TEXT)
     value = unstamped(parse(actual) if isinstance(actual, str) else actual, drop)
     if os.environ.get("UPDATE_GOLDEN") == "1":
-        if os.environ.get("CI"):
+        if _ci():
             pytest.fail(f"{path}: UPDATE_GOLDEN is refused under CI")
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(dump(value))
