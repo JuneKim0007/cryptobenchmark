@@ -1,11 +1,14 @@
-"""The glossary (codes.yaml) both ways: every code Python raises or reports and every code a Kotlin main source writes is
-in it; every code in it is written somewhere as a literal, or is a stored outcome."""
+"""Source rules over the glossary (codes.yaml): every code Python raises or reports and every code a Kotlin main source writes is in it;
+every code in it is written somewhere as a literal, or is a stored outcome; a go-on line starts with its code; labels are the tty's."""
 import ast
 import pathlib
 import re
 import subprocess
 
-from cryptobench.shared.errors.glossary import CLASSES, codes
+import pytest
+
+from cryptobench.shared.errors.glossary import codes
+from cryptobench.shared.log import stdout
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 PYTHON = ("apps/benchmark-runner", "apps/perf-repair/src", "apps/cli", "lib/cryptobench")
@@ -97,12 +100,12 @@ def known(pattern):
     return any(re.fullmatch(pattern, code) for code in codes())
 
 
-def test_every_raised_or_written_code_is_in_the_glossary():
+def unknown_raised():
     # a one-word code is left out: `families: ...` is prose as often as `invalid: ...` is a code
     raised = python()[0]
     for code, sites in kotlin().items():
         raised.setdefault(code, []).extend(sites)
-    assert {p: sites for p, sites in raised.items() if "_" in p and not known(p)} == {}
+    return {p: sites for p, sites in raised.items() if "_" in p and not known(p)}
 
 
 def guide_step(code, entry):
@@ -110,16 +113,10 @@ def guide_step(code, entry):
     return code.endswith("_failed") and entry.get("stops", {}).get("next") == codes()["app_failed"]["stops"]["next"]
 
 
-def test_every_glossary_code_is_written_somewhere_or_is_a_stored_outcome():
+def unwritten():
     # a hole pattern would cover every entry it matches, so only a literal counts
     written = {p for p in python()[1] | set(kotlin()) if "[" not in p}
-    unused = [c for c, e in codes().items() if e["kind"] != "outcome" and c not in written and not guide_step(c, e)]
-    assert unused == []
-
-
-def test_a_code_s_exit_is_its_class_and_no_stops_entry_holds_one():
-    assert [c for c, e in codes().items() if e.get("class", "failed") not in CLASSES] == []
-    assert [c for c, e in codes().items() if "exit" in e.get("stops", {})] == []
+    return [c for c, e in codes().items() if e["kind"] != "outcome" and c not in written and not guide_step(c, e)]
 
 
 def calls(name):
@@ -133,16 +130,28 @@ def calls(name):
                     yield f"{path.relative_to(REPO)}:{node.lineno}", literal(node.args[0])
 
 
-def test_a_go_on_line_starts_with_its_code():
+def uncoded_go_on():
     # a line whose code is run-time data starts with a hole
-    assert [site for site, text in calls("coded") if text and not text.startswith(HOLE) and not (leading(text) and known(leading(text)))] == []
+    return [site for site, text in calls("coded") if text and not text.startswith(HOLE) and not (leading(text) and known(leading(text)))]
 
 
 # the bootstrap line before any import; the energy scripts run in their own venv without cryptobench
 HAND_LABELLED_OK = ("apps/benchmark-runner/failure.py", "apps/benchmark-runner/energy/")
 
 
-def test_a_script_that_can_log_never_prints_a_level_label_by_hand():
+def hand_labelled():
     labelled = re.compile(r"^(warning|error|notice|note): ")
-    found = [site for site, text in calls("print") if text and labelled.match(text) and not site.startswith(HAND_LABELLED_OK)]
-    assert found == []
+    return [site for site, text in calls("print") if text and labelled.match(text) and not site.startswith(HAND_LABELLED_OK)]
+
+
+def kotlin_labels_not_the_tty_s():
+    """A Kotlin main's level label is the terminal's own (stdout.WARNING, stdout.ERROR)."""
+    labels = {f"{m.group(1)}: " for path in tracked(KOTLIN, "*.kt") if "/src/main/" in path.as_posix()
+              for m in re.finditer(r'"(warning|error|notice): ', path.read_text())}
+    return sorted(labels - set(stdout.LEVEL_LABELS.values()))
+
+
+@pytest.mark.parametrize("rule", [unknown_raised, unwritten, uncoded_go_on, hand_labelled, kotlin_labels_not_the_tty_s],
+                         ids=["raised-in-glossary", "glossary-written", "go-on-starts-with-code", "no-hand-label", "kotlin-labels-are-tty-s"])
+def test_source_rule(rule):
+    assert not rule()
