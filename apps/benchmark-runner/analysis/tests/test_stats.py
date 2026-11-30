@@ -2,6 +2,7 @@ import json
 import pathlib
 
 import pytest
+from testkit.compare import Band
 
 from cryptobench.shared.stats import descriptive
 
@@ -17,37 +18,45 @@ def jetpack(case):
     return (round(ours["cov"] - theirs["coefficientOfVariation"], 12), round(ours["median"] - theirs["median"], 9), ours["n"])
 
 
-def refused(call):
-    try:
-        call()
-    except ValueError:
-        return ValueError
-    return None
-
-
-# id, the statistic read, its value
-STATISTICS = [
+# id, the read of a summary, its value
+SUMMARY = [
     *((f"jetpack-agrees-{case['case']}", lambda case=case: jetpack(case), (0, 0, 50)) for case in FIXTURE),
+    ("jetpack-cases-floor", lambda: len(FIXTURE), 2),
     ("quantile-50", lambda: descriptive.quantile([1, 2, 3, 4], 50), 2.5),
     ("quantile-25", lambda: descriptive.quantile([1, 2, 3, 4], 25), 1.75),
     ("quantile-75", lambda: descriptive.quantile([1, 2, 3, 4], 75), 3.25),
     ("one-run-no-spread", lambda: (lambda s: (s["sd"], s["cov"], s["iqr"]))(descriptive.summarize([7.0])), (0.0, 0.0, 0.0)),
-    ("qcd-iqr-over-quartile-sum", lambda: round(QUARTILES["qcd"] - (3.25 - 1.75) / (3.25 + 1.75), 7), 0),
-    ("calm-cov-within-5", lambda: CALM["cov"] <= 0.05, True),
-    ("auto-mean-within-limit", lambda: descriptive.headline(CALM, "auto", 5.0), "mean"),
-    ("auto-median-past-limit", lambda: descriptive.headline(CALM, "auto", 0.001), "median"),
-    ("noisy-cov-past-5", lambda: NOISY["cov"] > 0.05, True),
-    ("auto-outliers-median", lambda: descriptive.headline(NOISY, "auto", 5.0), "median"),
-    ("fixed-mean-ignores-cov", lambda: descriptive.headline(descriptive.summarize([1.0, 50.0, 1.0, 60.0]), "mean"), "mean"),
-    ("fixed-median", lambda: descriptive.headline(descriptive.summarize([1.0, 1.0, 1.0]), "median"), "median"),
-    ("spread-of-mean-is-sd", lambda: descriptive.spread(QUARTILES, "mean"), QUARTILES["sd"]),
-    ("spread-of-median-is-iqr", lambda: descriptive.spread(QUARTILES, "median"), QUARTILES["iqr"]),
-    ("unknown-mode-refused", lambda: refused(lambda: descriptive.headline(descriptive.summarize([1, 2]), "average")), ValueError),
-    ("jetpack-cases-floor", lambda: len(FIXTURE), 2),
+    ("qcd-iqr-over-quartile-sum", lambda: QUARTILES["qcd"], pytest.approx((3.25 - 1.75) / (3.25 + 1.75), abs=1e-7)),
+    ("calm-cov-within-5", lambda: CALM["cov"], Band(hi=0.05)),
+    ("noisy-cov-past-5", lambda: NOISY["cov"], Band(lo=0.05 + 1e-12)),
 ]
 
 
-@pytest.mark.parametrize("read, value", [pytest.param(read, value, id=name) for name, read, value in STATISTICS])
-def test_statistic(read, value):
+@pytest.mark.parametrize("read, value", [pytest.param(*row[1:], id=row[0]) for row in SUMMARY])
+def test_summary(read, value):
     assert read() == value
 
+
+# id, the summary, the mode, the cov limit (percent), the headline it picks
+HEADLINE = [
+    ("auto-mean-within-limit", CALM, "auto", 5.0, "mean"),
+    ("auto-median-past-limit", CALM, "auto", 0.001, "median"),
+    ("auto-outliers-median", NOISY, "auto", 5.0, "median"),
+    ("fixed-mean-ignores-cov", descriptive.summarize([1.0, 50.0, 1.0, 60.0]), "mean", None, "mean"),
+    ("fixed-median", descriptive.summarize([1.0, 1.0, 1.0]), "median", None, "median"),
+]
+
+
+@pytest.mark.parametrize("summary, mode, limit, headline", [pytest.param(*row[1:], id=row[0]) for row in HEADLINE])
+def test_headline(summary, mode, limit, headline):
+    assert descriptive.headline(summary, mode, *([limit] if limit is not None else [])) == headline
+
+
+def test_an_unknown_headline_mode_is_refused():
+    with pytest.raises(ValueError):
+        descriptive.headline(descriptive.summarize([1, 2]), "average")
+
+
+@pytest.mark.parametrize("mode, field", [("mean", "sd"), ("median", "iqr")], ids=["of-mean-is-sd", "of-median-is-iqr"])
+def test_spread(mode, field):
+    assert descriptive.spread(QUARTILES, mode) == QUARTILES[field]
