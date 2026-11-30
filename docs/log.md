@@ -44,7 +44,7 @@ flowchart LR
 |---|---|---|
 | ok | 0 | `all_cases_skipped` |
 | failed | 1 | every code without a `class:` in `codes.yaml` |
-| usage | 2 | an argument parser's refusal, a refused flag combination, `log_level_invalid` |
+| usage | 2 | an argument parser's refusal, a refused flag combination (`usage: <why>`), `log_level_invalid`, the app gate's refusals |
 | data | 65 | `unreadable_yaml`, `invalid_json`, `unsupported_schema_version`, `missing_field` |
 | no_input | 66 | `missing_file`, `not_readable` |
 | device | 69 | `no_device` and the other device codes, `missing_dependency` |

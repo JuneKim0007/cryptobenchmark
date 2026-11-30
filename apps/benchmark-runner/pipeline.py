@@ -45,7 +45,7 @@ def parse_options():
     options = parser().parse_args()
     for refused, message in REFUSED:
         if refused(options):
-            raise UsageError(message)
+            raise UsageError(f"usage: {message}")
     options.discovery = options.discovery or "overwrite"
     return options
 

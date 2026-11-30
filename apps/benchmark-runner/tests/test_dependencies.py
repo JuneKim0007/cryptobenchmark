@@ -195,7 +195,7 @@ def command(script, *flags, library, root=ROOT):
 @pytest.mark.parametrize("script, flags, unchanged", [
     ("dependencies.py", (), (0, "", "")),
     ("pipeline.py", ("--probe", "--bench"),
-     (2, "", "error: --probe, --identify: no measuring, so neither goes with --bench, --harness or --interop\n")),
+     (2, "", "error: usage: --probe, --identify: no measuring, so neither goes with --bench, --harness or --interop\n")),
 ])
 def test_cryptobench_from_another_place_is_refused_and_this_checkouts_runs_as_before(tmp_path, script, flags, unchanged):
     library = ROOT / "lib/cryptobench"

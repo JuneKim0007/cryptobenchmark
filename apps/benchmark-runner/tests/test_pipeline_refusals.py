@@ -39,12 +39,12 @@ def test_the_refusal_table_has_its_rows_in_this_order():
 @pytest.mark.parametrize("flags, message", REFUSALS, ids=[" ".join(f) for f, _m in REFUSALS])
 def test_a_refused_combination_exits_2_with_its_one_line(flags, message):
     done = command(*flags)
-    assert (done.returncode, done.stdout, done.stderr) == (2, "", f"error: {message}\n")
+    assert (done.returncode, done.stdout, done.stderr) == (2, "", f"error: usage: {message}\n")
 
 
 def test_the_first_refusal_that_matches_is_the_one_reported():
     done = command("--probe", "--bench", "--check", "--energy-accept-unresponsive")
-    assert done.stderr == f"error: {REFUSALS[0][1]}\n"
+    assert done.stderr == f"error: usage: {REFUSALS[0][1]}\n"
 
 
 def test_bench_with_device_is_refused_by_argparse_with_exit_2():

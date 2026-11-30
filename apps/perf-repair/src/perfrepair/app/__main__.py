@@ -15,7 +15,6 @@ from ..dto.dossier import NOT_ON_DEVICE_ABSENT, NOT_ON_DEVICE_STEP, not_on_devic
 from ..dto.site import SITES_SCHEMA_VERSION
 from ..config.device_results import add_device_results_arg, fill_device_results
 from ..failure import reported
-from cryptobench.shared.errors.glossary import EXITS, USAGE
 from cryptobench.shared.stop.exit_line import exit_line
 from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.shared.document.json_dump import write_json
@@ -62,8 +61,7 @@ def _app(ap: argparse.ArgumentParser, a: argparse.Namespace) -> int:
     try:
         apps = open_apps(a.app)
     except GateError as e:
-        exit_line(e)
-        return EXITS[USAGE]
+        return exit_line(e)
     pid = path_id(a.app)
     units = {pid: apps[0]} if len(apps) == 1 else {unit_id(pid, app.projectRoot): app for app in apps}
     if len(units) != len(apps):
@@ -77,8 +75,7 @@ def _app(ap: argparse.ArgumentParser, a: argparse.Namespace) -> int:
         engine_types = Names.load().engine_types
         found = {name: _detected(name, app, engine_types, primitives) for name, app in units.items()}
     except NamesError as e:
-        exit_line(e)
-        return EXITS[USAGE]
+        return exit_line(e)
     for name, app in units.items():
         write_unit(name, pid, app, dirs[name], found[name])
     return 0

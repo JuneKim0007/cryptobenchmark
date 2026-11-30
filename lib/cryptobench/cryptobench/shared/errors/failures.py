@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from .coded import Coded, code_in
-from .glossary import EXITS, USAGE
 
 
 class AgentFailed(RuntimeError):
@@ -40,8 +39,7 @@ class AllSkipped(Coded):
 
 
 class UsageError(Coded):
-    """An argument combination the parser cannot express: its one line, and the parser's exit."""
-    exit = EXITS[USAGE]
+    """An argument combination the parser cannot express: `usage: <why>`, its code's class the parser's exit."""
 
 
 class CommandError(Coded):

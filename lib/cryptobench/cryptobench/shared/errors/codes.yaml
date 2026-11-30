@@ -549,6 +549,7 @@ codes:
       why: "the input is unusable"
   not_a_directory:
     kind: error
+    class: usage
     default: stop
     stops:
       settable: []
@@ -564,6 +565,7 @@ codes:
       why: "the input is unusable"
   not_android_project:
     kind: error
+    class: usage
     default: stop
     stops:
       settable: []
@@ -571,6 +573,7 @@ codes:
       why: "the input is unusable"
   escapes_root:
     kind: error
+    class: usage
     default: stop
     stops:
       settable: []
@@ -578,6 +581,7 @@ codes:
       why: "the input is unusable"
   too_large:
     kind: error
+    class: usage
     default: stop
     stops:
       settable: []
@@ -1277,7 +1281,7 @@ codes:
   unsupported_operation: {kind: error}
   unsupported_parameter: {kind: outcome}
   unused_setting: {kind: notice}
-  usage: {kind: error}
+  usage: {kind: error, class: usage}
   use_parameters_failed: {kind: outcome}
   vararg_parameter: {kind: outcome}
   variants_fallback: {kind: notice}

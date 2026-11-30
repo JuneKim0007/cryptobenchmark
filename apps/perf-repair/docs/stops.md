@@ -95,11 +95,11 @@ Exit: the code's class in `codes.yaml` (`class:`) and its number, which `failure
 | `prompt_unknown` | `stop` | fixed: the input is unusable | 1 (failed) | fix the prompts folder or prompts.yaml the message names |
 | `value_mismatch` | `stop` | fixed: the input is unusable | 1 (failed) | fix the prompts folder or prompts.yaml the message names |
 | `lifetime_mismatch` | `stop` | fixed: the input is unusable | 1 (failed) | a conversation was started out of order; report it |
-| `not_a_directory` | `stop` | fixed: the input is unusable | 1 (failed) | pass the app's source folder as --app |
+| `not_a_directory` | `stop` | fixed: the input is unusable | 2 (usage) | pass the app's source folder as --app |
 | `not_readable` | `stop` | fixed: the input is unusable | 66 (no_input) | make the app folder readable |
-| `not_android_project` | `stop` | fixed: the input is unusable | 1 (failed) | pass a folder holding an Android project root |
-| `escapes_root` | `stop` | fixed: the input is unusable | 1 (failed) | remove the link that leaves the app folder |
-| `too_large` | `stop` | fixed: the input is unusable | 1 (failed) | pass a smaller project root |
+| `not_android_project` | `stop` | fixed: the input is unusable | 2 (usage) | pass a folder holding an Android project root |
+| `escapes_root` | `stop` | fixed: the input is unusable | 2 (usage) | remove the link that leaves the app folder |
+| `too_large` | `stop` | fixed: the input is unusable | 2 (usage) | pass a smaller project root |
 | `over_budget` | `stop` | fixed: the input is unusable | 78 (config) | raise the budget the message names in perfrepair.yaml, or find why the item's message grew |
 | `spend_cap_reached` | `stop` | fixed: every later model call would pass the cap too | 78 (config) | raise <role>.spendCap in perfrepair.yaml, or rerun the guide, which resumes where the cap stopped it |
 | `bundled_catalog_yaml` | `stop` | fixed: the input is unusable | 1 (failed) | fix the catalog file the message names |
