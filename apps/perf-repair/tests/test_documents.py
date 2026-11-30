@@ -44,28 +44,34 @@ def versioned(tmp_path, version):
 
 
 # id, the check (given tmp_path), the refusal (type, pattern) or None, its value when it passes
-CHECKS = [
+# id, the check (given tmp_path), the refusal: its type and line (its code first)
+REFUSED = [
     ("a-wrong-version-raises-the-kind-s-error-with-the-file-name", lambda t: NAMES_DOC.check({"schemaVersion": 1}, t / "n.yaml"),
-     (NamesError, r"^unsupported_schema_version: n.yaml: 1, this build reads 2$"), None),
+     (NamesError, r"^unsupported_schema_version: n.yaml: 1, this build reads 2$")),
     *((f"an-absent-or-non-number-version-is-missing-field-{name}", lambda t, doc=doc: OUTBOX_RECORD_DOC.check(doc),
-       (InputError, r"^missing_field: outbox record: schemaVersion$"), None)
+       (InputError, r"^missing_field: outbox record: schemaVersion$"))
       for name, doc in (("absent", {}), ("none", {"schemaVersion": None}), ("str", {"schemaVersion": "1"}), ("bool", {"schemaVersion": True}))),
-    ("a-float-version-is-compared-as-a-number", lambda t: bool(OUTBOX_RECORD_DOC.check({"schemaVersion": float(OUTBOX_RECORD_DOC.version)})), None, True),
     ("a-float-version-that-differs", lambda t: OUTBOX_RECORD_DOC.check({"schemaVersion": 1.5}),
-     (InputError, r"^unsupported_schema_version: outbox record: 1.5, this build reads "), None),
-    ("read-versioned-checks-after-loading", lambda t: versioned(t, "6"), (InputError, r"^missing_field: scopes.json: schemaVersion$"), None),
-    ("read-versioned-loads-a-good-file", lambda t: versioned(t, 6), None, []),
+     (InputError, rf"^unsupported_schema_version: outbox record: 1.5, this build reads {OUTBOX_RECORD_DOC.version}$")),
+    ("read-versioned-checks-after-loading", lambda t: versioned(t, "6"), (InputError, r"^missing_field: scopes.json: schemaVersion$")),
 ]
 
 
-@pytest.mark.parametrize("check, refusal, value", [pytest.param(*row[1:], id=row[0]) for row in CHECKS])
-def test_check(tmp_path, check, refusal, value):
-    if refusal:
-        with pytest.raises(refusal[0], match=refusal[1]) as e:
-            check(tmp_path)
-        assert getattr(e.value, "code", code_of(e.value)) == refusal[1].removeprefix("^").split(":")[0]
-    else:
-        assert check(tmp_path) == value
+@pytest.mark.parametrize("check, refusal", [pytest.param(*row[1:], id=row[0]) for row in REFUSED])
+def test_check_refused(tmp_path, check, refusal):
+    with pytest.raises(refusal[0], match=refusal[1]) as e:
+        check(tmp_path)
+    assert getattr(e.value, "code", code_of(e.value)) == refusal[1].removeprefix("^").split(":")[0]
+
+
+@pytest.mark.parametrize("check, value", [
+    pytest.param(lambda t: OUTBOX_RECORD_DOC.check({"schemaVersion": float(OUTBOX_RECORD_DOC.version)}),
+                 {"schemaVersion": float(OUTBOX_RECORD_DOC.version)},
+                 id="a-float-version-is-compared-as-a-number"),
+    pytest.param(lambda t: versioned(t, 6), [], id="read-versioned-loads-a-good-file"),
+])
+def test_check(tmp_path, check, value):
+    assert check(tmp_path) == value
 
 
 def test_a_wrong_version_names_its_file(tmp_path):
@@ -80,26 +86,26 @@ def yaml_at(tmp_path, text, *args):
     return read_yaml(path, *args)
 
 
-# id, the read (given tmp_path), the refusal (type, pattern with {f} for the file) or None, its value when it reads
-YAML = [
-    ("bad-yaml-is-unreadable-yaml-at-its-line-and-column", lambda t: yaml_at(t, "a: 1\nb: [\n"),
-     (InputError, r"^unreadable_yaml: {f}: .* at line 3 column 1$"), None),
-    ("a-non-mapping-is-unreadable-yaml", lambda t: yaml_at(t, "- a\n"), (InputError, r"^unreadable_yaml: "), None),
-    ("a-list-reads-when-asked-for", lambda t: yaml_at(t, "- a\n", list), None, ["a"]),
-    ("empty-text-parses-to-a-mapping", lambda t: parse_yaml("", "x"), None, {}),
-    ("a-reader-names-its-own-code-and-error", lambda t: parse_yaml("a: [", "x", "names_schema", error=NamesError),
-     (NamesError, r"^names_schema: x: .* at line 1 column 5$"), None),
-]
+# id, the read (given tmp_path), the refusal: its type and line (its code first, {f} for the file)
+@pytest.mark.parametrize("read, refusal", [
+    pytest.param(lambda t: yaml_at(t, "a: 1\nb: [\n"), (InputError, r"^unreadable_yaml: {f}: .* at line 3 column 1$"),
+                 id="bad-yaml-is-unreadable-yaml-at-its-line-and-column"),
+    pytest.param(lambda t: yaml_at(t, "- a\n"), (InputError, r"^unreadable_yaml: {f}: a list, not a mapping$"), id="a-non-mapping-is-unreadable-yaml"),
+    pytest.param(lambda t: parse_yaml("a: [", "x", "names_schema", error=NamesError), (NamesError, r"^names_schema: x: .* at line 1 column 5$"),
+                 id="a-reader-names-its-own-code-and-error"),
+])
+def test_read_yaml_refused(tmp_path, read, refusal):
+    with pytest.raises(refusal[0], match=refusal[1].replace("{f}", re.escape(str(tmp_path / "f.yaml")))) as e:
+        read(tmp_path)
+    assert code_of(e.value) == refusal[1].removeprefix("^").split(":")[0]
 
 
-@pytest.mark.parametrize("read, refusal, value", [pytest.param(*row[1:], id=row[0]) for row in YAML])
-def test_read_yaml(tmp_path, read, refusal, value):
-    if refusal:
-        with pytest.raises(refusal[0], match=refusal[1].replace("{f}", re.escape(str(tmp_path / "f.yaml")))) as e:
-            read(tmp_path)
-        assert code_of(e.value) == refusal[1].removeprefix("^").split(":")[0]
-    else:
-        assert read(tmp_path) == value
+@pytest.mark.parametrize("read, value", [
+    pytest.param(lambda t: yaml_at(t, "- a\n", list), ["a"], id="a-list-reads-when-asked-for"),
+    pytest.param(lambda t: parse_yaml("", "x"), {}, id="empty-text-parses-to-a-mapping"),
+])
+def test_read_yaml(tmp_path, read, value):
+    assert read(tmp_path) == value
 
 
 def test_an_unreadable_yaml_error_names_its_file(tmp_path):

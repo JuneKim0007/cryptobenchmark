@@ -335,44 +335,49 @@ def all_held(doc):
 
 # id, the scopes, the units, groups, the edit after by_unit (None: none), the read of the unit document, its value, the unit validator's
 # problem (None: it and validate_dossiers hold none; []: it holds none; False: not asked)
+# id, the scopes, the units, the groups, the read of the built dossiers, its value, and (the unit validator's, the run validator's) problems
 UNITS = [
-    ("a-member-without-options-stays-and-the-others-are-still-asked", [HAS, LACKS], [unit(HAS.id, LACKS.id)], GROUPS, None,
+    ("a-member-without-options-stays-and-the-others-are-still-asked", [HAS, LACKS], [unit(HAS.id, LACKS.id)], GROUPS,
      lambda d: (dossier_ids(d), reasons(d), d["units"]),
      ([HAS.id], ["not_grouped"], [unit(HAS.id, LACKS.id).to_json() | {
-         "stays": [{"scope": LACKS.id, "current": "TypeA|ALG-NONE|P1", "reason": "not_grouped"}], "pairs": []}]), None),
+         "stays": [{"scope": LACKS.id, "current": "TypeA|ALG-NONE|P1", "reason": "not_grouped"}], "pairs": []}]), ([], [])),
     ("an-inverse-link-carries-the-interop-of-every-two-items-its-sides-can-be-on", [HAS, LACKS], [unit(HAS.id, LACKS.id, kind="inverse")], GROUPS,
-     None, lambda d: d["units"][0]["pairs"],
+     lambda d: d["units"][0]["pairs"],
      [{"a": "TypeA|ALG-A|P2", "b": "TypeA|ALG-NONE|P1", "status": "not_planned"},
-      {"a": "TypeA|ALG-NONE|P1", "b": "TypeA|alg-a-alias|P3", "status": "not_planned"}], False),
-    ("an-inverse-link-of-the-same-engine", [HAS, SAME], [unit(HAS.id, SAME.id, kind="inverse")], GROUPS, None, lambda d: d["units"][0]["pairs"],
-     [{"a": "TypeA|ALG-A|P2", "b": "TypeA|alg-a-alias|P3", "status": "not_planned"}], False),
-    ("a-provider-held-key-on-any-member-keeps-every-member", [HAS, LONE], [unit(HAS.id, LONE.id)], HELD_CONTRACT, None,
+      {"a": "TypeA|ALG-NONE|P1", "b": "TypeA|alg-a-alias|P3", "status": "not_planned"}], ([], [])),
+    ("an-inverse-link-of-the-same-engine", [HAS, SAME], [unit(HAS.id, SAME.id, kind="inverse")], GROUPS, lambda d: d["units"][0]["pairs"],
+     [{"a": "TypeA|ALG-A|P2", "b": "TypeA|alg-a-alias|P3", "status": "not_planned"}],
+     ([], [f"dossier {SAME.id}: line 40 outside 1..3"])),
+    ("a-provider-held-key-on-any-member-keeps-every-member", [HAS, LONE], [unit(HAS.id, LONE.id)], HELD_CONTRACT,
      lambda d: (d["dossiers"], d["units"], {n["scope"]: n["reason"] for n in d["noOptions"]}),
-     ([], [], {HAS.id: PROVIDER_HELD_KEY, LONE.id: "no_alternative"}), []),
-    ("a-keystore-key-source-alone-is-a-declared-risk-not-a-keep", [HAS, STORED], [unit(HAS.id, STORED.id)], GROUPS, None, dossier_ids, [HAS.id], False),
-    ("every-unit-with-a-member-with-options-is-asked", [HAS, LACKS], [unit(HAS.id), unit(LACKS.id)], GROUPS, None,
-     lambda d: (d["units"], dossier_ids(d)), ([unit(HAS.id).to_json() | {"stays": [], "pairs": []}], [HAS.id]), None),
-    ("a-keep-no-key-contract-calls-for", [HAS, LACKS], [unit(HAS.id, LACKS.id)], GROUPS, all_held, lambda d: None, None,
-     "no member's key is provider-held"),
-    ("a-dossier-a-held-key-keeps", [HAS, LONE], [unit(HAS.id, LONE.id)], HELD_CONTRACT, "plain", lambda d: None, None, "has a dossier although"),
-    ("units-lost", [HAS, LACKS], [unit(HAS.id, LACKS.id)], GROUPS, lost_units, lambda d: None, None, "units are not the units.json"),
+     ([], [], {HAS.id: PROVIDER_HELD_KEY, LONE.id: "no_alternative"}), ([], [])),
+    ("a-keystore-key-source-alone-is-a-declared-risk-not-a-keep", [HAS, STORED], [unit(HAS.id, STORED.id)], GROUPS, dossier_ids, [HAS.id], ([], [])),
+    ("every-unit-with-a-member-with-options-is-asked", [HAS, LACKS], [unit(HAS.id), unit(LACKS.id)], GROUPS,
+     lambda d: (d["units"], dossier_ids(d)), ([unit(HAS.id).to_json() | {"stays": [], "pairs": []}], [HAS.id]), ([], [])),
 ]
 
 
-@pytest.mark.parametrize("scopes, units, groups, edit, read, value, problem", [pytest.param(*row[1:], id=row[0]) for row in UNITS])
-def test_units(tmp_path, scopes, units, groups, edit, read, value, problem):
+@pytest.mark.parametrize("scopes, units, groups, read, value, validated", [pytest.param(*row[1:], id=row[0]) for row in UNITS])
+def test_units(tmp_path, scopes, units, groups, read, value, validated):
+    doc = by_unit(build(scopes, tmp_path, groups=groups), units, scopes, groups)
+    assert (read(doc), (validate_dossier_units(doc, units, scopes, groups), validate_dossiers(doc, scopes, groups, None))) == (value, validated)
+
+
+# id, the scopes, the units, the groups, the hand edit of the built dossiers ("plain": the dossiers before units) -> the unit validator's problems
+@pytest.mark.parametrize("scopes, units, groups, edit, problems", [
+    pytest.param([HAS, LACKS], [unit(HAS.id, LACKS.id)], GROUPS, all_held,
+                 [f"unit {unit(HAS.id, LACKS.id).id}: {HAS.id} is provider_held_key but no member's key is provider-held"], id="a-keep-no-key-contract-calls-for"),
+    pytest.param([HAS, LONE], [unit(HAS.id, LONE.id)], HELD_CONTRACT, "plain",
+                 [f"unit {unit(HAS.id, LONE.id).id}: {HAS.id} has a dossier although a member's key is provider-held"], id="a-dossier-a-held-key-keeps"),
+    pytest.param([HAS, LACKS], [unit(HAS.id, LACKS.id)], GROUPS, lost_units,
+                 ["units are not the units.json units with a member that has a dossier, their stays and pairs"], id="units-lost"),
+])
+def test_units_refused(tmp_path, scopes, units, groups, edit, problems):
     plain = build(scopes, tmp_path, groups=groups)
     doc = plain if edit == "plain" else by_unit(plain, units, scopes, groups)
     if callable(edit):
         edit(doc)
-    assert read(doc) == value
-    found = validate_dossier_units(doc, units, scopes, groups)
-    if problem is None:
-        assert found == [] and validate_dossiers(doc, scopes, groups, None) == []
-    elif problem == []:
-        assert found == []
-    elif problem:
-        assert any(problem in p for p in found), found
+    assert validate_dossier_units(doc, units, scopes, groups) == problems
 
 
 def demo(run, *names):

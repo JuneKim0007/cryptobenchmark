@@ -86,10 +86,11 @@ def bundled_refused(tmp_path, patch):
 
 
 # id, the setup (returns the command), its exit, the stream, the line that says why (matched whole: the stream's first, its last, or any),
-# the error event's code
+# the error event's code, and the fixtures a row asks for
 CODED = [
     ("a-malformed-rows-json-is-a-reported-problem", malformed_rows, 1, ("out", 0), r"rows\.json: 1 problem\(s\).*", None),
-    ("a-cli-that-cannot-run-is-claude-cli-failed-in-a-model-command", claude_missing, 1, ("err", -1), r"error: claude_cli_failed: cannot run .*", None),
+    ("a-cli-that-cannot-run-is-claude-cli-failed-in-a-model-command", claude_missing, 1, ("err", -1), r"error: claude_cli_failed: cannot run .*", None,
+     ("asked_by_model",)),
     ("the-guide-stops-on-claude-cli-failed", guide_claude_fails, 1, ("err", None), r".*claude_cli_failed.*", None),
     ("a-failed-validator-is-one-error-event-with-its-code", lambda t, p: lambda: reported(lambda: require("items", ["bad row"])), 1, ("err", None),
      r".*items: 1 problem\(s\).*", "artifact_invalid"),
@@ -98,10 +99,10 @@ CODED = [
 ]
 
 
-@pytest.mark.parametrize("setup, code, stream, line, event", [pytest.param(*row[1:], id=row[0]) for row in CODED])
-def test_coded_failure(request, tmp_path, monkeypatch, capsys, setup, code, stream, line, event):
-    if setup is claude_missing:
-        request.getfixturevalue("asked_by_model")
+@pytest.mark.parametrize("setup, code, stream, line, event, fixtures", [pytest.param(*row[1:6], (row + ((),))[6], id=row[0]) for row in CODED])
+def test_coded_failure(request, tmp_path, monkeypatch, capsys, setup, code, stream, line, event, fixtures):
+    for name in fixtures:
+        request.getfixturevalue(name)
     command = setup(tmp_path, monkeypatch)
     capsys.readouterr()
     with log_records("events") as events:
