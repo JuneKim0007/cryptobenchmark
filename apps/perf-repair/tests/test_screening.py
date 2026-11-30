@@ -4,6 +4,8 @@ import yaml
 
 from cryptobench.shared.catalogue.names import Names
 from perfrepair.catalog.screening import SCREENING, Screening, ScreeningError
+from testkit.compare import Matches
+from testkit.files import yaml_file
 
 NAMES = Names.load()
 SOURCES = {"S": "https://example.org/s"}
@@ -11,9 +13,7 @@ SOURCES = {"S": "https://example.org/s"}
 
 def load(tmp_path, **sections):
     doc = {"schemaVersion": 1, "sources": SOURCES, **sections}
-    path = tmp_path / "screening.yaml"
-    path.write_text(yaml.safe_dump(doc))
-    return Screening.load(path, NAMES)
+    return Screening.load(yaml_file(tmp_path / "s.yaml", doc), NAMES)
 
 
 def row(status="deprecated", source="S"):
@@ -36,69 +36,41 @@ def test_every_shipped_row_holds_only_status_reason_and_source():
     assert [n for rows in crypto.values() for n, r in rows.items() if set(r) != {"status", "reason", "source"}] == []
 
 
-@pytest.mark.parametrize("name, said", [("SHA1", "canonical is SHA-1"), ("sha-1", "canonical is SHA-1"),
-                                        ("NOPE", "not in name-index.yaml")])
-def test_a_non_canonical_key_is_refused(tmp_path, name, said):
-    with pytest.raises(ScreeningError, match=f"screening_key_not_canonical: crypto MessageDigest {name}: {said}"):
-        load(tmp_path, crypto={"MessageDigest": {name: row()}})
-
-
-def test_a_sized_spelling_is_not_a_key(tmp_path):
-    with pytest.raises(ScreeningError, match="canonical is AES"):
-        load(tmp_path, crypto={"Cipher": {"AES_128": row()}})
-
-
-def test_every_problem_is_reported_at_once(tmp_path):
-    with pytest.raises(ScreeningError) as e:
-        load(tmp_path, crypto={"MessageDigest": {"MD5": row(status="weak"), "SHA-256": row(source="NOWHERE")}})
-    assert "screening_status" in str(e.value) and "screening_source" in str(e.value)
-
-
-def test_another_schema_version_is_refused(tmp_path):
-    path = tmp_path / "s.yaml"
-    path.write_text("schemaVersion: 2\n")
-    with pytest.raises(ScreeningError, match="^unsupported_schema_version: s.yaml: 2, this build reads 1$"):
-        Screening.load(path, NAMES)
-
-
-@pytest.mark.parametrize("text, code", [("a: [\n", "screening_yaml: .* at line 2"),
-                                        ("schemaVersion: 1\ncrypto: 3\n", "screening_shape"),
-                                        ("- a\n", "screening_yaml: .* not a mapping")])
-def test_a_catalog_that_is_not_the_catalog_shape_is_one_coded_error(tmp_path, text, code):
-    path = tmp_path / "s.yaml"
-    path.write_text(text)
-    with pytest.raises(ScreeningError, match=code) as e:
-        Screening.load(path, NAMES)
-    assert "\n" not in str(e.value)
-
-
-def test_a_component_only_deprecates_and_names_catalog_modes(tmp_path):
-    with pytest.raises(ScreeningError) as e:
-        load(tmp_path, components={"Cipher": {"base": {"DES": row(status="accepted")}, "mode": {"XYZ": row()}}})
-    assert "screening_component_status" in str(e.value) and "components mode Cipher XYZ" in str(e.value)
-
-
-def test_an_accepted_row_a_component_deprecates_is_a_contradiction(tmp_path):
-    with pytest.raises(ScreeningError, match="screening_contradiction: crypto Cipher AES/ECB/NOPADDING"):
-        load(tmp_path, crypto={"Cipher": {"AES/ECB/NoPadding": row(status="accepted")}},
-             components={"Cipher": {"mode": {"ECB": row()}}})
-
-
 def platform(**over):
     return {"provider": "P", "deprecatedApi": 28, "removedApi": 31, "reason": "r", "source": "S",
             "names": {"MessageDigest": ["MD5"]}, **over}
 
 
-def test_a_platform_rule_needs_ordered_api_levels(tmp_path):
-    with pytest.raises(ScreeningError, match="screening_platform"):
-        load(tmp_path, platform=[platform(removedApi=20)])
+def text(body):
+    return lambda tmp_path: Screening.load(yaml_file(tmp_path / "s.yaml", body), NAMES)
 
 
-def test_a_name_listed_by_two_platform_rules_is_a_duplicate(tmp_path):
-    with pytest.raises(ScreeningError, match="screening_duplicate"):
-        load(tmp_path, platform=[platform(), platform(removedApi=None)])
+def sections(**parts):
+    return lambda tmp_path: load(tmp_path, **parts)
 
 
-def test_platform_names_must_be_canonical(tmp_path):
-    with pytest.raises(ScreeningError, match="screening_key_not_canonical: platform\\[0\\] P MessageDigest SHA1"):
-        load(tmp_path, platform=[platform(names={"MessageDigest": ["SHA1"]})])
+# id, the catalog (given tmp_path) -> the refusal's line ({path} for the file)
+REFUSED = [
+    *((f"a-non-canonical-key-{name}", sections(crypto={"MessageDigest": {name: row()}}), f"screening_key_not_canonical: crypto MessageDigest {name}: {said}")
+      for name, said in (("SHA1", "canonical is SHA-1"), ("sha-1", "canonical is SHA-1"), ("NOPE", "not in name-index.yaml"))),
+    ("a-sized-spelling-is-not-a-key", sections(crypto={"Cipher": {"AES_128": row()}}), "screening_key_not_canonical: crypto Cipher AES_128: canonical is AES"),
+    ("every-problem-is-reported-at-once", sections(crypto={"MessageDigest": {"MD5": row(status="weak"), "SHA-256": row(source="NOWHERE")}}), "screening_status: crypto MessageDigest MD5: 'weak' is not one of ['deprecated', 'accepted']; screening_source: crypto MessageDigest SHA-256: 'NOWHERE' is not in sources"),
+    ("another-schema-version", text("schemaVersion: 2\n"), "unsupported_schema_version: s.yaml: 2, this build reads 1"),
+    ("unreadable-yaml", text("a: [\n"), "screening_yaml: {path}: expected the node content, but found '<stream end>' at line 2 column 1"),
+    ("a-section-of-the-wrong-shape", text("schemaVersion: 1\ncrypto: 3\n"), Matches(r"screening_shape: \{path\}: a section has the wrong shape \(.*\)")),
+    ("a-catalog-that-is-not-a-mapping", text("- a\n"), "screening_yaml: {path}: a list, not a mapping"),
+    ("a-component-only-deprecates-and-names-catalog-modes",
+     sections(components={"Cipher": {"base": {"DES": row(status="accepted")}, "mode": {"XYZ": row()}}}), "screening_component_status: Cipher base DES: a component rule only deprecates; screening_key_not_canonical: components mode Cipher XYZ: not a catalog mode"),
+    ("an-accepted-row-a-component-deprecates-is-a-contradiction",
+     sections(crypto={"Cipher": {"AES/ECB/NoPadding": row(status="accepted")}}, components={"Cipher": {"mode": {"ECB": row()}}}), "screening_contradiction: crypto Cipher AES/ECB/NOPADDING is accepted but a component deprecates it: r"),
+    ("a-platform-rule-needs-ordered-api-levels", sections(platform=[platform(removedApi=20)]), "screening_platform: platform[0] P: deprecatedApi 28, removedApi 20"),
+    ("a-name-listed-by-two-platform-rules-is-a-duplicate", sections(platform=[platform(), platform(removedApi=None)]), "screening_duplicate: platform[1] P MessageDigest MD5 is listed twice"),
+    ("platform-names-must-be-canonical", sections(platform=[platform(names={"MessageDigest": ["SHA1"]})]), "screening_key_not_canonical: platform[0] P MessageDigest SHA1: canonical is SHA-1"),
+]
+
+
+@pytest.mark.parametrize("catalog, line", [pytest.param(*row_[1:], id=row_[0]) for row_ in REFUSED])
+def test_refused(tmp_path, catalog, line):
+    with pytest.raises(ScreeningError) as e:
+        catalog(tmp_path)
+    assert str(e.value).replace(str(tmp_path / "s.yaml"), "{path}") == line

@@ -149,32 +149,33 @@ def pair(*links, members=(A.id, B.id)):
     return Unit(unit_id("demo", list(members)), tuple(members), tuple(links))
 
 
-def test_validator_accepts_a_connected_unit():
-    assert validate_units(doc_of(pair(GOOD)), SCOPES) == []
-
-
-@pytest.mark.parametrize("doc, problem", [
-    (doc_of(pair()), "not connected"),
-    (doc_of(pair(Link("shared_key", A.id, B.id, (99,), (3,), "field"))), "line 99 is not in the lifecycle"),
-    (doc_of(pair(Link("shared_key", A.id, B.id, (), (3,), "field"))), "cites no line"),
-    (doc_of(pair(Link("other", A.id, B.id, (3,), (3,), "field"))), "is not in"),
-    (doc_of(pair(Link("inverse", A.id, B.id, (3,), (3,), "field"))), "is not in"),
-    (doc_of(pair(Link("shared_key", A.id, A.id, (3,), (3,), "field"))), "to itself"),
-    (doc_of(Unit("0" * 12, (A.id, B.id), (GOOD,))), "id is not unit_id"),
-    (doc_of(pair(GOOD, members=(A.id, B.id, "nope"))), "not in scopes.json"),
-    (doc_of(pair(members=(A.id,))), "in no unit"),
-    (doc_of(pair(GOOD), pair(members=(A.id,))), "in several units"),
-    ({"schemaVersion": 9, "app": "demo", "units": []}, "schemaVersion 9"),
-    ({"schemaVersion": 1, "app": "demo"}, "units is not a list"),
-])
-def test_validator_refuses(doc, problem):
-    assert any(problem in p for p in validate_units(doc, SCOPES))
-
-
-def test_validator_refuses_a_shared_function_of_no_unit():
+def shared_function_of_no_unit():
     u = pair(GOOD)
-    bad = Unit(u.id, u.members, u.links, ("gone",))
-    assert any("sharedFunction" in p for p in validate_units(doc_of(bad), SCOPES))
+    return doc_of(Unit(u.id, u.members, u.links, ("gone",)))
+
+
+AB = unit_id("demo", [A.id, B.id])
+VIAS = "{'shared_key': ('field', 'parameter', 'same_class_call', 'other_call', 'generated', 'derived', 'keystore', 'decoded', 'storage'), 'inverse': ('key', 'input', 'producer', 'parameter'), 'producer_consumer': ('line', 'call', 'field', 'parameter')}"
+
+# id, units.json -> the validator's problems
+@pytest.mark.parametrize("doc, problems", [
+    pytest.param(doc_of(pair(GOOD)), [], id="a-connected-unit"),
+    pytest.param(doc_of(pair()), [f"unit {AB}: its members are not connected by its links"], id="not-connected"),
+    pytest.param(doc_of(pair(Link("shared_key", A.id, B.id, (99,), (3,), "field"))), [f"unit {AB}: line 99 is not in the lifecycle of {A.id}"], id="a-line-outside-the-lifecycle"),
+    pytest.param(doc_of(pair(Link("shared_key", A.id, B.id, (), (3,), "field"))), [f"unit {AB}: link side {A.id} cites no line"], id="a-link-citing-no-line"),
+    pytest.param(doc_of(pair(Link("other", A.id, B.id, (3,), (3,), "field"))), [f"unit {AB}: kind 'other' via 'field' is not in {VIAS}"], id="an-unknown-kind"),
+    pytest.param(doc_of(pair(Link("inverse", A.id, B.id, (3,), (3,), "field"))), [f"unit {AB}: kind 'inverse' via 'field' is not in {VIAS}"], id="a-via-the-kind-does-not-take"),
+    pytest.param(doc_of(pair(Link("shared_key", A.id, A.id, (3,), (3,), "field"))), [f"unit {AB}: a link of {A.id} to itself"], id="a-link-to-itself"),
+    pytest.param(doc_of(Unit("0" * 12, (A.id, B.id), (GOOD,))), ["unit 000000000000: id is not unit_id of its members"], id="an-id-that-is-not-unit-id"),
+    pytest.param(doc_of(pair(GOOD, members=(A.id, B.id, "nope"))), [f"unit {unit_id('demo', [A.id, B.id, 'nope'])}: member nope is not in scopes.json"], id="a-member-not-in-scopes-json"),
+    pytest.param(doc_of(pair(members=(A.id,))), [f"scope {B.id}: in no unit"], id="a-scope-in-no-unit"),
+    pytest.param(doc_of(pair(GOOD), pair(members=(A.id,))), [f"scope {A.id}: in several units"], id="a-scope-in-several-units"),
+    pytest.param({"schemaVersion": 9, "app": "demo", "units": []}, ["schemaVersion 9"], id="another-schema-version"),
+    pytest.param({"schemaVersion": 1, "app": "demo"}, ["app is not a string or units is not a list"], id="units-not-a-list"),
+    pytest.param(shared_function_of_no_unit(), [f"unit {AB}: sharedFunction names gone, not a unit"], id="a-shared-function-of-no-unit"),
+])
+def test_validator(doc, problems):
+    assert validate_units(doc, SCOPES) == problems
 
 
 def test_without_the_parser_every_scope_is_a_unit_of_one(tmp_path):
