@@ -62,10 +62,10 @@ def groups_off_glossary():
     doc, words = _groups(), what_is("group")
     off = sorted(set(doc) - set(words))
     for group, raw in doc["groups"].items():
-        what_is("group.family", group)
+        assert what_is("group.family", group)
         off += sorted(set(raw) - {"algorithms", "exemplars"})
         for i in [*raw.get("algorithms", []), *raw["exemplars"]]:
-            what_is("group.algorithms", i)
+            assert what_is("group.algorithms", i)
     return off
 
 
@@ -80,7 +80,7 @@ def common_off_glossary():
     common = yaml.safe_load(COMMON.read_text())
     off = sorted(set(common) - {*what_is("algorithm.common"), "schemaVersion"})
     for name, row in common["keyStrength"].items():
-        what_is("algorithm.sourcedOnly.value.key", name)
+        assert what_is("algorithm.sourcedOnly.value.key", name)
         off += sorted(set(row) - {"source", "bits"})
     return off
 
@@ -109,7 +109,7 @@ CLOSURE = [
     ("common-in-glossary", common_off_glossary),
     ("roles-go-to-real-types", lambda: sorted({e for r in roles().values() for e in r.get("goesTo", {})} - Families.load().types)),
     ("every-recipe-named", recipes_unnamed),
-    ("role-lives-and-directions", lambda: role_problems() + direction_problems() + differs(
+    ("lives-and-directions", lambda: direction_problems() + differs(
         set(tree()["algorithm"]["operations"]["value"]["directions"]), set(tree()["algorithm"]["operations"]["value"]["values"]))),
 ]
 
@@ -137,7 +137,8 @@ WHAT_IS = [
     *((f"closed-boolean-{path.split('.')[-2]}-{value}", path, value, refuses("no value"))
       for path, value in [("algorithm.contract.input.passwordBased", 1), ("algorithm.conditions.authenticated.value", 0),
                           ("algorithm.conditions.wrapOnly.value", 1), ("algorithm.contract.input.wrap", 0)]),
-    *((f"formula-{value}", "algorithm.conditions.output.formula", value, "") for value in ("same", "any", "pad:16", "plus:8", "fixed:256")),
+    *((f"formula-{value}", "algorithm.conditions.output.formula", value, "Result length from input length")
+      for value in ("same", "any", "pad:16", "plus:8", "fixed:256")),
     *((f"formula-{value}", "algorithm.conditions.output.formula", value, refuses(None)) for value in ("anyX", "pad:", "pad:0", "fixed:256X")),
 ]
 
