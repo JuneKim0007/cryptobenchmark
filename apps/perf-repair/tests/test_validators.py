@@ -52,9 +52,7 @@ CHARTER = "grouping/outbox/{active}/charter.json"
 
 # id, fixtures (the folder's first), the hand edit, the validator, its problems: file -> each problem's pattern ({run}, {active} filled)
 ROWS = [
-    ("the-recorded-run-has-none-and-one-shared-group", ("run",), lambda f: None,
-     lambda f: {**run_problems(f), "shared": [str(sum(len(g["members"]) == 2 for g in json.loads(GroupingTree(f).groups.read_text())["groups"]))]},
-     {"shared": ["1"]}),
+    ("the-recorded-run-has-none", ("run",), lambda f: None, run_problems, {}),
     ("an-item-in-two-groups", ("run",), lambda f: edit_json(GroupingTree(f).groups, lambda d: d["groups"][0]["members"].append(
         d["groups"][1]["members"][0])), run_problems, {"grouping/groups.json": [
             "item 3: in 2 groups", "item 3: the catalog places it elsewhere, but in group cipher-s-aes-gcm-nopadding; rerun assign",
@@ -76,9 +74,7 @@ ROWS = [
         "line 6: does not parse: Expecting value: line 1 column 1 \\(char 0\\)", "line 7: partial, its writer stopped mid-line"]}),
     ("a-screen-json-missing-a-verdict", ("run",), lambda f: edit_json(GroupingTree(f).screen, lambda d: d["verdicts"].pop("1")),
      run_problems, {"grouping/screen.json": ["1: no verdict"], "grouping": ["1: no verdict"], "grouping/groups.json": ["1: no verdict"]}),
-    ("a-folder-without-rows-and-the-command-exits-1", ("tmp_path",), lambda f: None,
-     lambda f: {**run_problems(f), "exit": [str(validation_main(["--device-results", str(f)]))]},
-     {"rows.json": ["missing: {run}/rows.json"], "exit": ["1"]}),
+    ("a-folder-without-rows", ("tmp_path",), lambda f: None, run_problems, {"rows.json": ["missing: {run}/rows.json"]}),
 ]
 
 
@@ -93,3 +89,11 @@ def test_validator(request, fixtures, mutate, validator, problems):
     for key, patterns in problems.items():
         got = found[key.format(**names)]
         assert len(got) == len(patterns) and all(re.fullmatch(p.format(**escaped), line) for p, line in zip(patterns, got)), got
+
+
+def test_the_recorded_run_groups_one_shared_pair(run):
+    assert [g["members"] for g in json.loads(GroupingTree(run).groups.read_text())["groups"] if len(g["members"]) > 1] == [[1, 2]]
+
+
+def test_the_validation_command_exits_1_on_a_folder_without_rows(tmp_path):
+    assert validation_main(["--device-results", str(tmp_path)]) == 1

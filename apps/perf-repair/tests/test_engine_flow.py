@@ -645,7 +645,7 @@ FLOWS = [
      [{"dossiers": (A,), "doc": bad_scope_line(), "answer": pick_option("none"), "raises": (ValidationFailed, "id is not scope_id")}],
      lambda o: o.agents[0].started, 0),
     ("a-dossier-in-no-unit-stops-before-any-call", "select",
-     [{"dossiers": (A, WIRE), "units": [solo(A)], "answer": pick_option("none"), "raises": (ValidationFailed, "in no unit")}],
+     [{"dossiers": (A, dossier(file="src/Wire.kt")), "units": [solo(A)], "answer": pick_option("none"), "raises": (ValidationFailed, "in no unit")}],
      lambda o: o.agents[0].started, 0),
     ("a-refused-review-is-the-next-repass-reason-and-the-reviewers-tier-is-one-up", "select",
      [{"dossiers": (A,), "answer": lambda task, *_: pick_option("C2" if "EARLIER ATTEMPTS" in task.text else "C1", "fast"),

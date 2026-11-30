@@ -55,6 +55,11 @@ def line(s, offset=0):
     return lambda row, text: text.splitlines()[s.line - 1 + offset].strip()
 
 
+def holding(text, words):
+    """The patched file's lines that hold words, stripped."""
+    return [line.strip() for line in text.splitlines() if words in line]
+
+
 def rejected(row, text):
     return row["status"], row["reason"], row["diff"], text
 
@@ -70,8 +75,8 @@ EDITS = [
     ("set-provider-rewrites-the-name-inside-get-provider", LOOKED_UP, (provider("Fast"),), line(LOOKED_UP),
      'Cipher c = Cipher.getInstance(ALG, Security.getProvider("Fast"));'),
     ("set-provider-spans-a-multi-line-call-with-a-comment-and-keeps-line-numbers", MULTI, (provider("Fast"),),
-     lambda row, text: (text.count("\n") == (ROOT / JAVA).read_text().count("\n"), text.splitlines()[MULTI.line + 1].strip(),
-                        "// the app's choice" in text.splitlines()[MULTI.line]), (True, '"Fast");', True)),
+     lambda row, text: (text.count("\n") - (ROOT / JAVA).read_text().count("\n"), text.splitlines()[MULTI.line + 1].strip(),
+                        text.splitlines()[MULTI.line].strip()), (0, '"Fast");', '"AES/GCM/NoPadding", // the app\'s choice')),
     ("set-provider-finds-the-closing-paren-past-nested-calls", NESTED, (provider("Fast"),), line(NESTED),
      'Cipher c = Cipher.getInstance(name(prefix("AES"), "GCM"), "Fast");'),
     ("set-provider-in-kotlin-escapes-a-dollar", UNWRAP, (provider("Fa$t"),), line(UNWRAP),
@@ -84,15 +89,20 @@ EDITS = [
      'c.init(Cipher.ENCRYPT_MODE, key, javax.crypto.spec.OAEPParameterSpec("SHA-256", "MGF1", '
      'java.security.spec.MGF1ParameterSpec("SHA-1"), javax.crypto.spec.PSource.PSpecified.DEFAULT))'),
     ("pin-parameters-takes-the-spec-fields-of-a-real-results-row", WRAP, (pins(**TAKEN),),
-     lambda row, text: (TAKEN, row["status"], 'OAEPParameterSpec("SHA-256", "MGF1", java.security.spec.MGF1ParameterSpec("SHA-1")' in text),
-     ({"digest": "SHA-256", "mgf1": "SHA-1"}, "applied", True)),
+     lambda row, text: (TAKEN, row["status"], holding(text, "OAEPParameterSpec(")), ({"digest": "SHA-256", "mgf1": "SHA-1"}, "applied", [
+         'c.init(Cipher.ENCRYPT_MODE, key, javax.crypto.spec.OAEPParameterSpec("SHA-256", "MGF1", java.security.spec.MGF1ParameterSpec("SHA-1"), '
+         'javax.crypto.spec.PSource.PSpecified.DEFAULT))'])),
     ("pin-parameters-finds-a-bare-init-in-an-apply-block", UNWRAP, (pins(digest="SHA-256", mgf1="SHA-256"),),
-     lambda row, text: text.splitlines()[UNWRAP.line].strip().startswith(
-         'init(Cipher.DECRYPT_MODE, key, javax.crypto.spec.OAEPParameterSpec("SHA-256"'), True),
+     lambda row, text: text.splitlines()[UNWRAP.line].strip(),
+     'init(Cipher.DECRYPT_MODE, key, javax.crypto.spec.OAEPParameterSpec("SHA-256", "MGF1", java.security.spec.MGF1ParameterSpec("SHA-256"), '
+     'javax.crypto.spec.PSource.PSpecified.DEFAULT))'),
     ("pin-parameters-overrides-only-pinned-fields-of-an-existing-spec", MULTI, (pins(tagBits=128),),
-     lambda row, text: "c.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(128, iv));" in text, True),
+     lambda row, text: holding(text, "GCMParameterSpec("), ["c.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(128, iv));"]),
     ("pin-parameters-renders-a-fresh-iv-when-encrypting", ABSENT, (pins(tagBits=128, ivBytes=12),),
-     lambda row, text: "new javax.crypto.spec.GCMParameterSpec(128, ((java.util.function.Supplier<byte[]>)" in text, True),
+     lambda row, text: holding(text, "GCMParameterSpec("), [
+         "c.init(Cipher.ENCRYPT_MODE, this.key, new javax.crypto.spec.GCMParameterSpec(128, ((java.util.function.Supplier<byte[]>) () -> "
+         "{ byte[] pinnedIvBytes = new byte[12]; new java.security.SecureRandom().nextBytes(pinnedIvBytes); return pinnedIvBytes; }).get()));",
+         "c.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(96, iv));"]),
     ("never-a-fresh-iv-when-decrypting", MULTI, (pins(tagBits=128, ivBytes=12),), rejected, ("rejected", "unsupported_expression", "", None)),
     ("set-algorithm-never-edits-a-constant", LOOKED_UP, (algorithm("AES/CBC/PKCS5Padding"),), rejected, ("rejected", "algorithm_not_literal", "", None)),
     ("an-ambiguous-init", TWICE, (pins(tagBits=128),), rejected, ("rejected", "ambiguous_init", "", None)),
