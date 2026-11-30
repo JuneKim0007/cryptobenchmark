@@ -67,7 +67,6 @@ def first_option(run_dir, app_root=None):
     return answer
 
 
-
 def guide(run_dir, conversations, app=APP, config=None):
     return Guide(run_dir, app, LATENCY, conversations, LIBRARY, config=config, echo=lambda _: None)
 

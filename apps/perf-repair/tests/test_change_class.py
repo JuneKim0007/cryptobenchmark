@@ -180,4 +180,3 @@ def test_a_family_s_key_types_keep_no_row_no_entry_and_disagreeing_builds_apart(
     monkeypatch.setattr(candidates, "build_key_types", lambda entry, provider: frozenset({"AES", "DES"}) if provider == "Split" else real(entry, provider))
     f = candidates.Family({q: "cipher.secret" for q in items}, {q: q.split("|")[1] for q in items}, types(), 21)
     assert [f.key_types(q) for q in items] == [None, frozenset(), {"AES", "DES"}, {"AES"}]
-

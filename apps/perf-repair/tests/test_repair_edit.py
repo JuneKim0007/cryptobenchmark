@@ -230,8 +230,6 @@ def test_edit_lexes_like_the_scope_step(tmp_path, file, text):
     assert '+        return Cipher.getInstance("AES/GCM/NoPadding", "Fast")' in row["diff"]
 
 
-
-
 @pytest.mark.parametrize("extra", [{"reason": "unit_member_rejected"}, {"reason": "no_change", "blockedBy": "x"}],
                          ids=["a-member-rejection-without-its-blocker", "a-blocker-on-another-reason"])
 def test_the_validator_wants_blocked_by_exactly_with_its_reason(extra):

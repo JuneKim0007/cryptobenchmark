@@ -107,4 +107,3 @@ def test_a_new_family_for_a_name_is_a_new_question(paths):
 def test_replay_of_a_numeric_record_is_a_coded_error():
     with pytest.raises(ValueError, match="^outbox_unkeyed: "):
         Item.from_key("3")
-

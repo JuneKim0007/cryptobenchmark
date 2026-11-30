@@ -379,7 +379,6 @@ def spend_cap(used):
     return Budget("apps.replace.budget", 100000, spend=5, used=used)
 
 
-
 # id, route, steps (dicts, or a mutation of the folder), the read of the run, its value
 FLOWS = [
     # the label kind

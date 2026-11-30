@@ -212,4 +212,3 @@ def test_a_rerun_with_one_unit_left_drops_the_alone_copies(tmp_path):
 def test_a_unit_alone_in_its_function_has_no_copy(tmp_path):
     paths = commands(tmp_path)
     assert not paths.alone_root.exists()
-

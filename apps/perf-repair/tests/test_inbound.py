@@ -51,7 +51,6 @@ def log(run, results, prepared):
     return build_run_log(results[0], prepared, run[2]("skipped"), run[2]("inventory"))
 
 
-
 def test_manifest_paths_resolve_against_its_own_directory(run):
     manifest, base, path = run
     assert base == MANIFEST.parent.resolve()
@@ -93,7 +92,6 @@ def test_comparability_from_runtime_and_process_count(run):
     assert any(n.startswith("cpu_not_locked") for n in notes)
     assert any(n.startswith("single_process") for n in notes)
     assert not any(n.startswith("single_process") for n in comparability({"cpuLocked": "true"}, 3))
-
 
 
 def test_a_reason_loses_identity_hashes_and_extra_whitespace():
@@ -141,8 +139,6 @@ def test_thermal_blocks_join_measurements_and_only_ended_throttled_cases_are_nam
     assert ended_throttled(thermal) == ["a"]
     kept = Measurements({}, [], {}, thermal)
     assert Measurements.from_json(kept.to_json()).thermal == thermal and "thermal" not in Measurements({}, []).to_json()
-
-
 
 
 def manifest_at(tmp_path, text):
