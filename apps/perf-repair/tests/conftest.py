@@ -12,32 +12,36 @@ from cryptobench.shared.errors import policy
 
 
 @pytest.fixture(autouse=True)
-def isolated_settings(tmp_path_factory, monkeypatch):
+def isolated_settings(tmp_path_factory):
     """No test reads the developer's .env, perfrepair.yaml or PERFREPAIR_* / ANTHROPIC_* credentials."""
-    empty = tmp_path_factory.mktemp("no-settings")
-    # every test's folder is a temporary one; test_device_results.py checks the warning itself
-    monkeypatch.setattr(device_results, "_warn_if_temp", lambda _folder: None)
-    monkeypatch.setattr(dotenv, "ENV_FILE", empty / ".env")
-    monkeypatch.setattr(load, "DEFAULT_FILE", empty / "perfrepair.yaml")
-    for key in [k for k in os.environ if k.startswith("PERFREPAIR_")] + ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"]:
-        monkeypatch.delenv(key, raising=False)
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        empty = tmp_path_factory.mktemp("no-settings")
+        # every test's folder is a temporary one; test_device_results.py checks the warning itself
+        monkeypatch.setattr(device_results, "_warn_if_temp", lambda _folder: None)
+        monkeypatch.setattr(dotenv, "ENV_FILE", empty / ".env")
+        monkeypatch.setattr(load, "DEFAULT_FILE", empty / "perfrepair.yaml")
+        for key in [k for k in os.environ if k.startswith("PERFREPAIR_")] + ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"]:
+            monkeypatch.delenv(key, raising=False)
+        yield
 
 
 @pytest.fixture(autouse=True)
-def no_real_model(monkeypatch):
+def no_real_model():
     """A test reaches no model: `claude` looked up on PATH is refused; a fake binary a test names by path still runs."""
-    from perfrepair.ai.runtime.gateway import claude_cli
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        from perfrepair.ai.runtime.gateway import claude_cli
 
-    real = claude_cli._run
+        real = claude_cli._run
 
-    def guarded(command, *args, **kwargs):
-        if command[0] == "claude":
-            raise AssertionError("a test reached the real claude CLI: pass a scripted conversation or --agent dry-run")
-        return real(command, *args, **kwargs)
-    monkeypatch.setattr(claude_cli, "_run", guarded)
-    defaults = claude_cli.ClaudeCliConversations.__init__.__defaults__
-    monkeypatch.setattr(claude_cli.ClaudeCliConversations.__init__, "__defaults__",
-                        tuple(guarded if d is real else d for d in defaults))
+        def guarded(command, *args, **kwargs):
+            if command[0] == "claude":
+                raise AssertionError("a test reached the real claude CLI: pass a scripted conversation or --agent dry-run")
+            return real(command, *args, **kwargs)
+        monkeypatch.setattr(claude_cli, "_run", guarded)
+        defaults = claude_cli.ClaudeCliConversations.__init__.__defaults__
+        monkeypatch.setattr(claude_cli.ClaudeCliConversations.__init__, "__defaults__",
+                            tuple(guarded if d is real else d for d in defaults))
+        yield
 
 
 @pytest.fixture(autouse=True)
