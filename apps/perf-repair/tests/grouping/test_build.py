@@ -1,3 +1,4 @@
+import pytest
 from grouping_data import BENCHMARK, FAMILIES, INVENTORY, NAMES, PREPARED, PROBE, TRIAL
 
 from perfrepair.device.selection import exclusions
@@ -22,14 +23,17 @@ def test_universe_is_the_catalogued_engine_types_with_ids_in_family_order():
     assert all(i.type != "TypeX" for i in items)
 
 
-def test_each_key_kind_rule_decides_where_it_should():
-    got = {k: (p.keyKind, p.keyKindFrom) for k, (_, p) in by_name(*built()).items()}
-    assert got[("ALG-S/M1", "P1")] == ("secret", "measured")
-    assert got[("ALG-S/M1", "P2")] == ("secret", "key_generator")
-    assert got[("ALG-P/X", "P1")] == ("pair", "key_generator")
-    assert got[("ALG-RAW", "P1")] == ("secret", "declared")
-    assert got[("PASSWORD-ALG", "P2")] == ("unknown", "none")
-    assert got[("H1", "P1")] == ("none", "engine_type")
+@pytest.mark.parametrize("name, provider, kind", [
+    pytest.param("ALG-S/M1", "P1", ("secret", "measured"), id="measured"),
+    pytest.param("ALG-S/M1", "P2", ("secret", "key_generator"), id="a-secret-key-generator"),
+    pytest.param("ALG-P/X", "P1", ("pair", "key_generator"), id="a-pair-key-generator"),
+    pytest.param("ALG-RAW", "P1", ("secret", "declared"), id="declared"),
+    pytest.param("PASSWORD-ALG", "P2", ("unknown", "none"), id="no-rule-decides"),
+    pytest.param("H1", "P1", ("none", "engine_type"), id="the-engine-type-takes-no-key"),
+])
+def test_key_kind(name, provider, kind):
+    _, profile = by_name(*built())[(name, provider)]
+    assert (profile.keyKind, profile.keyKindFrom) == kind
 
 
 def test_profile_carries_runs_reasons_and_what_was_prepared_and_measured():
@@ -74,11 +78,8 @@ def test_documents_round_trip_and_validate():
 def test_validator_names_every_broken_contract():
     items, profiles = built()
     broken = [Item(1, "TypeC", "A", "P", "nope"), Item(3, "TypeD", "B", "P", "cipher.secret")]
-    problems = validate_items(broken, {1: profiles[1]}, FAMILIES)
-    assert any("not 1..2" in p for p in problems)
-    assert any("'nope' is not in the catalog" in p for p in problems)
-    assert any("is for TypeC, not TypeD" in p for p in problems)
-    assert any("3: no profile" in p for p in problems)
+    assert validate_items(broken, {1: profiles[1]}, FAMILIES) == [
+        "ids are not 1..2 in order", "1: family 'nope' is not in the catalog", "3: family cipher.secret is for TypeC, not TypeD", "3: no profile"]
 
 
 def test_probe_and_trial_suffice_and_what_they_cannot_say_is_null():

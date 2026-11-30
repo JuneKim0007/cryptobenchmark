@@ -85,8 +85,11 @@ def test_results_that_do_not_answer_the_plan_are_refused(grouped, tmp_path):
     source.write_text(yaml.safe_dump(doc))
     with pytest.raises(ValidationFailed) as e:
         import_results(paths, source)
-    text = str(e.value.problems)
-    assert "not the plan's" in text and "is not the planned" in text and "disagrees with directions" in text
+    disagrees = "result fail disagrees with directions {'aToB': 'pass', 'bToA': 'pass'}"
+    assert e.value.problems == [
+        "pair ids [1, 99] are not the plan's [1]",
+        "pair 1: alg-s-m1 TypeC|ALG-S/M1|P1 / TypeC|ALG-S/M1|Elsewhere is not the planned alg-s-m1 TypeC|ALG-S/M1|P1 / TypeC|ALG-S/M1|P2",
+        f"pair 1: {disagrees}", "pair 1: fail without a reason", f"pair 99: {disagrees}", "pair 99: fail without a reason"]
     assert not paths.interop.exists()
 
 
@@ -122,16 +125,18 @@ def _prepared(*sizes: list[int]) -> dict[int, SimpleNamespace]:
     return {n: SimpleNamespace(preparedKeySizes=s) for n, s in enumerate(sizes, 1)}
 
 
-def test_a_group_of_one_engine_plans_no_pair_as_none_is_ever_an_option():
-    assert plan(_group(AES, AES_128, AES_256), _prepared([128, 256], [128], [256]), _named(None, 128, 256)) == []
+OTHER, UNMEASURED = "Cipher|AES/GCM/NoPadding|Q", "Cipher|AES_256/GCM/NoPadding|Q"
 
 
-def test_an_unknown_canonical_name_is_never_the_same_engine_so_the_pair_is_planned():
-    assert [(p.a, p.b) for p in plan(_group(AES, AES_128), _prepared([128], [128]), {1: _named(None)[1]})] == [(AES, AES_128)]
-
-
-def test_a_swappable_group_keeps_its_spellings_for_a_links_end_each_pair_at_its_own_key_size():
-    other, unmeasured = "Cipher|AES/GCM/NoPadding|Q", "Cipher|AES_256/GCM/NoPadding|Q"
-    planned = plan(_group(AES, AES_128, AES_256, other, unmeasured), _prepared([128, 256], [128], [256], [128, 256], []),
-                   _named(None, 128, 256, None, 256), frozenset({AES}))
-    assert {p.b: p.keySize for p in planned} == {AES_128: 128, AES_256: 256, other: 128, unmeasured: 256}
+# id, the group's members, their prepared key sizes and verdicts, a link's end -> the planned pairs (a, b, key size)
+@pytest.mark.parametrize("names, prepared, named, ends, planned", [
+    pytest.param((AES, AES_128, AES_256), ([128, 256], [128], [256]), _named(None, 128, 256), frozenset(), [],
+                 id="a-group-of-one-engine-plans-no-pair-as-none-is-ever-an-option"),
+    pytest.param((AES, AES_128), ([128], [128]), {1: _named(None)[1]}, frozenset(), [(AES, AES_128, 128)],
+                 id="an-unknown-canonical-name-is-never-the-same-engine-so-the-pair-is-planned"),
+    pytest.param((AES, AES_128, AES_256, OTHER, UNMEASURED), ([128, 256], [128], [256], [128, 256], []), _named(None, 128, 256, None, 256),
+                 frozenset({AES}), [(AES, AES_128, 128), (AES, AES_256, 256), (AES, OTHER, 128), (AES, UNMEASURED, 256)],
+                 id="a-swappable-group-keeps-its-spellings-for-a-link-s-end-each-pair-at-its-own-key-size"),
+])
+def test_plan(names, prepared, named, ends, planned):
+    assert [(p.a, p.b, p.keySize) for p in plan(_group(*names), _prepared(*prepared), named, *((ends,) if ends else ()))] == planned
