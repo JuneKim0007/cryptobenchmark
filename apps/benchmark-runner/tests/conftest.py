@@ -16,3 +16,10 @@ def log_level_restored(monkeypatch):
     level, stream = TTY.level, TTY.info_stream
     yield
     TTY.level, TTY.info_stream = level, stream
+
+
+@pytest.fixture(autouse=True)
+def host_disk_fixed(monkeypatch):
+    """The host's free space is the machine's; a fixed one keeps manifests and lines equal on every machine."""
+    from cryptobench.shared.device import state
+    monkeypatch.setattr(state, "host_free", lambda _root: 100.0)

@@ -18,7 +18,7 @@ The tests' own global and test-set files (`global-check.yaml` for CI's end-to-en
 
 `selection.knownVectors` (optional): a folder of `<family>.yaml` known answers read by `--check` beside the packaged ones, relative to the global file; a missing folder stops the run. A user vector needs no catalogue link: it reaches every case it matches by type, algorithm or an alias, operation and key size, and one that matches no case of the run is an `orphan_vector` warning.
 
-`schemaVersion: 1`. Sections `selection` and `run` (required: `run.orderSeed`), `policy`, `analysis`, `providers`; any other top key fails `unknown_section`; an unknown key fails `unknown_keys`.
+`schemaVersion: 1`. Sections `selection` and `run` (required: `run.orderSeed`), `policy`, `analysis`, `providers`, `deviceState`; any other top key fails `unknown_section`; an unknown key fails `unknown_keys`.
 
 
 A composition of layers: [layers.md](layers.md).
@@ -67,6 +67,8 @@ run:   # a pass's own gate and cool-down, key by key over the run's; every key: 
 Defaults are `lib/cryptobench/cryptobench/shared/settings/defaults.yaml`, which `DefaultsDocument` writes and the Python readers read. A `--bench` run ignores `passes`, `thermalThrottleSleepSeconds`, `warmup`, `caseCooldownSeconds`, `thermalGate`, `launchRetries`, `energyIdleSeconds` and `harness.warmupIterations`, `profiling`, `cpu`: each set to other than its default is one `ignored_on_host: <key> is set` warning, or its own line for `passes` and `thermalGate` (the `host` column of `lib/cryptobench/cryptobench/shared/settings/effective_view.py` KEYS).
 
 `onFailure` governs selected primitives that cannot run. A broken authored file (parse, `schemaVersion`, unknown section or key) always stops.
+
+`deviceState`: per check (`airplane`, `acPower`, `battery`, `brightness`, `adaptiveBrightness`, `stayAwake`, `screen`, `phoneFree`, `hostFree`, `perfetto`, `appRunning`) an `action` (`refuse`, `warn`, `record`) and, unless it records, its value key (`want`, `minPercent`, `value`, `minGb`, `max`); no defaults; another key is `unknown_keys`, a missing value `missing_field: deviceState.<check>.<key>`; left out of the input digest ([devices.md](../../../../../docs/devices.md#state)).
 
 `analysis` is read by `apps/benchmark-runner/analysis/analyze.py` and `charts.py`; `apps/benchmark-runner/pipeline.py` records `analysis.units` in `manifest.yaml`, where perf-repair reads it (`docs/tools.md`, `docs/results.md`). It is left out of the run's input digest: a change reruns no measurement and applies from the next run's manifest.
 

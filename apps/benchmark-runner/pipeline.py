@@ -22,7 +22,9 @@ from cryptobench.shared import paths
 from cryptobench.shared.results import layout as results_layout
 from cryptobench.shared.results import identity as run_identity, partial, run_inputs
 from cryptobench.shared.results.lock import DeviceLock
-from cryptobench.shared.settings import config_check
+from cryptobench.shared.device import state as device_state
+from cryptobench.shared.document.document import read_yaml
+from cryptobench.shared.settings import authored, config_check, effective_view
 from cryptobench.shared.results.manifest import manifest
 from cryptobench.shared.stop.child import stop_like_ctrl_c
 from cryptobench.shared.stop.exit_line import exit_line
@@ -213,12 +215,19 @@ def measured(context):
         redo = plans[-1] if plans else resume.NOTHING
         files = found.files
         mode, resumed = "device" if device else "host", resume.note(results) if measuring else []
-        run = resume.record(found.effective, found.capture, options)
+        run, state = resume.record(found.effective, found.capture, options), {}
         if measuring:
-            stopped = lambda record, pulled: manifest(results, mode, configuration, files | pulled, context.problems, partial=record, resumed=resumed, run=run)
+            stopped = lambda record, pulled: manifest(results, mode, configuration, files | pulled, context.problems, partial=record, resumed=resumed, run=run,
+                                                      device_state=state)
+            # the resolved settings CheckConfigKt already gave this run: a composition starts no second JVM
+            rules = authored.Authored(configuration, (context.checked or {}).get("resolved") or {}).device_state
             with run_problems.kept_in(context.problems), partial.kept(results, stopped):
+                state |= device_state.checked(device, root, rules, device_state.BEFORE)
                 benchmarked(options, device, results, found, context.problems, run, redo)
-        manifest(results, mode, configuration, files, context.problems, resumed=resumed, run=run)
+                # a source that unplugs charging in software (manafa) makes the after acPower read off
+                source = effective_view.EnergyView(read_yaml(found.effective)).source if "energy" in files else None
+                state |= device_state.checked(device, root, rules, device_state.AFTER, source)
+        manifest(results, mode, configuration, files, context.problems, resumed=resumed, run=run, device_state=state)
         results_layout.report_superseded(results)
 
 

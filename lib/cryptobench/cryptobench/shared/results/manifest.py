@@ -50,9 +50,10 @@ def survived(problems):
     return {"problems": list(dict.fromkeys(problems))} if problems else {}
 
 
-def manifest(results, mode, configuration, files, problems=(), partial=None, resumed=(), run=None):
+def manifest(results, mode, configuration, files, problems=(), partial=None, resumed=(), run=None, device_state=None):
     """partial: the record of a run that stopped, which marks the manifest unfinished (paths.finished); resumed: per pass the blocks an earlier
-    run measured and this one kept; run: the run's record (run_record.py), the identity of every block it wrote."""
+    run measured and this one kept; run: the run's record (run_record.py), the identity of every block it wrote; device_state: state.checked's
+    snapshots."""
     def load(key):
         text = files[key].read_text()
         return json.loads(text) if files[key].suffix == ".json" else parse_yaml(text, str(files[key]))
@@ -75,7 +76,8 @@ def manifest(results, mode, configuration, files, problems=(), partial=None, res
         "counts": {count: len((measured if key == "benchmark" else load(key)).get(field) or [])
                    for count, (key, field) in counted.items() if key in files},
         "operations": operations(),
-    } | units(files) | estimated_mark(files.get("energy")) | survived(problems) | ({"resumed": list(resumed)} if resumed else {}) | ({"partial": partial} if partial else {})
+    } | units(files) | estimated_mark(files.get("energy")) | survived(problems) | ({"resumed": list(resumed)} if resumed else {}) | ({"partial": partial} if partial else {}) \
+        | ({"deviceState": device_state} if device_state else {})
     process_log.data(WROTE, write(results, document))
 
 

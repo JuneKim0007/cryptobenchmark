@@ -1,6 +1,7 @@
 import sys
 
 import pytest
+import yaml
 
 from cryptobench.shared.results import run_inputs  # noqa: E402
 from failure import reported  # noqa: E402
@@ -81,3 +82,10 @@ def test_identity_names_run_passes_when_the_same_passes_change_order():
     assert identity.changed(before, {"run": {"seed": 1, "passes": {"energy": b, "timing": a}}}) == ["run.passes"]
     assert identity.changed(before, {"run": {"seed": 1, "passes": {"timing": a, "energy": b}}}) == []
     assert identity.changed(before, {"run": {"seed": 1, "passes": {"timing": a, "energy": a}}}) == ["run.passes.energy.samples"]
+
+
+def test_a_device_state_rule_changes_no_digest_and_the_committed_config_names_none(tmp_path):
+    first = digests(tmp_path, BASE)
+    assert digests(tmp_path, BASE + "deviceState: {airplane: {action: refuse, want: enabled}}\n") == first
+    from cryptobench.shared import paths
+    assert "deviceState" not in yaml.safe_load(paths.repo().default_global.read_text())

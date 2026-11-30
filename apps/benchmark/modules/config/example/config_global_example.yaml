@@ -80,3 +80,16 @@ providers:                               # optional — providers the app ships,
   - artifact: org.example:crypto-provider:1.0     # required — group:name:version, an implementation dependency
     create: org.example.crypto.ExampleProvider#newProvider   # required — Class (no-argument constructor) or Class#staticFactory
     alias: ExampleBundled                # optional — required when the provider's name is already installed
+
+deviceState:                             # optional — phone and host checks; each is read and recorded before and after the run, judged only when named here; no defaults
+  airplane: {action: record}                # optional — refuse | warn | record; want: enabled | disabled (e.g. want: enabled)
+  acPower: {action: record}                 # optional — want: enabled | disabled (e.g. want: enabled)
+  battery: {action: record}                 # optional — minPercent, a full battery counts as met (e.g. minPercent: 95)
+  brightness: {action: record}              # optional — value, the screen_brightness setting (e.g. value: 1)
+  adaptiveBrightness: {action: record}      # optional — want: enabled | disabled (e.g. want: disabled)
+  stayAwake: {action: record}               # optional — want: enabled | disabled (e.g. want: enabled)
+  screen: {action: record}                  # optional — want: awake | asleep (e.g. want: awake)
+  phoneFree: {action: record}               # optional — minGb free on /data (e.g. minGb: 10)
+  hostFree: {action: record}                # optional — minGb free on the results disk (e.g. minGb: 5)
+  perfetto: {action: record}                # optional — max started perfetto sessions after the run's own stale stop (e.g. max: 0)
+  appRunning: {action: record}              # optional — want: enabled | disabled, after the run's own force-stop (e.g. want: disabled)

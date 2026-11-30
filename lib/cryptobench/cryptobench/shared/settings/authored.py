@@ -12,6 +12,7 @@ from cryptobench.shared.settings import bundled, config_check
 LAYERS = "layers"
 # paired with :config RunDocument.PASS_ORDER (apps/benchmark-runner/tests/test_parity_constants.py)
 PASSES, PASS_ORDER = "passes", "passOrder"
+DEVICE_STATE = "deviceState"
 
 
 @dataclass(frozen=True)
@@ -26,6 +27,11 @@ class Authored:
     @property
     def bundled(self) -> list[dict]:
         return bundled.entries(self.document, self.path)
+
+    @property
+    def device_state(self) -> dict:
+        """deviceState as the resolved settings hold it, {} when the run names no check; :config validated it."""
+        return self.document.get(DEVICE_STATE) or {}
 
     @property
     def known_vectors(self) -> Path | None:

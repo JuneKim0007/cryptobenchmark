@@ -905,20 +905,26 @@ codes:
       settable: []
       next: "the option stays and a replace to it declares unverified_interop; only a line naming a missing device or config has a fix: make it and rerun the guide"
       why: "a notice; nothing to choose"
+  ac_power_off: {kind: warning, class: device}
+  adaptive_brightness_on: {kind: warning, class: device}
   agreement_needs_key_pairs: {kind: error}
   agrees_differently: {kind: outcome}
+  airplane_mode_off: {kind: warning, class: device}
   algorithm_not_literal: {kind: outcome}
   all_cases_skipped: {kind: outcome, class: ok, tier: very_important}
   allocation_runs_changed: {kind: notice, tier: very_important}
   ambiguous_call: {kind: outcome}
   ambiguous_init: {kind: outcome}
   api_too_low: {kind: outcome}
+  app_running: {kind: warning, class: device}
+  battery_low: {kind: warning, class: device}
   bench_failed: {kind: notice, tier: very_important}
   bind_failed: {kind: error}
   blank_provider: {kind: error}
   blank_rule_part: {kind: error}
   block_unverified: {kind: notice, tier: very_important}
   boot_changed: {kind: notice, tier: very_important}
+  brightness_not_set: {kind: warning, class: device}
   bundled_alias_taken: {kind: error}
   bundled_android_only: {kind: notice}
   bundled_catalog: {kind: error}
@@ -968,6 +974,8 @@ codes:
   device_not_attached: {kind: error, class: device}
   device_not_booted: {kind: error, class: device}
   device_offline: {kind: error, class: device}
+  device_state: {kind: outcome}
+  device_state_unknown: {kind: notice, tier: very_important}
   device_unauthorized: {kind: error, class: device}
   device_unstable: {kind: error, class: device}
   device_waiting: {kind: notice}
@@ -1017,6 +1025,7 @@ codes:
   hook_failed: {kind: notice}
   host_benchmark_not_set: {kind: notice}
   host_shares_group: {kind: notice}
+  host_storage_low: {kind: warning, class: device}
   idle_span_short: {kind: notice, tier: very_important}
   idle_start_only: {kind: notice, tier: very_important}
   identity_changed: {kind: notice, tier: very_important}
@@ -1050,8 +1059,11 @@ codes:
   no_data: {kind: notice, tier: very_important}
   parallel_unavailable: {kind: notice}
   parser_missing: {kind: notice}
+  perfetto_sessions_started: {kind: warning, class: device}
+  phone_storage_low: {kind: warning, class: device}
   result_mismatch: {kind: notice, tier: very_important}
   sample_count: {kind: notice, tier: very_important}
+  screen_off: {kind: warning, class: device}
   session_incomplete: {kind: error}
   session_started: {kind: debug}
   setting_defaulted: {kind: debug}
@@ -1059,6 +1071,7 @@ codes:
   setup_unchecked: {kind: notice, tier: very_important}
   sites_not_on_device: {kind: warning}
   statistics_differ: {kind: notice, tier: very_important}
+  stay_awake_off: {kind: warning, class: device}
   suppress_errors_by_kind: {kind: notice, tier: very_important}
   target_conflict: {kind: error}
   target_root_skipped: {kind: warning}

@@ -1,9 +1,9 @@
-"""Digests of what a run was given: providers.bundled, and global.yaml with its test set, bundled list and analysis left out."""
+"""Digests of what a run was given: providers.bundled, and global.yaml with its test set, bundled list, analysis and deviceState left out."""
 import copy, hashlib, json
 from pathlib import Path
 
 from cryptobench.shared.settings import authored
-from cryptobench.shared.settings.authored import PASS_ORDER, PASSES
+from cryptobench.shared.settings.authored import DEVICE_STATE, PASS_ORDER, PASSES
 from cryptobench.shared.errors.failures import CommandError
 from cryptobench.shared.document.document import read_yaml
 
@@ -28,6 +28,8 @@ def config_digest(global_file):
 def _config(given):
     document = copy.deepcopy(given.document)
     document.pop("analysis", None)
+    # the device's state is judged, never measured: a changed rule reruns nothing
+    document.pop(DEVICE_STATE, None)
     (document.get("providers") or {}).pop("bundled", None)
     run = document.get("run")
     # a list, so its order is digested; a pass it leaves out measures nothing; :config refused a bad list before any digest

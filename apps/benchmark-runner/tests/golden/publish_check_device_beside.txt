@@ -96,6 +96,32 @@ counts:
   skipped: 0
   measured: 2
 operations: <engine operations>
+deviceState:
+  before:
+    airplane: null
+    acPower: null
+    battery: null
+    brightness: null
+    adaptiveBrightness: null
+    stayAwake: null
+    screen: null
+    phoneFree: null
+    hostFree: 100.0
+    perfetto: null
+    appRunning: null
+  rules: {}
+  after:
+    airplane: null
+    acPower: null
+    battery: null
+    brightness: null
+    adaptiveBrightness: null
+    stayAwake: null
+    screen: null
+    phoneFree: null
+    hostFree: 100.0
+    perfetto: null
+    appRunning: null
 stdout:
   results:   <tmp>/results/probed-api36-4c538a37
   wrote:     <tmp>/results/probed-api36-4c538a37/preparation/prepared.yaml

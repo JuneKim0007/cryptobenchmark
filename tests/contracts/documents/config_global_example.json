@@ -126,5 +126,40 @@
     "alias": "ExampleBundled"
    }
   ]
+ },
+ "deviceState": {
+  "airplane": {
+   "action": "record"
+  },
+  "acPower": {
+   "action": "record"
+  },
+  "battery": {
+   "action": "record"
+  },
+  "brightness": {
+   "action": "record"
+  },
+  "adaptiveBrightness": {
+   "action": "record"
+  },
+  "stayAwake": {
+   "action": "record"
+  },
+  "screen": {
+   "action": "record"
+  },
+  "phoneFree": {
+   "action": "record"
+  },
+  "hostFree": {
+   "action": "record"
+  },
+  "perfetto": {
+   "action": "record"
+  },
+  "appRunning": {
+   "action": "record"
+  }
  }
 }
