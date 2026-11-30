@@ -8,6 +8,7 @@ from helpers import Flow
 from perfrepair.config import current, device_results, dotenv, load
 from testkit.flows.perf_repair.gate import gate_device
 from testkit.flows.perf_repair.names import HMAC, SHA
+from testkit.fakes.pipeline import copied
 from testkit.flows.perf_repair.recorded import recorded_run
 from testkit.flows.perf_repair.stage import stage_setup
 from testkit.flows.perf_repair.targets import target, Targets
@@ -101,6 +102,13 @@ def scoped(flow):
 def setup(tmp_path):
     """A results root and its global.yaml for the device stage."""
     return stage_setup(tmp_path)
+
+
+@pytest.fixture
+def bench_root(tmp_path, fake_pipeline):
+    """A copy of the fake runner root answering as an outbound run with no --identify, its device fake-device."""
+    fake_pipeline(bare=True, device_id="fake-device")
+    return copied(tmp_path / "bench")
 
 
 @pytest.fixture
