@@ -14,5 +14,6 @@ def cases(name):
 
 @pytest.mark.parametrize("builds, case", cases("provider-build-cases.yaml") + cases("provider-build-artifact-cases.yaml"))
 def test_the_build_a_provider_takes(builds, case):
-    build, _exact = builds.nearest(case["provider"], case["platform"], case.get("artifact"))
-    assert build == case["build"]
+    build, exact = builds.nearest(case["provider"], case["platform"], case.get("artifact"))
+    exactly = {f"{case['provider']} @ {case['platform']}", f"{case['provider']} @ {case.get('artifact')}"}
+    assert (build, exact) == (case["build"], build in exactly)
