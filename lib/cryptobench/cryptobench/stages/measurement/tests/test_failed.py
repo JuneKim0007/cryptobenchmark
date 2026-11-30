@@ -3,17 +3,21 @@ crash, launch_timeout or test_failed."""
 import types
 
 import pytest
+import yaml
 
+from cryptobench.shared import paths
 from cryptobench.shared.device import timeouts
 from cryptobench.shared.device.instrumentation import Failed
+from cryptobench.stages.measurement import benchmark
 from cryptobench.stages.measurement.session import case_isolation, dynamic_temperature, failed, launch, skips
+from cryptobench.stages.measurement.validation import rules
 
 CRASHED = "INSTRUMENTATION_RESULT: shortMsg=Process crashed.\nINSTRUMENTATION_CODE: 0\n"
 NOT_LAUNCHED = "INSTRUMENTATION_FAILED: Could not launch the app\n"
 FAILED_TEST = "There was 1 failure:\nFAILURES!!!\nTests run: 1,  Failures: 1\n"
 
 
-def device(output=None, raised=None):
+def device(output="OK (1 test)\n", raised=None):
     def instrument(*_a, **_k):
         if raised:
             raise raised
@@ -22,28 +26,70 @@ def device(output=None, raised=None):
                                  force_stop=lambda: None, pull_optional=lambda *_a: None)
 
 
-@pytest.mark.parametrize("output, kind", [(CRASHED, "crash"), (NOT_LAUNCHED, "launch_timeout"), (FAILED_TEST, "test_failed")])
-def test_the_instrumentation_s_words_give_the_failure_class(output, kind, tmp_path):
-    assert Failed("T", output).kind == kind
-    found = case_isolation.launch_case(device(output), "T", (), "a", tmp_path / "a.json")
-    assert (found.case, found.code, found.cls) == ("a", kind, kind) and found.line.startswith(f"case_failed: a: {kind}: ")
+def launched(output=None, raised=None):
+    return lambda tmp_path, _monkeypatch: case_isolation.launch_case(device(output, raised), "T", (), "a", tmp_path / "a.json")
 
 
-def test_a_case_past_its_ceiling_is_a_timeout(tmp_path):
-    found = case_isolation.launch_case(device(raised=timeouts.StepTimeout("timeout: case ran past 1 s: adb")), "T", (), "a", tmp_path / "a.json")
-    assert found.record == {"case": "a", "code": "timeout", "class": "timeout", "detail": "case ran past 1 s: adb"}
+def attempted(held=True, verdict=None, findings=()):
+    """launch.attempts with no retry over a gate that holds or not and gives verdict, and a rules check that finds findings."""
+    def produce(tmp_path, monkeypatch):
+        monkeypatch.setattr(rules, "check_case", lambda *_a: list(findings))
+        gate = types.SimpleNamespace(hold=lambda _c: held, take_start=lambda: None, verdict=lambda *_a: verdict, discard_limit=3)
+        unit = tmp_path / "unit"
+        paths.RunTree(unit).rejected.mkdir(parents=True)
+        plan = types.SimpleNamespace(gate=gate, retries=0, sizing=None, arguments=(), unit=unit, test_class="T",
+                                     expectation=types.SimpleNamespace(planned=lambda _p: None))
+        process = types.SimpleNamespace(launched=lambda _c: 1, relaunch=lambda *_a: None, into=paths.RunTree(unit).benchmark.root / "process-1",
+                                        repetition=1, start_reading=None, end_reading=None)
+        return launch.attempts(device(), plan, process, "a", [], tmp_path / "a.json", [])
+    return produce
 
 
-def test_a_hook_failure_is_class_hook():
-    found = launch.hook_failed("a", types.SimpleNamespace(), "before_case", RuntimeError("broke"))
-    assert (found.cls, found.code) == ("hook", "hook_failed") and found.line == "case_failed: a: hook: hook_failed: SimpleNamespace.before_case: RuntimeError: broke"
-
-
-def test_the_discard_limit_is_class_temperature():
+def discarded(_tmp_path, _monkeypatch):
     gate = object.__new__(dynamic_temperature.DynamicTemperature)
     gate.settings = types.SimpleNamespace(discard_limit=3, on_discard_limit="skip")
-    found = gate.discard_limit_reached("a")
-    assert found.record == {"case": "a", "code": "temperature_discard_limit", "class": "temperature", "detail": "3 runs discarded"}
+    return gate.discard_limit_reached("a")
+
+
+def dry_skipped(tmp_path, capsys):
+    calls, preparation = tmp_path / "calls.yaml", tmp_path / "preparation"
+    calls.write_text("{}\n")
+    paths.Preparation(preparation).skipped.parent.mkdir(parents=True)
+    paths.Preparation(preparation).skipped.write_text(yaml.safe_dump(
+        {"schemaVersion": 2, "skipped": [{"stage": "preparation", "caseId": "a", "code": "keystore_unsupported"}]}))
+    benchmark.dry_skips("INSTRUMENTATION_STATUS: test=capture[a]\nINSTRUMENTATION_STATUS: test=capture[b]\n", calls, preparation, alone=False)
+    return capsys.readouterr().out.strip()
+
+
+RULE = rules.Finding("sample_count", rules.CASE, "process-1", "a", "1 samples, 2 expected", rules.FAIL)
+
+
+@pytest.mark.parametrize("produce, record, line", [
+    (launched(CRASHED), ("crash", "crash"), "case_failed: a: crash: "),
+    (launched(NOT_LAUNCHED), ("launch_timeout", "launch_timeout"), "case_failed: a: launch_timeout: "),
+    (launched(FAILED_TEST), ("test_failed", "test_failed"), "case_failed: a: test_failed: "),
+    (launched(raised=timeouts.StepTimeout("timeout: case ran past 1 s: adb")), ("timeout", "timeout"), "case_failed: a: timeout: case ran past 1 s: adb"),
+    (lambda *_a: launch.hook_failed("a", types.SimpleNamespace(), "before_case", RuntimeError("broke")), ("hook_failed", "hook"),
+     "case_failed: a: hook: hook_failed: SimpleNamespace.before_case: RuntimeError: broke"),
+    (discarded, ("temperature_discard_limit", "temperature"), "case_failed: a: temperature: temperature_discard_limit: 3 runs discarded"),
+    (attempted(findings=[RULE]), ("sample_count", "rule"), "case_failed: a: rule: sample_count: 1 samples, 2 expected"),
+    (attempted(held=False), ("temperature_unreadable", "temperature"), "case_failed: a: temperature: temperature_unreadable"),
+    (attempted(verdict=dynamic_temperature.UNREADABLE), ("temperature_unreadable", "temperature"),
+     "case_failed: a: temperature: temperature_unreadable: after the run"),
+], ids=["crash", "launch-timeout", "test-failed", "timeout", "hook", "discard-limit", "rule", "unreadable-before", "unreadable-after"])
+def test_each_producer_makes_one_record_and_its_line(tmp_path, monkeypatch, produce, record, line):
+    found = produce(tmp_path, monkeypatch)
+    assert (found.case, found.code, found.cls) == ("a", *record) and found.line.startswith(line)
+    assert found.record == {"case": "a", "code": record[0], "class": record[1], "detail": found.detail}
+
+
+@pytest.mark.parametrize("output, kind", [(CRASHED, "crash"), (NOT_LAUNCHED, "launch_timeout"), (FAILED_TEST, "test_failed")])
+def test_the_instrumentation_s_words_give_the_failure_class(output, kind):
+    assert Failed("T", output).kind == kind
+
+
+def test_a_dry_skip_is_one_case_skipped_line(tmp_path, capsys):
+    assert dry_skipped(tmp_path, capsys) == "case_skipped: a: keystore_unsupported"
 
 
 def test_a_skip_keeps_its_line_and_every_case_reads_records():
