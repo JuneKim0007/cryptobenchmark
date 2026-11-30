@@ -72,7 +72,8 @@ class _Reach:
 
 def _harness_providers(device: Path) -> frozenset[str]:
     manifest = RunTree(device).manifest
-    return frozenset(RunContext.load(manifest).probe.harness_artifacts()) if manifest.is_file() else frozenset()
+    context = RunContext.load(manifest, missing=None)
+    return frozenset() if context is None else frozenset(context.probe.harness_artifacts())
 
 
 def used_set(device: Path, apps: list[str], kind: GroupingKind | None = None) -> UsedSet:

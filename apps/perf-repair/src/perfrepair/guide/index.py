@@ -35,7 +35,7 @@ def _stops(device: Path) -> dict[str, tuple[str, str]]:
     """Each app's stop in its latest guide run, (code, reason); an app whose latest run stopped nowhere has none."""
     events = RunTree(device).log.events
     latest: dict[str, tuple[str, str, str]] = {}
-    for e in read_events(events) if events.is_file() else []:
+    for e in read_events(events, missing=[]):
         if e.stage != "guide" or not e.app or e.event != END or e.step == "target":
             continue
         if e.outcome == "stop":

@@ -84,7 +84,7 @@ def check_pairs(folder: Path, sites: frozenset[str] | None, run: bool) -> Checke
 
 def _drop_other_setup(paths: GroupingTree, setup: dict) -> None:
     """Verdicts of another setup must not stay on the options; a hand import names no setup and stays."""
-    if paths.interop.exists() and read_yaml(paths.interop).get("setup") not in (None, setup):
+    if read_yaml(paths.interop, missing={}).get("setup") not in (None, setup):
         paths.interop.unlink()
         report(paths)
 

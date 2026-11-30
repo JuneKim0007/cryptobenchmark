@@ -6,6 +6,7 @@ from pathlib import Path
 
 from cryptobench.shared.catalogue.families import Families
 from cryptobench.shared.catalogue.names import Names
+from cryptobench.shared.document.document import REFUSED
 from ...dto import BenchmarkManifest
 from ...files import read_document
 from .manifest import manifest_file, read_manifest
@@ -25,9 +26,9 @@ class RunContext:
         vars(self).update({k: v for k, v in given.items() if v is not None})
 
     @classmethod
-    def load(cls, manifest_path: Path, **given) -> "RunContext":
-        manifest, base = read_manifest(manifest_path)
-        return cls(manifest_path, manifest, base, **given)
+    def load(cls, manifest_path: Path, missing=REFUSED, **given) -> "RunContext":
+        found = read_manifest(manifest_path, missing=None if missing is not REFUSED else REFUSED)
+        return missing if found is None else cls(manifest_path, *found, **given)
 
     def file(self, key: str) -> Path | None:
         return manifest_file(self.manifest, self.base, key)

@@ -23,8 +23,9 @@ def load_rows(device: Path) -> list[PrimitiveRow]:
     return [PrimitiveRow.from_json(r) for r in read_versioned(ROWS_DOC, RunTree(device).rows)["rows"]]
 
 
-def load_measurements(device: Path) -> Measurements:
-    return Measurements.from_json(read_json(RunTree(device).measurements))
+def load_measurements(device: Path, missing=REFUSED) -> Measurements:
+    document = read_json(RunTree(device).measurements, missing=None if missing is not REFUSED else REFUSED)
+    return missing if document is None else Measurements.from_json(document)
 
 
 def load_run_log(device: Path) -> RunLog:
@@ -37,7 +38,8 @@ def built(paths: GroupingTree) -> dict:
 
 
 def _screen(paths: GroupingTree, reader):
-    return reader(read_json(paths.screen)) if paths.screen.exists() else None
+    document = read_json(paths.screen, missing=None)
+    return None if document is None else reader(document)
 
 
 def load_screen(paths: GroupingTree) -> dict[int, Verdict] | None:

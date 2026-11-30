@@ -24,16 +24,17 @@ def _found(invariant: str, severity: str, subject: str, lines: list[str], fix: s
 
 
 def _rows(device: Path) -> list[dict]:
-    rows = read_json(RunTree(device).rows)["rows"] if (RunTree(device).rows).is_file() else []
+    rows = read_json(RunTree(device).rows, missing={"rows": []})["rows"]
     return [r for r in rows if "rowId" in r]
 
 
 def _results_cases(device: Path) -> list[dict] | None:
-    if not (RunTree(device).manifest).is_file():
+    found = read_manifest(RunTree(device).manifest, missing=None)
+    if found is None:
         return None
-    manifest, base = read_manifest(RunTree(device).manifest)
-    path = base / manifest.files["benchmark"] if manifest.files.get("benchmark") else None
-    return read_json(path).get("cases") or [] if path and path.is_file() else None
+    manifest, base = found
+    benchmark = read_json(base / manifest.files["benchmark"] if manifest.files.get("benchmark") else None, missing=None)
+    return None if benchmark is None else benchmark.get("cases") or []
 
 
 def case_ids_read_back(rows: list[dict]) -> list[Violation]:

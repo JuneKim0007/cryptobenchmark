@@ -26,7 +26,7 @@ def _inbound(folder: Path) -> str | None:
 
 
 def seen(folder: Path) -> Seen:
-    manifest = read_manifest(RunTree(folder).manifest)[0] if (RunTree(folder).manifest).is_file() else None
+    manifest, _base = read_manifest(RunTree(folder).manifest, missing=(None, None))
     record, problem = rd.load_device_record(folder)
     grouping = GroupingTree(folder)
     return Seen(manifest, file_digest(RunTree(folder).manifest), record, problem,

@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from cryptobench.shared.errors.input_error import InputError
+from cryptobench.shared.document.document import REFUSED
 from cryptobench.shared.log.event import Event
 from ..files import CUT, jsonl_value, read_jsonl
 
@@ -24,7 +25,9 @@ def parse(line: str, number: int) -> Event | None:
     return None if value is CUT else _event(value, number)
 
 
-def read_events(path: Path) -> list[Event]:
+def read_events(path: Path, missing=REFUSED) -> list[Event]:
+    if missing is not REFUSED and not Path(path).is_file():
+        return missing
     found = read_jsonl(path)
     if found.bad:
         number, error = found.bad[0]

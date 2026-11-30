@@ -20,7 +20,7 @@
 | `add_device_results_arg(parser)` | `src/perfrepair/config/device_results.py` | - | ai.__main__, app.__main__, data_handler.inbound.__main__, grouping.__main__ +5 |
 | `fill_device_results(parser, args, loaded)` | `src/perfrepair/config/device_results.py` | - | ai.__main__, app.__main__, data_handler.inbound.__main__, grouping.__main__ +4 |
 | `manifest_file(manifest, base, key)` | `src/perfrepair/data_handler/inbound/manifest.py` | - | data_handler.inbound.run_context, device.delta, device.delta_config, device.inbound +5 |
-| `read_manifest(path)` | `src/perfrepair/data_handler/inbound/manifest.py` | - | check.device, data_handler.inbound.run_context, device.delta, device.delta_config +12 |
+| `read_manifest(path, missing)` | `src/perfrepair/data_handler/inbound/manifest.py` | missing: what a folder without a manifest gives, else it is refused as not device results. | check.device, data_handler.inbound.run_context, device.delta, device.delta_config +12 |
 | `run_pipeline(config, results, stage, benchmark, harness, echo, tail, extra, app, device)` | `src/perfrepair/data_handler/outbound/benchmark_runner.py` | results: the root, unused with harness, where pipeline.py picks checked/ itself; device: the folder whose log/ | device.delta, device.interop, device.stage_run, guide.app_steps |
 | `generated(path, base, why, document)` | `src/perfrepair/device/derived.py` | The copy written whole, then its sources added to the record under its digest; earlier copies' sources stay for the runs that read them. | device.bundled_config, device.delta_config, device.measures, device.selection |
 | `write_inbound(device)` | `src/perfrepair/device/inbound.py` | The lines to print: a count, then each comparability warning. | data_handler.inbound.__main__, device.gate_after, device.stage_run |
@@ -47,7 +47,7 @@
 | `operations(scope)` | `src/perfrepair/result/configurations.py` | The operations the lifecycle performs; empty, meaning every one, when it does not know. | ai.select.rows, result.options, result.upgrades |
 | `by_change(estimates, change)` | `src/perfrepair/result/gain.py` | The metrics with an estimate of this change, in estimate order, each once. | ai.select.options, ai.select.unit_candidates, ai.select.units |
 | `option_label(estimates)` | `src/perfrepair/result/gain.py` | `label_of([change_of(e.ratio, e.pImprove) for e in estimates])` | ai.select.options, ai.select.upgrade_render, review.sheet |
-| `load_measurements(device)` | `src/perfrepair/run_dir/read.py` | `Measurements.from_json(read_json(RunTree(device).measurements))` | ai.select.units, check.device, device.delta, device.measured_check +3 |
+| `load_measurements(device, missing)` | `src/perfrepair/run_dir/read.py` | - | ai.select.units, check.device, device.delta, device.measured_check +3 |
 | `load_rows(device)` | `src/perfrepair/run_dir/read.py` | `[PrimitiveRow.from_json(r) for r in read_versioned(ROWS_DOC, RunTree(device).rows)['rows']]` | check.run, device.measured_check, device.primitives, device.seen +1 |
 | `load_screen(paths)` | `src/perfrepair/run_dir/read.py` | `_screen(paths, read_screen)` | check.grouping, check.run, device.primitives, device.stage_pass +2 |
 | `load_screen_catalog(paths)` | `src/perfrepair/run_dir/read.py` | `_screen(paths, read_screen_catalog)` | check.grouping, guide.device_steps, repair.dossier |
