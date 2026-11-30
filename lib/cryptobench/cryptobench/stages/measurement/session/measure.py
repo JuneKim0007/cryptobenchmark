@@ -14,6 +14,7 @@ from cryptobench.shared.device.plan import clear_outputs
 from cryptobench.shared import paths
 from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.shared.document.document import read_yaml
+from cryptobench.shared.results import skipped
 
 COUNTED = re.compile(r"^Tests run: (\d+),\s+Failures: (\d+)", re.M)
 
@@ -171,10 +172,23 @@ def one_process(device, plan, process, hooks, repetitions, problems):
             salvaged(plan, process)
         raise
     failed = closed(process, hooks, plan.reconnect)
+    if plan.timed:
+        counted(process, repetitions)
     plan.after_process(process)
     if failed:
         raise failed
     return process
+
+
+def counted(process, repetitions):
+    """process_measured: what the process measured, gave up by class, relaunched by code, kept short and discarded hot."""
+    gave_up = [failure for failure in process.failures if failure.cls != case_failed.SKIPPED]
+    relaunched = [entry["code"] for entry in process.relaunched if entry["code"] != "temperature_discarded"]
+    hot, short = len(process.relaunched) - len(relaunched), sum(1 for entry in process.samples.values() if entry.get("shortWindow"))
+    by = lambda codes: f" ({skipped.counts(codes)})" if codes else ""
+    process_log.coded(f"process_measured: process {process.repetition} of {repetitions}: {len(process.cases) - len(process.failures)} measured, "
+                      f"{len(gave_up)} failed{by([f.cls for f in gave_up])}, {len(process.failures) - len(gave_up)} skipped, "
+                      f"{len(relaunched)} relaunched{by(relaunched)}, {short} short kept, {hot} discarded hot")
 
 
 def salvaged(plan, process):

@@ -10,6 +10,7 @@ gate:      a: passed at 35.1 C after 20 s
 case:      1 of 2 a ok
 case:      2 of 2 b ok
 clocks:    0 of 2 cases started or ended with a core capped below its maximum
+process_measured: process 1 of 1: 2 measured, 0 failed, 0 skipped, 0 relaunched, 0 short kept, 1 discarded hot
 thermal:   measure: skin skin 35.5 C at a case start, 35.9 C at an end; CPU unavailable; 0 pauses, 0 s paused; 0 cases ended throttled (status > 0)
 gate:      measure: 1 of 3 runs waited, 20 s; 1 runs discarded; start limit 35.50-35.75 C
 pass:      measure: 1 process, <m s> on the device

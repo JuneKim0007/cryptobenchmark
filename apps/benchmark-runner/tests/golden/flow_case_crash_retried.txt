@@ -10,6 +10,7 @@ case:      2 of 3 crash failed
 warning: case_failed: crash: crash: INSTRUMENTATION_RESULT: shortMsg=Process crashed.
 case:      3 of 3 b ok
 clocks:    0 of 3 cases started or ended with a core capped below its maximum
+process_measured: process 1 of 1: 2 measured, 1 failed (crash: 1), 0 skipped, 1 relaunched (crash: 1), 0 short kept, 0 discarded hot
 thermal:   measure: temperature unavailable: thermal_unavailable: adb shell dumpsys thermalservice: Can't find service; 0 pauses, 0 s paused; 0 cases ended throttled (status > 0)
 pass:      measure: 1 process, <m s> on the device
 wrote:     <tmp>/results/preparation/prepared.yaml

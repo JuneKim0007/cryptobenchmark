@@ -1064,6 +1064,7 @@ codes:
   phone_storage_low: {kind: warning, class: device}
   prepared_counted: {kind: outcome}
   probe_reused: {kind: notice}
+  process_measured: {kind: outcome}
   result_mismatch: {kind: notice, tier: very_important}
   sample_count: {kind: notice, tier: very_important}
   screen_off: {kind: warning, class: device}
