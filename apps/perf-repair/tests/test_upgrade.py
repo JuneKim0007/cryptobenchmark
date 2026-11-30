@@ -8,7 +8,7 @@ from helpers import LIBRARY, QUIET, logged, row, summary
 from cryptobench.shared.paths import AppTree
 from perfrepair.ai.select.command import select_upgrades
 from perfrepair.ai.select.upgrade_render import render
-from perfrepair.ai.runtime.agent import ScriptedConversations
+from testkit.fakes.transport import transport
 from perfrepair.catalog.types import types
 from perfrepair.catalog.upgrades import Upgrades, UpgradesError, upgrades
 from perfrepair.dto.perf_mode import PerfMode
@@ -78,7 +78,7 @@ def _never_asked(*_):
 
 def _state(tmp_path, doc, conversations=None):
     _write(tmp_path, doc)
-    return select_upgrades(tmp_path, APP, conversations or ScriptedConversations(_never_asked), LIBRARY, **QUIET)
+    return select_upgrades(tmp_path, APP, conversations or transport(_never_asked), LIBRARY, **QUIET)
 
 
 @pytest.mark.parametrize("current, target, refused", [
@@ -87,12 +87,97 @@ def test_a_broken_target_is_refused_always_even_the_same_algorithm_from_another_
     assert refused_target(current, target) is refused
 
 
-def test_neither_broken_nor_another_provider_of_it_is_offered(tmp_path):
-    doc = _doc(tmp_path)
-    assert doc["dossiers"] == [] and [n["reason"] for n in doc["noOptions"]] == ["broken_use"]
-    offered = [o["item"] for r in doc["upgrades"] for o in r["options"]]
-    assert MD5_OTHER not in offered and SHA1 not in offered and MD5 not in offered
-    assert validate_dossiers(doc, [_scope()], GROUPS, VERDICTS) == []
+def _scoped(tmp_path, source, line):
+    """The scope code reads from the source itself: its sinks and its lifecycle's facts, never written by hand."""
+    pytest.importorskip("tree_sitter")
+    from perfrepair.scope.build import build_scopes
+    (tmp_path / "A.java").write_text(source)
+    site = {"file": "A.java", "line": line, "call": 'MessageDigest.getInstance("MD5", "P1")', "engineType": "MessageDigest",
+            "resolvedAlgorithm": "MD5", "resolvedProvider": "P1", "resolution": "explicit"}
+    return build_scopes(APP, tmp_path, [site]).scopes[0]
+
+
+# threema MasterKey.calcVerification: the digest is returned, stored by one caller and compared by others
+CALC_VERIFICATION = """class A {
+  private static byte[] calcVerification(byte[] key) {
+    MessageDigest md = MessageDigest.getInstance("MD5", "P1");
+    md.update(key);
+    byte[] digest = md.digest();
+    byte[] verification = new byte[4];
+    System.arraycopy(digest, 0, verification, 0, 4);
+    return verification;
+  }
+}
+"""
+COMPARED_HERE = """class A {
+  static boolean same(byte[] a, byte[] b) {
+    MessageDigest md = MessageDigest.getInstance("MD5", "P1");
+    byte[] x = md.digest(a);
+    byte[] y = md.digest(b);
+    return Arrays.equals(x, y);
+  }
+}
+"""
+AGAINST_A_STORED_ONE = """class A {
+  boolean check(byte[] key) {
+    MessageDigest md = MessageDigest.getInstance("MD5", "P1");
+    byte[] mine = md.digest(key);
+    return Arrays.equals(mine, verification);
+  }
+}
+"""
+
+
+def classed_as(reason, keep=False):
+    """candidates.classify refusing every member with reason."""
+    def patch(monkeypatch):
+        import perfrepair.result.candidates as candidates
+        real = candidates.classify
+        monkeypatch.setattr(candidates, "classify", lambda *a: replace(real(*a), change="rejected", reasons=(reason,)))
+    return patch
+
+
+def options_of(doc):
+    return [o["item"] for r in doc["upgrades"] for o in r["options"]]
+
+
+UNLISTED = dict(family=lambda t: _family(listed=Upgrades({})))
+
+# id, the build's knobs (s, names, family, units; a callable is called with tmp_path), the classify patch, the read of the dossiers
+# document, its value, validate_dossiers holds none
+BUILDS = [
+    ("neither-broken-nor-another-provider-of-it-is-offered", {}, None,
+     lambda d: (d["dossiers"], [n["reason"] for n in d["noOptions"]], sorted(set(options_of(d)) & {MD5, MD5_OTHER, SHA1})), ([], ["broken_use"], []), True),
+    ("a-listed-upgrade-is-the-lists-targets-best-first-whatever-no-gain-says", {"s": lambda t: _scope(sinks=("local",))}, None,
+     lambda d: (options_of(d), d["upgrades"][0]["identified"], [n["reasons"][0] for n in d["notOffered"] if n["item"] == SHA224]),
+     ([SHA512, SHA256], True, ["not_listed"]), False),
+    ("an-unlisted-broken-use-offers-the-accepted-measured", UNLISTED, None, lambda d: (d["upgrades"][0]["identified"], options_of(d)),
+     (False, [SHA224, SHA512, SHA256]), False),
+    ("a-list-with-no-measured-target-falls-to-the-model-among-what-is-measured", {"names": (MD5, MD5_OTHER, SHA1, SHA224)}, None,
+     lambda d: (d["upgrades"][0]["identified"], options_of(d)), (False, [SHA224]), False),
+    ("no-accepted-option-is-a-report-line", {"names": (MD5, MD5_OTHER, SHA1)}, None, lambda d: (d["upgrades"], [n["reason"] for n in d["noOptions"]]),
+     ([], ["no_secure_option"]), True),
+    ("a-linked-member-is-listed", {"units": lambda t: [Unit(unit_id(APP, [_scope().id, "other"]), (_scope().id, "other"), (), ())]}, None,
+     lambda d: d["upgrades"][0]["linked"], ["other"], False),
+    *((f"a-refused-accepted-measured-member-is-a-persons-{reason}", {}, classed_as(reason), lambda d: (d["upgrades"], d["noOptions"]),
+       ([], [{"scope": _scope().id, "reason": f"person_judges: {reason}"}]), True) for reason in ("deterministic_lost", "strength_unknown")),
+    ("no-secure-option-only-when-the-family-has-no-accepted-measured-member", {"names": (MD5, MD5_OTHER, SHA1)}, classed_as("deterministic_lost"),
+     lambda d: [n["reason"] for n in d["noOptions"]], ["no_secure_option"], False),
+]
+
+
+def doc_of(tmp_path, knobs):
+    return _doc(tmp_path, **{k: v(tmp_path) if callable(v) else v for k, v in knobs.items()})
+
+
+@pytest.mark.parametrize("knobs, patch, read, value, valid", [pytest.param(*row_[1:], id=row_[0]) for row_ in BUILDS])
+def test_build(tmp_path, monkeypatch, knobs, patch, read, value, valid):
+    if patch:
+        patch(monkeypatch)
+    doc = doc_of(tmp_path, knobs)
+    assert read(doc) == value
+    if valid:
+        assert validate_dossiers(doc, [_scope()], GROUPS, VERDICTS) == []
 
 
 def test_the_validator_refuses_a_broken_option_in_an_upgrades_row(tmp_path):
@@ -101,88 +186,75 @@ def test_the_validator_refuses_a_broken_option_in_an_upgrades_row(tmp_path):
     assert any("is not accepted" in p for p in validate_dossiers(doc, [_scope()], GROUPS, VERDICTS))
 
 
-def test_a_listed_upgrade_is_the_lists_targets_best_first_whatever_no_gain_says_and_asks_no_model(tmp_path):
-    doc = _doc(tmp_path, _scope(sinks=("local",)))
-    [row_] = doc["upgrades"]
-    # SHA-224 is the fastest accepted one, but the list leaves it out; both listed are slower than MD5
-    assert [o["item"] for o in row_["options"]] == [SHA512, SHA256] and row_["identified"]
-    assert {"item": SHA224, "reason": "not_listed"} in [{"item": n["item"], "reason": n["reasons"][0]} for n in doc["notOffered"]]
-    state = _state(tmp_path, doc)
-    [u] = state.rows.values()
-    assert (u.status, u.option, u.source) == ("upgraded", SHA512, "list")
-    assert [e.kind for e in u.edits] == ["set_algorithm"] and u.edits[0].algorithm == "SHA-512"
+def submit(option, reason="fits"):
+    return {"tool": "submit", "args": {"option": option, "reason": reason}}
 
 
-def test_an_unlisted_broken_use_is_asked_once_and_chooses_among_the_accepted_measured(tmp_path):
-    doc = _doc(tmp_path, family=_family(listed=Upgrades({})))
-    [row_] = doc["upgrades"]
-    assert not row_["identified"] and [o["item"] for o in row_["options"]] == [SHA224, SHA512, SHA256]
-    asked = []
-    agent = ScriptedConversations(lambda m, *_: asked.append(m.text) or {"tool": "submit", "args": {"option": "R2", "reason": "fits"}})
-    state = _state(tmp_path, doc, agent)
-    assert len(asked) == 1 and state.rows[row_["scope"]["id"]].option == SHA512
-    assert state.rows[row_["scope"]["id"]].source == "llm"
-    # a rerun resumes the outbox: the same item is not asked again
-    _state(tmp_path, doc, agent)
-    assert len(asked) == 1
+def picked(u):
+    return {"status": u.status, "option": u.option, "source": u.source, "needs": u.needs, "edits": [e.kind for e in u.edits],
+            "algorithm": [e.algorithm for e in u.edits], "review": list(u.review)}
 
 
-@pytest.mark.parametrize("sinks, reviewed", [(("local",), True), (("persist",), False)])
-def test_review_reads_only_a_broken_use_pick_that_edits_code(tmp_path, sinks, reviewed):
-    doc = _doc(tmp_path, _scope(sinks=sinks), family=_family(listed=Upgrades({})))
+ASKED = []
 
-    def answer(task, *_):
-        if task.name == "review":
-            return {"tool": "verdict", "args": {"verdict": "accept", "reason": "ok"}}
-        return {"tool": "submit", "args": {"option": "R2", "reason": "fits"}}
+# id, the build's knobs (as BUILDS), the classify patch, the model's answers (None: never asked), review, the row's fields
+ROWS = [
+    ("a-listed-upgrade-asks-no-model", {"s": lambda t: _scope(sinks=("local",))}, None, None, False,
+     {"status": "upgraded", "option": SHA512, "source": "list", "edits": ["set_algorithm"], "algorithm": ["SHA-512"]}),
+    ("an-unlisted-broken-use-is-asked-once-and-chooses-among-the-accepted-measured", UNLISTED, None,
+     lambda task, *_: ASKED.append(task.text) or submit("R2"), False, {"option": SHA512, "source": "llm"}),
+    *((f"stored-or-sent-output-is-a-persons-{sinks[0]}", {"s": lambda t, sinks=sinks: _scope(sinks=sinks)}, None, None, False,
+       {"status": "needs_migration", "edits": [], "option": SHA512, "needs": needs})
+      for sinks, needs in ((("persist",), ("persisted_data", "reach_persist")), (("network",), ("wire_format", "reach_persist")),
+                           (("unknown",), ("unknown_sink", "reach_unknown")))),
+    ("local-output-goes-through-the-edit-step", {"s": lambda t: _scope(sinks=("local",))}, None, None, False, {"status": "upgraded"}),
+    ("a-linked-member-is-a-persons", BUILDS[5][1], None, None, False, {"status": "needs_migration", "needs": ("linked_members", "reach_return_unverified")}),
+    ("no-accepted-option-and-the-run-goes-on", {"names": (MD5, MD5_OTHER, SHA1)}, None, None, False,
+     {"status": "no_secure_option", "option": None, "source": "static"}),
+    ("a-dropped-answer-is-a-persons-not-an-edit", UNLISTED, None, lambda *_: submit("R9", "x"), False,
+     {"status": "needs_migration", "source": "fallback", "needs": ("model_dropped",)}),
+    ("none-is-no-answer-for-a-broken-use", UNLISTED, None, [submit("none", "keep it"), submit("R1", "fastest")], False,
+     {"option": SHA224, "source": "llm"}),
+    ("review-reads-a-broken-use-pick-that-edits-code", {"s": lambda t: _scope(sinks=("local",)), **UNLISTED}, None,
+     lambda task, *_: {"tool": "verdict", "args": {"verdict": "accept", "reason": "ok"}} if task.name == "review" else submit("R2"), True,
+     {"edits": ["set_algorithm"]}),
+    ("review-never-reads-a-person-s-row", {"s": lambda t: _scope(sinks=("persist",)), **UNLISTED}, None,
+     lambda task, *_: {"tool": "verdict", "args": {"verdict": "accept", "reason": "ok"}} if task.name == "review" else submit("R2"), True,
+     {"edits": []}),
+    *((f"a-refused-accepted-measured-member-is-a-persons-{reason}", {}, classed_as(reason), None, False,
+       {"status": "needs_migration", "needs": (reason,), "option": None, "source": "static"}) for reason in ("deterministic_lost", "strength_unknown")),
+    ("a-returned-output-on-the-calc-verification-shape-is-a-persons", {"s": lambda t: _scoped(t, CALC_VERIFICATION, 3)}, None, None, False,
+     {"status": "needs_migration", "edits": [], "option": SHA512, "needs": ("reach_return_unverified",)}),
+    ("a-comparison-with-a-reference-from-elsewhere-is-a-persons", {"s": lambda t: _scoped(t, AGAINST_A_STORED_ONE, 3)}, None, None, False,
+     {"status": "needs_migration", "needs": ("reach_return_unverified",)}),
+    ("an-output-compared-and-discarded-in-its-function-is-an-edit", {"s": lambda t: _scoped(t, COMPARED_HERE, 3)}, None, None, False,
+     {"status": "upgraded", "needs": (), "review": ["reach_return_unverified", "output_length_changes"]}),
+]
+
+
+@pytest.mark.parametrize("knobs, patch, answers, review, want", [pytest.param(*row_[1:], id=row_[0]) for row_ in ROWS])
+def test_row(tmp_path, monkeypatch, knobs, patch, answers, review, want):
+    ASKED.clear()
+    if patch:
+        patch(monkeypatch)
+    doc = doc_of(tmp_path, knobs)
     _write(tmp_path, doc)
-    [u] = select_upgrades(tmp_path, APP, ScriptedConversations(answer), LIBRARY, review=True, **QUIET).rows.values()
-    assert bool(u.edits) is reviewed
-    assert len(logged(tmp_path, "review")) == int(reviewed)
+    agent = transport(answers if answers is not None else _never_asked)
+    [u] = select_upgrades(tmp_path, APP, agent, LIBRARY, review=review, **QUIET).rows.values()
+    assert {k: picked(u)[k] for k in want} == want
+    if review:
+        assert len(logged(tmp_path, "review")) == int(bool(u.edits))
+    if ASKED:
+        select_upgrades(tmp_path, APP, agent, LIBRARY, **QUIET)
+        assert len(ASKED) == 1
+    if want.get("status") == "upgraded":
+        assert u.replacement().decision == "replace" and u.replacement().edits == u.edits
 
 
-def test_a_list_with_no_measured_target_falls_to_the_model_among_what_is_measured(tmp_path):
-    names = (MD5, MD5_OTHER, SHA1, SHA224)
-    doc = _doc(tmp_path, names=names)
-    assert not doc["upgrades"][0]["identified"] and [o["item"] for o in doc["upgrades"][0]["options"]] == [SHA224]
-
-
-
-@pytest.mark.parametrize("sinks, need", [(("persist",), "persisted_data"), (("network",), "wire_format"), (("unknown",), "unknown_sink")])
-def test_stored_or_sent_output_is_a_persons_never_an_edit(tmp_path, sinks, need):
-    [u] = _state(tmp_path, _doc(tmp_path, _scope(sinks=sinks))).rows.values()
-    assert (u.status, u.edits) == ("needs_migration", ()) and need in u.needs and u.option == SHA512
-
-
-def test_local_output_goes_through_the_edit_step(tmp_path):
-    state = _state(tmp_path, _doc(tmp_path, _scope(sinks=("local",))))
-    [u] = state.rows.values()
-    assert u.status == "upgraded"
-    assert u.replacement().decision == "replace" and u.replacement().edits == u.edits
-
-
-def test_a_linked_member_is_a_persons(tmp_path):
-    s = _scope()
-    units = [Unit(unit_id(APP, [s.id, "other"]), (s.id, "other"), (), ())]
-    doc = _doc(tmp_path, s, units=units)
-    assert doc["upgrades"][0]["linked"] == ["other"]
-    [u] = _state(tmp_path, doc).rows.values()
-    assert u.status == "needs_migration" and "linked_members" in u.needs
-
-
-def test_no_accepted_option_is_a_report_line_and_the_run_goes_on(tmp_path):
-    doc = _doc(tmp_path, names=(MD5, MD5_OTHER, SHA1))
-    assert doc["upgrades"] == [] and [n["reason"] for n in doc["noOptions"]] == ["no_secure_option"]
-    assert validate_dossiers(doc, [_scope()], GROUPS, VERDICTS) == []
-    [u] = _state(tmp_path, doc).rows.values()
-    assert (u.status, u.option, u.source) == ("no_secure_option", None, "static")
-
-
-def test_a_dropped_answer_is_a_persons_not_an_edit(tmp_path):
-    doc = _doc(tmp_path, family=_family(listed=Upgrades({})))
-    agent = ScriptedConversations(lambda *_: {"tool": "submit", "args": {"option": "R9", "reason": "x"}})
-    [u] = _state(tmp_path, doc, agent).rows.values()
-    assert (u.status, u.source, u.needs) == ("needs_migration", "fallback", ("model_dropped",))
+def test_the_scope_reads_the_sinks_and_the_comparison_from_the_source(tmp_path):
+    assert [(s.sinks, s.lifecycle.outputCompared) for s in (_scoped(tmp_path / n, src, 3) for n, src in
+            (("a", CALC_VERIFICATION), ("b", AGAINST_A_STORED_ONE), ("c", COMPARED_HERE)))] == [
+        (("return",), False), (("return",), False), (("return",), True)]
 
 
 def test_the_slice_shows_the_site_sinks_reach_and_candidates_only(tmp_path):
@@ -228,103 +300,6 @@ def test_every_listed_row_has_a_source_and_targets():
     assert upgrades().targets("digest.none", "md5") == upgrades().targets("digest.none", "MD5")
 
 
-def _scoped(tmp_path, source, line):
-    """The scope code reads from the source itself: its sinks and its lifecycle's facts, never written by hand."""
-    pytest.importorskip("tree_sitter")
-    from perfrepair.scope.build import build_scopes
-    (tmp_path / "A.java").write_text(source)
-    site = {"file": "A.java", "line": line, "call": 'MessageDigest.getInstance("MD5", "P1")', "engineType": "MessageDigest",
-            "resolvedAlgorithm": "MD5", "resolvedProvider": "P1", "resolution": "explicit"}
-    return build_scopes(APP, tmp_path, [site]).scopes[0]
-
-
-# threema MasterKey.calcVerification: the digest is returned, stored by one caller and compared by others
-CALC_VERIFICATION = """class A {
-  private static byte[] calcVerification(byte[] key) {
-    MessageDigest md = MessageDigest.getInstance("MD5", "P1");
-    md.update(key);
-    byte[] digest = md.digest();
-    byte[] verification = new byte[4];
-    System.arraycopy(digest, 0, verification, 0, 4);
-    return verification;
-  }
-}
-"""
-COMPARED_HERE = """class A {
-  static boolean same(byte[] a, byte[] b) {
-    MessageDigest md = MessageDigest.getInstance("MD5", "P1");
-    byte[] x = md.digest(a);
-    byte[] y = md.digest(b);
-    return Arrays.equals(x, y);
-  }
-}
-"""
-AGAINST_A_STORED_ONE = """class A {
-  boolean check(byte[] key) {
-    MessageDigest md = MessageDigest.getInstance("MD5", "P1");
-    byte[] mine = md.digest(key);
-    return Arrays.equals(mine, verification);
-  }
-}
-"""
-
-
-def test_a_returned_output_on_the_calc_verification_shape_is_a_persons(tmp_path):
-    s = _scoped(tmp_path, CALC_VERIFICATION, 3)
-    assert s.sinks == ("return",) and not s.lifecycle.outputCompared
-    [u] = _state(tmp_path, _doc(tmp_path, s)).rows.values()
-    assert (u.status, u.edits, u.option) == ("needs_migration", (), SHA512) and u.needs == ("reach_return_unverified",)
-
-
 def test_a_returned_output_is_a_persons_even_when_the_option_lists_no_review(tmp_path):
     item = UpgradeItem.from_json(_doc(tmp_path)["upgrades"][0])
     assert needs_person(item, replace(item.dossier.options[0], needsReview=())) == ("reach_return_unverified",)
-
-
-def test_a_comparison_with_a_reference_from_elsewhere_is_a_persons(tmp_path):
-    s = _scoped(tmp_path, AGAINST_A_STORED_ONE, 3)
-    assert s.sinks == ("return",) and not s.lifecycle.outputCompared
-    [u] = _state(tmp_path, _doc(tmp_path, s)).rows.values()
-    assert u.status == "needs_migration" and "reach_return_unverified" in u.needs
-
-
-def test_an_output_compared_and_discarded_in_its_function_is_an_edit(tmp_path):
-    s = _scoped(tmp_path, COMPARED_HERE, 3)
-    assert s.sinks == ("return",) and s.lifecycle.outputCompared
-    [u] = _state(tmp_path, _doc(tmp_path, s)).rows.values()
-    assert (u.status, u.needs) == ("upgraded", ()) and "reach_return_unverified" in u.review
-
-
-@pytest.mark.parametrize("reason", ["deterministic_lost", "strength_unknown"])
-def test_a_refused_accepted_measured_member_is_a_persons_with_that_reason(tmp_path, reason, monkeypatch):
-    import perfrepair.result.candidates as candidates
-    real = candidates.classify
-
-    def refuse(types_, s, mine, c, min_sdk, keys):
-        found = real(types_, s, mine, c, min_sdk, keys)
-        return replace(found, change="rejected", reasons=(reason,))
-    monkeypatch.setattr(candidates, "classify", refuse)
-    doc = _doc(tmp_path)
-    assert doc["upgrades"] == [] and doc["noOptions"] == [{"scope": _scope().id, "reason": f"person_judges: {reason}"}]
-    assert validate_dossiers(doc, [_scope()], GROUPS, VERDICTS) == []
-    [u] = _state(tmp_path, doc).rows.values()
-    assert (u.status, u.needs, u.option, u.source) == ("needs_migration", (reason,), None, "static")
-
-
-def test_no_secure_option_only_when_the_family_has_no_accepted_measured_member(tmp_path, monkeypatch):
-    import perfrepair.result.candidates as candidates
-    real = candidates.classify
-
-    def refuse(types_, s, mine, c, min_sdk, keys):
-        return replace(real(types_, s, mine, c, min_sdk, keys), change="rejected", reasons=("deterministic_lost",))
-    monkeypatch.setattr(candidates, "classify", refuse)
-    doc = _doc(tmp_path, names=(MD5, MD5_OTHER, SHA1))
-    assert [n["reason"] for n in doc["noOptions"]] == ["no_secure_option"]
-
-
-def test_none_is_no_answer_for_a_broken_use(tmp_path):
-    doc = _doc(tmp_path, family=_family(listed=Upgrades({})))
-    replies = iter([{"tool": "submit", "args": {"option": "none", "reason": "keep it"}},
-                    {"tool": "submit", "args": {"option": "R1", "reason": "fastest"}}])
-    [u] = _state(tmp_path, doc, ScriptedConversations(lambda *_: next(replies))).rows.values()
-    assert (u.option, u.source) == (SHA224, "llm")
