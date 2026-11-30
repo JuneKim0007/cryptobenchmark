@@ -3,7 +3,8 @@ import json
 from dataclasses import replace
 
 import pytest
-from conftest import LIBRARY, QUIET, by_name
+from grouping_data import by_name
+from helpers import LIBRARY, QUIET
 from grouping_data import FAMILIES
 
 from perfrepair.ai.parse.grouping_assign.kind import GroupingKind, charter

@@ -3,8 +3,9 @@ import ast
 from pathlib import Path
 
 from cryptobench.shared.log.stdout import IDENTITY, TOOK, WROTE
+from testkit.fakes.pipeline import PIPELINE
 
-FAKES = sorted((Path(__file__).parent / "fixtures").glob("*/apps/benchmark-runner/pipeline.py"))
+FAKES = [PIPELINE]
 PREFIXES = (WROTE, IDENTITY, TOOK)
 
 
@@ -22,7 +23,7 @@ def printed_prefixes(path: Path) -> set[str]:
 
 
 def test_every_fake_pipeline_uses_the_runners_exact_prefixes():
-    assert len(FAKES) == 2
+    assert len(FAKES) == 1
     for fake in FAKES:
         for text in printed_prefixes(fake):
             for prefix in PREFIXES:

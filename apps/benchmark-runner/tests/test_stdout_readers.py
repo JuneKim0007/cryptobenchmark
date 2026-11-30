@@ -9,7 +9,7 @@ import pipeline
 from cryptobench.pipeline.orchestrator.worker import Outcome, Worker
 from cryptobench.shared.errors.halt import Halt
 from cryptobench.shared.errors.failures import EnergyError
-from fake_phone import Energy
+from testkit.fakes.device import Energy
 from perfrepair.data_handler.outbound import benchmark_runner
 from perfrepair.device.delta_estimate import _whole_run_took
 from test_publish_routes import routed

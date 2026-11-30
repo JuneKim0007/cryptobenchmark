@@ -2,7 +2,7 @@
 import subprocess, sys, time
 
 from cryptobench.shared.stop import child
-from fake_clock import FakeClock
+from testkit.fakes.clock import FakeClock
 
 HONOURS = "import time\ntime.sleep(60)\n"
 DEAF = "import signal, sys, time\nsignal.signal(signal.SIGTERM, signal.SIG_IGN)\nprint('deaf', flush=True)\ntime.sleep(60)\n"

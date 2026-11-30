@@ -9,7 +9,7 @@ from cryptobench.stages.measurement import case_files  # noqa: E402
 from cryptobench.stages.measurement.session import case_isolation  # noqa: E402
 from cryptobench.stages.measurement.session import measure as measure_session  # noqa: E402
 from cryptobench.stages.measurement.session import variant_order  # noqa: E402
-from fake_phone import jetpack_case, listed, UNGATED, UNGATED, OK, Phone  # noqa: E402
+from testkit.fakes.device import jetpack_case, listed, UNGATED, UNGATED, OK, Phone  # noqa: E402
 from cryptobench.stages.measurement.validation.expectation import Expectation
 from cryptobench.shared.log.problems import kept_in
 

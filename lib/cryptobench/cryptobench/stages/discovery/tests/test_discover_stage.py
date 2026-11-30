@@ -6,7 +6,7 @@ import yaml
 
 from cryptobench.shared.device.identity import device_id
 from cryptobench.stages.discovery import discover
-from fake_phone import RUNTIME
+from testkit.fakes.device import RUNTIME
 
 STAMP = "20260101T000000Z"
 OPTIONS = types.SimpleNamespace(discovery="overwrite", stacktrace=False, stream=False)

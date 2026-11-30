@@ -9,8 +9,8 @@ from cryptobench.shared.device import reconnect, timeouts
 from cryptobench.shared.errors.glossary import exit_of
 from cryptobench.shared.document.document import read_yaml
 from cryptobench.shared.device import adb as device_module
-from fake_clock import FakeClock
-from fake_phone import Phone
+from testkit.fakes.clock import FakeClock
+from testkit.fakes.device import Phone
 from test_device_benchmark_flow import OPTIONS, measured
 from test_thermal_gate import GATE
 

@@ -10,7 +10,7 @@ from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared import paths
 from cryptobench.stages.discovery import discover
 from cryptobench.stages.verification import check
-from fake_phone import PROBE, Phone
+from testkit.fakes.device import PROBE, Phone
 import test_device_benchmark_flow as flow
 
 FLAGS = {"probe": False, "identify": False, "devices": False, "check_session": None, "audit": None, "session": None, "per_suite": False, "interop": None, "harness": None, "check": False, "bench": False, "device": True, "config": None,
@@ -150,8 +150,6 @@ def test_a_stopped_run_writes_a_partial_manifest_and_a_rerun_keeps_it_whole_asid
     assert stopped["files"]["prepared"] == "preparation/prepared.yaml" and rerun.phone.log[-3:] == ["pull prepared.yaml", "pull skipped.yaml", "pull pins"]
     assert not paths.finished(rerun.device) and paths.Results(rerun.root).devices() == []
     monkeypatch.undo()
-    # undo also dropped conftest.py's isolated cache
-    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
     rerun = Rerun(tmp_path, monkeypatch, Phone(tmp_path, cases=("a", "b", "c")))
     rerun()
     [aside] = rerun.aside()

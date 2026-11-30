@@ -3,7 +3,8 @@ from dataclasses import replace
 
 import pytest
 from grouping_data import FAMILIES
-from conftest import CHARTER, QUIET, by_name
+from grouping_data import CHARTER, by_name
+from helpers import QUIET
 
 from cryptobench.shared.catalogue.grouping import Item, Profile
 from perfrepair.dto.grouping_state import Group, Knowledge

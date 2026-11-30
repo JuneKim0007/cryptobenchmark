@@ -6,7 +6,7 @@ import yaml
 
 from cryptobench.stages.verification import harness  # noqa: E402
 from cryptobench.stages.discovery.discover import Discovered  # noqa: E402
-from fake_phone import Phone  # noqa: E402
+from testkit.fakes.device import Phone  # noqa: E402
 from cryptobench.shared.device.reconnect import Off  # noqa: E402
 from failure import reported  # noqa: E402
 

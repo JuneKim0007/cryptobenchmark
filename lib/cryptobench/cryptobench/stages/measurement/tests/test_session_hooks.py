@@ -4,36 +4,9 @@ import json
 import pytest
 
 from cryptobench.stages.measurement.session import measure as measure_session  # noqa: E402
-from fake_phone import listed, UNGATED, Phone  # noqa: E402
+from testkit.fakes.device import listed, UNGATED, Phone, Recorded  # noqa: E402
 from cryptobench.stages.measurement.validation.expectation import Expectation
 from cryptobench.shared.log.problems import kept_in
-
-
-class Recorded(measure_session.Hooks):
-    """Logs every step to the phone's log; raises at the step and case named."""
-
-    def __init__(self, phone, name, fails=None, case=None, error=RuntimeError):
-        self.phone, self.name, self.fails, self.case, self.error = phone, name, fails, case, error
-
-    def step(self, step, case=None):
-        self.phone.log.append(f"{self.name}.{step}" + (f" {case}" if case else ""))
-        if step == self.fails and case == self.case:
-            raise self.error(f"{self.name} {step} broke")
-
-    def before_process(self, process):
-        self.step("before_process")
-
-    def before_case(self, process, case):
-        self.step("before_case", case)
-
-    def after_case(self, process, case, failure):
-        self.step("after_case", case)
-
-    def after_process(self, process):
-        self.step("after_process")
-
-    def abandon(self, process):
-        self.phone.log.append(f"{self.name}.abandon")
 
 
 def session(phone, tmp_path, hooks, problems):

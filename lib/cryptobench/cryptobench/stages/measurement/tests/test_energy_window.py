@@ -9,7 +9,7 @@ from cryptobench.shared.errors.failures import EnergyError  # noqa: E402
 from cryptobench.stages.measurement.session import measure as measure_session  # noqa: E402
 from cryptobench.stages.measurement.session import energy_hook  # noqa: E402
 from cryptobench.shared.device.adb import DeviceError  # noqa: E402
-from fake_phone import Energy, listed, UNGATED, Phone  # noqa: E402
+from testkit.fakes.device import Energy, listed, UNGATED, Phone  # noqa: E402
 from cryptobench.stages.measurement.validation.expectation import Expectation
 from cryptobench.shared.log.problems import kept_in
 

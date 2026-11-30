@@ -1,11 +1,11 @@
 import json
-import shutil
 import time
 from pathlib import Path
 
 import pytest
 
-from helpers import captured_events
+from testkit.capture import log_records
+from testkit.fakes.pipeline import copied
 
 from cryptobench.shared.paths import PIPELINE_LOGS
 from perfrepair.config.load import load
@@ -15,14 +15,11 @@ from perfrepair.data_handler.outbound import benchmark_runner
 from cryptobench.shared.errors.failures import BenchmarkRunError
 from perfrepair.data_handler.outbound import benchmark_root, run_pipeline
 
-FAKE = Path(__file__).parent / "fixtures" / "outbound" / "fake_pipeline.py"
 
 @pytest.fixture
-def bench_root(tmp_path):
-    root = tmp_path / "bench"
-    (root / "apps/benchmark-runner").mkdir(parents=True)
-    shutil.copy(FAKE, root / "apps/benchmark-runner" / "pipeline.py")
-    return root
+def bench_root(tmp_path, fake_pipeline):
+    fake_pipeline(bare=True, device_id="fake-device")
+    return copied(tmp_path / "bench")
 
 
 @pytest.mark.parametrize("stage,flag", [("configure", None), ("bench", "--bench"), ("device", "--device")])
@@ -107,7 +104,7 @@ def test_a_hung_pipeline_is_killed_with_its_children_as_one_coded_stop(bench_roo
     install_stops(load(tmp_path / "perfrepair.yaml", {}, {}))
     monkeypatch.setenv("FAKE_HANG", "1")
     started = time.monotonic()
-    with captured_events() as events, pytest.raises(Halt) as e:
+    with log_records("events") as events, pytest.raises(Halt) as e:
         run_pipeline(tmp_path / "c.yaml", tmp_path / "out", "device", benchmark=bench_root, echo=None, device=tmp_path)
     assert time.monotonic() - started < 20 and e.value.code == "pipeline_timeout"
     [event] = [ev for ev in events if ev.data.get("code") == "pipeline_timeout"]

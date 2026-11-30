@@ -1,0 +1,124 @@
+"""Each fake's knobs do what the kit says: the Phone, its Energy source, ScriptedShell, the model transport, the launch loop, the pipeline."""
+import json
+import os
+import signal
+import subprocess
+import sys
+
+import pytest
+
+from cryptobench.shared.device.adb import DeviceError, DeviceLost
+from cryptobench.shared.paths import DeviceDirs
+from cryptobench.stages.measurement.session import case_isolation
+from testkit.fakes.device import CLOCKS, CUT, Energy, Phone, ScriptedShell
+from testkit.fakes.pipeline import PIPELINE
+from testkit.flows.launch_loop import launch_loop
+
+THERMAL = "dumpsys thermalservice"
+
+
+def launch(phone, case):
+    return phone.instrument("CryptoBenchmark", case_isolation.CASE_ARGUMENT, case)
+
+
+def test_thermal_is_read_in_turn_its_last_kept(tmp_path):
+    phone = Phone(tmp_path, thermal=["hot", None, "cool"])
+    assert phone.shell(THERMAL) == "hot"
+    with pytest.raises(DeviceError, match="Can't find service"):
+        phone.shell(THERMAL)
+    assert [phone.shell(THERMAL), phone.shell(THERMAL)] == ["cool", "cool"]
+
+
+@pytest.mark.parametrize("stop_at, calls, stopped_at", [(("launch", 2), "launch", 2), (("boot", 1), "boot", 1)], ids=["launch", "boot"])
+def test_stop_at_interrupts_once(tmp_path, stop_at, calls, stopped_at):
+    phone = Phone(tmp_path, stop_at=stop_at)
+    call = (lambda: launch(phone, "a")) if calls == "launch" else phone.boot_id
+    outcomes = []
+    for _ in range(3):
+        try:
+            call()
+            outcomes.append("ok")
+        except KeyboardInterrupt:
+            outcomes.append("stopped")
+    assert outcomes.index("stopped") == stopped_at - 1 and outcomes.count("stopped") == 1
+
+
+def test_lost_at_drops_inside_the_case_and_answers_after_its_polls(tmp_path):
+    phone = Phone(tmp_path, cases=("a", "b"), lost_at=("b", 2, 1))
+    assert launch(phone, "a").startswith("OK") and launch(phone, "b") == CUT
+    with pytest.raises(DeviceLost):
+        phone.shell("ls")
+    assert [phone.state() for _ in range(3)] == ["", "", "device"] and phone.states == [2, 1, 0]
+    assert launch(phone, "b").startswith("OK") and phone.log[-1] == "instrument CryptoBenchmark b"
+
+
+def test_signal_is_raised_as_its_case_launches(tmp_path):
+    seen = []
+    before = signal.signal(signal.SIGTERM, lambda signum, _frame: seen.append(signum))
+    try:
+        phone = Phone(tmp_path, signal=("SIGTERM", "b"))
+        launch(phone, "a")
+        launch(phone, "b")
+    finally:
+        signal.signal(signal.SIGTERM, before)
+    assert seen == [signal.SIGTERM]
+
+
+def test_clock_fails_and_sdk_and_run_ns(tmp_path):
+    phone = Phone(tmp_path, clock_fails=DeviceError("adb shell: device offline"), sdk=26, run_ns=2e5)
+    with pytest.raises(DeviceError, match="offline"):
+        phone.shell(CLOCKS + "/x")
+    assert phone.jetpack_trace == str(DeviceDirs(26).jetpack_trace)
+    launch(phone, "a")
+    phone.pulled(phone.data, tmp_path / "data.json", True)
+    assert json.loads((tmp_path / "data.json").read_text())["benchmarks"][0]["metrics"]["timeNs"]["runs"] == [2e5]
+
+
+def test_the_energy_knobs(tmp_path):
+    phone = Phone(tmp_path, rails=False, idle_end=False, energy_fails={"joules": RuntimeError("boom"), "window": DeviceError("no session")})
+    energy = Energy(phone)
+    assert energy.preflight(None, tmp_path, None, lambda f: f()).read_text() == "railsResponsive: false\n"
+    assert energy.idle_end(None, tmp_path, lambda f: f()) is False and "idle end" not in phone.log
+    with pytest.raises(DeviceError, match="no session"):
+        energy.window(None, tmp_path, ())
+    with pytest.raises(RuntimeError, match="boom"):
+        energy.joules(tmp_path / "x", tmp_path / "energy.json")
+    assert phone.log[-1] == "joules" and not (tmp_path / "energy.json").exists()
+
+
+def test_scripted_shell_answers_by_prefix_and_records_every_call():
+    shell = ScriptedShell({"pidof": "77\n", "rm -f": lambda command: command[-1], "cat": DeviceError("gone")})
+    assert shell.shell("pidof traced") == "77\n" and shell.shell("rm -f /a/b") == "b" and shell.shell("ls") == ""
+    with pytest.raises(DeviceError):
+        shell.shell("cat x")
+    shell.pull("/r", "l")
+    assert shell.calls == ["pidof traced", "rm -f /a/b", "ls", "cat x", "pull /r"]
+
+
+def test_the_transport_raises_at_the_calls_named():
+    from perfrepair.ai.runtime.agent import AgentRefused
+    from perfrepair.ai.runtime.gateway.claude_cli import ClaudeCliError
+    from testkit.fakes.transport import transport
+    scripted = transport([{"label": "a"}, {"label": "b"}], refuse_at=(2,), limit_at=(3,), crash_at=(4,))
+    answer = scripted.answer
+    assert answer(None, 1, 1) == {"label": "a"}
+    for error in (AgentRefused, ClaudeCliError, RuntimeError):
+        with pytest.raises(error):
+            answer(None, 1, 1)
+    assert answer(None, 1, 1) == {"label": "b"}
+
+
+def test_the_launch_loop_runs_a_good_launch_once(tmp_path, monkeypatch):
+    def pulled(path):
+        path.write_text(json.dumps({"benchmarks": [{"name": "measure[a]", "repeatIterations": 70_000, "warmupIterations": 1,
+                                                    "metrics": {"timeNs": {"runs": [1e6] * 3}}}]}))
+    run = launch_loop(monkeypatch, tmp_path / "unit", [pulled], retries=2)
+    assert run.outcome is None and len(run.asked) == 1 and run.process.relaunched == []
+
+
+@pytest.mark.process
+@pytest.mark.parametrize("env, code, line", [({"FAKE_HARNESS": "h1"}, 0, '"harness": "h1"'), ({"FAKE_BARE": "1"}, 2, "")],
+                         ids=["identify", "bare-has-no-identify"])
+def test_the_fake_pipeline_answers_identify_by_its_knobs(env, code, line):
+    done = subprocess.run([sys.executable, str(PIPELINE), "--identify"], capture_output=True, text=True, env={**os.environ, **env})
+    assert done.returncode == code and line in done.stdout

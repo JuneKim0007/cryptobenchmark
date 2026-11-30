@@ -11,7 +11,7 @@ from cryptobench.stages.verification import harness  # noqa: E402
 from failure import fail, reported  # noqa: E402
 from cryptobench.shared.results import layout, select  # noqa: E402
 from cryptobench.shared.device.identity import device_id  # noqa: E402
-from fake_phone import RUNTIME
+from testkit.fakes.device import RUNTIME
 
 
 def write(path, text="x"):

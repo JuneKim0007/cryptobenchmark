@@ -6,6 +6,8 @@ import sys
 import pytest
 import yaml
 
+from testkit.fakes import WORKER as FAKE
+
 from cryptobench.pipeline.orchestrator import run as session_run
 from cryptobench.pipeline.orchestrator.board import StatusBoard
 from cryptobench.shared.device.probe import DeviceRow
@@ -14,7 +16,6 @@ from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared.log import attach as log_attach
 from cryptobench.shared.log.attach import attach, command_run
 
-FAKE = pathlib.Path(__file__).with_name("fake_worker.py")
 PIXEL = DeviceRow("56301AAAA00001", "56301AAAA00001", "device", "physical", "Pixel 10", 37, "usb")
 EMU = DeviceRow("emulator:cb-api33", "emulator-5554", "device", "emulator", "sdk", 33, "emulator")
 SAMSUNG = DeviceRow("R58N00000001", "R58N00000001", "unauthorized", connection="usb", reason="device_unauthorized: R58N00000001 is unauthorized; unlock it")

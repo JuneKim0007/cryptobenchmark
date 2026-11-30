@@ -1,5 +1,6 @@
-"""The phone over adb, faked: an instrumentation per process, one log line per device step, and the host tools' files."""
-import contextlib, json, os, pathlib, types
+"""The phone over adb, faked: an instrumentation per process, one log line per device step, and the host tools' files. Every way a
+phone or its energy source misbehaves is a Phone knob; ScriptedShell is the bare shell surface, Recorded a session hook that can fail."""
+import contextlib, json, os, pathlib, signal as signals, types
 
 import yaml
 
@@ -8,6 +9,7 @@ from cryptobench.shared.device import reconnect  # noqa: E402
 from cryptobench.shared.device import adb as device_module  # noqa: E402
 from cryptobench.shared.device import gradle_runner  # noqa: E402
 from cryptobench.shared.device import timeouts  # noqa: E402
+from cryptobench.stages.measurement.session import measure as measure_session  # noqa: E402
 
 # the probe capture the phone reports: its runtime and providers
 RUNTIME = {"model": "probed", "sdkInt": 36, "fingerprint": "a/b/c:16/X/1:user/release-keys"}
@@ -22,6 +24,10 @@ MISSING = types.SimpleNamespace(returncode=1, stdout="", stderr="not found")
 CRASHED = "INSTRUMENTATION_RESULT: shortMsg=Process crashed.\nINSTRUMENTATION_CODE: 0\n"
 SAMPLES = "cryptobench.samples"
 NOT_PREPARED = "INSTRUMENTATION_STATUS: stack=java.lang.IllegalStateException: not_prepared: {0}\nTests run: {1},  Failures: {2}\n"
+# what am instrument printed before the transport dropped, and what adb says while the device is gone
+CUT = "INSTRUMENTATION_STATUS: numtests=1\nINSTRUMENTATION_STATUS_CODE: 1\n"
+GONE = "adb: device unauthorized.\nThis adb server's $ADB_VENDOR_KEYS is not set\n"
+CLOCKS = "for c in /sys"
 
 
 def listed(_repetition, cases):
@@ -33,29 +39,54 @@ def listed(_repetition, cases):
 UNGATED = {"gate": dynamic_temperature.Off(), "retries": 0, "reconnect": reconnect.Off()}
 
 
-def jetpack_case(case, sleep=0, samples=1):
+def jetpack_case(case, sleep=0, samples=1, run_ns=1e7):
     return {"name": f"measure[{case}]", "repeatIterations": 10, "warmupIterations": 100, "thermalThrottleSleepSeconds": sleep, "totalRunTimeNs": 10**9,
-            "metrics": {"timeNs": {"minimum": 1e7, "maximum": 1e7, "median": 1e7, "coefficientOfVariation": 0.0, "runs": [1e7] * samples}}}
+            "metrics": {"timeNs": {"minimum": run_ns, "maximum": run_ns, "median": run_ns, "coefficientOfVariation": 0.0, "runs": [run_ns] * samples}}}
 
 
 class Phone(device_module.Device):
+    """Knobs: cases it lists; crash and hang (cases whose launch crashes or times out); refuse {case: skipped.yaml record};
+    thermal (dumpsys text, None unreadable, or a list read in turn, its last kept); sdk; run_ns (each sample's time: a short energy
+    window); lost_at (case, polls, times): the transport drops inside that case's launch, adb get-state answers after polls, times over;
+    stop_at ("launch" or "boot", n): KeyboardInterrupt once at the n-th case launch or boot id read; signal (name, case): that signal
+    raised as the case launches; clock_fails: an exception every clocks read raises; convert_fails(words): ConvertKt fails;
+    rails, idle_end and energy_fails {preflight|idle_end|window|joules: exception} for the Energy source."""
 
-    def __init__(self, folder, cases=("a", "b"), crash=(), hang=(), thermal=None, refuse=None):
+    def __init__(self, folder, cases=("a", "b"), crash=(), hang=(), thermal=None, refuse=None, *, sdk=RUNTIME["sdkInt"], run_ns=1e7,
+                 lost_at=None, stop_at=None, signal=None, clock_fails=None, convert_fails=None, rails=True, idle_end=True,
+                 energy_fails=None):
         super().__init__(pathlib.Path(folder), False, False)
         self.files, self.media, self.data = "/plan", "/media", "/media/data.json"
-        self.jetpack_trace = str(device_module.paths.DeviceDirs(RUNTIME["sdkInt"]).jetpack_trace)
+        self.sdk, self.run_ns = sdk, run_ns
+        self.jetpack_trace = str(device_module.paths.DeviceDirs(sdk).jetpack_trace)
         self.cases, self.crash, self.hang = list(cases), set(crash), set(hang)
         # case id -> the skipped.yaml record DevicePlan writes when its preparation refuses the case
         self.refuse, self.skips = dict(refuse or {}), []
         self.written, self.log, self.ran, self.arguments, self.converted = [], [], [], [], []
-        self.thermal, self.boot, self.convert_fails = thermal, "boot-1", None
+        self.thermal, self.boot, self.convert_fails = thermal, "boot-1", convert_fails
         # the cryptobench.samples the last launch asked for; androidx gives exactly that many
         self.samples = 1
+        self.lost_at, self.offline, self.polls, self.states = list(lost_at) if lost_at else None, False, 0, []
+        self.stop_at, self.signal, self.clock_fails, self.launches, self.boots = stop_at, signal, clock_fails, 0, 0
+        self.rails, self.idle_end_reads, self.energy_fails = rails, idle_end, dict(energy_fails or {})
+
+    def raw(self, *arguments, step="adb"):
+        if self.lost_at is None:
+            return super().raw(*arguments, step=step)
+        if arguments[0] == "get-state":
+            self.states.append(self.polls)
+            if self.polls == 0:
+                self.offline = False
+                return types.SimpleNamespace(returncode=0, stdout="device\n", stderr="")
+            self.polls -= 1
+        return types.SimpleNamespace(returncode=1, stdout="", stderr=GONE)
 
     def serial(self):
         return os.environ.get("ANDROID_SERIAL") or "FAKE00000001"
 
     def run(self, *arguments, check=True):
+        if self.offline:
+            return device_module.Device.run(self, *arguments, check=check)
         if arguments[0] == "pull":
             return self.pulled(arguments[1], arguments[2], check)
         if arguments[0] == "shell":
@@ -68,7 +99,8 @@ class Phone(device_module.Device):
         if remote == self.data and self.written:
             self.log.append("pull data")
             pathlib.Path(local).write_text(json.dumps({"context": {"build": {"model": "fake"}},
-                                                       "benchmarks": [jetpack_case(c, samples=self.samples) for c in self.written]}))
+                                                       "benchmarks": [jetpack_case(c, samples=self.samples, run_ns=self.run_ns)
+                                                                      for c in self.written]}))
             return OK
         if remote.endswith("skipped.yaml") and self.skips:
             self.skipped_file(local)
@@ -82,6 +114,8 @@ class Phone(device_module.Device):
         return MISSING
 
     def pull(self, remote, local):
+        if self.offline:
+            return device_module.Device.pull(self, remote, local)
         if remote != self.data:
             self.log.append(f"pull {pathlib.Path(remote).name}")
         if remote.endswith("prepared.yaml"):
@@ -97,16 +131,23 @@ class Phone(device_module.Device):
         pathlib.Path(local).write_text(yaml.safe_dump({"schemaVersion": 2, "skipped": self.skips}))
 
     def shell(self, command):
-        if command.startswith("for c in /sys"):
+        if self.offline:
+            return device_module.Device.shell(self, command)
+        if command.startswith(CLOCKS):
+            if self.clock_fails is not None:
+                raise self.clock_fails
             self.log.append("clocks")
         elif command.startswith("cmd package compile"):
             self.log.append("compile " + command.split()[-1].rsplit(".", 1)[-1])
             return "Success"
         elif command.startswith("dumpsys thermalservice"):
             self.log.append("thermal")
-            if self.thermal is None:
+            reading = self.thermal
+            if isinstance(reading, list):
+                reading = reading.pop(0) if len(reading) > 1 else reading[0]
+            if reading is None:
                 raise device_module.DeviceError("adb shell dumpsys thermalservice: Can't find service")
-            return self.thermal
+            return reading
         elif command.startswith(f"rm -f {self.data}"):
             self.written = []
         elif command.startswith(f"rm -f {device_module.paths.DeviceDirs.TRACES}/"):
@@ -117,12 +158,31 @@ class Phone(device_module.Device):
                 self.skips = []
             self.log.append("clear")
         elif command == f"cat {device_module.paths.DeviceDirs.BOOT_ID}":
+            self.boots += 1
+            self._stop("boot", self.boots)
             return self.boot
         elif command.startswith("am force-stop"):
             self.log.append("force-stop")
         return ""
 
+    def _stop(self, at, count):
+        if self.stop_at == (at, count):
+            self.stop_at = None
+            raise KeyboardInterrupt()
+
     def instrument(self, test_class, *arguments, step="instrument"):
+        if self.offline:
+            self.confirm_attached(GONE, ["shell", "am", "instrument"], f"am instrument {test_class}")
+        if "log" not in arguments:
+            self.launches += 1
+            self._stop("launch", self.launches)
+            if self.signal and self.signal[1] in arguments:
+                signals.raise_signal(getattr(signals, self.signal[0]))
+            if self.lost_at and self.lost_at[0] in arguments and self.lost_at[2] > 0:
+                self.lost_at[2] -= 1
+                self.offline, self.polls = True, self.lost_at[1]
+                self.log.append(f"instrument {test_class} dropped")
+                return CUT
         if "log" in arguments:
             self.log.append(f"list {test_class}")
             return "".join(f"INSTRUMENTATION_STATUS: test=measure[{c}]\n" for c in self.cases) + "OK (0 tests)\n"
@@ -148,25 +208,37 @@ class Phone(device_module.Device):
 
 
 class Energy:
-    """A rails source with no rails: logs the window and joules, writes nothing."""
+    """A rails source with no rails: logs the window and joules, writes nothing. The phone's rails, idle_end and energy_fails
+    knobs decide its answers."""
 
     def __init__(self, phone):
         self.phone, self.skins, self.written = phone, [], 0
         phone.energy = self
 
+    def _fails(self, step):
+        failure = getattr(self.phone, "energy_fails", {}).get(step)
+        if failure is not None:
+            raise failure
+
     def preflight(self, _session, discovery, _accept, held):
         self.phone.log.append("preflight")
+        self._fails("preflight")
         self.skins.append(held(lambda: None))
         capability = discovery / "energy.yaml"
-        capability.write_text("railsResponsive: true\n")
+        capability.write_text(f"railsResponsive: {'true' if getattr(self.phone, 'rails', True) else 'false'}\n")
         return capability
 
     def idle_end(self, _session, _discovery, held):
+        if not getattr(self.phone, "idle_end_reads", True):
+            return False
+        self._fails("idle_end")
         self.phone.log.append("idle end")
         self.skins.append(held(lambda: None))
         return True
 
     def window(self, _session, _folder, _captures):
+        self._fails("window")
+
         @contextlib.contextmanager
         def around():
             self.phone.log.append("window open")
@@ -176,6 +248,7 @@ class Energy:
 
     def joules(self, *paths):
         self.phone.log.append("joules")
+        self._fails("joules")
         if paths and isinstance(paths[-1], pathlib.Path):
             self.written += 1
             paths[-1].write_text(json.dumps({"written": self.written}))
@@ -233,3 +306,57 @@ def fake_tools(monkeypatch, phone):
             fake_merge_runs(phone, words)
         return []
     monkeypatch.setattr(gradle_runner, "run", run)
+
+
+class Recorded(measure_session.Hooks):
+    """A session hook that logs every step to the phone's log and raises at the step and case named."""
+
+    def __init__(self, phone, name, fails=None, case=None, error=RuntimeError):
+        self.phone, self.name, self.fails, self.case, self.error = phone, name, fails, case, error
+
+    def step(self, step, case=None):
+        self.phone.log.append(f"{self.name}.{step}" + (f" {case}" if case else ""))
+        if step == self.fails and case == self.case:
+            raise self.error(f"{self.name} {step} broke")
+
+    def before_process(self, process):
+        self.step("before_process")
+
+    def before_case(self, process, case):
+        self.step("before_case", case)
+
+    def after_case(self, process, case, failure):
+        self.step("after_case", case)
+
+    def after_process(self, process):
+        self.step("after_process")
+
+    def abandon(self, process):
+        self.phone.log.append(f"{self.name}.abandon")
+
+
+class ScriptedShell:
+    """A device's shell and file calls only: answers {command prefix: text, exception or callable(command)}, the first match wins, ''
+    otherwise; every shell, run, push, pull and force-stop recorded in calls."""
+
+    def __init__(self, answers=None, sdk=RUNTIME["sdkInt"]):
+        self.answers, self.calls, self.stopped = dict(answers or {}), [], False
+        dirs = device_module.paths.DeviceDirs(sdk)
+        self.files, self.media, self.jetpack_trace = "/plan", "/media", str(dirs.jetpack_trace)
+
+    def shell(self, command):
+        self.calls.append(command)
+        answer = next((a for prefix, a in self.answers.items() if command.startswith(prefix)), "")
+        if isinstance(answer, BaseException):
+            raise answer
+        return answer(command) if callable(answer) else answer
+
+    def run(self, *arguments, check=True):
+        self.calls.append(" ".join(map(str, arguments)))
+        return OK
+
+    def pull(self, remote, _local):
+        self.calls.append(f"pull {remote}")
+
+    def force_stop(self):
+        self.stopped = True

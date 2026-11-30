@@ -1,7 +1,7 @@
 """thermal.json as the session hooks write it, byte for byte; tests/contracts/runner/thermal.json is the file the Kotlin reader test reads too."""
 import json, pathlib
 
-import fake_phone
+from testkit.fakes import device as fake_phone
 from cryptobench.shared import paths
 from test_thermal_gate import CASE, Heat
 from test_device_benchmark_flow import measured

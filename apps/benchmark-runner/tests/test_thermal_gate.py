@@ -11,8 +11,8 @@ from cryptobench.stages.measurement import benchmark, measuring  # noqa: E402
 from cryptobench.stages.measurement import thermal  # noqa: E402
 from cryptobench.shared.device.adb import DeviceError  # noqa: E402
 from cryptobench.stages.measurement.session import blocks, dynamic_temperature, thermal_hook  # noqa: E402
-from fake_clock import FakeClock  # noqa: E402
-from fake_phone import Phone  # noqa: E402
+from testkit.fakes.clock import FakeClock  # noqa: E402
+from testkit.fakes.device import Phone  # noqa: E402
 from test_device_benchmark_flow import RUN, measured  # noqa: E402
 
 MARGIN = {"dynamic": True, "initialCelsius": 0.25, "backoffFactor": 2.0, "maximumCelsius": 3.0, "cleanRunsToRecover": 10, "recoveryCelsius": 0.05}

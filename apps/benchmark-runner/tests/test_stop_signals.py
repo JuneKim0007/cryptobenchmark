@@ -8,7 +8,7 @@ import pipeline
 from cryptobench.shared.stop import child
 from cryptobench.shared.stop.child import STOP_SIGNALS, Interrupted, stop_like_ctrl_c
 from cryptobench.stages.measurement.session import measure as measure_session
-from fake_phone import listed, UNGATED, Phone
+from testkit.fakes.device import listed, UNGATED, Phone
 from cryptobench.stages.measurement.validation.expectation import Expectation
 
 

@@ -8,14 +8,14 @@ from cryptobench.shared.device.adb import DeviceError, DeviceLost  # noqa: E402
 from cryptobench.shared.errors.failures import CommandError, EnergyError  # noqa: E402
 from cryptobench.shared.device import reconnect  # noqa: E402
 from cryptobench.stages.measurement.session import clocks_hook, dynamic_temperature, variant_order  # noqa: E402
-from fake_clock import FakeClock  # noqa: E402
+from testkit.fakes.clock import FakeClock  # noqa: E402
 import pipeline  # noqa: E402
 from cryptobench.stages.measurement import benchmark, resume  # noqa: E402
 from cryptobench.stages.discovery import discover  # noqa: E402
 from cryptobench.stages.measurement.session import blocks, skips  # noqa: E402
 from failure import reported  # noqa: E402
 from cryptobench.shared.log.problems import kept_in  # noqa: E402
-from fake_phone import MISSING, NOT_PREPARED, OK, PROBE, Energy, Phone, fake_tools, jetpack_case  # noqa: E402
+from testkit.fakes.device import MISSING, NOT_PREPARED, OK, PROBE, Energy, Phone, fake_tools, jetpack_case  # noqa: E402
 
 OPTIONS = types.SimpleNamespace(stream=False, suppress_errors="", stacktrace=False, energy_python="python3", energy_accept_unresponsive=False,
                                 reconnect_wait_minutes=None, reconnect_poll_seconds=None)

@@ -10,7 +10,7 @@ from cryptobench.shared.errors.failures import CommandError
 from cryptobench.shared.log import attach as log_attach
 from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.stages.discovery import discover
-from fake_phone import RUNTIME
+from testkit.fakes.device import RUNTIME
 
 STAMP = "20260101T000000Z"
 OPTIONS = types.SimpleNamespace(discovery="overwrite", stacktrace=False, stream=False)

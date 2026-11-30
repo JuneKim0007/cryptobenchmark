@@ -7,7 +7,7 @@ import yaml
 
 from cryptobench.shared import paths
 from cryptobench.stages.verification import check, interop_oracle
-from fake_phone import Phone
+from testkit.fakes.device import Phone
 from test_rerun_safety import CHECKED, Rerun, written
 
 GOLDEN = pathlib.Path(__file__).with_name("golden")

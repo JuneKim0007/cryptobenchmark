@@ -10,7 +10,7 @@ from cryptobench.shared.device.identity import DeviceIdError, device_id  # noqa:
 from cryptobench.shared.results import manifest as manifest_module  # noqa: E402
 from cryptobench.shared.results.manifest import manifest  # noqa: E402
 from cryptobench.shared.results import run_inputs  # noqa: E402
-from fake_phone import PROBE, RUNTIME  # noqa: E402
+from testkit.fakes.device import PROBE, RUNTIME  # noqa: E402
 
 
 def layout(results, measured):

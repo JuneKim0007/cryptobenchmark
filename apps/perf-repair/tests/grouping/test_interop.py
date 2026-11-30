@@ -4,7 +4,8 @@ from types import SimpleNamespace
 import pytest
 import yaml
 from grouping_data import FAMILIES
-from conftest import CHARTER, QUIET, by_name
+from grouping_data import CHARTER, by_name
+from helpers import QUIET
 
 from perfrepair.ai.parse.grouping_assign.kind import GroupingKind
 from perfrepair.ai.runtime.agent import ScriptedConversations

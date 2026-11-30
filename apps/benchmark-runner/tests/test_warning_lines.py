@@ -10,10 +10,11 @@ from cryptobench.shared.results import layout
 from cryptobench.stages.measurement import benchmark
 from cryptobench.stages.verification import check
 from cryptobench.stages.measurement.measuring import record
-from fake_phone import Phone
+from testkit.fakes.device import Phone
 from test_check_stage import RESULT
 from test_host_bench_kept import DOCUMENT, ONE_BLOCK, OPTIONS, ORDER, dying
-from test_session_hooks import Recorded, session
+from test_session_hooks import session
+from testkit.fakes.device import Recorded
 
 
 def test_a_results_root_in_temp(tmp_path, capsys):

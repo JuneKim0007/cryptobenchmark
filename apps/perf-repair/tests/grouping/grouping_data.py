@@ -1,3 +1,9 @@
+import re
+
+import yaml
+from helpers import LIBRARY
+
+from perfrepair.ai.parse.grouping_assign.kind import charter
 from cryptobench.shared.catalogue.grouping import Family
 from cryptobench.shared.catalogue.families import Families
 from cryptobench.shared.catalogue.names import Names
@@ -48,3 +54,19 @@ PREPARED = {"cases": [
     {"id": "c2", "provider": "P1", "type": "TypeC", "algorithm": "ALG-S/M1", "keySize": 256, "key": {"kind": "secret"}},
 ]}
 BENCHMARK = {"cases": [{"id": "c1", "provider": "P1", "type": "TypeC", "algorithm": "ALG-S/M1"}]}
+
+
+CHARTER = charter(LIBRARY)
+
+
+def item_name(task):
+    return yaml.safe_load(task.text)["item"]["name"]
+
+
+def by_name(task, *_):
+    name, message = item_name(task), yaml.safe_load(task.text)
+    for group in message["groups"]:
+        if any(m.startswith(f"{name} @") for m in group["members"]):
+            return {"group": group["id"], "newGroup": {"id": "", "description": ""}, "amend": [], "reason": "same"}
+    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+    return {"group": "", "newGroup": {"id": slug, "description": f"the function {name}"}, "amend": [], "reason": "new"}

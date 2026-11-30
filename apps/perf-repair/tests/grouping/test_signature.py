@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-from conftest import LIBRARY, QUIET
+from helpers import LIBRARY, QUIET
 from helpers import CATALOG as SCREEN_CATALOG
 
 from cryptobench.shared.paths import GroupingTree

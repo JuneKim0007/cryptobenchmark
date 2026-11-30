@@ -10,7 +10,7 @@ import yaml
 from cryptobench.shared.log.problems import kept_in
 from cryptobench.stages.measurement import benchmark
 from cryptobench.stages.measurement.session import blocks
-from fake_phone import OK, Phone
+from testkit.fakes.device import OK, Phone
 from test_device_benchmark_flow import RefusingPhone, measured
 from test_rerun_safety import Rerun, manifest_of
 from test_thermal_gate import CASE, GATE, RUN, Heat

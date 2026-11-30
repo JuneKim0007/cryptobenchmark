@@ -81,13 +81,14 @@ apps/cli/facade/tree.py : the resolved tree: nodes, direction rule, printed line
 apps/cli/tests/ : pytest for the facade
 apps/perf-repair/ : cryptobenchmark results to crypto replacements applied per call site, compiled and interop-checked on a phone
 config/ : every user-edited file by its reader: benchmark/ (global.yaml, testsets/), facade/ (the settings index template), perf-repair/ (perfrepair, targets and .env templates); README.md maps them with the files outside it and each lookup order
-conftest.py : every test from the repository root runs under a temporary HOME and XDG_STATE_HOME, so a failed run's early log never reaches the user's
+conftest.py : loads tests/testkit/ as the plugin of every test tree
 docs/ : cross-module fact docs
 docs/contributing/ : directive guides
 lib/cryptobench/ : the Python library the runner and perf-repair share: shared components, the stage framework, the run's stages; map in its AGENTS.md
-pytest.ini : the Python apps' source folders, and the test folders other tests import, on the test path for pytest from the repository root
+pytest.ini : the one pytest config: every test tree, importlib mode, the `gradle` (deselected by default) and `process` markers, the source folders and the test folders other tests still import on the path
 requirements.txt : every host Python dependency
 tests/contracts/ : fixtures both languages' tests read: documents/, the .json value each must read a module example (config global and effective, preparation guide) to, and the facts and known-answers Python writes with theirs, run-limits.yaml the run settings both readers refuse alike, beside-authored.json the test-set path cases (Kotlin the exact path text, Python the same location), bundled-cases.json the providers section and its bundled entries, read as GlobalDocument reads them and the entries as discovery's BundledProviders reads them, each refused with the same code or accepted; yaml-codec/, scalar and string cases and a duplicate-key file; runner/thermal.json as the runner writes it; catalogue/key-types.yaml, an entry's key.type per provider both languages read; catalogue/name-index-cases.yaml, name cases both names readers resolve alike; catalogue/name-layers-cases.yaml, capture aliases over the names file and the lookups and conflicts both languages' merge gives; catalogue/provider-build-cases.yaml, a provider's build on a platform both choosers give alike (provider-build-artifact-cases.yaml: the artifact match Python alone makes yet); catalogue/recipe-trees.yaml, every recipe row's tree or refusal at each build, Python writing it (UPDATE_GOLDEN=1) and Kotlin's Recipes reading it
+tests/testkit/ : the shared test kit, one pytest plugin the root conftest.py loads: the isolating autouse fixtures, the Gradle guard every test child imports, fakes (Phone, ScriptedShell, clock, worker, model transport, the one fake runner root), the launch-loop driver, file builders, log captures, goldens, Kotlin mirror reads; its own tests in tests/
 tools/android-api-check/ : compiles jca, document, contract, discovery, settings, records, catalogue, preparation, benchmark against android.jar without the JDK
 tools/dead-code-allow.txt : vulture findings the dead-code check keeps, each with its reason
 tools/dead_code.py : dead-code check: vulture minus the allowlist; local only, fails without vulture

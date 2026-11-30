@@ -144,6 +144,7 @@ def test_both_sides_naming_one_file_is_sideways(tree):
     assert any("sideways" in p for p in direction_problems(check(tree / "s.yaml").nodes))
 
 
+@pytest.mark.gradle
 def test_pipeline_refuses_a_typo_with_one_line_before_any_build(tmp_path):
     (tmp_path / "set.yaml").write_text("schemaVersion: 1\n")
     (tmp_path / "global.yaml").write_text("schemaVersion: 1\nselection: {testSet: set.yaml}\nrnu: {seed: 1}\n")

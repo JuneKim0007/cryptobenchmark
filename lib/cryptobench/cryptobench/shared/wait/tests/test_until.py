@@ -1,6 +1,6 @@
 """until() on a fake clock: checks first, returns at the first accepted value, stops at the deadline, sleeps min(every, left)."""
 from cryptobench.shared.wait.until import until
-from fake_clock import FakeClock
+from testkit.fakes.clock import FakeClock
 
 
 def counting(values):

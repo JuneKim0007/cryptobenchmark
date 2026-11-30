@@ -20,9 +20,10 @@ from perfrepair.screen.catalog import load_catalog, screening_catalog
 from perfrepair.config.load import load
 from perfrepair.config.stops import install_stops
 from cryptobench.shared.errors.halt import Halt
-from helpers import TIMING, captured_events
+from helpers import TIMING
+from testkit.capture import log_records
+from testkit.fakes.pipeline import ROOT as FAKE
 
-FAKE = Path(__file__).parent / "fixtures" / "device"
 ALL_RAN = ["probe", "benchmark", "inbound", "screen", "primitives"]
 
 
@@ -166,7 +167,7 @@ def test_on_a_device_only_a_whole_run_reports_the_probe_as_ran_with_the_benchmar
     root, config = setup
     from perfrepair.data_handler.outbound.benchmark_runner import run_pipeline
     run_pipeline(config, root, "device", benchmark=FAKE, echo=None, extra=("--probe",), device=root)
-    with captured_events() as events:
+    with log_records("events") as events:
         probe_device(root, screening_catalog(None), config, True, echo=lambda _: None, benchmark=FAKE, detect=detect, perf=TIMING)
     assert [(e.outcome, e.detail) for e in events
             if (e.step, e.event, e.data.get("ranWith")) == ("probe", END, "benchmark")] == ran_with
@@ -255,7 +256,7 @@ def test_generic_with_no_energy_capture_fires_no_code_whatever_stops_says(setup,
     root, config = setup
     (tmp_path / "perfrepair.yaml").write_text("stops: {perf_mode_maybe_unmeasured: stop, perf_mode_unmeasured: stop}\n")
     install_stops(load(tmp_path / "perfrepair.yaml", {}, {}))
-    with captured_events() as events:
+    with log_records("events") as events:
         _probe(root, config, "generic", on_device=True)
     assert not [e for e in events if str(e.data.get("code")).startswith("perf_mode")]
 
@@ -281,7 +282,7 @@ def test_stops_warn_turns_perf_mode_unmeasured_into_a_warning_and_the_device_sta
     root, config = setup
     (tmp_path / "perfrepair.yaml").write_text("stops: {perf_mode_unmeasured: warn}\n")
     install_stops(load(tmp_path / "perfrepair.yaml", {}, {}))
-    with captured_events() as events:
+    with log_records("events") as events:
         _probe(root, config, ["latency", "memAlloc"])
     warned = [e for e in events if e.data.get("code") == "perf_mode_unmeasured"]
     assert [e.outcome for e in warned] == ["warn"] and runs(root)
@@ -290,7 +291,7 @@ def test_stops_warn_turns_perf_mode_unmeasured_into_a_warning_and_the_device_sta
 def test_a_differing_user_run_metrics_warns_once_and_perf_mode_wins(setup):
     root, config = setup
     _with_run(config, "run: {metrics: [TIME, ALLOCATION]}\n")
-    with captured_events() as events:
+    with log_records("events") as events:
         made = _probe(root, config, "generic")
     warned = [e for e in events if e.data.get("code") == "run_metrics_overridden"]
     assert [e.outcome for e in warned] == ["warn"] and "['TIME', 'ALLOCATION']" in warned[0].detail
@@ -300,7 +301,7 @@ def test_a_differing_user_run_metrics_warns_once_and_perf_mode_wins(setup):
 def test_a_user_run_metrics_that_matches_is_silent_and_rewrites_nothing(setup):
     root, config = setup
     _with_run(config, "run: {metrics: [ALLOCATION, TIME]}\n")
-    with captured_events() as events:
+    with log_records("events") as events:
         made = _probe(root, config, "generic", on_device=True)
     assert not [e for e in events if e.data.get("code") == "run_metrics_overridden"] and _measured_metrics(made) is None
 

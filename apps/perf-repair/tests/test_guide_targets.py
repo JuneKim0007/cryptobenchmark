@@ -5,8 +5,9 @@ from pathlib import Path
 
 import pytest
 import yaml
-from helpers import first_candidate, model_calls, LIBRARY, captured_events, guide_ends
-from test_guide import APP, F, FAKE_ROOT
+from helpers import first_candidate, model_calls, LIBRARY, guide_ends
+from testkit.capture import log_records
+from test_guide import APP, FAKE_ROOT
 from test_stages import run  # noqa: F401  the recorded run, grouped
 
 from cryptobench.shared.paths import AppTree
@@ -46,7 +47,7 @@ class Base:
         """The exit and the run's events."""
         base = Guide(self.run_dir, None, LATENCY, conversations or self.answer, LIBRARY, echo=lambda _: None,
                      app_modes=app_modes or {})
-        with captured_events() as events:
+        with log_records("events") as events:
             code = run_targets(base, roots, device, reuse)
         return code, events
 
@@ -223,7 +224,7 @@ def test_a_provider_failure_stops_the_whole_loop(base):
 
 def test_a_device_stage_stop_runs_no_app(tmp_path):
     g = Guide(tmp_path, None, LATENCY, dry_run(), LIBRARY, echo=lambda _: None)
-    with captured_events() as events:
+    with log_records("events") as events:
         assert run_targets(g, [APP], False, True) == 1
     assert guide_ends(events) == [("prerequisites", "stop", "missing_results")]
 
@@ -269,7 +270,7 @@ def test_a_string_target_is_a_targets_file_and_a_missing_one_is_a_coded_error(tm
 
 
 def test_targets_take_a_bare_string_or_a_path_and_app_narrows_to_one(tmp_path, capsys, monkeypatch):
-    monkeypatch.setenv("CRYPTOBENCH_ROOT", str(F / "device"))
+    monkeypatch.setenv("CRYPTOBENCH_ROOT", str(FAKE_ROOT))
     shutil.copytree(APP, tmp_path / "rel")
     absolute = tmp_path / "abs"
     shutil.copytree(APP, absolute)
@@ -336,7 +337,7 @@ def test_a_bad_target_perf_mode_warns_like_any_bad_targets(tmp_path, capsys):
 
 
 def test_no_entry_that_is_an_app_stops_before_any_device_step(tmp_path, capsys, monkeypatch):
-    monkeypatch.setenv("CRYPTOBENCH_ROOT", str(F / "device"))
+    monkeypatch.setenv("CRYPTOBENCH_ROOT", str(FAKE_ROOT))
     (tmp_path / "readme").mkdir()
     (tmp_path / "readme" / "README.md").write_text("x")
     config = settings(tmp_path, targets=["readme", {"root": "readme"}])
@@ -351,7 +352,7 @@ def test_targets_yaml_is_written_and_a_path_entry_that_is_no_app_is_its_stop(bas
     readme.mkdir()
     found = resolve_targets([str(a), str(readme)], base.tmp / "perfrepair.yaml")
     g = Guide(base.run_dir, None, LATENCY, base.answer, LIBRARY, echo=lambda _: None, target_set=found)
-    with captured_events() as events:
+    with log_records("events") as events:
         assert run_targets(g, [t.path for t in found.apps], False, True) == 1
     assert apps(events) == [(path_id(readme), "stop", "not_android_project"), (path_id(a), "ok", None)]
     doc = yaml.safe_load((base.run_dir / "targets.yaml").read_text())

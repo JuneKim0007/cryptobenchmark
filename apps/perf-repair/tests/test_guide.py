@@ -6,7 +6,8 @@ from pathlib import Path
 
 import pytest
 import yaml
-from helpers import captured_events, first_candidate, guide_ends, with_results, LIBRARY
+from helpers import first_candidate, guide_ends, with_results, LIBRARY
+from testkit.capture import log_records
 from repair_fixture import digests
 from test_stages import run  # noqa: F401  the recorded run, grouped
 
@@ -32,9 +33,10 @@ from perfrepair.screen.catalog import screening_catalog
 from perfrepair.app.facts.path_id import path_id
 from cryptobench.stages.verification.scope import generate as scope_generate
 from cryptobench.stages.verification.scope import harness as scope_harness
+from testkit.fakes.pipeline import ROOT as FAKE_ROOT
 
 F = Path(__file__).parent / "fixtures"
-APP, RESULTS, FAKE_ROOT = F / "app", F / "results" / "test-api36-00000000", F / "guide"
+APP, RESULTS = F / "app", F / "results" / "test-api36-00000000"
 
 
 ENDS = []
@@ -42,7 +44,7 @@ ENDS = []
 
 def run_steps(g, device):
     """The device-level steps, then the one app g names; ENDS holds the guide steps they ended."""
-    with captured_events() as events:
+    with log_records("events") as events:
         code = 1 if run_sequence(g, DEVICE_LEVEL) or run_app(g, device) else 0
     ENDS[:] = guide_ends(events)
     return code
@@ -245,7 +247,7 @@ def _from_root(tmp_path, capsys):
 
 @pytest.mark.usefixtures("asked_by_model")
 def test_without_a_named_device_the_guide_makes_the_device_stage_then_reuses_it(tmp_path, capsys, monkeypatch):
-    monkeypatch.setenv("CRYPTOBENCH_ROOT", str(F / "device"))
+    monkeypatch.setenv("CRYPTOBENCH_ROOT", str(FAKE_ROOT))
     code, first = _from_root(tmp_path, capsys)
     # stops.bundled_missing warn: the demo app ships a provider the fake device lacks, and the run goes on
     assert code == 1 and ("device", "bundled", "warn", "bundled_missing") in first
@@ -286,7 +288,7 @@ def test_an_undecided_invariant_warns_by_default_and_stops_when_set(run, tmp_pat
         (tmp_path / "perfrepair.yaml").write_text(f"stops: {{invariant_undecided: {chosen}}}\n")
         monkeypatch.setenv("PERFREPAIR_CONFIG", str(tmp_path / "perfrepair.yaml"))
     g = guide(run, ScriptedConversations(first_option(run)))
-    with captured_events() as events:
+    with log_records("events") as events:
         assert run_steps(g, device=False) == (1 if chosen else 0)
     [event] = [e for e in events if e.event == "finding" and e.data.get("code") == "invariant_undecided"]
     assert event.outcome == (chosen or "warn") and "site_line_holds_call scope s1" in event.detail

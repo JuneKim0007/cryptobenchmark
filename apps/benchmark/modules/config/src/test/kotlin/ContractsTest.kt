@@ -18,7 +18,7 @@ import org.yaml.snakeyaml.constructor.DuplicateKeyException
 import org.yaml.snakeyaml.constructor.SafeConstructor
 import java.io.File
 
-/** tests/contracts/: each shared YAML (config's examples, the facts fixture, the codec cases) reads through :config's codec to the value its .json holds, as apps/benchmark-runner/tests/test_contracts.py reads it. */
+/** tests/contracts/: each shared YAML (config's examples, the facts fixture, the codec cases) reads through :config's codec to the value its .json holds, as apps/benchmark-runner/tests/test_contract_documents.py reads it. */
 class ContractsTest {
 
     private val codec = YamlCodec.DOCUMENT

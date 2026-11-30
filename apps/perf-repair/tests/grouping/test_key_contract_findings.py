@@ -5,7 +5,8 @@ from dataclasses import replace
 import pytest
 from cryptobench.shared.catalogue.signature import Component, Signature
 import yaml
-from conftest import CHARTER, LIBRARY, QUIET, by_name
+from grouping_data import CHARTER, by_name
+from helpers import LIBRARY, QUIET
 from grouping_data import FAMILIES
 
 from perfrepair.ai.parse.grouping_assign.kind import GroupingKind

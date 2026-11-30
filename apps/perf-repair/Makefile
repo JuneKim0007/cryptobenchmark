@@ -1,7 +1,7 @@
 .PHONY: test docs-lint dead-code check
 
 test:
-	python3 -m pytest -q
+	python3 -m pytest -c ../../pytest.ini -q tests
 
 docs-lint:
 	python3 ../../tools/docs_lint.py

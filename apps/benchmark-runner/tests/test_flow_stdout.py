@@ -5,7 +5,7 @@ import pytest
 
 import test_device_benchmark_flow as flow
 from test_device_benchmark_flow import DUMP, MEASURED, measured
-from fake_clock import FakeClock
+from testkit.fakes.clock import FakeClock
 from test_thermal_gate import CASE, Heat
 
 GOLDEN = pathlib.Path(__file__).with_name("golden")
