@@ -1,5 +1,5 @@
-"""The report on a hand-built device result: one checked scope, one primitive-only, one interop failure,
-one kept, one rejected edit; the summary over two such apps."""
+"""The report on a hand-built device result (one checked scope, one primitive-only, one interop failure, one kept, one rejected
+edit): one table of edits -> what the report, its markdown or its validator read; the summary over two such apps; the commands."""
 import json
 import shutil
 from pathlib import Path
@@ -15,8 +15,6 @@ from cryptobench.shared.document.document import read_json
 from cryptobench.shared.document.json_dump import write_json
 from cryptobench.shared.document.write import write_text
 from perfrepair.report.__main__ import main
-from perfrepair.report.app_report import build_report
-from perfrepair.report.markdown import report_markdown
 from perfrepair.report.command import app_report, device_summary
 from perfrepair.validation.report import validate_report
 from perfrepair.validation.summary import validate_summary
@@ -69,155 +67,192 @@ def app(tmp_path):
     return make_app(tmp_path)
 
 
-def test_each_scope_reports_its_steps_and_no_number(tmp_path):
+def plan(change):
+    def edit(app):
+        doc = yaml.safe_load(app.scoped_plan.read_text())
+        for record in doc["scopes"]:
+            record.update(change.get(record["id"], {}))
+        write_text(app.scoped_plan, yaml.safe_dump(doc))
+    return edit
+
+
+def edit_json(name, change):
+    def edit(app):
+        doc = read_json(getattr(app, name))
+        change(doc)
+        write_json(getattr(app, name), doc)
+    return edit
+
+
+def scope_row(sid, **fields):
+    return lambda doc: next(s for s in doc["scopes"] if s["id"] == sid).update(fields)
+
+
+def edit_row(sid, **fields):
+    return lambda doc: next(r for r in doc["edits"] if r["scope"] == sid).update(fields)
+
+
+def merged_units(doc):
+    doc["units"] = [u for u in doc["units"] if u["id"] not in ("u-c", "u-d")] + [
+        {"id": "u-cd", "members": [C, D], "links": [], "sharedFunction": []}]
+
+
+def named_project(app):
+    source = app.root.parent / "shop-source"
+    source.mkdir()
+    (source / "settings.gradle.kts").write_text('rootProject.name = "Shop App"\n')
+
+
+def lines(*wanted):
+    """The markdown's lines that start with one of wanted, in order."""
+    return lambda doc, app: [line for line in app.report_md.read_text().splitlines() if line.startswith(wanted)]
+
+
+def problems(change):
+    def read(doc, app):
+        bad = json.loads(json.dumps(doc))
+        change(bad)
+        return validate_report(bad, "shop")
+    return read
+
+
+def field(sid, *keys):
+    return lambda doc, app: tuple(rows(doc)[sid][k] for k in keys) if len(keys) > 1 else rows(doc)[sid][keys[0]]
+
+
+EVIDENCE = ["Primitive evidence (the benchmark's cases, measured before the recommendation):",
+            "- timeNs at ENCRYPT key 128 input 1024 WARM: ratio 0.700, pImprove 0.99"]
+REASON = "nondeterministic_output: two calls of before differ on one input"
+UNCHECKED = plan({A: {"interop": {"check": "same_output", "result": "unchecked", "reason": REASON}},
+                  B: {"status": "not_measurable", "reason": "no_operation"},
+                  C: {"status": "not_comparable", "interop": {"check": "same_output", "result": "not_comparable",
+                                                              "reason": "identity_only_output: X has no value equality"}}})
+NO_DEVICE_RUN = {"status": "not_run", "reason": "no_device_run: checked/scoped/scoped-plan.yaml absent"}
+
+# id, the edit to the app's files, what is read of (report, app) -> its value
+ROWS = [
+    ("a-replaced-scope-reports-its-decision", None, field(A, "decision"),
+     {"decision": "replace", "reason": "faster", "source": "llm", "needs": []}),
+    ("a-replaced-scope-reports-its-steps", None, field(A, "current", "option"), (CURRENT, OPTION)),
+    ("a-checked-scope-is-applied-compiled-and-passed", None, lambda doc, app: (rows(doc)[A]["edit"]["status"], rows(doc)[A]["compile"],
+                                                                               rows(doc)[A]["interop"], rows(doc)[A]["primitive"]),
+     ("applied", {"status": "compiled", "reason": None}, {"status": "passed", "reason": None, "check": "same_output"}, [ESTIMATE])),
+    ("a-scope-missing-an-input-is-primitive-only", None, field(B, "compile"),
+     {"status": "primitive_only", "reason": "missing_input: inputSize for in"}),
+    ("an-interop-failure", None, field(C, "interop"), {"status": "interop_failed", "reason": "outputs_differ", "check": "same_output"}),
+    ("a-kept-scope-is-static-and-skipped", None, lambda doc, app: (rows(doc)[D]["decision"]["source"], rows(doc)[D]["edit"]["status"]),
+     ("static", "skipped")),
+    ("a-rejected-edit", None, field(E, "edit"), {"status": "rejected", "reason": "call_moved"}),
+    ("a-row-carries-no-number", None, lambda doc, app: {"metrics", "verdict", "label", "thermal", "measuredBy"} & set(rows(doc)[A]), set()),
+    ("the-funnel", None, lambda doc, app: doc["funnel"], {"sites": 6, "scopes": 5, "units": 4, "withOptions": 4, "recommend": 0,
+                                                          "replace": 4, "unitsReplace": 3, "applied": 3, "compiled": 2, "interopPassed": 1}),
+    ("the-built-report-validates", None, lambda doc, app: validate_report(doc, "shop"), []),
+    ("the-markdown-carries-the-steps-and-the-primitive-evidence", None, lines("- compile: primitive_only", "Primitive evidence", "- timeNs"),
+     [*EVIDENCE, "- compile: primitive_only: missing_input: inputSize for in", *EVIDENCE, *EVIDENCE, *EVIDENCE]),
+    ("an-unchecked-or-not-comparable-interop-says-so", UNCHECKED,
+     lambda doc, app: (rows(doc)[A]["interop"]["status"], rows(doc)[B]["compile"], rows(doc)[C]["interop"]["status"]),
+     ("unchecked", {"status": "not_measurable", "reason": "no_operation"}, "not_comparable")),
+    ("an-unchecked-interop-line", UNCHECKED, lines("- interop: unchecked"), [f"- interop: unchecked: {REASON} (check same_output)"]),
+    ("without-a-device-run-nothing-is-checked", lambda app: shutil.rmtree(app.checked),
+     lambda doc, app: (rows(doc)[A]["compile"], doc["funnel"]["interopPassed"]), (NO_DEVICE_RUN, 0)),
+    ("the-validator-refuses-a-guessed-input", None, problems(lambda bad: rows(bad)[C].update(
+        inputs={"inputSize": 1024, "keySize": None, "from": "guess"})), [f"{C}: inputs {{'inputSize': 1024, 'keySize': None, 'from': 'guess'}}"]),
+    ("the-validator-refuses-a-wrong-funnel", None, problems(lambda bad: bad["funnel"].update(compiled=3)),
+     [Matches(r"funnel \{.*'compiled': 3, .*\} is not the recount of the scope rows")]),
+    ("rows-carry-the-pattern", edit_json("scopes", scope_row(A, pattern="fixed", patternReason="held_in_field")),
+     field(A, "pattern", "patternReason"), ("fixed", "held_in_field")),
+    ("the-report-names-the-project-and-source", named_project,
+     lambda doc, app: (doc["project"], doc["source"], lines("Project:")(doc, app)),
+     ("Shop App", "{source}", ["Project: Shop App. Source: {source}."])),
+    ("rows-carry-their-unit-and-the-units-their-function-shares", None,
+     lambda doc, app: (field(A, "unit", "sharedFunction")(doc, app), field(B, "unit")(doc, app), field(D, "sharedFunction")(doc, app),
+                       len(doc["scopes"]), lines("- unit: u-ab")(doc, app)[0]),
+     (("u-ab", ["u-c"]), "u-ab", [], 5, "- unit: u-ab; its function also holds u-c")),
+    ("a-row-names-the-members-that-stayed-while-its-unit-was-replaced", edit_json("units", merged_units),
+     lambda doc, app: ([rows(doc)[s]["stayed"] for s in (A, C, D, E)], validate_report(doc, "shop"), lines("- unit: u-cd")(doc, app)[0]),
+     ([[], [D], [D], []], [], f"- unit: u-cd; stayed on what they use: {D}")),
+    ("the-validator-refuses-a-stayed-member-of-a-unit-not-replaced", edit_json("units", merged_units),
+     problems(lambda bad: rows(bad)[A].update(stayed=[D])), [f"{A}: stayed {[D]} is not its unit's static keeps beside a replace []"]),
+    ("a-blocked-member-says-which-member-rejected-the-unit",
+     edit_json("edits", edit_row(A, status="rejected", reason="unit_member_rejected", diff="", blockedBy=f"{B}: call_moved")),
+     field(A, "edit"), {"status": "rejected", "reason": f"unit_member_rejected: {B}: call_moved"}),
+]
+
+
+def filled(value, source):
+    if isinstance(value, str):
+        return value.replace("{source}", source)
+    if isinstance(value, (list, tuple)):
+        return type(value)(filled(v, source) for v in value)
+    return value
+
+
+@pytest.mark.parametrize("edit, read, value", [pytest.param(*row[1:], id=row[0]) for row in ROWS])
+def test_report(tmp_path, app, edit, read, value):
+    if edit:
+        edit(app)
     doc = app_report(tmp_path, "shop", LATENCY, **QUIET)
-    r = rows(doc)
-    assert r[A]["decision"] == {"decision": "replace", "reason": "faster", "source": "llm", "needs": []}
-    assert (r[A]["current"], r[A]["option"], r[A]["edit"]["status"], r[A]["compile"]["status"]) == (CURRENT, OPTION, "applied",
-                                                                                                 "compiled")
-    assert r[A]["interop"] == {"status": "passed", "reason": None, "check": "same_output"} and r[A]["primitive"] == [ESTIMATE]
-    assert r[B]["compile"] == {"status": "primitive_only", "reason": "missing_input: inputSize for in"}
-    assert r[C]["interop"] == {"status": "interop_failed", "reason": "outputs_differ", "check": "same_output"}
-    assert r[D]["decision"]["source"] == "static" and r[D]["edit"]["status"] == "skipped"
-    assert r[E]["edit"] == {"status": "rejected", "reason": "call_moved"}
-    assert not {"metrics", "verdict", "label", "thermal", "measuredBy"} & set(r[A])
-    assert doc["funnel"] == {"sites": 6, "scopes": 5, "units": 4, "withOptions": 4, "recommend": 0, "replace": 4, "unitsReplace": 3,
-                             "applied": 3, "compiled": 2, "interopPassed": 1}
-    assert validate_report(doc, "shop") == []
+    assert read(doc, app) == filled(value, str((tmp_path / "shop-source").resolve()))
 
 
-def test_the_markdown_carries_the_steps_and_the_primitive_evidence(tmp_path, app):
-    app_report(tmp_path, "shop", LATENCY, **QUIET)
-    text = app.report_md.read_text()
-    assert "- compile: primitive_only: missing_input: inputSize for in" in text
-    assert "Primitive evidence" in text and "ratio 0.700, pImprove 0.99" in text
-
-
-def _plan(app, change):
-    plan = yaml.safe_load(app.scoped_plan.read_text())
-    for record in plan["scopes"]:
-        record.update(change.get(record["id"], {}))
-    write_text(app.scoped_plan, yaml.safe_dump(plan))
-
-
-def test_an_unchecked_or_not_comparable_interop_says_so(tmp_path, app):
-    reason = "nondeterministic_output: two calls of before differ on one input"
-    _plan(app, {A: {"interop": {"check": "same_output", "result": "unchecked", "reason": reason}},
-                B: {"status": "not_measurable", "reason": "no_operation"},
-                C: {"status": "not_comparable", "interop": {"check": "same_output", "result": "not_comparable",
-                                                            "reason": "identity_only_output: X has no value equality"}}})
-    r = rows(app_report(tmp_path, "shop", LATENCY, **QUIET))
-    assert r[A]["interop"]["status"] == "unchecked"
-    assert r[B]["compile"] == {"status": "not_measurable", "reason": "no_operation"}
-    assert r[C]["interop"]["status"] == "not_comparable"
-    assert f"interop: unchecked: {reason} (check same_output)" in app.report_md.read_text()
-
-
-def test_without_a_device_run_nothing_is_checked(tmp_path):
-    shutil.rmtree(AppTree(tmp_path, "shop").checked)
-    doc = app_report(tmp_path, "shop", LATENCY, **QUIET)
-    assert rows(doc)[A]["compile"] == {"status": "not_run", "reason": "no_device_run: checked/scoped/scoped-plan.yaml absent"}
-    assert doc["funnel"]["interopPassed"] == 0
-
-
-def test_a_plan_of_another_harness_is_refused(tmp_path, app):
-    write_text(app.harness, yaml.safe_dump({"scopes": [{"id": A}]}))
-    with pytest.raises(ValueError, match="scoped_plan_mismatch"):
+@pytest.mark.parametrize("edit, refusal", [
+    pytest.param(lambda app: write_text(app.harness, yaml.safe_dump({"scopes": [{"id": A}]})),
+                 f"scoped_plan_mismatch: {{app}}/checked/scoped/scoped-plan.yaml lists scopes {[A, B, C]}, harness.yaml lists {[A]}; "
+                 "rerun the device step on this harness", id="a-plan-of-another-harness"),
+    pytest.param(lambda app: app.units.unlink(), "missing_step: {app}/units.json absent; run `python3 -m perfrepair.app` first",
+                 id="a-report-without-units-says-which-step-to-run"),
+])
+def test_report_refused(tmp_path, app, edit, refusal):
+    edit(app)
+    with pytest.raises(ValueError) as refused:
         app_report(tmp_path, "shop", LATENCY, **QUIET)
+    assert str(refused.value) == refusal.format(app=app.root)
 
 
-def test_the_validator_refuses_a_bad_row_and_a_wrong_funnel(tmp_path):
-    doc = app_report(tmp_path, "shop", LATENCY, **QUIET)
-    bad = json.loads(json.dumps(doc))
-    rows(bad)[C]["inputs"] = {"inputSize": 1024, "keySize": None, "from": "guess"}
-    assert any("inputs {'inputSize': 1024, 'keySize': None, 'from': 'guess'}" in p for p in validate_report(bad, "shop"))
-    bad = json.loads(json.dumps(doc))
-    bad["funnel"]["compiled"] = 3
-    assert validate_report(bad, "shop") == [f"funnel {bad['funnel']} is not the recount of the scope rows"]
-
-
-def test_the_summary_sums_the_funnel_and_keeps_each_apps_mode(tmp_path):
+def two_apps(tmp_path):
     make_app(tmp_path, "slow")
     app_report(tmp_path, "shop", LATENCY, **QUIET)
     app_report(tmp_path, "slow", LATENCY_ALLOC, **QUIET)
-    doc = device_summary(tmp_path, **QUIET)
-    assert doc["funnel"]["sites"] == 12 and doc["funnel"]["interopPassed"] == 2
-    assert doc["modes"] == {"shop": "latency", "slow": "latency+memAlloc"}
-    reports = [read_json(AppTree(tmp_path, n).report) for n in ("shop", "slow")]
-    assert validate_summary(doc, reports) == []
-    assert validate_summary({**doc, "funnel": {**doc["funnel"], "sites": 1}}, reports) == ["funnel is not the sum of byApp"]
-    assert validate_summary({**doc, "modes": {}}, reports) == ["modes are not each report's own"]
+    return device_summary(tmp_path, **QUIET), [read_json(AppTree(tmp_path, n).report) for n in ("shop", "slow")]
 
 
-def test_rows_carry_the_pattern_and_the_summary_counts_each(tmp_path):
-    paths = AppTree(tmp_path, "shop")
-    scopes = read_json(paths.scopes)
-    for s in scopes["scopes"]:
-        if s["id"] == A:
-            s.update(pattern="fixed", patternReason="held_in_field")
-    write_json(paths.scopes, scopes)
-    r = rows(app_report(tmp_path, "shop", LATENCY, **QUIET))
-    assert (r[A]["pattern"], r[A]["patternReason"]) == ("fixed", "held_in_field")
-    doc = device_summary(tmp_path, **QUIET)
-    assert doc["patterns"]["byApp"]["shop"] == {"fixed": 1, "notFixed": 4, "unknownDefault": 4}
-    assert "| shop | 1 | 4 | 4 |" in (tmp_path / "summary.md").read_text()
+def one_app(tmp_path, before=None):
+    if before:
+        before(tmp_path)
+    app_report(tmp_path, "shop", LATENCY, **QUIET)
+    return device_summary(tmp_path, **QUIET), [read_json(AppTree(tmp_path, "shop").report)]
 
 
-def test_the_report_and_summary_name_the_project_and_source_beside_the_id(tmp_path):
-    source = tmp_path / "shop-source"
-    source.mkdir()
-    (source / "settings.gradle.kts").write_text('rootProject.name = "Shop App"\n')
-    doc = app_report(tmp_path, "shop", LATENCY, **QUIET)
-    assert (doc["project"], doc["source"]) == ("Shop App", str(source.resolve()))
-    assert "Project: Shop App." in AppTree(tmp_path, "shop").report_md.read_text()
-    assert device_summary(tmp_path, **QUIET)["named"]["shop"]["project"] == "Shop App"
+def fixed_a(tmp_path):
+    edit_json("scopes", scope_row(A, pattern="fixed", patternReason="held_in_field"))(AppTree(tmp_path, "shop"))
 
 
-def test_the_summary_refuses_an_empty_run(tmp_path):
-    assert main(["summary", "--device-results", str(tmp_path / "empty")]) == 1
+# id, the run -> (summary, reports), what is read of (summary, reports, summary.md) -> its value
+@pytest.mark.parametrize("run, read, value", [
+    pytest.param(two_apps, lambda doc, reports, md: (doc["funnel"]["sites"], doc["funnel"]["interopPassed"]), (12, 2),
+                 id="the-summary-sums-the-funnel"),
+    pytest.param(two_apps, lambda doc, reports, md: doc["modes"], {"shop": "latency", "slow": "latency+memAlloc"},
+                 id="the-summary-keeps-each-apps-mode"),
+    pytest.param(two_apps, lambda doc, reports, md: [validate_summary(d, reports) for d in (
+        doc, {**doc, "funnel": {**doc["funnel"], "sites": 1}}, {**doc, "modes": {}})],
+                 [[], ["funnel is not the sum of byApp"], ["modes are not each report's own"]], id="the-summary-validator"),
+    pytest.param(lambda tmp: one_app(tmp, fixed_a), lambda doc, reports, md: (doc["patterns"]["byApp"]["shop"], [
+        line for line in md.splitlines() if line.startswith("| shop |")]),
+                 ({"fixed": 1, "notFixed": 4, "unknownDefault": 4}, ["| shop | 6 | 5 | 4 | 4 | 0 | 4 | 3 | 3 | 2 | 1 |", "| shop | 1 | 4 | 4 |"]),
+                 id="the-summary-counts-each-pattern"),
+    pytest.param(lambda tmp: one_app(tmp, lambda t: named_project(AppTree(t, "shop"))), lambda doc, reports, md: doc["named"]["shop"]["project"],
+                 "Shop App", id="the-summary-names-the-project"),
+])
+def test_summary(tmp_path, run, read, value):
+    doc, reports = run(tmp_path)
+    assert read(doc, reports, (tmp_path / "summary.md").read_text()) == value
 
 
-def test_the_command_writes_both_files(tmp_path, app):
-    assert main(["app", "--device-results", str(tmp_path), "--app", str(tmp_path / "shop-source"), "--perf-mode", "latency,memAlloc"]) == 0
-    assert read_json(app.report)["mode"] == "latency+memAlloc" and app.report_md.is_file()
-
-
-def test_rows_carry_their_unit_and_the_units_their_function_shares(tmp_path):
-    paths = AppTree(tmp_path, "shop")
-    doc = build_report(paths, LATENCY)
-    rows = {r["scope"]: r for r in doc["scopes"]}
-    assert (rows[A]["unit"], rows[B]["unit"], rows[A]["sharedFunction"]) == ("u-ab", "u-ab", ["u-c"])
-    assert rows[D]["sharedFunction"] == [] and len(doc["scopes"]) == 5
-    assert "- unit: u-ab; its function also holds u-c" in report_markdown(doc)
-
-
-def test_a_row_names_the_members_that_stayed_while_its_unit_was_replaced(tmp_path):
-    paths = AppTree(tmp_path, "shop")
-    units = read_json(paths.units)
-    units["units"] = [u for u in units["units"] if u["id"] not in ("u-c", "u-d")] + [
-        {"id": "u-cd", "members": [C, D], "links": [], "sharedFunction": []}]
-    write_json(paths.units, units)
-    doc = build_report(paths, LATENCY)
-    rows = {r["scope"]: r for r in doc["scopes"]}
-    assert rows[C]["stayed"] == rows[D]["stayed"] == [D] and rows[A]["stayed"] == [] and rows[E]["stayed"] == []
-    assert validate_report(doc, "shop") == []
-    assert any("stayed" in p for p in validate_report({**doc, "scopes": [{**rows[A], "stayed": [D]}, *doc["scopes"][1:]]}, "shop"))
-    assert f"- unit: u-cd; stayed on what they use: {D}" in report_markdown(doc)
-
-
-def test_a_blocked_member_says_which_member_rejected_the_unit(tmp_path):
-    paths = AppTree(tmp_path, "shop")
-    edits = read_json(paths.edits)
-    for row in edits["edits"]:
-        if row["scope"] == A:
-            row.update(status="rejected", reason="unit_member_rejected", diff="", blockedBy=f"{B}: call_moved")
-    write_json(paths.edits, edits)
-    row = next(r for r in build_report(paths, LATENCY)["scopes"] if r["scope"] == A)
-    assert row["edit"] == {"status": "rejected", "reason": f"unit_member_rejected: {B}: call_moved"}
-
-
-def test_a_report_without_units_says_which_step_to_run(tmp_path):
-    paths = AppTree(tmp_path, "shop")
-    paths.units.unlink()
-    with pytest.raises(ValueError, match="missing_step"):
-        build_report(paths, LATENCY)
+@pytest.mark.parametrize("args, code, written", [
+    pytest.param(["summary", "--device-results", "{tmp}/empty"], 1, None, id="the-summary-refuses-an-empty-run"),
+    pytest.param(["app", "--device-results", "{tmp}", "--app", "{tmp}/shop-source", "--perf-mode", "latency,memAlloc"], 0, "latency+memAlloc",
+                 id="the-app-command-writes-both-files"),
+])
+def test_command(tmp_path, app, args, code, written):
+    assert main([a.format(tmp=tmp_path) for a in args]) == code
+    assert (read_json(app.report)["mode"] if app.report_md.is_file() else None) == written
