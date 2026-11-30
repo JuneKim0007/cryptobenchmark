@@ -52,15 +52,15 @@ def attempts(device, plan, process, case, hooks, pulled, short):
     a rule (validation/rules.py), ends hot or unreadable, or loses the device moves to rejected/; a rule failure, like any other, is
     retried, then the next case goes on. Every launch again is one process.relaunched entry; short takes the bytes of a window launched
     again for being short."""
-    gate, retries, discards, attempt, losses = plan.gate, plan.retries, 0, 0, 0
+    gate, retries, discards, attempt, losses = plan.gate, plan.retries, 0, None, 0
     # a short energy window is launched once more with more samples, outside the retries; a case sized by an earlier process starts at its count
     (arguments, asked), relaunched = plan.sizing.first(case) if plan.sizing else (plan.arguments, None), False
-    again = lambda code: process.relaunched.append({"case": case, "attempt": attempt, "code": code})
+    again = lambda code: process.relaunch(case, attempt, code)
     run = rejected.run_of(plan.unit, process.into, process.repetition)
     aside = lambda code, detail: rejected.moved(plan.unit, rules.Result(run, case, pulled), attempt,
                                                 [rules.Finding(code, rules.CASE, run, case, detail, rules.FAIL)])
     while True:
-        attempt += 1
+        attempt = process.launched(case)
         try:
             if not gate.hold(case):
                 return case_failed.failure(case, "temperature_unreadable", case_failed.TEMPERATURE)

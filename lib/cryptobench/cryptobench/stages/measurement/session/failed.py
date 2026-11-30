@@ -1,4 +1,5 @@
-"""One case's failure: its record for the block record's failed list and its one line; every case_failed and case_skipped line is made here."""
+"""One case's failure: its record for the block record's failed list and its one line; every case_failed and case_skipped line is made here.
+Relaunch: one launch again of a case, its record for the block record's relaunched list."""
 from __future__ import annotations
 
 import dataclasses
@@ -27,6 +28,17 @@ class Failure:
     @property
     def record(self) -> dict:
         return {"case": self.case, "code": self.code, "class": self.cls, "detail": self.detail}
+
+
+@dataclasses.dataclass(frozen=True)
+class Relaunch:
+    case: str
+    attempt: int
+    code: str
+
+    @property
+    def record(self) -> dict:
+        return {"case": self.case, "attempt": self.attempt, "code": self.code}
 
 
 def failure(case: str, code: str, cls: str, detail: str = "") -> Failure:

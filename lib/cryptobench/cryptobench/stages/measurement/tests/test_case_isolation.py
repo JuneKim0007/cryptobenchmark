@@ -3,6 +3,7 @@ import json
 import pathlib
 
 import pytest
+import yaml
 
 from cryptobench.stages.measurement import case_files  # noqa: E402
 from cryptobench.stages.measurement.session import case_isolation  # noqa: E402
@@ -124,3 +125,6 @@ def test_a_case_that_fails_a_rule_once_its_plan_is_pulled_is_rejected_and_launch
     assert process.relaunched == [{"case": "a", "attempt": 1, "code": "sample_count"}]
     assert [b["name"] for b in json.loads(process.data.read_text())["benchmarks"]] == ["measure[b]"]
     assert len(list((tmp_path / "rejected").iterdir())) == 2
+    # one counter: the relaunch after the end check numbers on from the launch before it
+    whys = sorted(yaml.safe_load(why.read_text())["attempt"] for why in (tmp_path / "rejected").rglob("why.yaml"))
+    assert whys == [1, 2] and process.attempts == {"a": 2, "b": 1}

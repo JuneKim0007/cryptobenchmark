@@ -58,12 +58,22 @@ class Process:
     end_reading: object = None
     # what plan.sizing recorded per case: energy-samples.yaml
     samples: dict = dataclasses.field(default_factory=dict)
-    # {case, attempt, code} per launch again: the block record's relaunched
+    # failed.Relaunch records per launch again: the block record's relaunched
     relaunched: list = dataclasses.field(default_factory=list)
+    # case -> its launches in this process, the one attempt counter
+    attempts: dict = dataclasses.field(default_factory=dict)
     # {case: [Finding]}: a kept run's cases a restart launches again; empty measures every case
     redo: dict = dataclasses.field(default_factory=dict)
     # the kept run's recorded failed entries, so its given-up cases stay given up
     recorded: tuple = ()
+
+    def launched(self, case):
+        """The attempt number of a new launch of case: a relaunch after the process's end check numbers on from the launches before it."""
+        self.attempts[case] = self.attempts.get(case, 0) + 1
+        return self.attempts[case]
+
+    def relaunch(self, case, attempt, code):
+        self.relaunched.append(case_failed.Relaunch(case, attempt, code).record)
 
     def earlier(self, path, key="cases"):
         """A redo's per-case entries of a file the process rewrites, for the cases not launched again; {} otherwise."""
@@ -244,9 +254,9 @@ def completed(device, plan, process, hooks):
 def again(device, plan, process, hooks, run, failed):
     """failed: {case: [Finding]}; each case's file moves to rejected/ and the case is launched again, then benchmarkData.json merged again."""
     for case, found in failed.items():
-        attempt = 1 + sum(1 for entry in process.relaunched if entry["case"] == case)
+        attempt = process.attempts.get(case, 1)
         rejected.moved(plan.unit, rules.Result(run, case, case_files.path(process.into, case)), attempt, found)
-        process.relaunched.append({"case": case, "attempt": attempt, "code": found[0].code})
+        process.relaunch(case, attempt, found[0].code)
         failure = launch.run_of_case(device, plan, process, case, hooks, case_files.path(process.into, case))
         process_log.progress("case", f"{case} launched again ({found[0].code}) {verdict(failure)}")
         if failure:
