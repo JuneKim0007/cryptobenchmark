@@ -96,16 +96,16 @@ def test_s3_ctrl_c_mid_app_still_writes_the_summary_and_index_then_raises(p, mon
     a, b = p.app("a"), p.app("b")
     p.go([a])
     _touch(a)
-    monkeypatch.setattr(app_steps, "repair_main", lambda argv: (_ for _ in ()).throw(KeyboardInterrupt()))
-    g = Guide(p.run_dir, None, LATENCY, p.answer, LIBRARY, echo=lambda _: None)
-    (RunTree(p.run_dir).apps_index).unlink()
-    with log_records("events") as events, pytest.raises(KeyboardInterrupt):
-        run_targets(g, [a, b], False, True)
-    assert "summary" in steps(events) and (RunTree(p.run_dir).apps_index).is_file()
-    assert [(app, outcome) for app, outcome, _ in apps(events)] == [(path_id(a), "stop")]
-    assert p.record()["apps"][path_id(a)] == {"status": STOPPED, "step": "edit", "reason": "interrupted"}
-    assert not p.paths(a).finished.exists()
-    monkeypatch.undo()
+    with monkeypatch.context() as interrupted:
+        interrupted.setattr(app_steps, "repair_main", lambda argv: (_ for _ in ()).throw(KeyboardInterrupt()))
+        g = Guide(p.run_dir, None, LATENCY, p.answer, LIBRARY, echo=lambda _: None)
+        (RunTree(p.run_dir).apps_index).unlink()
+        with log_records("events") as events, pytest.raises(KeyboardInterrupt):
+            run_targets(g, [a, b], False, True)
+        assert "summary" in steps(events) and (RunTree(p.run_dir).apps_index).is_file()
+        assert [(app, outcome) for app, outcome, _ in apps(events)] == [(path_id(a), "stop")]
+        assert p.record()["apps"][path_id(a)] == {"status": STOPPED, "step": "edit", "reason": "interrupted"}
+        assert not p.paths(a).finished.exists()
     before = p.calls(a)
     code, events = p.go([a, b])
     assert code == 0 and apps(events)[0] == (path_id(a), "ok", None) and p.calls(a) == before
