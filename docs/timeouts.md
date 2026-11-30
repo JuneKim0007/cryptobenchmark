@@ -16,4 +16,4 @@ Every host subprocess runs under a ceiling from `lib/cryptobench/cryptobench/sha
 | `analysis` | 30 min | `analyze.py`, `charts.py` | seconds in practice |
 
 - An energy step past its ceiling is `energy_failed: timeout: ...` and the run goes on ([energy.md](energy.md#outputs)).
-- Analysis runs `analyze.py`, `run_counts.py`, `credibility.py` and `charts.py` ([tools.md](tools.md#chartspy)), each on its own; each failure is its own `notice: charts_failed: <script>: <reason>`, kept in the manifest's problems; the benchmark and manifest stay and the run succeeds.
+- Analysis runs `analyze.py`, `run_counts.py`, `credibility.py` and `charts.py` ([tools.md](tools.md#chartspy)), each on its own, between `analysis_started: <n> cases from <benchmark.json>, <m> processes` and `analysis_ended: <k> of 4 scripts ok[; failed: ...]; wrote <dir>`; each failure is its own `notice: charts_failed: <script>: <reason>`, kept in the manifest's problems; the benchmark and manifest stay and the run succeeds.

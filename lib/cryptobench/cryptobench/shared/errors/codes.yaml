@@ -915,6 +915,8 @@ codes:
   allocation_runs_changed: {kind: notice, tier: very_important}
   ambiguous_call: {kind: outcome}
   ambiguous_init: {kind: outcome}
+  analysis_ended: {kind: outcome}
+  analysis_started: {kind: outcome}
   api_too_low: {kind: outcome}
   app_running: {kind: warning, class: device}
   battery_low: {kind: warning, class: device}

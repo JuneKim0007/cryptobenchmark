@@ -6,6 +6,7 @@ from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.shared.log.stdout import WROTE
 from cryptobench.shared import paths
 from cryptobench.shared.device import timeouts
+from cryptobench.shared.document.document import read_json
 from cryptobench.shared.errors.line import one_line
 from cryptobench.shared.log.flags import captured
 
@@ -20,10 +21,15 @@ def analyse(results, files, effective, preparation, benchmark, written, repetiti
     # charts only show a benchmark already paid for: a failure is noted, the others still run, and the run keeps its files
     analysis = str(paths.RunTree(results).analysis.root)
     processes = list(map(str, written if repetitions > 1 else [data]))
-    for script, *arguments in (("analysis/analyze.py", data, analysis, str(effective), prepared), ("analysis/run_counts.py", analysis, *processes),
-                               ("analysis/credibility.py", analysis, *processes), ("analysis/charts.py", data, prepared, str(effective), str(results))):
+    cases = len(read_json(data, missing={}).get("benchmarks") or [])
+    process_log.coded(f"analysis_started: {cases} cases from {data}, {len(processes)} processes")
+    failures, runs = [], (("analysis/analyze.py", data, analysis, str(effective), prepared), ("analysis/run_counts.py", analysis, *processes),
+                          ("analysis/credibility.py", analysis, *processes), ("analysis/charts.py", data, prepared, str(effective), str(results)))
+    for script, *arguments in runs:
         if failed := drawing_failed(script, *arguments):
             process_log.coded(f"charts_failed: {failed}")
+            failures.append(script)
+    process_log.coded(f"analysis_ended: {len(runs) - len(failures)} of {len(runs)} scripts ok" + (f"; failed: {', '.join(failures)}" if failures else "") + f"; wrote {analysis}")
     elapsed("analyse", started)
 
 

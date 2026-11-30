@@ -87,8 +87,10 @@ def test_a_failed_chart_script(tmp_path, monkeypatch, capsys):
     scripts.analyse(tmp_path, {}, tmp_path / "effective.yaml", tmp_path / "preparation", tmp_path / "benchmark", [], 1)
     lines = capsys.readouterr().out.splitlines()
     assert lines[0] == f"wrote:     {tmp_path / 'benchmark/benchmark.json'}"
-    assert lines[1:3] == ["broken input", "notice: charts_failed: analysis/analyze.py: broken input"]
-    assert lines[3].startswith("took:      analyse in ") and len(lines) == 4
+    assert lines[1] == "analysis_started: 0 cases from " + str(tmp_path / "benchmark/benchmark.json") + ", 1 processes"
+    assert lines[2:4] == ["broken input", "notice: charts_failed: analysis/analyze.py: broken input"]
+    assert lines[4] == f"analysis_ended: 3 of 4 scripts ok; failed: analysis/analyze.py; wrote {tmp_path / 'analysis'}"
+    assert lines[5].startswith("took:      analyse in ") and len(lines) == 6
 
 
 def test_a_host_run_reads_its_order_seed_and_warns_nothing_about_it(tmp_path, monkeypatch, capsys):
