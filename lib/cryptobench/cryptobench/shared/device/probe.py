@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import collections
 import dataclasses
+import os
 import re
 
 from cryptobench.shared import paths
-import os
 
 from cryptobench.shared.device.adb import DeviceError, call_error
 from cryptobench.shared.device.timeouts import StepTimeout

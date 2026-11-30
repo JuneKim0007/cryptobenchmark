@@ -3,10 +3,9 @@ loop, the block end, the restart and the audit each decide what to do with them.
 import dataclasses, functools, pathlib, re, statistics
 
 from cryptobench.shared import paths
-from cryptobench.shared.document.document import read_yaml
+from cryptobench.shared.document.document import read_json, read_yaml
 from cryptobench.stages.measurement.session.blocks import run_files
 from cryptobench.stages.measurement.validation.rejected import run_of
-from cryptobench.shared.document.document import read_json
 
 FAIL, NOTE = "fail", "note"
 # PASS: a run row of the pass sized by its window (min_window, the energy pass) only

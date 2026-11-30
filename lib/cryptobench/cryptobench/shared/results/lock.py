@@ -55,7 +55,8 @@ class DeviceLock:
 
     @staticmethod
     def holder(lock: Path) -> str | None:
-        """The pid named in lock while another process holds its flock, else None; a shared non-blocking try, so it never refuses a run."""
+        """The pid named in lock while another process holds its flock, else None; a shared non-blocking try: a take() in the same
+        microseconds sees the lock held and refuses device_busy, a race a --devices listing can cause and a rerun clears."""
         if lock.resolve() in _HELD:
             return None
         try:
