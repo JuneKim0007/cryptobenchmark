@@ -6,6 +6,8 @@ from cryptobench.stages.measurement.energy import steps as energy_stage
 from cryptobench.stages.measurement.session.measure import Hooks
 from cryptobench.shared import paths
 from cryptobench.shared.document.document import read_json
+from cryptobench.shared.errors.failures import EnergyError
+from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared.results import skipped
 from cryptobench.shared.errors.line import one_line
 from cryptobench.shared.log.crypto_log import process_log
@@ -70,7 +72,7 @@ class EnergyCapture(Hooks):
 
     def joules(self, process):
         energy_stage.guarded(lambda: self.written(process, paths.Measurement(process.into).energy))
-        summarized(process.repetition, paths.Measurement(process.into).energy)
+        energy_stage.guarded(lambda: summarized(process.repetition, paths.Measurement(process.into).energy))
 
     def written(self, process, out):
         """energy.json from this process's traces into out; run again, unguarded, after the end idle reading."""
@@ -80,8 +82,12 @@ class EnergyCapture(Hooks):
 
 
 def summarized(repetition, energy_json):
-    """energy_summary from the process's energy.json: its cases, how many are valid, the invalid ones by reason, the window spread."""
-    cases = (read_json(energy_json, missing={}).get("cases") or {}).values()
+    """energy_summary from the process's energy.json: its cases, how many are valid, the invalid ones by reason, the window spread; a
+    damaged file is an EnergyError, the guarded energy failure."""
+    try:
+        cases = (read_json(energy_json, missing={}).get("cases") or {}).values()
+    except InputError as error:
+        raise EnergyError(str(error)) from error
     if not cases:
         return
     reasons = [reason for case in cases if not case.get("valid") for reason in case.get("invalid") or []]
