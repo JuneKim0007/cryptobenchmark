@@ -168,7 +168,7 @@ def opened(device, document):
     """The one startup decision, one line per gate scope; a device that cannot report temperature still runs."""
     scopes = gate_scopes(document)
     if not scopes:
-        process_log.progress("gate", f"TEMPERATURE GATE OFF: {RUN_GATE} not set")
+        process_log.coded(f"thermal_gate_off: {RUN_GATE} is not set; cases start as soon as the last one ends")
         return Gate(device, {}, ())
     capability = thermal.capability(device)
     if not capability.available:

@@ -1071,6 +1071,7 @@ codes:
   setup_rerun: {kind: notice, tier: very_important}
   setup_unchecked: {kind: notice, tier: very_important}
   sites_not_on_device: {kind: warning}
+  stale_session_stopped: {kind: notice}
   statistics_differ: {kind: notice, tier: very_important}
   stay_awake_off: {kind: warning, class: device}
   suppress_errors_by_kind: {kind: notice, tier: very_important}
@@ -1079,6 +1080,7 @@ codes:
   temperature_discarded: {kind: notice}
   temperature_unpollable: {kind: notice, tier: very_important}
   test_failed: {kind: outcome}
+  thermal_gate_off: {kind: notice}
   unstable_id: {kind: notice}
   library_outside_checkout: {kind: error, default: stop}
   log_level_invalid: {kind: error, class: usage}
@@ -1258,7 +1260,6 @@ codes:
   signature_needs_a_key_pair: {kind: error}
   single_process: {kind: outcome}
   stale_session_kept: {kind: notice}
-  stale_session_stopped: {kind: notice}
   stopped_on_failure: {kind: error, class: config}
   strongbox_unavailable: {kind: outcome}
   subprocess_failed: {kind: error}

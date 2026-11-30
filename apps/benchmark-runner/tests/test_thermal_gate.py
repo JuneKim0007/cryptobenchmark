@@ -62,7 +62,7 @@ def gate_of(results, case):
 def test_not_set_says_so_and_never_waits(tmp_path, monkeypatch, capsys):
     heat = Heat(monkeypatch, start=50.0)
     measured(tmp_path, monkeypatch, {})
-    assert heat.slept == [] and capsys.readouterr().out.count("TEMPERATURE GATE OFF") == 1
+    assert heat.slept == [] and capsys.readouterr().out.count("notice: thermal_gate_off: ") == 1
 
 
 def test_a_device_that_cannot_report_runs_with_one_visible_line(tmp_path, monkeypatch, capsys):
