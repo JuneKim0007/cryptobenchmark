@@ -7,6 +7,7 @@ from cryptobench.shared import paths
 from cryptobench.shared.errors.failures import CommandError
 from cryptobench.shared.settings import defaults, effective_view, energy_capture
 from cryptobench.shared.settings.effective_view import AnalysisView, GateView, RunView
+from cryptobench.shared.stop.exit_line import exit_line
 from cryptobench.stages.measurement.session import passes, warmup
 
 GATED = {"run": {"thermalGate": {"temperatureKeptCelsius": 36.0}, "caseCooldownSeconds": 0,
@@ -71,7 +72,7 @@ def test_effective_view_read(tmp_path, read, value):
     assert read(tmp_path) == value
 
 
-# id, the read, the refusal's code, the path it names
+# id, the read, the refusal's code, its words after the code (a missing field's are its path, then " in effective.yaml")
 REFUSALS = [
     ("missing-processRepetitions", lambda: RunView({}).process_repetitions, "missing_field", "run.processRepetitions"),
     ("missing-resumeBlockRuns", lambda: RunView({"run": {}}).resume_block_runs, "missing_field", "run.resumeBlockRuns"),
@@ -92,10 +93,13 @@ REFUSALS = [
 
 
 @pytest.mark.parametrize("read, code, names", [pytest.param(*row[1:], id=row[0]) for row in REFUSALS])
-def test_run_view_refusal(read, code, names):
+def test_run_view_refusal(capsys, read, code, names):
     with pytest.raises(CommandError) as refused:
         read()
-    assert (refused.value.code, names in str(refused.value)) == (code, True)
+    line = f"{code}: {names}" + (" in effective.yaml" if code == "missing_field" else "")
+    assert (refused.value.code, str(refused.value)) == (code, line)
+    exit_line(refused.value)
+    assert capsys.readouterr().err == f"error: {line}\n"
 
 
 def test_an_unknown_view_field_is_an_attribute_error():
