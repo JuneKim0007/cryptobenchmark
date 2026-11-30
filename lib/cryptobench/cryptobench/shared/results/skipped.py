@@ -18,8 +18,3 @@ def counts(codes):
         tally[code] = tally.get(code, 0) + 1
     return ", ".join(f"{code}: {n}" for code, n in tally.items())
 
-
-def line(record):
-    """One record as Kotlin's Skip prints it, without the stage: <provider> <type> <name>: [<caseId>: ]<code>[: <reason>]."""
-    head = " ".join(str(record.get(key) or "*") for key in ("provider", "type", "name"))
-    return f"{head}: " + ": ".join(str(part) for part in (record.get("caseId"), record.get("code"), record.get("reason")) if part)

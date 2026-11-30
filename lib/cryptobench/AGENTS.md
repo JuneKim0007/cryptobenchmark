@@ -120,7 +120,7 @@ cryptobench/shared/results/partial.py : a run that stopped: the partial record (
 cryptobench/shared/results/run_record.py : a measuring run's record: its identity, energyAcceptUnresponsive and the checkout's commit and clean, held by every block record and the manifest's run:; RUN_KEYS and FLAGS, the DATA / NOT_DATA table, and the refusal of an unresolved DATA value; changed without the checkout
 cryptobench/shared/results/run_inputs.py : digests of a run's inputs, providers.bundled and global.yaml with its test set (analysis left out), for the manifest and --identify
 cryptobench/shared/results/select.py : the device folder of a results root a reader names, or the only one there
-cryptobench/shared/results/skipped.py : skip records of skipped.yaml (SKIPPED_DOC) and report.yaml (REPORT_DOC), version-checked: stage, provider, type, name, caseId, code, reason
+cryptobench/shared/results/skipped.py : skip records of skipped.yaml (SKIPPED_DOC) and report.yaml (REPORT_DOC), version-checked: stage, provider, type, name, caseId, code, reason; counts, a tally by code
 cryptobench/shared/session/__init__.py : package of a session: session.yaml, its targets against the devices adb lists, order groups
 cryptobench/shared/session/document.py : Session; session.yaml read and checked whole, paths resolved against its folder, discovery and probeStore checked as pipeline.py takes them; a file that cannot be read stops
 cryptobench/shared/session/targets.py : TargetSpec, Resolved; resolve: each target found by key, alias or serial, its order, config, suites and the session's discovery mode checked, a coded skip per bad target, the host after the last phone group; groups; nothing_to_measure
