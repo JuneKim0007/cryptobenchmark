@@ -101,7 +101,7 @@ class Device:
 
     def require_adb(self):
         if not self.adb.is_file():
-            raise DeviceError(f"missing_file: {self.adb} (set ANDROID_HOME)")
+            raise DeviceError(f"missing_dependency: {self.adb}: set ANDROID_HOME")
 
     def connect(self, row):
         """The chosen row (probe.chosen) pinned for this process and every child: adb, Gradle, the energy scripts and manafa read
