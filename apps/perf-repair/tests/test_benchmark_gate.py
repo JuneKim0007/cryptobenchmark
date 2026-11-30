@@ -1,6 +1,8 @@
 """The benchmark gate on the recorded results and the fake pipeline: the gap class of each used item, what a delta's run record may
 differ in, the gate's delta runs and their anchors, the merge; a real device run is not exercised here."""
 import json
+from dataclasses import dataclass
+from pathlib import Path
 
 import pytest
 from helpers import TIMING
@@ -20,7 +22,7 @@ from perfrepair.device.setup_fingerprint import case_setups, differing, run_chan
 from perfrepair.dto.benchmark_coverage import LOST, MEASURED, NEVER_PLANNED, NO_OPERATION, PARTIAL, REFUSED, REPEATS
 from perfrepair.dto.perf_mode import GENERIC_MODE
 from perfrepair.result.configurations import Config, cross_session
-from testkit.files import yaml_file
+from testkit.compare import Matches
 from testkit.flows.perf_repair import GATE_FOLDER as FOLDER, GCM, GCM_SLOW, SHA, SHA_LOST, edit_yaml, gate, staged_copy
 
 HMAC, KEYGEN, RANDOM = "Mac|HmacSHA256|Slow", "KeyGenerator|HmacX|Fast", "SecureRandom|X|Fast"
@@ -128,96 +130,114 @@ def delta_of(folder, key):
     return read_yaml(RunTree(folder).manifest)["deltas"][0][key]
 
 
-def lines_with(lines, *words):
-    return any(all(w in line for w in words) for line in lines)
+@dataclass
+class Gated:
+    """One gate run: the stored folder, the coverage and whether a delta merged (or the error it raised), its lines, the manifest before."""
+    device: Path
+    coverage: object = None
+    merged: bool = None
+    error: Exception = None
+    lines: list = None
+    before: bytes = None
+
+    def said(self, *words):
+        return [line for line in self.lines if all(w in line for w in words)]
+
+    def manifest(self):
+        return read_yaml(RunTree(self.device).manifest)
 
 
-def lost_measured(device, coverage, merged, lines):
-    manifest = read_yaml(RunTree(device).manifest)
-    cases = {c["id"]: c for c in read_json(device / manifest["files"]["benchmark"])["cases"]}
+def lost_measured(g):
+    manifest = g.manifest()
+    cases = {c["id"]: c for c in read_json(g.device / manifest["files"]["benchmark"])["cases"]}
     session = manifest["deltas"][0]["session"]
-    doc = read_yaml(RunTree(device).log.benchmark_coverage)
-    return (merged, coverage.items(), sorted(cases), cases["d_slow"]["session"] == session, "session" in cases["g_fast"],
-            any(line.startswith("delta:     ") for line in lines), rows_of(device)["d_slow"].session == session,
+    doc = read_yaml(RunTree(g.device).log.benchmark_coverage)
+    return (g.merged, g.coverage.items(), sorted(cases), cases["d_slow"]["session"] == session and "the delta's", cases["g_fast"].get("session"),
+            len([line for line in g.lines if line.startswith("delta:     ")]), rows_of(g.device)["d_slow"].session == session and "the delta's",
             doc["attempts"], doc["deltas"][0]["added"], doc["totals"]["gaps"])
+
+
+def unchecked(g):
+    config = Config("digest", None, 1024, None)
+    rows = rows_of(g.device)
+    return (g.merged, g.said("device gate: setup_unchecked:", "no anchor"), delta_of(g.device, "comparison"),
+            read_yaml(RunTree(g.device).log.benchmark_coverage)["deltas"][0]["comparison"], g.said("drifted, unchecked"), rows["d_slow"].drift,
+            cross_session([config], {config: rows["d_fast"]}, {config: rows["d_slow"]}))
 
 
 def stored_fingerprint(device):
     edit_yaml(RunTree(device).manifest, lambda m: m["runtime"].update(fingerprint="the-stored-build"))
-    SNAP["manifest"] = RunTree(device).manifest.read_bytes()
 
 
-def unchecked(device, coverage, merged, lines):
-    config = Config("digest", None, 1024, None)
-    rows = rows_of(device)
-    return (merged, any(line.startswith("device gate: setup_unchecked:") and "no anchor" in line for line in lines),
-            delta_of(device, "comparison"), read_yaml(RunTree(device).log.benchmark_coverage)["deltas"][0]["comparison"],
-            lines_with(lines, "unchecked", "drifted, unchecked"), rows["d_slow"].drift,
-            bool(cross_session([config], {config: rows["d_fast"]}, {config: rows["d_slow"]})))
-
-
-SNAP = {}
 CASES = ["d_fast", "d_slow", "g_fast", "g_slow"]
 
-# id, the fake pipeline's knobs, the stored folder's edit, the used items, the policy, on a device, the raise, the read, its value
+# id, the fake pipeline's knobs, the stored folder's edit, the used items, the policy, on a device, the raise, the read of the Gated run, its value
 GATE = [
     ("a-lost-case-is-measured-once-merged-and-the-benchmark-keeps-its-rows", {"heal": True}, None, (GCM, SHA_LOST), GatePolicy(), True, None,
-     lost_measured, (True, {GCM: MEASURED, SHA_LOST: MEASURED}, CASES, True, False, True, True, {"used": 1}, ["d_slow"], 0)),
+     lost_measured, (True, {GCM: MEASURED, SHA_LOST: MEASURED}, CASES, "the delta's", None, 1, "the delta's", {"used": 1}, ["d_slow"], 0)),
     ("a-lost-case-lost-again-repeats-and-does-not-stop", {}, None, (SHA_LOST,), GatePolicy(), True, None,
-     lambda d, c, m, lines: (m, c.items(), c.delta()), (True, {SHA_LOST: REPEATS}, ())),
+     lambda g: (g.merged, g.coverage.items(), g.coverage.delta()), (True, {SHA_LOST: REPEATS}, ())),
     ("on-gap-stop-measures-nothing-and-lists-every-gap", {}, None, (SHA_LOST, KEYGEN), GatePolicy(on_gap="stop"), True, (Halt, None),
-     lambda d, e, m, lines: (e.code, KEYGEN in e.detail and SHA_LOST in e.detail, "deltas" in read_yaml(RunTree(d).manifest)),
-     ("not_benchmarked", True, False)),
+     lambda g: (g.error.code, g.error.detail, "deltas" in g.manifest()), ("not_benchmarked", "2 gaps and device.benchmark.onGap is stop: KeyGenerator|HmacX|Fast * * kNone iNone *: never_planned (not_in_plan: the "
+                         "selection never planned it); MessageDigest|SHA-256|Slow * * kNone iNone timeNs: lost (no_samples: prepared, but absent from "
+                         "benchmark.json (refused before the timer, or the run died))", False)),
     ("a-coded-gap-alone-starts-no-delta-and-does-not-stop", {}, None, (HMAC, RANDOM), GatePolicy(), True, None,
-     lambda d, c, m, lines: (m, len(c.coded()), (d / "delta").exists()), (False, 2, False)),
+     lambda g: (g.merged, len(g.coverage.coded()), (g.device / "delta").exists()), (False, 2, False)),
     ("a-setup-that-differs-refuses-the-delta-naming-the-field-before-the-measuring-session", {"fingerprint": "another-build"},
      stored_fingerprint, (SHA_LOST,), GatePolicy(), True, (Halt, None),
-     lambda d, e, m, lines: (e.code, "runtime.fingerprint" in e.detail, RunTree(d).manifest.read_bytes() == SNAP["manifest"],
-                             "benchmark" in read_yaml(d / "delta/results" / RunTree(FOLDER).manifest)["files"]),
-     ("setup_mismatch", True, True, False)),
+     lambda g: (g.error.code, g.error.detail, RunTree(g.device).manifest.read_bytes() == g.before and "unchanged",
+                sorted(read_yaml(g.device / "delta/results" / RunTree(FOLDER).manifest)["files"])),
+     ("setup_mismatch", "the delta was measured under another setup, nothing merged: runtime.fingerprint: 'the-stored-build' stored, "
+                        "'another-build' now", "unchanged", ["effective", "inventory", "probe", "trial"])),
     ("on-setup-mismatch-rerun-measures-the-whole-benchmark-with-the-gap-added", {"fingerprint": "another-build", "heal": True}, None,
      (SHA_LOST,), GatePolicy(on_mismatch="rerun"), True, None,
-     lambda d, c, m, lines: (m, c.items(), lines_with(lines, "the whole benchmark"), read_yaml(RunTree(d).manifest)["runtime"]["fingerprint"],
-                             delta_of(d, "rerun")),
-     (True, {SHA_LOST: MEASURED}, True, "another-build", True)),
+     lambda g: (g.merged, g.coverage.items(), g.said("the whole benchmark"), g.manifest()["runtime"]["fingerprint"], delta_of(g.device, "rerun")),
+     (True, {SHA_LOST: MEASURED}, ["device gate: setup_rerun: runtime.fingerprint: None stored, 'another-build' now; "
+                                      "device.benchmark.onSetupMismatch rerun: the whole benchmark is measured again"], "another-build", True)),
     ("another-device-connected-is-refused-before-the-delta", {"device_id": "another-device"}, None, (SHA_LOST,), GatePolicy(), True,
-     (InputError, "device_id_changed"), lambda d, e, m, lines: (d / "delta").exists(), False),
+     (InputError, "device_id_changed"), lambda g: (g.device / "delta").exists(), False),
     ("anchors-that-drift-mark-the-delta-setup-drift-and-its-estimates-are-not-sent", {"heal": True, "scale": 3}, None, (GCM, SHA, SHA_LOST),
      GatePolicy(), True, None,
-     lambda d, c, m, lines: (m, lines_with(lines, "setup_drift", "d_fast"), rows_of(d)["d_slow"].drift, rows_of(d)["d_fast"].drift,
-                             delta_of(d, "comparison")), (True, True, True, False, "setup_drift")),
+     lambda g: (g.merged, g.said("setup_drift", "d_fast"), rows_of(g.device)["d_slow"].drift, rows_of(g.device)["d_fast"].drift,
+                delta_of(g.device, "comparison")), (True, ["device gate: setup_drift: d_fast: timeNs ratio 9.000, pImprove 0.0"], True, False, "setup_drift")),
     ("anchors-that-agree-leave-the-delta-undrifted", {"heal": True}, None, (SHA, SHA_LOST), GatePolicy(), True, None,
-     lambda d, c, m, lines: (m, lines_with(lines, "setup_drift"), rows_of(d)["d_slow"].drift), (True, False, False)),
+     lambda g: (g.merged, g.said("setup_drift"), rows_of(g.device)["d_slow"].drift), (True, [], False)),
     ("a-delta-with-no-anchor-is-unchecked-and-says-why", {"heal": True, "select": True}, None, (SHA_LOST,), GatePolicy(), True, None,
-     unchecked, (True, True, "unchecked", "unchecked", True, False, True)),
+     unchecked, (True, [Matches(r"device gate: setup_unchecked: delta \S+-used: its gaps have no anchor, so nothing says its session agrees with "
+                                "the stored one; its estimates carry cross_session")], "unchecked", "unchecked",
+                 [Matches(r"device gate \(used\): delta \S+-used: 1 cases added, 0 anchor cases, 0 drifted, unchecked; 1 of 1 used items measured")],
+                 False, True)),
     ("anchors-whose-cases-the-overrides-changed-leave-the-delta-unchecked", {"heal": True, "rename_cases": True}, None, (SHA, SHA_LOST),
-     GatePolicy(), True, None,
-     lambda d, c, m, lines: (m, any(line.startswith("device gate: setup_unchecked:") and "overrides" in line for line in lines),
-                             delta_of(d, "comparison")), (True, True, "unchecked")),
+     GatePolicy(), True, None, lambda g: (g.merged, g.said("device gate: setup_unchecked:", "overrides"), delta_of(g.device, "comparison")),
+     (True, [Matches(r"device gate: setup_unchecked: delta \S+-used: the overrides leave its anchors no case shared with the stored run, so "
+                     "nothing says its session agrees with the stored one; its estimates carry cross_session")], "unchecked")),
     ("a-delta-on-a-host-says-drift-is-unreliable-there", {"heal": True}, manifest_edit(lambda m: m.update(mode="host")), (SHA, SHA_LOST),
-     GatePolicy(), False, None,
-     lambda d, c, m, lines: any("drift is unreliable on a host" in line for line in lines if line.startswith("device gate (used): delta")), True),
+     GatePolicy(), False, None, lambda g: [line for line in g.said("drift is unreliable on a host") if line.startswith("device gate (used): delta")],
+     [Matches(r"device gate \(used\): delta \S+-used: 1 cases added, 3 anchor cases, 0 drifted, checked \(drift is unreliable on a host: its "
+              r"clocks are not locked\); 2 of 2 used items measured")]),
 ]
 
 
 @pytest.mark.parametrize("knobs, edit, items, policy, on_device, raises, read, value", [pytest.param(*row[1:], id=row[0]) for row in GATE])
 def test_gate(device, fake_pipeline, knobs, edit, items, policy, on_device, raises, read, value):
-    SNAP.clear()
     fake_pipeline(**knobs)
     if edit:
         edit(device)
+    g = Gated(device, before=RunTree(device).manifest.read_bytes())
     if raises:
         with pytest.raises(raises[0], match=raises[1]) as stopped:
             gate(device, *items, policy=policy, on_device=on_device)
-        assert read(device, stopped.value, None, None) == value
+        g.error = stopped.value
     else:
-        (coverage, merged), lines = gate(device, *items, policy=policy, on_device=on_device)
-        assert read(device, coverage, merged, lines) == value
+        (g.coverage, g.merged), g.lines = gate(device, *items, policy=policy, on_device=on_device)
+    assert read(g) == value
 
 
 def test_the_estimate_ignores_a_delta_call_and_counts_the_whole_run(tmp_path):
-    yaml_file(RunTree(tmp_path).log.pipeline / "a.log", "# bench\n$ pipeline --results /r\ntook:      prepare and measure in 80.0s\n"
-                                                       "# bench\n$ pipeline --results /r/d/delta/results\ntook:      prepare and measure in 2.0s\n")
+    logs = RunTree(tmp_path).log.pipeline
+    logs.mkdir(parents=True)
+    (logs / "a.log").write_text("# bench\n$ pipeline --results /r\ntook:      prepare and measure in 80.0s\n"
+                                "# bench\n$ pipeline --results /r/d/delta/results\ntook:      prepare and measure in 2.0s\n")
     assert seconds_per_case(tmp_path, 40) == 2.0
 
 
