@@ -1,4 +1,5 @@
-"""A pipeline.py stand-in: the suite's file stem picks what it does; it prints ANDROID_SERIAL, its mode and CRYPTOBENCH_SUPPRESS_ERRORS like a run's lines."""
+"""A pipeline.py stand-in: the suite's file stem picks what it does (fails, killed, hungup, levels, deaf, sleeps, skipped); it prints
+ANDROID_SERIAL, its mode and CRYPTOBENCH_SUPPRESS_ERRORS like a run's lines."""
 import os, pathlib, signal, sys, time
 
 import yaml
@@ -18,6 +19,16 @@ if suite == "killed":
     os.kill(os.getpid(), signal.SIGKILL)
 if suite == "hungup":
     sys.exit(128 + signal.SIGHUP)
+if suite == "levels":
+    from cryptobench.shared.log.crypto_log import process_log
+    from cryptobench.shared.log.flags import LogParser
+    LogParser().parse_args([])
+    process_log.crypto_log(10, None, "probing")
+    process_log.crypto_log(30, "plan_not_pulled", "x")
+    sys.exit(1)
+if suite == "deaf":
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    time.sleep(60)
 if suite == "sleeps":
     def stopped(*_):
         print("error: interrupted: stopped by SIGTERM", file=sys.stderr, flush=True)

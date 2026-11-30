@@ -1,5 +1,6 @@
 import json
 
+import pytest
 import yaml
 
 from cryptobench.pipeline.orchestrator import index
@@ -28,22 +29,23 @@ def unit(tmp_path):
     return folder
 
 
-def test_every_case_of_a_run_is_listed_with_its_tier_device_state_runs_and_origin(tmp_path):
-    folder = unit(tmp_path)
-    cases = index.run_cases(Row("pixel10", "tier1", "finished", None, str(folder)), folder)
-    base = {"suite": "tier1", "device": "pixel-10-api37-1a2b3c4d", "target": "pixel10"}
-    assert cases == [
-        {"id": "Mac_HmacSHA256_MAC_SunJCE_k256_i64_WARM_fixed", **base, "configured": True, "prepared": True, "skip": None, "runs": 3, "from": FROM},
-        {"id": "Mac_HmacSHA256_MAC_SunJCE_k256_i64_WARM_notFixed", **base, "configured": True, "prepared": True, "skip": None, "runs": 0, "from": FROM},
-        {"id": "MessageDigest_SHA-256_DIGEST_SUN_i64_WARM_fixed", **base, "configured": True, "prepared": False, "skip": "unsupported_parameter",
-         "runs": 0, "from": {"testSet": "/s/tier1.yaml"}},
-        {"id": None, "entry": "BC.Mac.HmacSHA256", **base, "configured": False, "prepared": False, "skip": "no_match", "runs": 0, "from": None}]
+BASE = {"suite": "tier1", "device": "pixel-10-api37-1a2b3c4d", "target": "b"}
+CASES = [
+    {"id": "Mac_HmacSHA256_MAC_SunJCE_k256_i64_WARM_fixed", **BASE, "configured": True, "prepared": True, "skip": None, "runs": 3, "from": FROM},
+    {"id": "Mac_HmacSHA256_MAC_SunJCE_k256_i64_WARM_notFixed", **BASE, "configured": True, "prepared": True, "skip": None, "runs": 0, "from": FROM},
+    {"id": "MessageDigest_SHA-256_DIGEST_SUN_i64_WARM_fixed", **BASE, "configured": True, "prepared": False, "skip": "unsupported_parameter",
+     "runs": 0, "from": {"testSet": "/s/tier1.yaml"}},
+    {"id": None, "entry": "BC.Mac.HmacSHA256", **BASE, "configured": False, "prepared": False, "skip": "no_match", "runs": 0, "from": None}]
 
 
-def test_a_run_that_wrote_nothing_has_no_cases_and_a_row_without_results_is_listed_alone(tmp_path):
-    assert index.run_cases(Row("a", "tier1", "failed", "device_lost", str(tmp_path / "none")), tmp_path / "none") == []
-    folder = unit(tmp_path)
-    written = yaml.safe_load(index.written("s", [Row("a", "-", "skipped", "invalid_order"), Row("b", "tier1", "finished", None, str(folder))],
-                                           tmp_path / "index.yaml").read_text())
-    assert written["schemaVersion"] == 1 and written["session"] == "s"
-    assert [r["state"] for r in written["runs"]] == ["skipped", "finished"] and {c["target"] for c in written["cases"]} == {"b"}
+@pytest.mark.parametrize("rows, states, cases", [
+    ([("b", "tier1", "finished", None, "unit")], ["finished"], CASES),
+    ([("b", "tier1", "failed", "device_lost", "none")], ["failed"], []),
+    ([("a", "-", "skipped", "invalid_order", None), ("b", "tier1", "finished", None, "unit")], ["skipped", "finished"], CASES),
+], ids=["every-case-with-tier-device-state-runs-origin", "run-that-wrote-nothing-has-no-cases", "row-without-results-listed-alone"])
+def test_written_index(rows, states, cases, tmp_path):
+    folders = {"unit": unit(tmp_path), "none": tmp_path / "none", None: None}
+    listed = [Row(*row[:4], *([str(folders[row[4]])] if row[4] else [])) for row in rows]
+    written = yaml.safe_load(index.written("s", listed, tmp_path / "index.yaml").read_text())
+    assert (written["schemaVersion"], written["session"]) == (1, "s")
+    assert [r["state"] for r in written["runs"]] == states and written["cases"] == cases
