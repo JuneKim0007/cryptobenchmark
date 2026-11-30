@@ -1,54 +1,62 @@
-import sys
+import re
 
 import pytest
 
+from cryptobench.shared import paths
 from facade.index import SettingsIndexError, read_index
 
 GOOD = "schemaVersion: 1\nresults: r\ncrypto: {config: c/global.yaml}\nllm: {config: l/p.yaml}\n"
 
 
-def index(tmp_path, text):
-    (tmp_path / "s.yaml").write_text(text)
-    return read_index(tmp_path / "s.yaml")
+def fields(found):
+    return (found.results, found.crypto_config, found.llm_config, found.harness_config, found.run_id, found.on_existing)
 
 
-def test_paths_resolve_against_the_file_holding_them(tmp_path):
-    found = index(tmp_path, GOOD + "run: {id: one, onExisting: resume}\n")
-    assert (found.results, found.crypto_config, found.llm_config) == (tmp_path / "r", tmp_path / "c/global.yaml", tmp_path / "l/p.yaml")
-    assert (found.run_id, found.on_existing, found.harness_config) == ("one", "resume", None)
+def read(tmp_path, text):
+    """The index read from text (None: the committed example; ... : no file at all), or its refusal's message."""
+    if text is None:
+        return read_index(paths.repo().facade_example)
+    if text is not ...:
+        (tmp_path / "s.yaml").write_text(text)
+    try:
+        return read_index(tmp_path / "s.yaml")
+    except SettingsIndexError as e:
+        return SettingsIndexError(str(e))
 
 
-def test_an_empty_run_takes_a_new_id_and_overwrites(tmp_path):
-    found = index(tmp_path, GOOD + "run: {id: , onExisting: }\n")
-    assert (found.run_id, found.on_existing) == (None, "overwrite")
+def repository():
+    r = paths.repo()
+    return (r.default_results, r.default_global, r.perfrepair_settings, None, None, "overwrite")
 
 
-@pytest.mark.parametrize("extra, code", [
-    ("typo: 1\n", "unknown_key: ['typo']"),
-    ("crypto2: {}\n", "unknown_key: ['crypto2']"),
-    ("run: {seed: 1}\n", "unknown_key: run.['seed']"),
-    ("run: {onExisting: never}\n", "invalid: run.onExisting never"),
-    ("run: {id: 'a/b'}\n", "invalid: run.id a/b"),
-    ("run: 3\n", "invalid: run in"),
-])
-def test_a_bad_key_is_one_coded_line(tmp_path, extra, code):
-    with pytest.raises(SettingsIndexError, match="^" + code.replace("[", r"\[").replace("]", r"\]")):
-        index(tmp_path, GOOD + extra)
+# id, the index text, the fields read (a callable of the folder), or the refusal's leading code as a pattern
+ROWS = [
+    ("paths-resolve-against-the-holding-file", GOOD + "run: {id: one, onExisting: resume}\n",
+     lambda t: (t / "r", t / "c/global.yaml", t / "l/p.yaml", None, "one", "resume")),
+    ("an-empty-run-takes-a-new-id-and-overwrites", GOOD + "run: {id: , onExisting: }\n",
+     lambda t: (t / "r", t / "c/global.yaml", t / "l/p.yaml", None, None, "overwrite")),
+    ("the-example-names-the-repository-defaults", None, lambda _t: repository()),
+    *((f"bad-key-{extra.strip()}", GOOD + extra, "^" + re.escape(code)) for extra, code in [
+        ("typo: 1\n", "unknown_key: ['typo']"),
+        ("crypto2: {}\n", "unknown_key: ['crypto2']"),
+        ("run: {seed: 1}\n", "unknown_key: run.['seed']"),
+        ("run: {onExisting: never}\n", "invalid: run.onExisting never"),
+        ("run: {id: 'a/b'}\n", "invalid: run.id a/b"),
+        ("run: 3\n", "invalid: run in")]),
+    ("bad-file-other-schema", "schemaVersion: 2\nresults: r\ncrypto: {config: c}\nllm: {config: l}\n", "^unsupported_schema_version"),
+    ("bad-file-no-results", "schemaVersion: 1\ncrypto: {config: c}\nllm: {config: l}\n", "^missing_key: results"),
+    ("bad-file-no-crypto", "schemaVersion: 1\nresults: r\nllm: {config: l}\n", "^missing_key: crypto.config"),
+    ("bad-file-no-llm", "schemaVersion: 1\nresults: r\ncrypto: {config: c}\n", "^missing_key: llm.config"),
+    ("bad-file-not-a-mapping", "[1]\n", "^unreadable_yaml: .* not a mapping"),
+    ("bad-file-broken-yaml", "a: [\n", "^unreadable_yaml"),
+    ("no-file-is-missing-file", ..., "^missing_file"),
+]
 
 
-@pytest.mark.parametrize("text, code", [
-    ("schemaVersion: 2\nresults: r\ncrypto: {config: c}\nllm: {config: l}\n", "unsupported_schema_version"),
-    ("schemaVersion: 1\ncrypto: {config: c}\nllm: {config: l}\n", "missing_key: results"),
-    ("schemaVersion: 1\nresults: r\nllm: {config: l}\n", "missing_key: crypto.config"),
-    ("schemaVersion: 1\nresults: r\ncrypto: {config: c}\n", "missing_key: llm.config"),
-    ("[1]\n", "unreadable_yaml: .* not a mapping"),
-    ("a: [\n", "unreadable_yaml"),
-])
-def test_a_bad_file_is_one_coded_line(tmp_path, text, code):
-    with pytest.raises(SettingsIndexError, match="^" + code):
-        index(tmp_path, text)
-
-
-def test_no_file_is_missing_file(tmp_path):
-    with pytest.raises(SettingsIndexError, match="^missing_file"):
-        read_index(tmp_path / "none.yaml")
+@pytest.mark.parametrize("text, value", [pytest.param(*row[1:], id=row[0]) for row in ROWS])
+def test_index(tmp_path, text, value):
+    found = read(tmp_path, text)
+    if isinstance(value, str):
+        assert isinstance(found, SettingsIndexError) and re.match(value, str(found)), found
+    else:
+        assert fields(found) == value(tmp_path)
