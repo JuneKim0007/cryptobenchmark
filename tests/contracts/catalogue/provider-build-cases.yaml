@@ -1,0 +1,10 @@
+# A provider's build on a platform, as both choosers give it: lib provider_builds.nearest and :document CatalogueOverlays.build.
+schemaVersion: 1
+builds: ["BC @ android-30", "BC @ android-34", "BC @ jdk-17", "BC @ jdk-21", "Conscrypt @ android-36"]
+cases:
+- {id: exact, provider: BC, platform: android-34, build: "BC @ android-34"}
+- {id: nearest-below, provider: BC, platform: android-33, build: "BC @ android-30"}
+- {id: below-every-one-takes-the-lowest, provider: BC, platform: android-26, build: "BC @ android-30"}
+- {id: other-kind, provider: BC, platform: jdk-25, build: "BC @ jdk-21"}
+- {id: no-platform-takes-the-latest, provider: BC, platform: null, build: "BC @ jdk-21"}
+- {id: no-build-of-the-provider, provider: Unknown, platform: android-34, build: null}

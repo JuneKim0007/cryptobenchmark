@@ -1,0 +1,5 @@
+# The `provider @ artifact` exact match Python makes and Kotlin does not yet (R134, timed freeze); merges into provider-build-cases.yaml then.
+schemaVersion: 1
+builds: ["BC @ android-34", "BC @ org.bouncycastle:bcprov-jdk18on:1.78"]
+cases:
+- {id: artifact-exact, provider: BC, platform: android-36, artifact: "org.bouncycastle:bcprov-jdk18on:1.78", build: "BC @ org.bouncycastle:bcprov-jdk18on:1.78"}
