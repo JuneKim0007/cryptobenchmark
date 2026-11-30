@@ -92,7 +92,7 @@ class Device:
     def state(self):
         """adb get-state's answer, '' when there is none; never raises, so a wait can poll it."""
         try:
-            result = self.raw("get-state")
+            result = self.raw("get-state", step="state")
         except timeouts.StepTimeout:
             return ""
         return result.stdout.strip() if result.returncode == 0 else ""

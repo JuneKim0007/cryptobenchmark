@@ -5,7 +5,8 @@ import json, types
 import pytest
 
 from cryptobench.shared import paths
-from cryptobench.shared.device import timeouts
+from cryptobench.shared.device import reconnect, timeouts
+from cryptobench.shared.errors.glossary import exit_of
 from cryptobench.shared.document.document import read_yaml
 from cryptobench.shared.device import adb as device_module
 from fake_clock import FakeClock
@@ -27,9 +28,9 @@ class LosingPhone(Phone):
     """Drops the transport inside the instrumentation of `drop`; every adb call then goes through the real Device.run until
     `polls` adb get-state answers have passed."""
 
-    def __init__(self, folder, drop, polls, **options):
+    def __init__(self, folder, drop, polls, times=1, **options):
         super().__init__(folder, thermal=SKIN, **options)
-        self.drop, self.polls, self.offline, self.states = drop, polls, False, []
+        self.drop, self.polls, self.offline, self.states, self.times, self.each = drop, polls, False, [], times, polls
 
     def run(self, *arguments, check=True):
         if self.offline:
@@ -50,7 +51,8 @@ class LosingPhone(Phone):
         if self.offline:
             return device_module.Device.instrument(self, test_class, *arguments, step=step)
         if self.drop in arguments:
-            self.drop, self.offline = None, True
+            self.times -= 1
+            self.drop, self.offline, self.polls = self.drop if self.times else None, True, self.each
             self.log.append(f"instrument {test_class} dropped")
             return CUT
         return super().instrument(test_class, *arguments, step=step)
@@ -65,9 +67,9 @@ class LosingPhone(Phone):
         return types.SimpleNamespace(returncode=1, stdout="", stderr=UNAUTHORIZED)
 
 
-def lost_run(tmp_path, monkeypatch, polls, wait_minutes=1):
+def lost_run(tmp_path, monkeypatch, polls, wait_minutes=1, times=1):
     FakeClock(monkeypatch)
-    phone = LosingPhone(tmp_path, "b", polls, cases=("a", "b", "c", "d"))
+    phone = LosingPhone(tmp_path, "b", polls, times, cases=("a", "b", "c", "d"))
     monkeypatch.setattr(timeouts, "run", phone.answer)
     monkeypatch.setattr("test_device_benchmark_flow.OPTIONS", types.SimpleNamespace(**{**vars(OPTIONS), "reconnect_wait_minutes": wait_minutes,
                                                                                          "reconnect_poll_seconds": 10}))
@@ -92,6 +94,21 @@ def test_a_device_still_gone_past_the_bound_stops_the_run_and_keeps_the_cases_be
         lost_run(tmp_path, monkeypatch, polls=10**6, wait_minutes=1)
     assert type(stopped.value).__name__ == "DeviceGone" and str(stopped.value).startswith("device_lost: ")
     assert "not back after 60 s" in str(stopped.value) and str(stopped.value).endswith("run stopped")
+    data = tmp_path / "results/benchmark/benchmarkData.json"
+    assert [b["name"] for b in json.loads(data.read_text())["benchmarks"]] == ["measure[a]"]
+
+
+def test_a_case_that_loses_the_device_fewer_times_in_a_row_than_the_bound_still_runs(tmp_path, monkeypatch):
+    phone, (_phone, _files, problems, _results) = lost_run(tmp_path, monkeypatch, polls=1, times=reconnect.SAME_CASE_LOSSES - 1)
+    assert not [p for p in problems if p.startswith(("case_failed", "device_unstable"))]
+    assert [s for s in phone.log if s.startswith("instrument ")].count("instrument CryptoBenchmark b") == 1
+
+
+def test_a_case_that_loses_the_device_the_bound_s_times_in_a_row_stops_the_run_as_device_unstable(tmp_path, monkeypatch):
+    with pytest.raises(reconnect.DeviceGone) as stopped:
+        lost_run(tmp_path, monkeypatch, polls=1, times=reconnect.SAME_CASE_LOSSES)
+    assert str(stopped.value) == f"device_unstable: b: lost {reconnect.SAME_CASE_LOSSES} times in a row; check the cable or the case"
+    assert exit_of(stopped.value.code) == 69
     data = tmp_path / "results/benchmark/benchmarkData.json"
     assert [b["name"] for b in json.loads(data.read_text())["benchmarks"]] == ["measure[a]"]
 
@@ -169,7 +186,7 @@ class CuttingPhone(Phone):
             return device_module.Device.run(self, "shell", command).stdout
         return super().shell(command)
 
-    def raw(self, *arguments):
+    def raw(self, *arguments, step="adb"):
         if arguments[0] == "get-state":
             self.states.append(self.polls)
             if self.polls == 0:

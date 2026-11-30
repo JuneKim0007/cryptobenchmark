@@ -960,6 +960,7 @@ codes:
   device_not_booted: {kind: error, class: device}
   device_offline: {kind: error, class: device}
   device_unauthorized: {kind: error, class: device}
+  device_unstable: {kind: error, class: device}
   device_waiting: {kind: notice}
   different_case: {kind: error}
   different_parameters: {kind: error}

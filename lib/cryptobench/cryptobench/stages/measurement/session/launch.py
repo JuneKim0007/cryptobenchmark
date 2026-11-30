@@ -53,7 +53,7 @@ def attempts(device, plan, process, case, hooks, pulled, short):
     a rule (validation/rules.py), ends hot or unreadable, or loses the device moves to rejected/; a rule failure, like any other, is
     retried, then the next case goes on. Every launch again is one process.relaunched entry; short takes the bytes of a window launched
     again for being short."""
-    gate, retries, discards, attempt = plan.gate, plan.retries, 0, 0
+    gate, retries, discards, attempt, losses = plan.gate, plan.retries, 0, 0, 0
     # a short energy window is launched once more with more samples, outside the retries; a case sized by an earlier process starts at its count
     (arguments, asked), relaunched = plan.sizing.first(case) if plan.sizing else (plan.arguments, None), False
     again = lambda code: process.relaunched.append({"case": case, "attempt": attempt, "code": code})
@@ -70,10 +70,12 @@ def attempts(device, plan, process, case, hooks, pulled, short):
             failure = hooked_case(process, case, hooks, lambda: case_isolation.launch_case(device, plan.test_class, arguments, case, pulled))
             verdict = gate.verdict(case, process.end_reading) if not failure else eq.IGNORED
         except DeviceLost as lost:
+            losses += 1
             aside("device_lost", one_line(lost))
             again("device_lost")
-            plan.reconnect.back(lost, f"the hold and launch of {case}")
+            plan.reconnect.back(lost, f"the hold and launch of {case}", case, losses)
             continue
+        losses = 0
         if verdict == dynamic_temperature.UNREADABLE:
             aside("temperature_unreadable", "no skin reading after the run")
             return f"case_failed: {case}: temperature_unreadable after the run"

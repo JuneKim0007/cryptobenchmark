@@ -165,8 +165,11 @@ def enumerate_devices(adb) -> list[DeviceRow]:
     for serial, state, fields in transports(listed.stdout):
         props, features = None, NOT_READ
         if state == READY:
-            answer = adb("-s", serial, "shell", "getprop")
-            props = properties(answer.stdout) if answer.returncode == 0 else None
+            try:
+                answer = adb("-s", serial, "shell", "getprop", step="state")
+            except StepTimeout:
+                answer = None
+            props = properties(answer.stdout) if answer is not None and answer.returncode == 0 else None
             if props is not None:
                 features = feature_flags(adb, serial)
         rows.append(classify(serial, state, fields, props, features))

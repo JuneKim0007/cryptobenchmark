@@ -98,3 +98,11 @@ def test_fail_prints_one_error_line_on_stderr_and_exits_1(capsys):
     with pytest.raises(SystemExit) as stopped:
         failure.fail("some_code: detail")
     assert stopped.value.code == 1 and capsys.readouterr() == ("", "error: some_code: detail\n")
+
+
+def test_get_state_has_its_own_30_s_ceiling(monkeypatch, tmp_path):
+    steps = []
+    monkeypatch.setattr(timeouts, "run", lambda step, command, **_o: steps.append(step) or subprocess.CompletedProcess(command, 0, "device\n", ""))
+    assert timeouts.SECONDS["state"] == 30
+    from cryptobench.shared.device.adb import Device
+    assert Device(tmp_path, False, False).state() == "device" and steps == ["state"]
