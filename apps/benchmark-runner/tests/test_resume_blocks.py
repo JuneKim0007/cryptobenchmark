@@ -319,8 +319,9 @@ def test_the_same_passes_in_another_order_start_fresh(tmp_path, monkeypatch, cap
     stopped(rerun, run, launch=2 * 3 + 2 * 1 + 1)
     capsys.readouterr()
     rerun({**run, "passes": {"allocation": allocation, "timing": timing}})
-    assert lines(capsys, "notice: identity_changed") == ["notice: identity_changed: run.passes; starting fresh"]
-    assert not lines(capsys, "notice: resumed:")
+    out = capsys.readouterr().out.splitlines()
+    assert [line for line in out if line.startswith("notice: identity_changed")] == ["notice: identity_changed: run.passes; starting fresh"]
+    assert not [line for line in out if line.startswith("notice: resumed:")]
 
 
 def test_a_kept_run_brings_its_problem_lines_so_the_manifest_equals_an_uninterrupted_one(tmp_path, monkeypatch):
