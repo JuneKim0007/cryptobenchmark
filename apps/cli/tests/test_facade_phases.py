@@ -24,6 +24,7 @@ DEVICE = "fake-api36-00000000"
 
 
 @pytest.fixture
+
 def index(tmp_path):
     (tmp_path / "set.yaml").write_text("schemaVersion: 1\n")
     (tmp_path / "global.yaml").write_text("schemaVersion: 1\nselection: {testSet: set.yaml}\nproviders: {bundled: []}\n")
@@ -77,14 +78,15 @@ def test_both_phases_run_the_benchmark_once_and_the_second_on_the_first_ones_fol
     # every pipeline call names crypto.config or a file the guide derived from it inside the device folder
     configs = [pathlib.Path(line.split()[1]) for line in runs(index)]
     assert configs[0] == index.crypto_config and all(c.is_relative_to(device) for c in configs[1:])
-    assert found[0] == f"facade crypto: crypto_ok: device {device}, run one"
-    assert found[1].startswith("facade guided: guided_")
-    assert code == (0 if found[1] == "facade guided: guided_ok" else 1)
+    assert verdicts(found)[0] == f"facade crypto: crypto_ok: device {device}, run one"
+    assert [line.split(": ")[0] for line in found if ": phase_started: guide " in line] == ["facade crypto", "facade guided"]
+    assert verdicts(found)[1].startswith("facade guided: guided_")
+    assert code == (0 if verdicts(found)[1] == "facade guided: guided_ok" else 1)
     # a probe, then the benchmark: the guided phase adds no line
     assert len(runs(index)) == 2 and sum("--bench" in line for line in runs(index)) == 1
     record = json.loads((device / "runs/run_one.json").read_text())
     assert record["settings"] == {"tree": [{"key": "settings"}]} and record["id"] == "one"
-    assert (device / "grouping/groups.json").is_file() and found[1] == "facade guided: guided_stopped: no_replacement exit=1"
+    assert (device / "grouping/groups.json").is_file() and verdicts(found)[1] == "facade guided: guided_stopped: no_replacement exit=1"
 
 
 def test_the_first_phase_alone_calls_no_model_and_measures_once(index):
@@ -106,8 +108,8 @@ def test_a_first_phase_failure_stops_the_second(index, monkeypatch):
     monkeypatch.setenv("FAKE_INTERRUPT", "1")
     with lines_of() as found:
         code = phases.run_phases(index, {}, root=FAKE_ROOT)
-    assert code == 1 and found[0].startswith("facade crypto: crypto_failed: ") and "exit=1" in found[0]
-    assert found[1:] == ["facade guided: guided_not_run: the crypto phase failed"]
+    assert code == 1 and verdicts(found)[0].startswith("facade crypto: crypto_failed: ") and "exit=1" in verdicts(found)[0]
+    assert verdicts(found)[1:] == ["facade guided: guided_not_run: the crypto phase failed"]
 
 
 @pytest.mark.parametrize("hidden, module", [("sys.modules['yaml'] = None; importlib.util.find_spec = lambda name: None", "yaml"),
@@ -118,3 +120,8 @@ def test_the_facade_reports_a_missing_dependency_friendly(hidden, module):
     done = subprocess.run([sys.executable, "-c", probe, str(ROOT / "apps/cli/facade.py"), "--settings", "x"], capture_output=True, text=True,
                           env={"PYTHONPATH": path}, check=False)
     assert done.returncode == 1 and done.stderr.strip() == f"error: missing_dependency: {module}; pip install -r requirements.txt"
+
+
+def verdicts(found):
+    """The facade's phase verdicts, without its phase_started and took: lines."""
+    return [line for line in found if ": phase_started: " not in line and not line.startswith("took:")]

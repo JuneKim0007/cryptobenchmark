@@ -1066,6 +1066,7 @@ codes:
   parallel_unavailable: {kind: notice}
   parser_missing: {kind: notice}
   perfetto_sessions_started: {kind: warning, class: device}
+  phase_started: {kind: outcome}
   phone_storage_low: {kind: warning, class: device}
   prepared_counted: {kind: outcome}
   probe_counted: {kind: outcome}

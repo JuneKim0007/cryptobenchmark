@@ -6,11 +6,14 @@ import pathlib
 import subprocess
 import sys
 import tempfile
+import time
 from dataclasses import dataclass
 
 from cryptobench.shared import paths
 from cryptobench.shared.document.document import read_json
 from cryptobench.shared.errors.glossary import INTERRUPTED, exit_of
+from cryptobench.pipeline.took import elapsed
+from cryptobench.shared.log.attach import bind
 from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.shared.stop.child import PIPELINE_GRACE_SECONDS
 from perfrepair.child.deadline import Deadline
@@ -65,6 +68,14 @@ def _guide(index, flags, settings_file, outcome_file, root):
     return Outcome(code, done.get("device"), done.get("run"), done.get("code"))
 
 
+def _phase(phase, index, flags, settings_file, outcome_file, root):
+    said(phase, "phase_started", f"guide {' '.join(flags)}")
+    started = time.monotonic()
+    outcome = _guide(index, flags, settings_file, outcome_file, root)
+    elapsed(f"facade {phase}", started)
+    return outcome
+
+
 def _why(outcome):
     return f"{outcome.stop or 'no_code'} exit={outcome.code}"
 
@@ -81,15 +92,16 @@ def run_phases(index, tree_document, root=None):
         folder = pathlib.Path(folder)
         settings_file = folder / "settings.json"
         settings_file.write_text(json.dumps(tree_document))
-        crypto = _guide(index, crypto_flags(index), settings_file, folder / "crypto.json", root)
+        crypto = _phase("crypto", index, crypto_flags(index), settings_file, folder / "crypto.json", root)
         if crypto.code != 0 or not crypto.device or not crypto.run:
             said("crypto", "crypto_failed", _why(crypto))
             said("guided", "guided_not_run", "the crypto phase failed")
             return crypto.code or 1
         said("crypto", "crypto_ok", f"device {crypto.device}, run {crypto.run}")
-        guided = _guide(index, guided_flags(crypto), settings_file, folder / "guided.json", root)
+        bind(pathlib.Path(crypto.device))
+        guided = _phase("guided", index, guided_flags(crypto), settings_file, folder / "guided.json", root)
         if guided.code == 0:
-            said("guided", "guided_ok", "")
+            said("guided", "guided_ok", f"the guide's summary is in {crypto.device}")
         else:
             said("guided", "guided_stopped", _why(guided))
         return guided.code
