@@ -17,6 +17,13 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "fake_pipeline(**knobs): the fake runner root's FAKE_* knobs for the test (fake_pipeline)")
 
 
+def pytest_collection_modifyitems(items):
+    unknobbed = [item.nodeid for item in items if item.get_closest_marker("fake_pipeline") and "fake_pipeline" not in item.fixturenames]
+    if unknobbed:
+        raise pytest.UsageError("the fake_pipeline marker sets knobs only through the fake_pipeline fixture, which these tests do not "
+                                "use: " + ", ".join(unknobbed[:5]))
+
+
 @pytest.fixture(autouse=True)
 def nogradle(request):
     """No Gradle start in the test or any child it starts, the guard first on every child's PYTHONPATH; a `gradle`-marked test is free.
