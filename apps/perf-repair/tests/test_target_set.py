@@ -30,51 +30,75 @@ def settings(tmp_path):
     return tmp_path / "perfrepair.yaml"
 
 
-def test_a_root_finds_its_apps_and_records_the_rest(tmp_path, corpus):
-    found = resolve_targets([{"root": "corpus", "perfMode": ["latency"]}], settings(tmp_path))
-    assert [t.path.name for t in found.apps] == ["one", "client"]
-    assert all(t.perfMode.name == "latency" and t.entry == {"root": str(corpus)} for t in found.apps)
-    assert {(s.path.name, s.kind, s.reason, s.stops) for s in found.skipped} == {
-        ("lib-common", "library", "library", False), ("manifest", "unknown_layout", "manifest_only", False)}
-    assert not found.warnings
+def resolved(tmp_path, entries):
+    """The apps (folder, kind, perf mode, entry), the skips (folder, kind, reason, stops) and the warnings, {tmp} for the folder; or the
+    refusal."""
+    def plain(value):
+        return str(value).replace(str(tmp_path.resolve()), "{tmp}").replace(str(tmp_path), "{tmp}")
+
+    try:
+        found = resolve_targets(entries, settings(tmp_path))
+    except InputError as e:
+        return plain(e)
+    return ([(t.path.name, t.kind.kind, t.perfMode and t.perfMode.name, {k: plain(v) for k, v in t.entry.items()}) for t in found.apps],
+            [(s.path.name, s.kind, plain(s.reason), s.stops) for s in found.skipped], [plain(w) for w in found.warnings])
 
 
-def test_a_root_without_an_app_is_a_warning(tmp_path):
+def no_app_root(tmp_path):
     lib(tmp_path / "libs" / "a")
-    found = resolve_targets([{"root": "libs"}], settings(tmp_path))
-    assert not found.apps and found.warnings == [
-        f"apps.targets root {(tmp_path / 'libs').resolve()} holds no app (1 candidates, none an app)"]
 
 
-def test_a_path_is_exactly_that_folder_a_library_allowed_and_a_non_app_a_stop(tmp_path, corpus):
-    outside = app(tmp_path / "elsewhere", "x.out")
-    found = resolve_targets([str(outside), {"path": "corpus/proj/lib-common"}, "corpus/readme", "nope"], settings(tmp_path))
-    assert [(t.path.name, t.kind.kind) for t in found.apps] == [("elsewhere", "app"), ("lib-common", "library")]
-    assert [(s.path.name, s.kind, s.stops) for s in found.skipped] == [("readme", "not_android", True), ("nope", "missing", True)]
+def elsewhere(tmp_path):
+    app(tmp_path / "elsewhere", "x.out")
 
 
-def test_duplicates_merge_by_path_then_by_application_id(tmp_path, corpus):
-    copy = app(tmp_path / "copy", "x.one")
-    found = resolve_targets([{"path": "corpus/one", "perfMode": "all"}, {"root": "corpus"}, str(copy)], settings(tmp_path))
-    one = (corpus / "one").resolve()
-    assert [t.path.name for t in found.apps] == ["one", "client"] and found.apps[0].perfMode.name == "generic"
-    dups = [(s.path, s.reason) for s in found.skipped if s.reason.startswith("duplicate_of")]
-    assert dups == [(one, f"duplicate_of: {one}"), (copy.resolve(), f"duplicate_of: {one}")]
+def copy_of_one(tmp_path):
+    app(tmp_path / "copy", "x.one")
 
 
-def test_a_targets_file_resolves_its_paths_against_its_own_folder(tmp_path, corpus):
+def targets_file(tmp_path):
     (tmp_path / "lists").mkdir()
     (tmp_path / "lists" / "targets.yaml").write_text(yaml.safe_dump([{"root": "../corpus/proj"}, "../corpus/one"]))
-    found = resolve_targets("lists/targets.yaml", settings(tmp_path))
-    assert [t.path.name for t in found.apps] == ["client", "one"]
 
 
-def test_a_bad_or_missing_targets_file_is_a_coded_error(tmp_path):
-    with pytest.raises(InputError, match="^missing_file: apps.targets file "):
-        resolve_targets("absent.yaml", settings(tmp_path))
+def bad_file(tmp_path):
     (tmp_path / "bad.yaml").write_text("- {name: x}\n")
-    with pytest.raises(InputError, match="^invalid: apps.targets file "):
-        resolve_targets("bad.yaml", settings(tmp_path))
+
+
+ROOT = {"root": "{tmp}/corpus"}
+LIB_SKIP, MANIFEST_SKIP = ("lib-common", "library", "library", False), ("manifest", "unknown_layout", "manifest_only", False)
+
+
+# id, more folders beside the corpus, the targets (entries, {tmp} an absolute path, or a targets file) -> (apps, skips, warnings) or the refusal
+@pytest.mark.parametrize("more, entries, outcome", [
+    pytest.param(None, [{"root": "corpus", "perfMode": ["latency"]}],
+                 ([("one", "app", "latency", ROOT), ("client", "app", "latency", ROOT)], [MANIFEST_SKIP, LIB_SKIP], []),
+                 id="a-root-finds-its-apps-and-records-the-rest"),
+    pytest.param(no_app_root, [{"root": "libs"}],
+                 ([], [("a", "library", "library", False)], ["apps.targets root {tmp}/libs holds no app (1 candidates, none an app)"]),
+                 id="a-root-without-an-app-is-a-warning"),
+    pytest.param(elsewhere, ["{tmp}/elsewhere", {"path": "corpus/proj/lib-common"}, "corpus/readme", "nope"],
+                 ([("elsewhere", "app", None, {"path": "{tmp}/elsewhere"}), ("lib-common", "library", None, {"path": "{tmp}/corpus/proj/lib-common"})],
+                  [("readme", "not_android", "not_android", True), ("nope", "missing", "not a folder", True)], []),
+                 id="a-path-is-that-folder-a-library-allowed-a-non-app-a-stop"),
+    pytest.param(copy_of_one, [{"path": "corpus/one", "perfMode": "all"}, {"root": "corpus"}, "copy"],
+                 ([("one", "app", "generic", {"path": "{tmp}/corpus/one"}), ("client", "app", None, ROOT)],
+                  [MANIFEST_SKIP, ("one", "app", "duplicate_of: {tmp}/corpus/one", False), LIB_SKIP,
+                   ("copy", "app", "duplicate_of: {tmp}/corpus/one", False)], []),
+                 id="duplicates-merge-by-path-then-by-application-id"),
+    pytest.param(targets_file, "lists/targets.yaml",
+                 ([("client", "app", None, {"root": "{tmp}/corpus/proj"}), ("one", "app", None, {"path": "{tmp}/corpus/one"})], [LIB_SKIP], []),
+                 id="a-targets-file-resolves-against-its-own-folder"),
+    pytest.param(None, "absent.yaml", "missing_file: apps.targets file {tmp}/absent.yaml", id="a-missing-targets-file"),
+    pytest.param(bad_file, "bad.yaml", "invalid: apps.targets file {tmp}/bad.yaml, a list of paths, {path: ...} or {root: ...} each with an "
+                 "optional perfMode, or a targets file", id="a-bad-targets-file"),
+])
+def test_resolve_targets(tmp_path, corpus, more, entries, outcome):
+    if more:
+        more(tmp_path)
+    if isinstance(entries, list):
+        entries = [e.replace("{tmp}", str(tmp_path)) if isinstance(e, str) else e for e in entries]
+    assert resolved(tmp_path, entries) == outcome
 
 
 def test_the_document_lists_every_app_and_skip(tmp_path, corpus):
