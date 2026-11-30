@@ -111,7 +111,7 @@ def test_a_transport_lost_mid_step_is_waited_out_and_the_whole_step_runs_again(n
     assert "notice: device_back: after" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("route", [{"check": True}, {"interop": "plan"}])
+@pytest.mark.parametrize("route", [{"check": True}, {"interop": "plan"}], ids=["check", "interop"])
 def test_a_lost_transport_is_waited_out_on_the_check_and_interop_routes(route, tmp_path, monkeypatch):
     rerun = routed(tmp_path, monkeypatch)
     rerun.phone = Recording(tmp_path, lose=1)
@@ -132,7 +132,8 @@ def test_a_jetpack_capture_the_shell_cannot_remove_is_one_warning_and_the_probe_
 
 
 @pytest.mark.parametrize("output", ["Tests run: 1,  Failures: 1\nnot OK (1 test) here\n", "INSTRUMENTATION_STATUS: stack=x OK (1 test)\n",
-                                    "OK (2 tests)\n", "OK (1 tests)\n"])
+                                    "OK (2 tests)\n", "OK (1 tests)\n"],
+                         ids=["a-failure-beside-an-ok-word", "ok-inside-a-status-line", "two-tests", "one-tests-misspelt"])
 def test_probe_passes_only_on_an_ok_1_test_line(output, tmp_path):
     phone = Recording(tmp_path)
     phone.instrument = lambda *_arguments, **_keywords: output

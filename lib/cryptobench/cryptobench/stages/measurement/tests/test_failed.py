@@ -79,9 +79,11 @@ SKIP = failed.failure("a", "keystore_unsupported", failed.SKIPPED)
     (attempted(verdict=dynamic_temperature.UNREADABLE), ("temperature_unreadable", "temperature", "after the run"),
      "case_failed: a: temperature: temperature_unreadable: after the run", False),
     (lambda *_a: SKIP, ("keystore_unsupported", "skipped", ""), "case_skipped: a: keystore_unsupported", True),
+    (lambda *_a: failed.failure("a", "sample_count", failed.RULE, "1 samples, 2 expected"), ("sample_count", "rule", "1 samples, 2 expected"),
+     "case_failed: a: rule: sample_count: 1 samples, 2 expected", True),
     (lambda *_a: failed.failure("a", "x", "other"), ValueError, None, None),
 ], ids=["crash", "launch-timeout", "test-failed", "timeout", "hook", "discard-limit", "rule", "unreadable-before", "unreadable-after",
-        "skip-keeps-its-line", "unknown-class-refused"])
+        "skip-keeps-its-line", "a-known-class-direct", "unknown-class-refused"])
 def test_each_producer_makes_one_record_and_its_line(tmp_path, monkeypatch, produce, record, line, whole):
     if isinstance(record, type):
         with pytest.raises(record):

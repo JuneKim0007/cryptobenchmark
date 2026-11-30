@@ -91,6 +91,10 @@ TIMING = {"samples": 3, "betweenSamples": "gcAndFinalizers"}
 PASSES = {"processRepetitions": 3, "resumeBlockRuns": 1, "metrics": ["TIME", "ALLOCATION"], "passes": {"timing": TIMING, "allocation": TIMING}}
 
 
+def spans(*runs):
+    return [{"first": first, "last": last} for first, last in runs]
+
+
 def manifest_missing(rerun):
     paths.RunTree(rerun.device).manifest.unlink()
 
@@ -98,14 +102,14 @@ def manifest_missing(rerun):
 # (first run, its stop or None for a finished run, what changes before the second, second run) -> what the second run resumed
 @pytest.mark.parametrize("first, stop, between, second, expect", [
     (SEVEN, {"boot": 5}, None, SEVEN, {"stopped_processes": [f"process-{n}" for n in range(1, 5)], "resumed": [SEVEN_FROM_5],
-                                       "aside_processes": [], "processes": ONE_TO_SEVEN, "finished": True}),
+                                       "aside": 1, "aside_processes": [], "processes": ONE_TO_SEVEN, "finished": True}),
     (SEVEN, {"launch": 2 * 5 + 2}, None, {**SEVEN, "resumeBlockRuns": 10}, {
         "identity": [], "resumed": [SEVEN_FROM_5 + "; blocks of 2 runs as recorded, not run.resumeBlockRuns 10"], "launches": 2 * 3,
-        "processes": ONE_TO_SEVEN, "finished": True, "sizes": [2, 2, 2, 2], "runs": [(1, 2), (3, 4), (5, 6), (7, 7)]}),
+        "processes": ONE_TO_SEVEN, "finished": True, "sizes": [2, 2, 2, 2], "runs": spans((1, 2), (3, 4), (5, 6), (7, 7))}),
     (SEVEN, {"launch": 2 * 5 + 2}, None, {**SEVEN, "resumeBlockRuns": 3, "launchRetries": 1}, {
-        "identity": ["notice: identity_changed: run.launchRetries; starting fresh"], "runs": [(1, 3), (4, 6), (7, 7)], "sizes": [3, 3, 3]}),
+        "identity": ["notice: identity_changed: run.launchRetries; starting fresh"], "runs": spans((1, 3), (4, 6), (7, 7)), "sizes": [3, 3, 3]}),
     ({"processRepetitions": 3}, {"launch": 2 * 2 + 1}, None, {"processRepetitions": 3}, {
-        "resumed": [], "launches": 2 * 3, "runs": [(1, 3)], "aside": 1}),
+        "resumed": [], "launches": 2 * 3, "runs": spans((1, 3)), "aside": 1}),
     ({"processRepetitions": 3, "resumeBlockRuns": 1}, {"launch": 2 * 2 + 2}, None, {"processRepetitions": 3, "resumeBlockRuns": 1}, {
         "resumed": ["notice: resumed: kept blocks 1-2 (runs 1-2), restarting at run 3"], "launches": 2}),
     ({}, None, manifest_missing, {}, {"resumed": ["notice: resumed: kept block 1 (run 1), every run of it measured"], "launches": 0,
@@ -142,7 +146,7 @@ def test_a_resume(tmp_path, monkeypatch, capsys, first, stop, between, second, e
         "aside_processes": lambda: [p.name for p in (rerun.aside()[0] / "benchmark").glob("process-*")], "aside": lambda: len(rerun.aside()),
         "processes": lambda: processes(device), "finished": lambda: paths.finished(device),
         "sizes": lambda: [record(device, n)["size"] for n in range(1, len(expect["sizes"]) + 1)],
-        "runs": lambda: [tuple(record(device, n)["runs"].values()) for n in range(1, len(expect["runs"]) + 1)],
+        "runs": lambda: [record(device, n)["runs"] for n in range(1, len(expect["runs"]) + 1)],
         "merged": paths.RunTree(device).benchmark.json.is_file, "pass_processes": lambda: sorted(p.name for p in benchmark.glob("*/process-*")),
         "top_processes": lambda: sorted(p.name for p in benchmark.glob("process-*")),
     }
@@ -183,7 +187,8 @@ def test_a_block_record_names_its_identity_runs_boot_and_files(tmp_path, monkeyp
     (lambda monkeypatch: monkeypatch.setattr(identity, "code", lambda: {**real_code(), "timed": "edited"}) or {}, "code.timed"),
     (lambda monkeypatch: monkeypatch.setattr(test_rerun_safety, "PROBE", {**PROBE, "runtime": {**PROBE["runtime"], "release": "17.1"}}) or {},
      "device.release"),
-])
+], ids=["launch-retries", "order-seed", "suppressed-errors", "security-patch", "apex-version", "build-facts-missing", "runner-code", "timed-code",
+        "release"])
 def test_a_changed_identity_starts_fresh_and_names_what_changed(tmp_path, monkeypatch, capsys, change, named):
     monkeypatch.setattr(test_rerun_safety, "FACTS", FACTS)
     rerun = Rerun(tmp_path, monkeypatch)

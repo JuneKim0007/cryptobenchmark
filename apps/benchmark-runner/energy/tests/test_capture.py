@@ -6,7 +6,7 @@ from capture import capture  # noqa: E402
 
 
 @pytest.mark.parametrize("case, run, chosen", [(None, None, "none"), ({"harness": {"energy": {"capture": "dry"}}}, None, "dry"),
-                                               ({"harness": {}}, "measured", "measured")], ids=["nothing-none", "the-case-s", "the-run-s"])
+                                               ({"harness": {}}, "measured", "measured")], ids=["no-case-no-run-is-none", "a-case-overrides-the-run", "a-case-without-one-takes-the-run"])
 def test_capture(case, run, chosen):
     assert (capture(case, run) if run else capture(case)) == chosen
 

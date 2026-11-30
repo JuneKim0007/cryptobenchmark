@@ -267,7 +267,7 @@ class Broken(SuspendedDeviceTrace):
     (Phases(phases=[(200, 100)]), "empty_window"),
     (Phases(phases=[{"start": 100, "end": 200, "runs": [], "sleeps": []}]), "no_measurement_slices"),
     (Broken(), "trace_unreadable: truncated trace"),
-])
+], ids=["not-pulled", "no-timed-phase", "two-timed-phases", "no-clock-snapshot", "empty-window", "no-measurement-slices", "unreadable"])
 def test_one_bad_measured_case_is_its_own_invalid_reason_and_the_others_still_measure(tmp_path, trace, reason):
     data = tmp_path / "data.json"
     data.write_text(json.dumps({"benchmarks": [_benchmark("bad", "bad.trace"), _benchmark("good", "good.trace", runs=2)]}))

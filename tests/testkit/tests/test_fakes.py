@@ -12,7 +12,8 @@ from cryptobench.shared.paths import DeviceDirs
 from cryptobench.stages.measurement.session import case_isolation
 from testkit.fakes.device import CLOCKS, CUT, Energy, Phone, ScriptedShell
 from testkit.fakes.pipeline import PIPELINE
-from testkit.flows.launch_loop import launch_loop
+from testkit.flows.launch_loop import launch_loop, pulled_file
+from cryptobench.stages.measurement.session import failed as case_failed
 
 THERMAL = "dumpsys thermalservice"
 
@@ -90,7 +91,15 @@ def test_the_energy_knobs(tmp_path):
         energy.window(None, tmp_path, ())
     with pytest.raises(RuntimeError, match="boom"):
         energy.joules(tmp_path / "x", tmp_path / "energy.json")
-    assert phone.log[-1] == "joules" and not (tmp_path / "energy.json").exists()
+    assert phone.log[-1] == "joules" and json.loads((tmp_path / "energy.json").read_text()) == {"written": 1}
+
+
+def test_a_window_that_fails_as_it_closes(tmp_path):
+    phone = Phone(tmp_path, energy_fails={"close": DeviceError("pull refused")})
+    with pytest.raises(DeviceError, match="pull refused"):
+        with Energy(phone).window(None, tmp_path, ()):
+            phone.log.append("inside")
+    assert phone.log == ["window open", "inside", "window close"]
 
 
 def test_scripted_shell_answers_by_prefix_and_records_every_call():
@@ -121,6 +130,27 @@ def test_the_launch_loop_runs_a_good_launch_once(tmp_path, monkeypatch):
                                                     "metrics": {"timeNs": {"runs": [1e6] * 3}}}]}))
     run = launch_loop(monkeypatch, tmp_path / "unit", [pulled], retries=2)
     assert run.outcome is None and len(run.asked) == 1 and run.process.relaunched == []
+
+
+def test_pulled_file_writes_one_benchmark(tmp_path):
+    path = pulled_file(tmp_path / "x/a.json", name="measure[b]", repeat=5, runs=(1.0, 2.0), warmup=7)
+    assert json.loads(path.read_text()) == {"benchmarks": [{"name": "measure[b]", "repeatIterations": 5, "warmupIterations": 7,
+                                                            "metrics": {"timeNs": {"runs": [1.0, 2.0]}}}]}
+
+
+def crashed(_path):
+    return case_failed.failure("a", "crash", case_failed.CRASH, "Process crashed.")
+
+
+@pytest.mark.parametrize("retried, outcome", [(True, "case_failed: a: crash: Process crashed."), (False, AttributeError)],
+                         ids=["retried-the-failure-is-the-outcome", "unasked-the-plan-has-no-skip-record-read"])
+def test_an_attempt_that_returns_a_failure(tmp_path, monkeypatch, retried, outcome):
+    if not retried:
+        with pytest.raises(outcome, match="refused|reconnect"):
+            launch_loop(monkeypatch, tmp_path / "unit", [crashed, crashed], retries=1)
+        return
+    run = launch_loop(monkeypatch, tmp_path / "unit", [crashed, crashed], retries=1, retried=True)
+    assert (run.outcome.line, len(run.asked), [r["code"] for r in run.process.relaunched]) == (outcome, 2, ["crash"])
 
 
 @pytest.mark.process

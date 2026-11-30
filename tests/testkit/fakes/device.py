@@ -52,7 +52,7 @@ class Phone(device_module.Device):
     restarts the launch count, as a rerun after the stop needs); signal (name, case): that signal
     raised as the case launches; clock_fails: an exception every clocks read raises; convert_fails(words): ConvertKt fails;
     rails, idle_end and energy_fails {preflight|idle_end|window|close|joules: exception} for the Energy source: a failing step logs
-    its line, then raises."""
+    its line (joules writes its file too), then raises."""
 
     def __init__(self, folder, cases=("a", "b"), crash=(), hang=(), thermal=None, refuse=None, *, sdk=RUNTIME["sdkInt"], run_ns=1e7,
                  lost_at=None, stop_at=None, signal=None, clock_fails=None, convert_fails=None, rails=True, idle_end=True,
@@ -259,10 +259,10 @@ class Energy:
 
     def joules(self, *paths):
         self.phone.log.append("joules")
-        self._fails("joules")
         if paths and isinstance(paths[-1], pathlib.Path):
             self.written += 1
             paths[-1].write_text(json.dumps({"written": self.written}))
+        self._fails("joules")
 
 
 def fake_convert(phone, arguments, words):
