@@ -9,9 +9,9 @@ from cryptobench.shared import paths
 from cryptobench.shared.results import layout as results_layout
 from cryptobench.shared.settings import bundled
 from cryptobench.stages.discovery import build_versions, facts
-from cryptobench.stages.discovery.probe import files as capture_files, store as probe_store
 from cryptobench.stages.discovery.probe.device import probe
-from cryptobench.stages.discovery.probe.files import located
+from cryptobench.stages.discovery.probe.files import added, located, pair, printed, stamped
+from cryptobench.stages.discovery.probe.store import keep, verified
 from cryptobench.pipeline.took import elapsed
 from cryptobench.shared.log.stdout import WROTE, label, line
 from cryptobench.shared.catalogue import identified
@@ -63,16 +63,16 @@ def discover_in_place(options, configuration, device, results, shipped):
 
 def _probe_on_device(options, configuration, device, discovery, configured, shipped):
     """The capture probed (or verified from the probe store), then ConfigureKt; (written, capture)."""
-    before = capture_files.stamped(discovery)
+    before = stamped(discovery)
     build = build_versions.read(device, device.identity()["sdkInt"])
-    capture, value = probe_store.verified(device, discovery, shipped, store(options), build) if options.discovery == "verify" else (None, None)
+    capture, value = verified(device, discovery, shipped, store(options), build) if options.discovery == "verify" else (None, None)
     if capture:
-        capture, trial = capture_files.pair(capture)
+        capture, trial = pair(capture)
     else:
         probe(device, discovery, reconnect.Reconnect.of(device, options), bundled.instrumentation_arguments(shipped))
-        capture, trial = capture_files.added(discovery, before)
+        capture, trial = added(discovery, before)
         if value:
-            probe_store.keep(store(options), value, capture)
+            keep(store(options), value, capture)
     known = facts.gather(device, discovery, capture, build)
     return gradle_runner.run(f"{capture} {trial} {configured} {configuration} --facts={known}", options.stacktrace, options.stream,
                              main_class="ConfigureKt"), capture
@@ -83,7 +83,7 @@ def _probe_on_host(options, configuration, _device, discovery, configured, shipp
     reuse = " --reuse" if options.discovery == "reuse" else ""
     probed = gradle_runner.run(f"{discovery} {configuration}{reuse}", options.stacktrace, options.stream, main_class="ProbeKt",
                                properties=bundled.gradle_properties(shipped))
-    capture, trial = capture_files.printed(probed, discovery)
+    capture, trial = printed(probed, discovery)
     configured.mkdir(parents=True, exist_ok=True)
     return probed + gradle_runner.run(f"{capture} {trial} {configured} {configuration} --host", options.stacktrace, options.stream,
                                       main_class="ConfigureKt", properties=bundled.gradle_properties(shipped)), capture

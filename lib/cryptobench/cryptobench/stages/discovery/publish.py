@@ -3,8 +3,7 @@ from cryptobench.shared import paths
 from cryptobench.shared.device.identity import capture_id, device_id
 from cryptobench.shared.results import layout as results_layout
 from cryptobench.stages.discovery import discover
-from cryptobench.stages.discovery.probe import files as capture_files
-from cryptobench.stages.discovery.probe.files import located
+from cryptobench.stages.discovery.probe.files import added_one, located, stamped
 
 
 def seed_reuse(options, root, stage, suite=None):
@@ -31,12 +30,12 @@ def discover_published(options, configuration, device, root, shipped, kept=keep_
     with results_layout.staged(root) as stage:
         if options.discovery == "reuse":
             seed_reuse(options, root, stage, suite)
-        before = capture_files.stamped(paths.RunTree(stage).discovery.root)
+        before = stamped(paths.RunTree(stage).discovery.root)
         try:
             found = discover.discover_in_place(options, configuration, device, stage, shipped)
         except BaseException:
             # a probe that pulled a capture keeps its stage, whatever fails next
-            if pulled := capture_files.added_one(paths.RunTree(stage).discovery.root, before):
+            if pulled := added_one(paths.RunTree(stage).discovery.root, before):
                 results_layout.kept_failed(stage, results_layout.unit_folder(root, capture_id(pulled), suite))
             raise
         results = results_layout.unit_folder(root, capture_id(found.capture), suite)

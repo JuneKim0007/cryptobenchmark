@@ -11,7 +11,7 @@ from cryptobench.shared.document.dump import dump_yaml
 from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared.errors.line import one_line
 from cryptobench.shared.results import identity
-from cryptobench.stages.discovery.probe import files as capture_files
+from cryptobench.stages.discovery.probe.files import CAPTURE, requirements
 from cryptobench.shared.log.crypto_log import INFO_LINE, process_log
 from cryptobench.shared.log.stdout import label
 
@@ -30,8 +30,8 @@ def _verify(code, text):
 
 def trio(capture):
     """A capture and the trial and requirements with its stamp."""
-    stamp = capture_files.CAPTURE.fullmatch(capture.name).group(1)
-    return capture, paths.Discovery(capture.parent).trial(stamp), capture_files.requirements(capture)
+    stamp = CAPTURE.fullmatch(capture.name).group(1)
+    return capture, paths.Discovery(capture.parent).trial(stamp), requirements(capture)
 
 
 def installed_apks(device, package):
@@ -79,7 +79,7 @@ def stored(folder, value):
     except (OSError, InputError):
         return None, KEY
     files = recorded.get("files")
-    captures = [name for name in files if capture_files.CAPTURE.fullmatch(name)] if isinstance(files, dict) else []
+    captures = [name for name in files if CAPTURE.fullmatch(name)] if isinstance(files, dict) else []
     if recorded.get("key") != value or len(captures) != 1 or sorted(files) != sorted(p.name for p in trio(folder / captures[0])):
         return None, KEY
     for path in trio(folder / captures[0]):
