@@ -2,6 +2,7 @@
 import io
 import json
 import re
+import sys
 
 import pytest
 
@@ -9,11 +10,12 @@ from helpers import QUIET
 from testkit.flows.perf_repair.command import reported_run
 from testkit.flows.perf_repair.model import label_charter
 from testkit.flows.label_engine import LabelKind, billed
+from testkit.fakes.clock import FakeClock
 
 from cryptobench.shared.paths import RunTree
 from perfrepair.ai.runtime.engine.decide import decide
 from perfrepair.ai.log.where import Where
-from cryptobench.shared.log.event import Event
+from cryptobench.shared.log.event import DECISION, END, Event
 from cryptobench.shared.log.emit import step
 from perfrepair.log.__main__ import main as log_main
 from cryptobench.shared.log.events_read import read_events
@@ -131,13 +133,16 @@ def test_summary(tmp_path, limits, dropped, narrow, expected):
     assert {k: got[k] for k in expected} == expected
 
 
-def test_a_killed_model_step_still_counts_its_turns_as_time(tmp_path):
+def test_a_killed_model_step_still_counts_its_decisions_as_time(tmp_path, monkeypatch):
+    clock = FakeClock(tick=0.002)
+    monkeypatch.setattr(sys.modules[decide.__module__], "time", clock)
+    monkeypatch.setattr(sys.modules[step.__module__], "time", clock)
     path = scripted_runs(tmp_path, (None,))
     without(path, lambda line: '"end"' in line and '"assign"' in line)
     events = read_events(path)
-    turns = sum(e.durationMs or 0 for e in events if e.event == "turn")
-    built = sum(e.durationMs or 0 for e in events if e.event == "end" and e.step == "build")
-    assert summarize(events)["stages"]["grouping"]["durationMs"] == turns + built
+    dropped = sum(e.durationMs or 0 for e in events if e.event == DECISION and (e.stage, e.step) == ("grouping", "assign"))
+    built = sum(e.durationMs or 0 for e in events if e.event == END and e.step == "build")
+    assert dropped > 0 and summarize(events)["stages"]["grouping"]["durationMs"] == dropped + built
 
 
 def report_only(tmp_path):
