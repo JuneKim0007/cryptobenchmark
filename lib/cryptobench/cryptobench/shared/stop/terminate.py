@@ -13,13 +13,18 @@ from cryptobench.shared.log.tiers import tier_of
 from .codes import CODES
 
 
+def decided(code: str) -> str:
+    """The action a code takes now: its stops.<code> setting, else its default."""
+    return policy.action(CODES[code])
+
+
 def terminate(code: str, detail: str, *, stage: str, step: str, item: str | None = None, app: str | None = None,
               ref: str | None = None, data: dict | None = None, inner: str | None = None, trace: str = "",
               next_step: str | None = None) -> str:
     """Returns warn or skip; trace: lines the Halt's message carries and the status line leaves out; next_step: what this
     cause calls for, when the code's own next cannot know it."""
     c = CODES[code]
-    chosen = policy.action(c)
+    chosen = decided(code)
     next_step = next_step or c.next
     fields = {**(data or {}), "code": code, "action": chosen, "next": next_step, **({"inner": inner} if inner else {})}
     # a stop's record is the Halt's error line

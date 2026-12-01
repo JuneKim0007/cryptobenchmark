@@ -148,7 +148,7 @@ cryptobench/shared/stop/__init__.py : package of the terminator: the code table 
 cryptobench/shared/stop/codes.py : the code table, loaded from the glossary: every stop, warn and skip code once with its default action, the actions stops.<code> may choose (none: fixed, and why), exit and next step
 cryptobench/shared/stop/exit_line.py : exit_line(), the one failure line a command ends with and its exit: a coded error its class, subprocess_failed, interrupted with its signal (128+n), else bug_line() with its traceback in the record; ran(main), a child script's main through it
 cryptobench/shared/stop/interrupt.py : stop_like_ctrl_c(): SIGINT, SIGTERM and SIGHUP raise Interrupted, a KeyboardInterrupt with its signal's number; STOP_SIGNALS
-cryptobench/shared/stop/terminate.py : terminate(): the action resolved, one finding event with data.code, action and next (the code's, or next_step), then Halt, warn or skip; halt_of(): a fixed stop's Halt handed back
+cryptobench/shared/stop/terminate.py : decided(): a code's action now (stops.<code>, else its default); terminate(): the action decided, one finding event with data.code, action and next (the code's, or next_step), then Halt, warn or skip; halt_of(): a fixed stop's Halt handed back
 cryptobench/shared/stop/tests/ : pytest tests of exit_line (every coded class generated from the sources), terminate and halt_of
 cryptobench/shared/wait/__init__.py : package of the one bounded wait
 cryptobench/shared/wait/tests/ : pytest tests of until

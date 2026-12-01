@@ -35,9 +35,9 @@ from ..dto.shipped import shipped, shipped_names
 from ..dto.used import UsedSet
 from cryptobench.shared.document.document import read_json
 from ..run_dir import read_sites
-from cryptobench.shared.stop.codes import CODES
 from cryptobench.shared.errors.glossary import STOP
-from cryptobench.shared.errors.policy import action
+from cryptobench.shared.stop.codes import CODES
+from cryptobench.shared.stop.terminate import decided
 
 ONLY_DEVICE_BUILDS = "only a --device run builds and installs bundled providers"
 HOST_NEXT = f"a host cannot build it: {ONLY_DEVICE_BUILDS}; run the guide with --device"
@@ -47,8 +47,8 @@ RESOLVED = ("default", "explicit")
 UNMEASURED_STATUSES = (run_log.SKIPPED, run_log.UNMEASURED, run_log.NOT_RUNNABLE)
 
 
-def _action_of(code: str) -> str:
-    return STOPPED if action(CODES[code]) == STOP else SKIPPED
+def _status_of(code: str) -> str:
+    return STOPPED if decided(code) == STOP else SKIPPED
 
 
 def _primitive(engine_type: str, algorithm: str | None) -> str:
@@ -108,14 +108,14 @@ def site_rows(device: Path, app: str) -> list[MissingRow]:
     absent = {m for m, _, gone in not_on_device_sites(sites, shipped_names(facts)) if gone}
     gone = [s for s in sites if s["resolution"] == NOT_ON_DEVICE]
     return [*_rows([s for s in gone if s["missing"] in absent], app, facts, ABSENT_ON_DEVICE, SKIPPED, NOT_ON_DEVICE_ABSENT),
-            *_rows([s for s in gone if s["missing"] not in absent], app, facts, NOT_ON_DEVICE, _action_of(NOT_ON_DEVICE),
+            *_rows([s for s in gone if s["missing"] not in absent], app, facts, NOT_ON_DEVICE, _status_of(NOT_ON_DEVICE),
                    NOT_ON_DEVICE_STEP),
             *_no_item_rows(device, app, sites, facts)]
 
 
 def bundled_rows(found: Suggestions, policy: BundledPolicy, on_device: bool, configured: frozenset[str]) -> list[MissingRow]:
     """Each provider no applied row covers; a host's matched or configured one says the host cannot build it."""
-    how = _action_of(BUNDLED_MISSING)
+    how = _status_of(BUNDLED_MISSING)
     verdicts = {s.provider: s for s in (*found.matched, *found.unmatched, *found.blocked)}
     matched = {s.provider for s in found.matched} if policy.fromApps == APPLY else set()
     rows = []
