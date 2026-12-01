@@ -72,4 +72,5 @@ src/perfrepair/review/__init__.py : docstring only
 src/perfrepair/review/__main__.py : command: `sheet|score <device>`
 src/perfrepair/review/score.py : the sheet's verdicts and the attempt logs' turns → grouping precision, pick accuracy, gate rejections per 100 calls; review/score.json
 src/perfrepair/review/sheet.py : one row per model decision from the active outboxes with its scope pattern and patternReason, code facts, pick, reason, empty verdict and note: review/decisions.tsv; a rebuild keeps what a person filled
+src/perfrepair/surface.py : the names the facade (apps/cli) may import; tools/tests/test_lib_layers.py pins it
 ```

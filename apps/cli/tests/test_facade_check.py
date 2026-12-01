@@ -54,7 +54,7 @@ def unlink(name):
 
 def own_screening(content):
     def change(config, tree):
-        from perfrepair.catalog.screening import SCREENING
+        from perfrepair.surface import SCREENING
         (tree / "own.yaml").write_text(SCREENING.read_text() if content is None else content)
         config["device"] = {"screening": {"catalog": "own.yaml"}}
     return p_yaml(change)
@@ -99,7 +99,7 @@ def layered(checked, tree):
 
 
 def overridden(checked, tree):
-    from perfrepair.catalog.screening import SCREENING
+    from perfrepair.surface import SCREENING
     catalogs = {n.path: n.status for n in checked.nodes if n.kind == "catalog"}
     return checked.problems, catalogs[tree / "own.yaml"], SCREENING in catalogs
 

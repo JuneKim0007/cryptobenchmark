@@ -1,4 +1,4 @@
-"""lib cryptobench imports keep to RULES; relative imports and imports inside functions count; __main__ modules are the top layer; tests/ folders are not the library."""
+"""lib cryptobench imports keep to RULES, and the facade reaches perf-repair only through perfrepair.surface; relative imports and imports inside functions count; __main__ modules are the top layer; tests/ folders are not the library."""
 import ast
 import pathlib
 
@@ -113,3 +113,11 @@ def test_no_module_imports_an_entry_point():
 def test_the_top_package_holds_only_its_layers():
     found = sorted(p.name for p in (LIB / "cryptobench").iterdir() if p.name != "__pycache__" and not p.name.startswith("."))
     assert set(found) <= TOP_LEVEL, f"cryptobench/ holds {found}; only {sorted(TOP_LEVEL)}"
+
+
+def test_the_facade_imports_perf_repair_only_through_its_surface():
+    found = sorted(f"{path.relative_to(REPO)}:{node.lineno}: {name}" for path in sorted((REPO / "apps/cli").rglob("*.py")) if "tests" not in path.parts
+                   for node in ast.walk(ast.parse(path.read_text()))
+                   for name in ([node.module] if isinstance(node, ast.ImportFrom) and node.module else [a.name for a in getattr(node, "names", [])] if isinstance(node, ast.Import) else [])
+                   if _within(name, "perfrepair") and name != "perfrepair.surface")
+    assert not found, "\n".join(found)

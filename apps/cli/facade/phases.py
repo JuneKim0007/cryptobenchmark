@@ -17,7 +17,7 @@ from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.shared.process.deadline import Deadline
 from cryptobench.shared.process.env import child_env
 from cryptobench.shared.process.stop import PIPELINE_GRACE_SECONDS
-from perfrepair.run_dir.done_record import RESUME
+from perfrepair.surface import RESUME
 
 # a stopped guide first gives its own pipeline.py child that child's grace
 GUIDE_GRACE_SECONDS = PIPELINE_GRACE_SECONDS + 30

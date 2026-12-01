@@ -5,8 +5,7 @@ from dataclasses import dataclass
 from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared.document.document import DocumentKind, parse_yaml
 from cryptobench.shared import paths
-from perfrepair.inputs.check import RUN_ID_FORM
-from perfrepair.run_dir.done_record import ON_EXISTING, OVERWRITE
+from perfrepair.surface import ON_EXISTING, OVERWRITE, RUN_ID_FORM
 
 SCHEMA_VERSION = 1
 SECTIONS = {"schemaVersion": None, "results": None, "run": ("id", "onExisting"), "crypto": ("config", "harnessConfig"),

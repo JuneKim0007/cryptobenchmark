@@ -26,7 +26,7 @@ LAYERS = [
     ("device",),
     ("report", "review", "failure"),
     ("guide", "check"),
-    ("__main__",),
+    ("__main__", "surface"),
 ]
 RANK = {layer: rank for rank, names in enumerate(LAYERS) for layer in names}
 

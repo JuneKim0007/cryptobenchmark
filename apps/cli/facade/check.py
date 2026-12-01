@@ -2,8 +2,7 @@
 import pathlib
 from dataclasses import dataclass, field
 
-from perfrepair.catalog.screening import SCREENING
-from perfrepair.guide.settings_tree import llm_tree, packaged_catalogs
+from perfrepair.surface import SCREENING, llm_tree, packaged_catalogs
 from cryptobench.shared.settings.authored import layer_files
 from cryptobench.shared.settings.config_check import ConfigCheckError, parse_all
 
