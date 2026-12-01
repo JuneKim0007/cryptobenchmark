@@ -6,7 +6,7 @@ import posixpath
 import re
 import sys
 
-from lint.claims import claims
+from lint.claims import GENERATED_DOCS, claims
 from lint.markdown import map_blocks
 from lint.paths import ENTRY, ROUTERS, is_doc, join, router_of
 from lint.tree import ROOT, Tree, tracked
@@ -80,7 +80,7 @@ def contents(tree: Tree) -> list[str]:
                 if GUIDE_EDGE.search(line):
                     problems.append(f"{p}:{n}: doc links to a guide")
         lines = tree.text[p].splitlines()
-        if len(lines) > LINE_LIMIT:
+        if len(lines) > LINE_LIMIT and p not in GENERATED_DOCS:
             problems.append(f"{p}: {len(lines)} lines, limit {LINE_LIMIT}")
         for n, line in enumerate(lines, 1):
             for pattern, name in BANNED:

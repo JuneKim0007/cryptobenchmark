@@ -19,7 +19,7 @@
 - examples: keep an example only when it is the contract (a YAML shape, a CLI line).
 - language: English, plain words; no em dashes, no decorative bold; no sentence about the document itself.
 - headings: sentence case, no numbering, named for what the section holds.
-- size: at most 150 lines per guide or doc; most fit under 80.
+- size: at most 150 lines per guide or doc; most fit under 80; a generated doc is as long as its source.
 - conflict: code is the source; a doc that disagrees with it is corrected, never followed.
 - oddities: a code oddity is never written into a doc; report it in the change.
 - read by code: before moving or deleting a doc, grep code, scripts, tests, workflows and Makefiles for its path; keep paths they name.
