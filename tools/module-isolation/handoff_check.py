@@ -10,6 +10,7 @@ import sys
 import yaml
 
 from cryptobench.shared import paths
+from cryptobench.shared.document.optional import optional
 
 ROOT = paths.code_root()
 HERE = ROOT / "tools/module-isolation"
@@ -48,7 +49,7 @@ def owned_violations(layers: dict, repo: pathlib.Path) -> set[str]:
 
 
 def check(found: set[str], frozen: pathlib.Path, shrink: bool) -> list[str]:
-    kept = {line for line in frozen.read_text().splitlines() if line.strip()} if frozen.is_file() else set()
+    kept = {line for line in optional(frozen, pathlib.Path.read_text, "").splitlines() if line.strip()}
     stale = kept - found
     if shrink and stale:
         frozen.write_text("".join(f"{line}\n" for line in sorted(kept & found)))

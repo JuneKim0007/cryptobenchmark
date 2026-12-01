@@ -8,6 +8,7 @@ import pathlib
 import sys
 
 from cryptobench.shared import paths
+from cryptobench.shared.document.optional import optional
 
 ROOT = paths.code_root()
 FROZEN = ROOT / "tools/paths-frozen.txt"
@@ -110,7 +111,7 @@ def unread_data() -> set[str]:
 
 
 def check(found: set[str], frozen: pathlib.Path, shrink: bool) -> list[str]:
-    kept = {line for line in frozen.read_text().splitlines() if line.strip() and not line.startswith("#")} if frozen.is_file() else set()
+    kept = {line for line in optional(frozen, pathlib.Path.read_text, "").splitlines() if line.strip() and not line.startswith("#")}
     kept_entries = {line.split(" # ")[0].rstrip() for line in kept}
     stale = kept_entries - found
     if shrink and stale:
