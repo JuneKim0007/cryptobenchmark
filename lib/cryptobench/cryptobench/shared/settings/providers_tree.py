@@ -1,4 +1,5 @@
-"""The provider → engine type → key → entry tree of effective.yaml, inventory.yaml and guide.yaml, walked one way."""
+"""The provider → engine type → key → entry tree of effective.yaml, inventory.yaml and guide.yaml, a missing or null branch read as empty;
+effective_view keeps its own walk until c10."""
 from __future__ import annotations
 
 from typing import Iterator
