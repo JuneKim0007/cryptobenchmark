@@ -7,16 +7,15 @@ from cryptobench.shared.document.document import read_yaml
 from cryptobench.shared.device.capture import platform, read_runtime
 from cryptobench.shared.document.dump import dump_yaml
 from cryptobench.shared.document.write import write_text
+from cryptobench.shared.settings import providers_tree
 
 
 def fallbacks(document):
     """One line per provider the guide has no exact build for, whatever number of items it has here."""
     used = {}
-    for provider, types in document["items"].items():
-        for names in types.values():
-            for item in names.values():
-                if not item.get("exactBuild"):
-                    used[provider] = item.get("build")
+    for provider, _engine_type, _name, item in providers_tree.entries(document, "items"):
+        if not item.get("exactBuild"):
+            used[provider] = item.get("build")
     return [f"guide_build_fallback: {provider} has no row of its own for this build; using {build}" for provider, build in used.items()]
 
 

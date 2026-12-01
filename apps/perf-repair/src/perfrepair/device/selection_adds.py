@@ -12,6 +12,7 @@ from cryptobench.shared.catalogue.item_id import qualified
 from cryptobench.shared.document.document import read_yaml
 from cryptobench.shared.document.write import write_text
 from cryptobench.shared.document.dump import dump_yaml, FLOW_LEAVES
+from cryptobench.shared.settings import providers_tree
 
 
 def not_runnable(folder: Path) -> frozenset[str]:
@@ -21,9 +22,8 @@ def not_runnable(folder: Path) -> frozenset[str]:
         return frozenset()
     manifest, base = read_manifest(path)
     inventory = manifest_file(manifest, base, "inventory")
-    providers = (read_yaml(inventory).get("providers") or {}) if inventory else {}
-    return frozenset(qualified(t, a, p) for p, types in providers.items() for t, algorithms in (types or {}).items()
-                     for a, v in (algorithms or {}).items() if isinstance(v, dict) and v.get("runs") is False)
+    document = read_yaml(inventory) if inventory else {}
+    return frozenset(qualified(t, a, p) for p, t, a, v in providers_tree.entries(document) if providers_tree.not_runnable(v))
 
 
 def includes(items: list[Item], keep: frozenset[str], refused: frozenset[str]) -> list[dict]:

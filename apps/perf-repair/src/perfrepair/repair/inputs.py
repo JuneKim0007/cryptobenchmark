@@ -10,6 +10,7 @@ from ..dto.site import Scope
 from cryptobench.shared.document.document import read_yaml
 from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared.settings import effective_view
+from cryptobench.shared.settings import providers_tree
 
 
 def read_effective(manifest: Path) -> dict:
@@ -23,7 +24,7 @@ def read_effective(manifest: Path) -> dict:
 def _entries(effective: dict, item: str) -> list[dict]:
     """Every `name` and `name@group` entry of the item; names match case-insensitively, as JCA names do."""
     engine_type, name, provider = parse_qualified(item)
-    by_name = effective["providers"].get(provider, {}).get(engine_type, {})
+    by_name = providers_tree.keys(effective, provider, engine_type)
     entries = [e or {} for key, e in by_name.items() if fold(effective_view.entry_name(key)) == fold(name)]
     if not entries:
         raise InputError(f"item_not_configured: {item} has no providers.{provider}.{engine_type}.{name} entry "

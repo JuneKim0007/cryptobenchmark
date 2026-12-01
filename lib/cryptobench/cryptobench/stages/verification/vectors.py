@@ -17,6 +17,7 @@ from cryptobench.shared.settings import bundled, effective_view
 from cryptobench.shared.catalogue.provider_builds import provider_builds
 from cryptobench.shared.catalogue.recipes import load as load_recipes
 from cryptobench.shared.catalogue.views import view_for
+from cryptobench.shared.settings import providers_tree
 
 SCHEMA_VERSION = 1
 PACKAGED, USER = "packaged", "user"
@@ -136,8 +137,7 @@ def filled(effective: dict, platform: str | None, user_folder: Path | None = Non
         build, _ = builds.nearest(provider, platform, artifacts.get(provider))
         canonical = names.canonical(engine_type, name)
         view = view_for(identifier, build, builds=builds) if build else view_for(identifier)
-        keys = effective["providers"][provider][engine_type]
-        key_sizes = {size for key, entry in keys.items() if effective_view.entry_name(key) == name for size in (entry or {}).get("keySizes") or []}
+        key_sizes = {size for key, entry in providers_tree.keys(effective, provider, engine_type).items() if effective_view.entry_name(key) == name for size in (entry or {}).get("keySizes") or []}
         key_sizes |= {canonical.keySize} if canonical.keySize else set()
         mine = [v for v in user if _matches(v, engine_type, identifier, key_sizes, names, operations)]
         for vector in mine:

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from cryptobench.shared.document.document import read_yaml
 from cryptobench.shared.results import skipped
+from cryptobench.shared.settings import providers_tree
 
 import re
 from collections import defaultdict
@@ -58,11 +59,9 @@ def build_run_log(rows: list[PrimitiveRow], prepared: dict[str, dict] | None = N
         reason = ": ".join(str(part) for part in (s.get("code"), s.get("reason")) if part)
         add(statuses.SKIPPED, s.get("stage"), s.get("provider"), s.get("type"), s.get("name"), reason or None, s.get("caseId"))
 
-    for provider, types in (_yaml(inventory_yaml).get("providers") or {}).items():
-        for type_, algorithms in (types or {}).items():
-            for algorithm, verdict in (algorithms or {}).items():
-                if isinstance(verdict, dict) and verdict.get("runs") is False:
-                    add(statuses.NOT_RUNNABLE, "trial", provider, type_, algorithm, verdict.get("reason"))
+    for provider, type_, algorithm, verdict in providers_tree.entries(_yaml(inventory_yaml)):
+        if providers_tree.not_runnable(verdict):
+            add(statuses.NOT_RUNNABLE, "trial", provider, type_, algorithm, verdict.get("reason"))
 
     entries = [LogEntry(*key, occurrences=len(ids), rowIds=tuple(sorted(i for i in ids if i)))
                for key, ids in folded.items()]

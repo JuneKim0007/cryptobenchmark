@@ -12,6 +12,7 @@ from cryptobench.shared.document.dump import FLOW_LEAVES, dump_yaml
 from cryptobench.shared.document.write import write_text
 from cryptobench.shared.results import skipped
 from cryptobench.shared.document.document import read_json
+from cryptobench.shared.settings import providers_tree
 
 SCHEMA_VERSION = 1
 TIME = "timeNs"
@@ -30,7 +31,7 @@ def runs_measured(benchmark: Path) -> dict[str, int]:
 
 
 def entry_origin(effective: dict, provider: str, kind: str, name: str):
-    entry = ((effective.get("providers") or {}).get(provider) or {}).get(kind, {}).get(name)
+    entry = providers_tree.keys(effective, provider, kind).get(name)
     return entry.get("from") if isinstance(entry, dict) else None
 
 

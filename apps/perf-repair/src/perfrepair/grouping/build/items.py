@@ -9,6 +9,7 @@ from cryptobench.shared.catalogue.names import Names, fold
 from ...data_handler.inbound.probe import Probe
 from ...dto.grouping_items import FROM_TRIAL, Item, Profile
 from cryptobench.shared.catalogue.families import Families
+from cryptobench.shared.settings import providers_tree
 from ...catalog.signature import signature
 from .key_contract import (
     cross_checked,
@@ -21,8 +22,7 @@ from .key_kind import FROM_CATALOGUE, UNKNOWN, Context, Evidence, key_kind
 
 
 def _runs(inventory: dict) -> dict[tuple, dict]:
-    return {(provider, t, name): entry for provider, types in (inventory.get("providers") or {}).items()
-            for t, names in (types or {}).items() for name, entry in (names or {}).items()}
+    return {(provider, t, name): entry for provider, t, name, entry in providers_tree.entries(inventory)}
 
 
 def _as_list(value) -> tuple[str, ...]:

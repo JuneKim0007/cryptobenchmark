@@ -140,6 +140,7 @@ cryptobench/shared/settings/defaults.yaml : package data written by :config Defa
 cryptobench/shared/settings/effective_view.py : the KEY table of effective.yaml (path, read rule, honoured on --bench); RunView, GateView, AnalysisView, EnergyView; the keys a host run ignores; effective.yaml with the warnings and skips of report.yaml
 cryptobench/shared/settings/energy_capture.py : a node's energy capture and source against the default; a copy of the energy scripts' capture.py, kept equal by a test
 cryptobench/shared/settings/global_file.py : the global.yaml a run reads: --config, CRYPTOBENCH_CONFIG, the user's, the repository's
+cryptobench/shared/settings/providers_tree.py : the provider → engine type → key → entry tree walked one way: entries (document order, providers or a named section), keys (one engine type's map), not_runnable (an inventory verdict the trial could not run)
 cryptobench/shared/settings/tests/ : pytest tests of the parse-only check through the real CheckConfigKt and of which global.yaml a run reads
 cryptobench/shared/stats/__init__.py : package of the benchmark's calculations, with no I/O: descriptive statistics, the run count's equations, tests across processes, display units
 cryptobench/shared/stats/bootstrap.py : median bootstrap that resamples processes, then blocks of runs; seeded

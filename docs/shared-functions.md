@@ -109,6 +109,7 @@
 | `capture(node, default)` | `lib/cryptobench/cryptobench/shared/settings/energy_capture.py` | `_energy(node).get('capture', default)` | cryptobench.shared.settings.effective_view, cryptobench.stages.analysis.not_measured, dependencies |
 | `source(node, default)` | `lib/cryptobench/cryptobench/shared/settings/energy_capture.py` | `_energy(node).get('source', default)` | cryptobench.shared.settings.effective_view, dependencies |
 | `global_config(argument)` | `lib/cryptobench/cryptobench/shared/settings/global_file.py` | - | dependencies, pipeline |
+| `keys(document, provider, engine_type, section)` | `lib/cryptobench/cryptobench/shared/settings/providers_tree.py` | One engine type's key → entry map; empty when the tree has no such branch. | cryptobench.pipeline.orchestrator.index, cryptobench.stages.verification.vectors |
 | `summarize(runs)` | `lib/cryptobench/cryptobench/shared/stats/descriptive.py` | - | analyze, credibility, cryptobench.stages.analysis.charts.model, cryptobench.stages.measurement.validation.audit |
 | `number(x, missing)` | `lib/cryptobench/cryptobench/shared/stats/units.py` | Significant figures, so a sub-unit value never rounds to 0 (64 B AES-CBC is 0.000662 ms). | analyze, credibility |
 | `exit_line(error, event, trace)` | `lib/cryptobench/cryptobench/shared/stop/exit_line.py` | Logs the line once at ERROR and returns the exit; trace: a bug's traceback also on stderr, None when no bug.log holds it. | facade.py, failure, pipeline |
