@@ -68,3 +68,21 @@ cases:
 - {type: KeyPairGenerator, name: 1.3.101.110, canonical: X25519, keySize: null, known: true}
 - {type: KeyPairGenerator, name: OID.1.3.101.110, canonical: X25519, keySize: null, known: true}
 - {type: KeyPairGenerator, name: 1.3.101.112, canonical: Ed25519, keySize: null, known: true}
+# A key algorithm's spelling as its key type.
+keyTypes:
+- {name: ecdsa, canonical: EC, keySize: null, known: true}
+- {name: DiffieHellman, canonical: DH, keySize: null, known: true}
+- {name: X25519, canonical: X25519, keySize: null, known: true}
+- {name: XDH, canonical: XDH, keySize: null, known: false}
+- {name: HmacSHA256, canonical: HMAC, keySize: null, known: true}
+- {name: ChaCha7539, canonical: ChaCha20, keySize: null, known: true}
+- {name: ChaCha, canonical: CHACHA, keySize: null, known: true}
+- {name: rsassa-pss, canonical: RSASSA-PSS, keySize: null, known: true}
+- {name: rsa, canonical: RSA, keySize: null, known: true}
+# A names file (after its schemaVersion: 2 line) both readers refuse: the refusal's code, and words its message holds.
+refusals:
+- {id: spelling-under-two-names, body: "spellings:\n  MessageDigest:\n    SHA-1: [SHA]\n    SHA-0: [sha]\n", code: names_catalog_duplicate, says: null}
+- {id: no-spellings-section, body: "sized: {}\n", code: names_schema, says: "no spellings: section"}
+- {id: sized-and-named, body: "spellings:\n  Cipher:\n    AES: [AES_128]\nsized:\n  Cipher:\n    AES_128: {name: AES, keySize: 128}\n", code: names_catalog_duplicate, says: "Cipher AES_128 is sized and named"}
+- {id: oid-split, body: "spellings:\n  KeyPairGenerator:\n    XDH: [1.3.101.110]\n    X25519: [OID.1.3.101.110]\n", code: names_oid_split, says: "KeyPairGenerator OID.1.3.101.110"}
+- {id: key-type-under-two-names, body: "spellings: {}\nkeyTypes:\n  EC: [ECDSA]\n  ECDSA: []\n", code: names_catalog_duplicate, says: null}

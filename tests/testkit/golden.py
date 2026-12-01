@@ -11,8 +11,8 @@ from cryptobench.shared.results.identity import UNSTAMPED
 # keys a rerun restamps at a document's top level (each item's, for a list): the run identity's own, and an event's time
 STAMPS = (*UNSTAMPED, "ts")
 FORMS = {
-    ".yaml": (yaml.safe_load, lambda value: yaml.safe_dump(value, sort_keys=False)),
-    ".yml": (yaml.safe_load, lambda value: yaml.safe_dump(value, sort_keys=False)),
+    ".yaml": (yaml.safe_load, lambda value, width=None: yaml.safe_dump(value, sort_keys=False, width=width)),
+    ".yml": (yaml.safe_load, lambda value, width=None: yaml.safe_dump(value, sort_keys=False, width=width)),
     ".json": (json.loads, lambda value: json.dumps(value, indent=1) + "\n"),
     ".jsonl": (lambda text: [json.loads(line) for line in text.splitlines() if line.strip()],
                lambda value: "".join(json.dumps(item) + "\n" for item in value)),
@@ -43,16 +43,16 @@ def _ci() -> bool:
     return os.environ.get("CI", "").lower() in ("true", "1")
 
 
-def check(path: Path, actual, drop=()):
+def check(path: Path, actual, drop=(), header="", width=None):
     """actual is the document (or its text, parsed by the golden's suffix); a .txt or other golden compares line by line. drop adds key
-    paths to the stamps."""
+    paths to the stamps; a rewrite starts with header and folds a yaml file at width, so a regenerated file keeps its form."""
     parse, dump = FORMS.get(path.suffix, TEXT)
     value = unstamped(parse(actual) if isinstance(actual, str) else actual, drop)
     if os.environ.get("UPDATE_GOLDEN") == "1":
         if _ci():
             pytest.fail(f"{path}: UPDATE_GOLDEN is refused under CI")
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(dump(value))
+        path.write_text(header + (dump(value, width=width) if width else dump(value)))
         pytest.skip(f"golden rewritten: {path}")
     assert path.is_file(), f"{path}: no golden; run with UPDATE_GOLDEN=1 to write it"
     assert value == unstamped(parse(path.read_text()), drop), f"{path}: differs (UPDATE_GOLDEN=1 rewrites it)"

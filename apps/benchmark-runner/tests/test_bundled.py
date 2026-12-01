@@ -1,47 +1,50 @@
+"""providers.bundled as the build and the app take it: one -PbundledArtifacts property, one shell-safe instrumentation argument, and
+effective.yaml recording what the app was built with."""
 import json
-import pathlib
 import shlex
-import tempfile
-import unittest
 
-from cryptobench.shared.settings import authored, bundled  # noqa: E402
+import pytest
+
+from cryptobench.shared.settings import authored, bundled
 
 CONSCRYPT = {"artifact": "org.conscrypt:conscrypt-android:2.5.3", "create": "org.conscrypt.Conscrypt#newProvider"}
+TWO = "providers:\n  bundled:\n  - {artifact: 'a:b:1', create: a.B}\n  - {artifact: 'c:d:2', create: c.D, alias: null}\n"
+RECORDED = "bundledProviders:\n- {artifact: 'org.conscrypt:conscrypt-android:2.5.3', create: org.conscrypt.Conscrypt#newProvider}\n"
 
 
-class Bundled(unittest.TestCase):
-
-    def setUp(self):
-        self.dir = pathlib.Path(tempfile.mkdtemp())
-        self.global_file = self.dir / "global.yaml"
-
-    def write(self, text):
-        self.global_file.write_text("schemaVersion: 1\nselection: {testSet: a.yaml}\n" + text)
-        return authored.read(self.global_file).bundled
-
-    def test_no_providers_section_builds_and_passes_nothing(self):
-        shipped = self.write("")
-        self.assertEqual([], shipped)
-        self.assertEqual([], bundled.gradle_properties(shipped))
-        self.assertEqual([], bundled.instrumentation_arguments(shipped))
-
-    def test_artifacts_become_one_comma_separated_gradle_property(self):
-        shipped = self.write("providers:\n  bundled:\n  - {artifact: 'a:b:1', create: a.B}\n  - {artifact: 'c:d:2', create: c.D, alias: null}\n")
-        self.assertEqual(["-PbundledArtifacts=a:b:1,c:d:2"], bundled.gradle_properties(shipped))
-        self.assertEqual({"artifact": "c:d:2", "create": "c.D"}, shipped[1])
-
-    def test_the_instrumentation_argument_survives_the_device_shell(self):
-        arguments = bundled.instrumentation_arguments([dict(CONSCRYPT, alias="Outer$Inner")])
-        self.assertEqual(["-e", "bundledProviders"], arguments[:2])
-        self.assertEqual({"bundledProviders": [dict(CONSCRYPT, alias="Outer$Inner")]}, json.loads(shlex.split(arguments[2])[0]))
-
-    def test_effective_must_record_what_the_app_was_built_with(self):
-        effective = self.dir / "effective.yaml"
-        effective.write_text("bundledProviders:\n- {artifact: 'org.conscrypt:conscrypt-android:2.5.3', create: org.conscrypt.Conscrypt#newProvider}\n")
-        bundled.check_effective(effective, [CONSCRYPT])
-        with self.assertRaisesRegex(bundled.BundledError, "bundled_mismatch"):
-            bundled.check_effective(effective, [])
+def shipped(t, text):
+    (t / "global.yaml").write_text("schemaVersion: 1\nselection: {testSet: a.yaml}\n" + text)
+    return authored.read(t / "global.yaml").bundled
 
 
-if __name__ == "__main__":
-    unittest.main()
+def argument(entries):
+    arguments = bundled.instrumentation_arguments(entries)
+    return arguments[:2], json.loads(shlex.split(arguments[2])[0])
+
+
+def checked(t, built):
+    (t / "effective.yaml").write_text(RECORDED)
+    bundled.check_effective(t / "effective.yaml", built)
+
+
+# id, the call on a tmp folder, its value or (BundledError, its pattern)
+ROWS = [
+    ("none-read", lambda t: shipped(t, ""), []),
+    ("none-builds-nothing", lambda _t: bundled.gradle_properties([]), []),
+    ("none-passes-nothing", lambda _t: bundled.instrumentation_arguments([]), []),
+    ("artifacts-one-property", lambda t: bundled.gradle_properties(shipped(t, TWO)), ["-PbundledArtifacts=a:b:1,c:d:2"]),
+    ("null-alias-dropped", lambda t: shipped(t, TWO)[1], {"artifact": "c:d:2", "create": "c.D"}),
+    ("argument-survives-the-shell", lambda _t: argument([dict(CONSCRYPT, alias="Outer$Inner")]),
+     (["-e", "bundledProviders"], {"bundledProviders": [dict(CONSCRYPT, alias="Outer$Inner")]})),
+    ("effective-records-the-build", lambda t: checked(t, [CONSCRYPT]), None),
+    ("effective-mismatch", lambda t: checked(t, []), (bundled.BundledError, "bundled_mismatch")),
+]
+
+
+@pytest.mark.parametrize("call, expected", [pytest.param(*row[1:], id=row[0]) for row in ROWS])
+def test_bundled(tmp_path, call, expected):
+    if isinstance(expected, tuple) and isinstance(expected[0], type):
+        with pytest.raises(expected[0], match=expected[1]):
+            call(tmp_path)
+    else:
+        assert call(tmp_path) == expected

@@ -12,6 +12,8 @@ from cryptobench.stages.discovery import build_versions, discover, probe_store
 from cryptobench.shared.log.emit import LOGGER
 from cryptobench.shared.log.tiers import IMPORTANT, TIER_ATTR
 from testkit.fakes.device import RUNTIME
+from testkit.fakes.gradle import fake_gradle
+from testkit.files import yaml_file
 
 APEX = '<apex-info moduleName="com.android.conscrypt" versionCode="2" isActive="true"/><apex-info moduleName="com.android.art" versionCode="1" isActive="true"/>'
 
@@ -33,7 +35,7 @@ class Device:
         self.log.append(f"probe {stamp}")
         for kind, document in (("probe", {"schemaVersion": 1, "runtime": RUNTIME, "providers": []}), ("trial", {"schemaVersion": 1}),
                                ("requirements", {"schemaVersion": 1})):
-            (discovery / f"{kind}_{stamp}.yaml").write_text(yaml.safe_dump(document))
+            yaml_file(discovery / f"{kind}_{stamp}.yaml", document)
 
     def identity(self):
         return {"sdkInt": self.sdk, "model": "m", "fingerprint": self.fingerprint}
@@ -68,12 +70,12 @@ def run(tmp_path, monkeypatch):
     monkeypatch.setattr(discover.facts, "gather", lambda _device, discovery, _capture, _build: discovery / "facts.yaml")
     monkeypatch.setattr(discover.bundled, "check_effective", lambda *_arguments: None)
 
-    def configure(arguments, _stacktrace, _stream=False, *, main_class, **_options):
+    def configure(_arguments):
         configured = tmp_path / "results" / "configuration"
         configured.mkdir(parents=True, exist_ok=True)
         (configured / "effective.yaml").write_text("schemaVersion: 1\nproviders: {}\n")
         return [str(configured / "effective.yaml")]
-    monkeypatch.setattr(discover.gradle_runner, "run", configure)
+    fake_gradle(monkeypatch, ConfigureKt=configure)
     options = types.SimpleNamespace(discovery="verify", probe_store=str(tmp_path / "store"), stacktrace=False, stream=False, reconnect_wait_minutes=None,
                                     reconnect_poll_seconds=None)
 
@@ -84,52 +86,89 @@ def run(tmp_path, monkeypatch):
     return once
 
 
-def test_the_first_build_probes_and_stores_then_the_same_build_reuses_the_pair_unchanged(run, tmp_path, capsys):
-    first = Device()
-    assert run(first) == ["probe_20260101T000000Z.yaml"] and first.log == ["install", "probe 20260101T000000Z"]
-    entries = list((tmp_path / "store").iterdir())
-    assert len(entries) == 1 and sorted(p.name for p in entries[0].iterdir()) == [
-        "key.yaml", "probe_20260101T000000Z.yaml", "requirements_20260101T000000Z.yaml", "trial_20260101T000000Z.yaml"]
-    again = Device()
-    assert run(again) == ["probe_20260101T000000Z.yaml"] and again.log == ["install", "forget captures"]
-    out = capsys.readouterr().out
-    assert "notice: probe_store_miss: full probe: no stored capture for key " in out and "no stored entry for fingerprint f/p:17/X/1" in out
-    assert f"notice: probe_store_reused: reused {entries[0]}/probe_20260101T000000Z.yaml: key {entries[0].name} matches" in out
-    assert (tmp_path / "results/discovery/probe_20260101T000000Z.yaml").read_bytes() == (entries[0] / "probe_20260101T000000Z.yaml").read_bytes()
+REUSED, PROBED = ["install", "forget captures"], ["install", "probe 20260101T000000Z"]
+ART = APEX.replace('versionCode="1"', 'versionCode="5"')
+ANDROID_10 = "package:com.android.conscrypt versionCode:291900000\npackage:com.android.runtime.release versionCode:290000000\n"
 
 
-def test_a_changed_apex_probes_again_and_says_which_part_differs(run, capsys, caplog):
-    run(Device())
-    changed = Device(apex=APEX.replace('versionCode="2"', 'versionCode="3"'))
+def first_lines(path):
+    lines = path.read_text().splitlines(keepends=True)
+    path.write_text("".join(lines[:len(lines) // 2]))
+
+
+def damaged(prefix, damage):
+    def before(store):
+        entry = next(store.iterdir())
+        target = next(entry.glob(f"{prefix}*.yaml"))
+        damage(target)
+        return {"entry": entry.name, "damaged": target.name}
+    return before
+
+
+def aged(store, n):
+    newest = max(store.glob("*/key.yaml"), key=lambda f: f.stat().st_mtime_ns)
+    os.utime(newest, (n, n))
+    return {}
+
+
+def reused_unchanged(tmp_path, _records, _words):
+    [entry] = (tmp_path / "store").iterdir()
+    assert sorted(p.name for p in entry.iterdir()) == ["key.yaml", "probe_20260101T000000Z.yaml", "requirements_20260101T000000Z.yaml",
+                                                       "trial_20260101T000000Z.yaml"]
+    assert (tmp_path / "results/discovery/probe_20260101T000000Z.yaml").read_bytes() == (entry / "probe_20260101T000000Z.yaml").read_bytes()
+
+
+def kept_in_the_log_files(_tmp_path, records, _words):
+    assert any("differs in device.apex" in r.getMessage() and getattr(r, TIER_ATTR) == IMPORTANT for r in records)
+
+
+def replaced_in_place(tmp_path, _records, words):
+    assert [p.name for p in (tmp_path / "store").iterdir()] == [words["entry"]]
+
+
+DAMAGES = [("truncated-capture", "probe", first_lines), ("truncated-trial", "trial", first_lines),
+           ("empty-file", "requirements", lambda path: path.write_text("")), ("missing-file", "trial", lambda path: path.unlink()),
+           ("key-without-digests", "key", lambda path: yaml_file(path, yaml.safe_load(path.read_text())["key"]))]
+DAMAGED = "notice: probe_store_damaged: full probe: stored entry {entry} is damaged: {damaged}\n"
+
+# id, runs as (Device knobs, a store change before the run: its words for said), each run's device log, said as (run, text, times;
+# None at least once), a check on (tmp_path, log records, the words)
+ROWS = [
+    ("same-build-reuses", [({}, None), ({}, lambda store: {"entry": next(store.iterdir())})], [PROBED, REUSED],
+     [(0, "notice: probe_store_miss: full probe: no stored capture for key ", None), (0, "no stored entry for fingerprint f/p:17/X/1", None),
+      (1, "notice: probe_store_reused: reused {entry}/probe_20260101T000000Z.yaml: key {entry.name} matches", None)],
+     reused_unchanged),
+    ("changed-apex", [({}, None), ({"apex": APEX.replace('versionCode="2"', 'versionCode="3"')}, None)], [PROBED, PROBED],
+     [(1, "of this fingerprint differs in device.apex.com.android.conscrypt\n", None)], kept_in_the_log_files),
+    ("nested-fields-newest-entry", [({}, None), ({"apex": ART}, lambda store: aged(store, 0)), ({"fingerprint": "f/p:17/Y/2"}, lambda store: aged(store, 1)),
+                                    ({"apex": ART.replace('versionCode="2"', 'versionCode="3"')}, lambda store: aged(store, 2))],
+     [PROBED] * 4, [(2, "; no stored entry for fingerprint f/p:17/Y/2\n", None), (3, "of this fingerprint differs in device.apex.com.android.conscrypt\n", 1)], None),
+    ("no-apex", [({}, None), ({"apex": ""}, None)], [PROBED, PROBED], [(1, "the key is incomplete: device: no apex versionCode listed", None)], None),
+    ("no-plan-dir", [({}, None), ({"plan_directory": False}, None)], [PROBED, PROBED], [(1, "but the device has no plan directory", None)], None),
+    *((f"damaged-{name}", [({}, None), ({}, damaged(prefix, damage)), ({}, None)], [PROBED, PROBED, REUSED], [(1, DAMAGED, None)], replaced_in_place)
+      for name, prefix, damage in DAMAGES),
+    ("sdk26-complete", [({"apex": "", "sdk": 26}, None)] * 2, [PROBED, REUSED], [(0, "incomplete", 0), (1, "incomplete", 0)], None),
+    ("android10-pm-completes", [({"apex": "", "sdk": 29, "packages": ANDROID_10}, None)] * 2, [PROBED, REUSED],
+     [(run, text, 0) for run in (0, 1) for text in ("incomplete", "facts_unknown: build.apex")], None),
+    ("unreadable-apex-warned-once", [({"apex": ""}, None)], [PROBED], [(0, "facts_unknown: build.apex", 1)], None),
+]
+
+
+@pytest.mark.parametrize("runs, logs, said, check", [pytest.param(*row[1:], id=row[0]) for row in ROWS])
+def test_probe_store_decision(run, tmp_path, capsys, caplog, runs, logs, said, check):
+    outs, words = [], {}
     with caplog.at_level(logging.DEBUG, logger=LOGGER.name):
-        run(changed)
-    assert changed.log == ["install", "probe 20260101T000000Z"]
-    assert "of this fingerprint differs in device.apex.com.android.conscrypt\n" in capsys.readouterr().out
-    # why the full probe ran is kept in the log files
-    assert any("differs in device.apex" in r.getMessage() and getattr(r, TIER_ATTR) == IMPORTANT for r in caplog.records)
-
-
-def test_the_reason_names_the_nested_fields_that_differ_from_the_newest_entry_of_the_same_fingerprint(run, tmp_path, capsys):
-    art = APEX.replace('versionCode="1"', 'versionCode="5"')
-    for n, device in enumerate((Device(), Device(apex=art), Device(fingerprint="f/p:17/Y/2"))):
-        run(device)
-        newest = max((tmp_path / "store").glob("*/key.yaml"), key=lambda f: f.stat().st_mtime_ns)
-        os.utime(newest, (n, n))
-    assert "; no stored entry for fingerprint f/p:17/Y/2\n" in capsys.readouterr().out
-    run(Device(apex=art.replace('versionCode="2"', 'versionCode="3"')))
-    assert capsys.readouterr().out.count("of this fingerprint differs in device.apex.com.android.conscrypt\n") == 1
-
-
-@pytest.mark.parametrize("break_it, why", [
-    (lambda device: setattr(device, "apex", ""), "the key is incomplete: device: no apex versionCode listed"),
-    (lambda device: setattr(device, "plan_directory", False), "but the device has no plan directory"),
-], ids=["no apex", "no plan directory"])
-def test_anything_the_key_cannot_vouch_for_falls_back_to_the_probe(run, capsys, break_it, why):
-    run(Device())
-    device = Device()
-    break_it(device)
-    run(device)
-    assert device.log == ["install", "probe 20260101T000000Z"] and why in capsys.readouterr().out
+        for knobs, before in runs:
+            words |= before(tmp_path / "store") if before else {}
+            device = Device(**knobs)
+            assert run(device) == ["probe_20260101T000000Z.yaml"]
+            outs.append((device.log, capsys.readouterr().out))
+    assert [log for log, _ in outs] == logs
+    for at, text, times in said:
+        found = outs[at][1].count(text.format(**words))
+        assert found >= 1 if times is None else found == times, (at, text)
+    if check:
+        check(tmp_path, caplog.records, words)
 
 
 def test_two_installs_of_the_same_build_differing_only_in_their_random_folders_give_one_key():
@@ -138,49 +177,3 @@ def test_two_installs_of_the_same_build_differing_only_in_their_random_folders_g
     first, second = probe_store.key(one, [], build), probe_store.key(other, [], build)
     assert first == second and first[1] is None
     assert sorted(first[0]["apk"][probe_store.PACKAGE]) == ["base.apk", "split_config.arm64_v8a.apk"]
-
-
-def first_lines(path):
-    lines = path.read_text().splitlines(keepends=True)
-    path.write_text("".join(lines[:len(lines) // 2]))
-
-
-@pytest.mark.parametrize("damage, prefix", [
-    (first_lines, "probe"),
-    (first_lines, "trial"),
-    (lambda path: path.write_text(""), "requirements"),
-    (lambda path: path.unlink(), "trial"),
-    (lambda path: path.write_text(yaml.safe_dump(yaml.safe_load(path.read_text())["key"])), "key"),
-], ids=["truncated capture", "truncated trial", "empty file", "missing file", "key.yaml without digests"])
-def test_a_damaged_entry_is_named_probed_again_and_replaced(run, tmp_path, capsys, damage, prefix):
-    run(Device())
-    entry = next((tmp_path / "store").iterdir())
-    damaged = next(entry.glob(f"{prefix}*.yaml"))
-    damage(damaged)
-    device = Device()
-    assert run(device) == ["probe_20260101T000000Z.yaml"] and device.log == ["install", "probe 20260101T000000Z"]
-    assert f"notice: probe_store_damaged: full probe: stored entry {entry.name} is damaged: {damaged.name}\n" in capsys.readouterr().out
-    again = Device()
-    run(again)
-    assert again.log == ["install", "forget captures"] and [p.name for p in (tmp_path / "store").iterdir()] == [entry.name]
-
-
-def test_below_sdk_29_the_key_is_complete_so_the_second_run_reuses(run, capsys):
-    run(Device(apex="", sdk=26))
-    again = Device(apex="", sdk=26)
-    run(again)
-    assert again.log == ["install", "forget captures"] and "incomplete" not in capsys.readouterr().out
-
-
-def test_on_android_10_the_package_manager_completes_the_key_so_the_second_run_reuses(run, capsys):
-    packages = "package:com.android.conscrypt versionCode:291900000\npackage:com.android.runtime.release versionCode:290000000\n"
-    run(Device(apex="", sdk=29, packages=packages))
-    again = Device(apex="", sdk=29, packages=packages)
-    run(again)
-    out = capsys.readouterr().out
-    assert again.log == ["install", "forget captures"] and "incomplete" not in out and "facts_unknown: build.apex" not in out
-
-
-def test_an_unreadable_apex_list_is_read_and_warned_once_per_run(run, capsys):
-    run(Device(apex=""))
-    assert capsys.readouterr().out.count("facts_unknown: build.apex") == 1

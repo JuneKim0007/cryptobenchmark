@@ -7,8 +7,8 @@ import yaml
 from cryptobench.stages.measurement.session import case_isolation, dynamic_temperature  # noqa: E402
 from cryptobench.shared.device import reconnect  # noqa: E402
 from cryptobench.shared.device import adb as device_module  # noqa: E402
-from cryptobench.shared.device import gradle_runner  # noqa: E402
 from cryptobench.shared.device import timeouts  # noqa: E402
+from testkit.fakes.gradle import fake_gradle
 from cryptobench.stages.measurement.session import measure as measure_session  # noqa: E402
 
 # the probe capture the phone reports: its runtime and providers
@@ -302,20 +302,16 @@ def fake_merge_runs(phone, words):
 
 def fake_tools(monkeypatch, phone):
     """ConvertKt, MergePassesKt and MergeRunsKt: the same files as the real tools, from the fake data."""
-    def run(arguments, _stacktrace, _stream=False, *, main_class, failed=gradle_runner._stop):
+    def convert(arguments, failed):
         words = arguments.split()
-        if main_class == "ConvertKt" and phone.convert_fails and phone.convert_fails(words):
+        if phone.convert_fails and phone.convert_fails(words):
             phone.log.append("convert failed")
             failed("nothing_converted: no benchmark gave a row")
             return []
-        if main_class == "ConvertKt":
-            fake_convert(phone, arguments, words)
-        elif main_class == "MergePassesKt":
-            fake_merge_passes(phone, words)
-        elif main_class == "MergeRunsKt":
-            fake_merge_runs(phone, words)
+        fake_convert(phone, arguments, words)
         return []
-    monkeypatch.setattr(gradle_runner, "run", run)
+    fake_gradle(monkeypatch, ConvertKt=convert, MergePassesKt=lambda arguments: fake_merge_passes(phone, arguments.split()) or [],
+                MergeRunsKt=lambda arguments: fake_merge_runs(phone, arguments.split()) or [])
 
 
 class Recorded(measure_session.Hooks):
@@ -347,10 +343,10 @@ class Recorded(measure_session.Hooks):
 
 class ScriptedShell:
     """A device's shell and file calls only: answers {command prefix: text, exception or callable(command)}, the first match wins, ''
-    otherwise; every shell, run, push, pull and force-stop recorded in calls."""
+    otherwise; runs the same for run()'s joined argv, a text exiting 0 or a (returncode, text) pair, OK otherwise; every call recorded."""
 
-    def __init__(self, answers=None, sdk=RUNTIME["sdkInt"]):
-        self.answers, self.calls, self.stopped = dict(answers or {}), [], False
+    def __init__(self, answers=None, sdk=RUNTIME["sdkInt"], runs=None):
+        self.answers, self.runs, self.calls, self.stopped = dict(answers or {}), dict(runs or {}), [], False
         dirs = device_module.paths.DeviceDirs(sdk)
         self.files, self.media, self.jetpack_trace = "/plan", "/media", str(dirs.jetpack_trace)
 
@@ -362,8 +358,16 @@ class ScriptedShell:
         return answer(command) if callable(answer) else answer
 
     def run(self, *arguments, check=True):
-        self.calls.append(" ".join(map(str, arguments)))
-        return OK
+        command = " ".join(map(str, arguments))
+        self.calls.append(command)
+        answer = next((a for prefix, a in self.runs.items() if command.startswith(prefix)), None)
+        if isinstance(answer, BaseException):
+            raise answer
+        answer = answer(command) if callable(answer) else answer
+        if answer is None:
+            return OK
+        code, out = answer if isinstance(answer, tuple) else (0, answer)
+        return types.SimpleNamespace(returncode=code, stdout=out, stderr="")
 
     def pull(self, remote, _local):
         self.calls.append(f"pull {remote}")

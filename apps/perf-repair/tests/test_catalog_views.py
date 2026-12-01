@@ -1,4 +1,5 @@
-"""An agent's view of one entry holds only its provider build's facts; the group reads hold exactly what groups.yaml and the catalogues hold."""
+"""What a catalogue read returns: an agent's view of one entry holds only its provider build's facts (a provider's behaviour and a shared
+deviation reach exactly the entries and builds they name); the group reads hold exactly what groups.yaml and the catalogues hold."""
 import json
 import shutil
 
@@ -10,156 +11,126 @@ from cryptobench.shared.catalogue.families import Families
 from cryptobench.shared.catalogue.groups import CATALOG as GROUPS
 from cryptobench.shared.catalogue.overrides import apply_override
 from cryptobench.shared.catalogue.provider_builds import ProviderBuildError, provider_builds
+from cryptobench.shared.catalogue.recipes import recipes
 from cryptobench.shared.catalogue.views import get_group, list_groups, view_for
+from testkit.files import yaml_file
 
-GCM = "Cipher|AES/GCM/NoPadding"
+GCM, PBE, PBE256, WRAP = "Cipher|AES/GCM/NoPadding", "Cipher|PBEWithHmacSHA256AndAES_128", "Cipher|PBEWithHmacSHA256AndAES_256", "Cipher|DESedeWrap"
 TAG = {"name": "tagBits", "accepted": [96, 104, 112, 120, 128], "default": 128, "source": "measured"}
 BC_TAGS = [32, 64, 96, 104, 112, 120, 128]
 BC, OPENSSL = "BC @ android-26", "AndroidOpenSSL @ android-33"
+KEYSTORE, WORKAROUND = "AndroidKeyStore @ android-26", "AndroidKeyStoreBCWorkaround @ android-{}"
+CONSCRYPT = "BundledConscrypt @ org.conscrypt:conscrypt-android:2.5.3"
 OTHER = {OPENSSL: {"optional.tagBits.default": 7777}, "SunJCE @ jdk-25": {"conditions.output.bytes": 8888}}
+CBC_OUTPUT = {"base": "AES", "mode": "CBC", "padding": "PKCS5Padding"}
 
 
-def apply_overrides(entry: dict, overrides: dict) -> dict:
-    for path, value in overrides.items():
+def with_providers(t):
+    """The real catalogues with a BC tag-length difference, and two other providers' facts, on the GCM entry."""
+    target = t / "algorithms"
+    if not target.exists():
+        shutil.copytree(DIRECTORY, target)
+        path = target / "cipher.secret_catalogue.yaml"
+        doc = yaml.safe_load(path.read_text())
+        doc["algorithms"][GCM]["optional"] = [TAG]
+        doc["algorithms"][GCM]["providers"] = {BC: {"optional.tagBits.accepted": BC_TAGS}, **OTHER}
+        yaml_file(path, doc)
+    return load(target)
+
+
+def yaml_entry(directory, family, identifier, build=None, catalogue=None):
+    """The entry as its yaml holds it, without providers, the build's overrides applied."""
+    raw = yaml.safe_load((directory / f"{family}_catalogue.yaml").read_text())["algorithms"][identifier]
+    entry = {k: v for k, v in raw.items() if k != "providers"}
+    for path, value in ((catalogue or algorithms()).of(family, identifier).raw["providers"].get(build) or {}).items():
         apply_override(entry, path, value)
     return entry
 
 
-def _yaml_entry(directory, family: str, identifier: str) -> dict:
-    return yaml.safe_load((directory / f"{family}_catalogue.yaml").read_text())["algorithms"][identifier]
-
-
-@pytest.fixture
-def with_providers(tmp_path):
-    """The real catalogues with a BC tag-length difference, and two other providers' facts, on the GCM entry."""
-    target = tmp_path / "algorithms"
-    shutil.copytree(DIRECTORY, target)
-    path = target / "cipher.secret_catalogue.yaml"
-    doc = yaml.safe_load(path.read_text())
-    doc["algorithms"][GCM]["optional"] = [TAG]
-    doc["algorithms"][GCM]["providers"] = {BC: {"optional.tagBits.accepted": BC_TAGS}, **OTHER}
-    path.write_text(yaml.safe_dump(doc))
-    return target
-
-
-def _no_other_provider(view: dict, keep: str | None):
+def unleaked(view, keep):
+    """The view, after checking it names no other provider's build or value."""
     text = json.dumps(view)
-    assert "providers" not in view
-    assert not any(p in text for p in [*OTHER, BC] if p != keep)
-    assert "7777" not in text and "8888" not in text
+    assert "providers" not in view and not any(p in text for p in [*OTHER, BC] if p != keep) and "7777" not in text and "8888" not in text
+    return view
 
 
-def test_bc_sees_its_tag_lengths_and_no_other_provider(with_providers):
-    catalogue = load(with_providers)
-    expected = {k: v for k, v in _yaml_entry(with_providers, "cipher.secret", GCM).items() if k != "providers"}
-    expected = apply_overrides(expected, catalogue.of("cipher.secret", GCM).raw["providers"][BC])
-    view = view_for(GCM, BC, catalogue)
-    assert view == expected and next(r for r in view["optional"] if r["name"] == "tagBits")["accepted"] == BC_TAGS
-    _no_other_provider(view, BC)
+def required_names(identifier, build=None):
+    return {r["name"] for r in (view_for(identifier, build) if build else view_for(identifier))["required"]}
 
 
-@pytest.mark.parametrize("provider", ["NoSuchProvider", "BC", "bc 1.79", "BC 1.79", "AndroidOpenSSL", "AndroidOpenSSL @ android-99"])
-def test_an_unknown_or_ambiguous_build_is_refused_never_the_base_entry(with_providers, provider):
-    with pytest.raises(ProviderBuildError, match="provider_build_unknown"):
-        view_for(GCM, provider, load(with_providers))
+def pair_ids():
+    return [e.id for e in algorithms().entries if e.family == "cipher.pair"]
 
 
-def test_no_provider_is_the_base_entry(with_providers):
-    expected = {k: v for k, v in _yaml_entry(with_providers, "cipher.secret", GCM).items() if k != "providers"}
-    assert view_for(GCM, None, load(with_providers)) == expected
-    _no_other_provider(view_for(GCM, None, load(with_providers)), None)
+def twice():
+    catalogue = algorithms()
+    entry = catalogue.of("cipher.secret", WRAP)
+    return Algorithms((*catalogue.entries, Entry(entry.id, "cipher.pair", entry.raw)), catalogue.common)
 
 
-def test_a_name_one_build_carries_maps_to_its_key():
-    assert provider_builds().resolve("BundledBC") == "BundledBC @ org.bouncycastle:bcprov-jdk18on:1.79"
-    assert provider_builds().resolve("BundledConscrypt") == "BundledConscrypt @ org.conscrypt:conscrypt-android:2.5.3"
+class refused(tuple):
+    """The error a read raises and a pattern its message matches."""
+    def __new__(cls, error, match):
+        return super().__new__(cls, (error, match))
 
 
-def test_a_catalogue_key_outside_the_build_list_is_refused(with_providers):
-    path = with_providers / "cipher.secret_catalogue.yaml"
-    doc = yaml.safe_load(path.read_text())
-    doc["algorithms"][GCM]["providers"] = {"BC 1.81": {"optional.tagBits.accepted": [128]}}
-    path.write_text(yaml.safe_dump(doc))
-    with pytest.raises(AlgorithmsError, match="no build of provider-builds.yaml"):
-        load(with_providers)
+# id, the read on a tmp folder, its value (a callable of the tmp folder: computed from the files) or refused(error, pattern)
+ROWS = [
+    ("bc-view-is-its-build", lambda t: unleaked(view_for(GCM, BC, with_providers(t)), BC),
+     lambda t: yaml_entry(t / "algorithms", "cipher.secret", GCM, BC, with_providers(t))),
+    ("bc-tag-lengths", lambda t: next(r for r in view_for(GCM, BC, with_providers(t))["optional"] if r["name"] == "tagBits")["accepted"], BC_TAGS),
+    *((f"unknown-build-{p}", lambda t, p=p: view_for(GCM, p, with_providers(t)), refused(ProviderBuildError, "provider_build_unknown"))
+      for p in ["NoSuchProvider", "BC", "bc 1.79", "BC 1.79", "AndroidOpenSSL", "AndroidOpenSSL @ android-99"]),
+    ("no-provider-is-the-base", lambda t: unleaked(view_for(GCM, None, with_providers(t)), None),
+     lambda t: yaml_entry(t / "algorithms", "cipher.secret", GCM, catalogue=with_providers(t))),
+    ("bundled-bc-resolves", lambda _t: provider_builds().resolve("BundledBC"), "BundledBC @ org.bouncycastle:bcprov-jdk18on:1.79"),
+    ("bundled-conscrypt-resolves", lambda _t: provider_builds().resolve("BundledConscrypt"), CONSCRYPT),
+    ("build-keeps-key-iv-input", lambda _t: {"secretKey", "iv", "input"} <= required_names(PBE256, OPENSSL), True),
+    ("build-drops-password-rows", lambda _t: {"password", "salt", "iterationCount"} & required_names(PBE256, OPENSSL), set()),
+    ("base-key-is-password", lambda _t: view_for(PBE256)["contract"]["key"], "password"),
+    ("build-key-is-app", lambda _t: (view_for(PBE256, OPENSSL)["contract"]["key"], view_for(PBE256, OPENSSL)["contract"]["output"]), ("app", CBC_OUTPUT)),
+    *((f"real-entry-{i}", lambda _t, f=f, i=i: view_for(i, OPENSSL), lambda _t, f=f, i=i: yaml_entry(DIRECTORY, f, i, OPENSSL))
+      for f, i in [("digest.none", "MessageDigest|SHA-256"), ("signature.pair", "Signature|SHA256withRSA/PSS"),
+                   ("cipher.secret", "Cipher|PBEWithHmacSHA1AndAES_128"), ("keypairgen.none", "KeyPairGenerator|XWING")]),
+    ("unknown-id", lambda _t: view_for("Cipher|NOPE"), refused(AlgorithmsError, "algorithm_unknown: .*in no catalogue")),
+    ("id-in-one-catalogue", lambda _t: view_for(WRAP), lambda _t: yaml_entry(DIRECTORY, "cipher.secret", WRAP)),
+    ("id-in-two-catalogues", lambda _t: view_for(WRAP, None, twice()), refused(AlgorithmsError, "algorithm_unknown: .*in 2 catalogues")),
+    ("keystore-behaviour-registered-key", lambda _t: view_for("KeyGenerator|AES", KEYSTORE)["key"]["origin"], "provider"),
+    ("keystore-behaviour-ecdh-33", lambda _t: view_for("KeyAgreement|ECDH", "AndroidKeyStore @ android-33")["contract"]["key"], "provider"),
+    ("keystore-behaviour-ecdh-26", lambda _t: view_for("KeyAgreement|ECDH", KEYSTORE)["key"]["origin"], "app"),
+    ("workaround-chacha-app-key", lambda _t: view_for("Cipher|ChaCha20", WORKAROUND.format(33))["key"]["origin"], "app"),
+    ("behaviour-field-skipped", lambda _t: "contract" in view_for("Cipher|RSA/ECB/OAEPPadding", WORKAROUND.format(26)), False),
+    *((f"pkcs1-provider-key-{api}", lambda _t, api=api: view_for("Cipher|RSA/ECB/PKCS1Padding", WORKAROUND.format(api))["key"]["origin"], "provider")
+      for api in (26, 30, 33, 36)),
+    ("deviation-reaches-conscrypt", lambda _t: (view_for(PBE, CONSCRYPT)["contract"]["output"], view_for(PBE, CONSCRYPT)["key"]["bytes"]), (CBC_OUTPUT, [16])),
+    ("sunjce-keeps-password", lambda _t: view_for(PBE, "SunJCE @ jdk-25")["contract"]["key"], "password"),
+    ("nested-recipe-roles", lambda _t: recipes().roles("jca.pssSpec"), {"digest", "mgf1", "saltBytes"}),
+    ("list-groups", lambda _t: list_groups(), lambda _t: [{"id": g, "description": Families.load().by_id[g].description, "exemplars": raw["exemplars"]}
+                                                          for g, raw in yaml.safe_load(GROUPS.read_text())["groups"].items()]),
+    ("get-group-first-page", lambda _t: get_group("cipher.pair", items=3), lambda _t: {"id": "cipher.pair", "members": pair_ids()[:3],
+                                                                                       "remaining": len(pair_ids()) - 3}),
+    ("get-group-after-cursor", lambda _t: get_group("cipher.pair", items=3, after=pair_ids()[2])["members"], lambda _t: pair_ids()[3:6]),
+    ("get-group-whole", lambda _t: get_group("cipher.pair", items=len(pair_ids())), lambda _t: {"id": "cipher.pair", "members": pair_ids(), "remaining": 0}),
+    ("get-group-default-page", lambda _t: get_group("cipher.pair")["members"], lambda _t: pair_ids()[:10]),
+    ("cursor-case-folded", lambda _t: get_group("cipher.pair", items=2, after=pair_ids()[0].upper())["members"], lambda _t: pair_ids()[1:3]),
+    ("unidentified-group-empty", lambda _t: get_group("unidentified"), {"id": "unidentified", "members": [], "remaining": 0}),
+    ("unknown-group", lambda _t: get_group("cipher.nope"), refused(AlgorithmsError, "algorithm_unknown")),
+    ("unknown-cursor", lambda _t: get_group("cipher.pair", after="Cipher|NOPE"), refused(AlgorithmsError, "algorithm_unknown")),
+    *((f"page-size-{items!r}", lambda _t, items=items: get_group("cipher.pair", items=items), refused(AlgorithmsError, "algorithm_unknown: items"))
+      for items in [0, -1, 2.5, True, "3"]),
+]
 
 
-def test_a_build_can_drop_or_add_a_whole_row():
-    bits = view_for("Cipher|PBEWithHmacSHA256AndAES_256", OPENSSL)
-    assert {r["name"] for r in bits["required"]} >= {"secretKey", "iv", "input"}
-    assert not {"password", "salt", "iterationCount"} & {r["name"] for r in bits["required"]}
-    assert view_for("Cipher|PBEWithHmacSHA256AndAES_256")["contract"]["key"] == "password"
-    assert bits["contract"]["key"] == "app" and bits["contract"]["output"] == {"base": "AES", "mode": "CBC", "padding": "PKCS5Padding"}
+@pytest.mark.parametrize("read, expected", [pytest.param(*row[1:], id=row[0]) for row in ROWS])
+def test_catalogue_read(tmp_path, read, expected):
+    if isinstance(expected, refused):
+        with pytest.raises(expected[0], match=expected[1]):
+            read(tmp_path)
+    else:
+        assert read(tmp_path) == (expected(tmp_path) if callable(expected) else expected)
 
 
-@pytest.mark.parametrize("family,identifier", [
-    ("digest.none", "MessageDigest|SHA-256"), ("signature.pair", "Signature|SHA256withRSA/PSS"),
-    ("cipher.secret", "Cipher|PBEWithHmacSHA1AndAES_128"), ("keypairgen.none", "KeyPairGenerator|XWING")])
-def test_a_real_entry_is_its_yaml_without_the_providers_section(family, identifier):
-    expected = {k: v for k, v in _yaml_entry(DIRECTORY, family, identifier).items() if k != "providers"}
-    expected = apply_overrides(expected, algorithms().of(family, identifier).raw["providers"].get(OPENSSL) or {})
-    assert view_for(identifier, OPENSSL) == expected
-
-
-def test_a_view_is_a_copy_the_caller_cannot_change_the_catalogue_through(with_providers):
-    catalogue = load(with_providers)
+def test_a_view_is_a_copy_the_caller_cannot_change_the_catalogue_through(tmp_path):
+    catalogue = with_providers(tmp_path)
     view_for(GCM, BC, catalogue)["optional"][0]["accepted"].append(1)
     assert view_for(GCM, BC, catalogue)["optional"][0]["accepted"] == BC_TAGS
-
-
-def test_an_unknown_id_is_a_coded_error():
-    with pytest.raises(AlgorithmsError, match="algorithm_unknown: .*in no catalogue"):
-        view_for("Cipher|NOPE")
-
-
-def test_an_id_in_two_catalogues_is_a_coded_error():
-    catalogue, wrap = algorithms(), "Cipher|DESedeWrap"
-    entry = catalogue.of("cipher.secret", wrap)
-    twice = Algorithms((*catalogue.entries, Entry(entry.id, "cipher.pair", entry.raw)), catalogue.common)
-    assert view_for(wrap) == {k: v for k, v in entry.raw.items() if k != "providers"}
-    with pytest.raises(AlgorithmsError, match="algorithm_unknown: .*in 2 catalogues"):
-        view_for(wrap, None, twice)
-
-
-def test_an_override_naming_no_field_is_refused(tmp_path, with_providers):
-    path = with_providers / "cipher.secret_catalogue.yaml"
-    doc = yaml.safe_load(path.read_text())
-    doc["algorithms"][GCM]["providers"] = {"BC": {"optional.nonesuch.accepted": [1]}}
-    path.write_text(yaml.safe_dump(doc))
-    with pytest.raises(AlgorithmsError, match="names no field"):
-        load(with_providers)
-
-
-def test_list_groups_is_exactly_each_group_s_id_description_and_exemplars():
-    families, doc = Families.load(), yaml.safe_load(GROUPS.read_text())["groups"]
-    assert list_groups() == [{"id": g, "description": families.by_id[g].description, "exemplars": raw["exemplars"]} for g, raw in doc.items()]
-
-
-def test_get_group_returns_the_catalogue_s_entries_a_page_at_a_time():
-    ids = [e.id for e in algorithms().entries if e.family == "cipher.pair"]
-    first = get_group("cipher.pair", items=3)
-    assert first == {"id": "cipher.pair", "members": ids[:3], "remaining": len(ids) - 3}
-    assert get_group("cipher.pair", items=3, after=first["members"][-1])["members"] == ids[3:6]
-    assert get_group("cipher.pair", items=len(ids)) == {"id": "cipher.pair", "members": ids, "remaining": 0}
-    assert get_group("cipher.pair")["members"] == ids[:10]
-
-
-def test_the_unidentified_group_reads_like_any_other_and_holds_nothing():
-    assert get_group("unidentified") == {"id": "unidentified", "members": [], "remaining": 0}
-
-
-@pytest.mark.parametrize("group,after", [("cipher.nope", None), ("cipher.pair", "Cipher|NOPE")])
-def test_an_unknown_group_or_cursor_is_a_coded_error(group, after):
-    with pytest.raises(AlgorithmsError, match="algorithm_unknown"):
-        get_group(group, after=after)
-
-
-@pytest.mark.parametrize("items", [0, -1, 2.5, True, "3"])
-def test_get_group_refuses_a_page_size_below_one(items):
-    with pytest.raises(AlgorithmsError, match="algorithm_unknown: items"):
-        get_group("cipher.pair", items=items)
-
-
-def test_get_group_reads_the_cursor_case_folded_like_view_for():
-    ids = [e.id for e in algorithms().entries if e.family == "cipher.pair"]
-    assert get_group("cipher.pair", items=2, after=ids[0].upper())["members"] == ids[1:3]

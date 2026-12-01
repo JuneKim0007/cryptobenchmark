@@ -62,3 +62,11 @@ def test_update_golden_1_rewrites_without_stamps_unless_ci(tmp_path, monkeypatch
     (tmp_path / "g.yaml").write_text("a: 0\n")
     assert outcome(tmp_path / "g.yaml", {"a": 1, "runId": "r1"}) == expected
     assert yaml.safe_load((tmp_path / "g.yaml").read_text()) == ({"a": 1} if expected == "rewritten" else {"a": 0})
+
+
+def test_a_rewrite_keeps_its_header_and_width(tmp_path, monkeypatch):
+    monkeypatch.delenv("CI", raising=False)
+    monkeypatch.setenv("UPDATE_GOLDEN", "1")
+    long = {"a": " ".join(["word"] * 40)}
+    assert outcome(tmp_path / "g.yaml", long, header="# made by a test\n", width=400) == "rewritten"
+    assert (tmp_path / "g.yaml").read_text() == "# made by a test\n" + yaml.safe_dump(long, sort_keys=False, width=400)

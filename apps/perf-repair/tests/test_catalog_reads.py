@@ -1,22 +1,17 @@
+"""perf-repair's catalogue files read through DocumentKind.read: bad YAML or another schema version is a coded input error."""
 import pytest
 
 from perfrepair.catalog.sdk_constants import sdk_constants
 from perfrepair.catalog.upgrades import Upgrades
 from cryptobench.shared.errors.input_error import InputError
 
-
-# Catalogue files read through DocumentKind.read: bad YAML is a coded input error, not a raw parser error.
-@pytest.mark.parametrize("read", [sdk_constants.__wrapped__, Upgrades.load])
-def test_bad_yaml_in_a_catalogue_is_an_input_error(tmp_path, read):
-    path = tmp_path / "broken.yaml"
-    path.write_text("schemaVersion: 1\nconstants: [\n")
-    with pytest.raises(InputError):
-        read(path)
+READERS = {"sdk-constants": sdk_constants.__wrapped__, "upgrades": Upgrades.load}
+TEXTS = {"bad-yaml": ("schemaVersion: 1\nconstants: [\n", ""), "other-schema": ("schemaVersion: 99\n", "^unsupported_schema_version: f.yaml: 99, this build reads 1$")}
 
 
-@pytest.mark.parametrize("read", [sdk_constants.__wrapped__, Upgrades.load])
-def test_another_schema_version_is_refused(tmp_path, read):
-    path = tmp_path / "future.yaml"
-    path.write_text("schemaVersion: 99\n")
-    with pytest.raises(InputError, match="^unsupported_schema_version: future.yaml: 99, this build reads 1$"):
-        read(path)
+@pytest.mark.parametrize("reader, text", [(r, t) for r in READERS for t in TEXTS])
+def test_a_damaged_catalogue_file_is_an_input_error(tmp_path, reader, text):
+    body, message = TEXTS[text]
+    (tmp_path / "f.yaml").write_text(body)
+    with pytest.raises(InputError, match=message or None):
+        READERS[reader](tmp_path / "f.yaml")
