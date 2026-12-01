@@ -19,6 +19,7 @@ from cryptobench.shared.log.tty import relay
 from cryptobench.shared.log import stdout
 from cryptobench.shared.process.stop import PIPELINE_GRACE_SECONDS
 from cryptobench.shared.stop.terminate import terminate
+from cryptobench.shared.document.optional import optional
 
 MISSING_DEPENDENCY = "missing_dependency: "
 STAGES = {"configure": [], "bench": ["--bench"], "device": ["--device"]}
@@ -77,11 +78,13 @@ def transcript(device: Path) -> Path:
     return path
 
 
-def _lines(path: Path) -> int:
-    if not path.is_file():
-        return 0
+def _counted(path: Path) -> int:
     with open(path) as f:
         return sum(1 for _ in f)
+
+
+def _lines(path: Path) -> int:
+    return optional(path, _counted, 0)
 
 
 def _failed(stage: str, code: int, last: list[str], ref: str, app: str | None) -> None:

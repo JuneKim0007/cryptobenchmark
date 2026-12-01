@@ -1,6 +1,7 @@
 """The replay's grouping checks: the grouping outbox and knowledge, screen.json and its classify review."""
 from __future__ import annotations
 
+from pathlib import Path
 
 from cryptobench.shared.paths import GroupingTree
 from .. import run_dir as rd
@@ -17,6 +18,7 @@ from ..screen.catalog import Catalog
 from ..validation.failed import ValidationFailed
 from ..validation.screen import validate_model_verdicts, validate_screen_document
 from cryptobench.shared.document.dump import dump_yaml
+from cryptobench.shared.document.optional import optional
 
 
 def check_grouping(grouping: GroupingTree) -> list[str]:
@@ -40,9 +42,11 @@ def check_grouping(grouping: GroupingTree) -> list[str]:
 
 
 def check_screen(grouping: GroupingTree, catalog: Catalog) -> dict[str, list[str]]:
-    if not grouping.screen.exists():
-        return {}
-    items, doc = read_items(read_json(grouping.items)), read_json(grouping.screen)
+    return optional(grouping.screen, lambda screen: _screen_checked(screen, grouping, catalog), {})
+
+
+def _screen_checked(screen: Path, grouping: GroupingTree, catalog: Catalog) -> dict[str, list[str]]:
+    items, doc = read_items(read_json(grouping.items)), read_json(screen)
     problems = validate_screen_document(doc, items, rd.built(grouping))
     if problems:
         return {"grouping/screen.json": problems}

@@ -38,11 +38,8 @@ class Kind:
 
 def _catalog_plugins(folder: Path) -> dict[str, str]:
     """[plugins] alias as its `libs.plugins.` accessor → plugin id; '-' and '_' read as '.', as Gradle's accessors do."""
-    path = folder / CATALOG
-    if not path.is_file():
-        return {}
     out = {}
-    for key, value in catalog_table(path.read_text(errors="replace"), "plugins").items():
+    for key, value in catalog_table(optional(folder / CATALOG, lambda path: path.read_text(errors="replace"), ""), "plugins").items():
         m = _CATALOG_ID.search(value)
         if m:
             out[re.sub(r"[-_]", ".", key)] = m.group(1) or m.group(2)

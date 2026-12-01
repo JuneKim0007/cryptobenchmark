@@ -12,6 +12,7 @@ from ..dto.decision import OutboxRecord
 from ..dto.dossier import Dossier
 from ..dto.grouping_items import read_items, read_profiles
 from cryptobench.shared.document.document import read_json
+from cryptobench.shared.document.optional import optional
 from ..result.gain import option_label
 
 COLUMNS = ("kind", "app", "item", "pattern", "patternReason", "model", "facts", "pick", "reason", "verdict", "note")
@@ -40,12 +41,14 @@ def _optional(path: Path) -> dict:
 
 
 def _item_facts(grouping: GroupingTree) -> dict[str, dict]:
-    if not grouping.items.is_file():
-        return {}
+    return optional(grouping.items, lambda items: _facts_of(items, grouping), {})
+
+
+def _facts_of(items: Path, grouping: GroupingTree) -> dict[str, dict]:
     profiles = read_json(grouping.profiles, missing=None)
     profiles = {} if profiles is None else read_profiles(profiles)
     facts = {}
-    for i in read_items(read_json(grouping.items)):
+    for i in read_items(read_json(items)):
         signature = profiles[i.id].signature if i.id in profiles else None
         facts[i.key] = {"family": i.family, "signature": signature.known() if signature else None}
     return facts
@@ -120,11 +123,13 @@ def risk(row: dict) -> int:
     return 1 if pick == "replace" else 2
 
 
-def read_sheet(path: Path) -> list[dict]:
-    if not path.is_file():
-        return []
+def _sheet_rows(path: Path) -> list[dict]:
     with path.open(newline="") as f:
         return list(csv.DictReader(f, delimiter="\t"))
+
+
+def read_sheet(path: Path) -> list[dict]:
+    return optional(path, _sheet_rows, [])
 
 
 def _key(row: dict) -> tuple:

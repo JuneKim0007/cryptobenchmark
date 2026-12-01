@@ -9,13 +9,15 @@ from cryptobench.shared.document.write import write_text
 from ..validation.failed import require
 from ..validation.grouping.interop import validate_results
 from cryptobench.shared.document.dump import dump_yaml
+from cryptobench.shared.document.optional import optional
 
 
 def imported(paths: GroupingTree) -> list[PairResult] | None:
     """The interop results grouping/ holds, checked against its plan; None before any import."""
-    if not paths.interop.exists():
-        return None
-    results = read_yaml(paths.interop)
+    return optional(paths.interop, lambda interop: _checked(read_yaml(interop), paths), None)
+
+
+def _checked(results: dict, paths: GroupingTree) -> list[PairResult]:
     plan = _plan(paths)
     require("grouping/interop.yaml", validate_results(results, plan))
     return [PairResult.from_interop(r) for r in results["pairs"]] + not_checkable_results(plan)

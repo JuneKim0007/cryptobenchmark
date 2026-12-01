@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 
 from cryptobench.shared import paths
+from cryptobench.shared.document.optional import optional
 
 ENV_FILE = paths.repo().dotenv
 OWN_PREFIX = "PERFREPAIR_"
@@ -13,9 +14,7 @@ OWN_PREFIX = "PERFREPAIR_"
 def read(path: Path | None = None) -> dict[str, str]:
     path = ENV_FILE if path is None else path
     values = {}
-    if not path.is_file():
-        return values
-    for line in path.read_text().splitlines():
+    for line in optional(path, Path.read_text, "").splitlines():
         line = line.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue

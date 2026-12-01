@@ -13,16 +13,18 @@ from cryptobench.shared.document.document import read_yaml
 from cryptobench.shared.document.write import write_text
 from cryptobench.shared.document.dump import dump_yaml, FLOW_LEAVES
 from cryptobench.shared.settings import providers_tree
+from cryptobench.shared.document.optional import optional
+
+
+def _inventory(path: Path) -> dict:
+    manifest, base = read_manifest(path)
+    inventory = manifest_file(manifest, base, "inventory")
+    return read_yaml(inventory) if inventory else {}
 
 
 def not_runnable(folder: Path) -> frozenset[str]:
     """The inventory's items the trial could not run: an include of one would only add a skip."""
-    path = RunTree(folder).manifest
-    if not path.is_file():
-        return frozenset()
-    manifest, base = read_manifest(path)
-    inventory = manifest_file(manifest, base, "inventory")
-    document = read_yaml(inventory) if inventory else {}
+    document = optional(RunTree(folder).manifest, _inventory, {})
     return frozenset(qualified(t, a, p) for p, t, a, v in providers_tree.entries(document) if providers_tree.not_runnable(v))
 
 

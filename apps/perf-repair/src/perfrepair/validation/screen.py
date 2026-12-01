@@ -10,6 +10,7 @@ from ..dto.grouping_items import Item, read_items
 from ..dto.screen import (ACCEPTED, MODEL_SOURCE, MODEL_STATUS, STATUSES, UNKNOWN, UNVERIFIED, Verdict, read_screen,
                           read_screen_built, read_screen_catalog, read_screen_review)
 from cryptobench.shared.document.document import read_json
+from cryptobench.shared.document.optional import optional
 from .failed import require
 
 SHA256 = re.compile(r"[0-9a-f]{64}")
@@ -72,8 +73,10 @@ def validate_screen_document(doc: dict, items: list[Item], built: dict) -> list[
 
 def read_checked_screen(paths: GroupingTree) -> dict[int, Verdict] | None:
     """screen.json's verdicts, refused unless valid and built with this run's items and profiles; None without it."""
-    if not paths.screen.exists():
-        return None
+    return optional(paths.screen, lambda _screen: _checked_screen(paths), None)
+
+
+def _checked_screen(paths: GroupingTree) -> dict[int, Verdict]:
     try:
         doc, items = read_json(paths.screen), read_items(read_json(paths.items))
     except (OSError, KeyError, TypeError, ValueError) as e:

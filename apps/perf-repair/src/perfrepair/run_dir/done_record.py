@@ -28,9 +28,10 @@ STAMP = "%Y%m%dT%H%M%SZ"
 
 def load_device_record(device: Path) -> tuple[DeviceRecord | None, str | None]:
     """The record, or None and why: absent, or unreadable; either means every stage it would vouch for reruns."""
-    path = RunTree(device).device
-    if not path.is_file():
-        return None, f"no {DEVICE}"
+    return optional(RunTree(device).device, _device_record, (None, f"no {DEVICE}"))
+
+
+def _device_record(path: Path) -> tuple[DeviceRecord | None, str | None]:
     try:
         return DeviceRecord.from_json(read_yaml(path)), None
     except (ValueError, KeyError, TypeError) as e:
