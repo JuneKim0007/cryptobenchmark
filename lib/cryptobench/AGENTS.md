@@ -140,6 +140,7 @@ cryptobench/shared/settings/energy_capture.py : a node's energy capture and sour
 cryptobench/shared/settings/global_file.py : the global.yaml a run reads: --config, CRYPTOBENCH_CONFIG, the user's, the repository's
 cryptobench/shared/settings/tests/ : pytest tests of the parse-only check through the real CheckConfigKt and of which global.yaml a run reads
 cryptobench/shared/stats/__init__.py : package of the benchmark's calculations, with no I/O: descriptive statistics, the run count's equations, tests across processes, display units
+cryptobench/shared/stats/bootstrap.py : median bootstrap that resamples processes, then blocks of runs; seeded
 cryptobench/shared/stats/descriptive.py : one definition of each per-case statistic: mean, sample SD, CoV, interpolated quantiles, IQR, QCD; which one leads
 cryptobench/shared/stats/equations.py : every calculation the run count uses, and the median's binomial ranks; no I/O
 cryptobench/shared/stats/inference.py : over one value per process or one process's samples: Shapiro-Wilk, QQ r and its seeded critical value, Mann-Whitney (exact or normal), Cliff's delta, bootstrap ratio of medians, drift between thirds; no I/O

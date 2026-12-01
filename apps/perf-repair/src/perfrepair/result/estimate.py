@@ -6,7 +6,7 @@ import random
 import statistics
 from dataclasses import dataclass
 
-from ..data_handler.inbound.bootstrap import RESAMPLES, SEED, resample, runs_of
+from cryptobench.shared.stats.bootstrap import RESAMPLES, SEED, resample, runs_of
 from ..dto import Summary
 from ..dto.dossier import ENERGY_KINDS_DIFFER, ZERO_MEDIAN
 

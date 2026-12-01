@@ -12,7 +12,7 @@ from cryptobench.shared.stats import descriptive
 
 from ...dto import PrimitiveRow, Summary
 from ...dto.metrics import METRICS
-from .bootstrap import median_interval
+from cryptobench.shared.stats.bootstrap import median_interval
 
 Measurements = dict[str, dict[str, Summary]]
 

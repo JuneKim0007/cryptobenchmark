@@ -7,8 +7,8 @@ import pytest
 from helpers import summary
 from testkit.compare import Band
 
-from perfrepair.data_handler.inbound import bootstrap
-from perfrepair.data_handler.inbound.bootstrap import median_interval
+from cryptobench.shared.stats import bootstrap
+from cryptobench.shared.stats.bootstrap import median_interval
 from perfrepair.data_handler.inbound.results import read_results
 from perfrepair.result.estimate import compare, p_improve
 
