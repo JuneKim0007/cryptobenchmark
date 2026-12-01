@@ -11,7 +11,7 @@ from ...inputs.table import APPS_REPLACE
 from ..attempt.escalate import next_tier
 from ..log.attempt_log import AttemptLog
 from ..log.where import Where
-from ..runtime.agent import ScriptedConversations
+from ..dry_run import NO_MODEL, scripted
 from ..review.job import NAME as REVIEW, ReviewJob
 from ..runtime.engine.ask import Limits
 from ..runtime.gateway.spawn import Spawned, spawned_of
@@ -32,15 +32,13 @@ FIRST_ALIAS = re.compile(r"^  ([A-Z]\d+) = ", re.M)
 def _dry_run(task: TaskPrompt, *_):
     """none where it is allowed, else the first candidate; a reviewer's question is accepted."""
     if task.name != NAME:
-        return {"tool": "verdict", "args": {"verdict": "accept", "reason": "dry run: no model was called"}}
+        return {"tool": "verdict", "args": {"verdict": "accept", "reason": NO_MODEL}}
     first = FIRST_ALIAS.search(task.text)
     pick = NONE if "or none" in task.text or first is None else first.group(1)
-    return {"tool": "submit", "args": {"option": pick, "reason": "dry run: no model was called"}}
+    return {"tool": "submit", "args": {"option": pick, "reason": NO_MODEL}}
 
 
-def dry_run() -> ScriptedConversations:
-    """The dry-run gateway's stand-in, one per command, so what it records lasts only as long as the command."""
-    return ScriptedConversations(_dry_run)
+dry_run = scripted(_dry_run)
 
 
 def _run(source, run_path: Path, app: str, spawned: Spawned, library: PromptLibrary, limits: Limits, limit: int | None, echo,

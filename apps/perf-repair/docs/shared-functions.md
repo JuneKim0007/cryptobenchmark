@@ -2,6 +2,7 @@
 
 | function | module | rule | callers |
 |---|---|---|---|
+| `scripted(reply)` | `src/perfrepair/ai/dry_run.py` | One ScriptedConversations per command, so what it records lasts only as long as the command. | ai.parse.algorithm_classify.command, ai.parse.grouping_assign.command, ai.select.command |
 | `project(kind, records)` | `src/perfrepair/ai/runtime/engine/kind.py` | - | ai.runtime.engine.decide, device.used, grouping.report.checks |
 | `active_outbox(root)` | `src/perfrepair/ai/runtime/engine/outbox.py` | The run's outbox, for every reader; NoOutbox when nothing was ever committed. | ai.select.replay, check.grouping, device.coverage, device.used +2 |
 | `add_agent_args(parser, role)` | `src/perfrepair/ai/runtime/gateway/args.py` | Unset flags resolve per role in `spawn` (docs/settings.md). | ai.__main__, grouping.__main__, guide.command |

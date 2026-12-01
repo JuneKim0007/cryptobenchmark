@@ -10,7 +10,8 @@ from ....dto.screen import Verdict
 from cryptobench.shared.document.document import read_json
 from cryptobench.shared.document.json_dump import write_json
 from cryptobench.shared.document.write import write_text
-from ...runtime.agent import Conversations, ScriptedConversations
+from ...dry_run import NO_MODEL, scripted
+from ...runtime.agent import Conversations
 from ...runtime.engine.ask import Limits
 from ...runtime.engine.decide import decide
 from ...log.where import Where
@@ -22,13 +23,11 @@ from cryptobench.shared.log.crypto_log import INFO_LINE
 
 
 def _dry_run(task: TaskPrompt, *_):
-    return {"answers": [{"id": i, "answer": UNSURE, "reason": "dry run: no model was called"}
+    return {"answers": [{"id": i, "answer": UNSURE, "reason": NO_MODEL}
                         for i in batch_ids(task.item)]}
 
 
-def dry_run() -> ScriptedConversations:
-    """The dry-run gateway's stand-in, one per command, so what it records lasts only as long as the command."""
-    return ScriptedConversations(_dry_run)
+dry_run = scripted(_dry_run)
 
 
 @dataclass(frozen=True)

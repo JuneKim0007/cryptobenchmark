@@ -5,7 +5,8 @@ from cryptobench.shared.paths import GroupingTree
 from ....dto.grouping_state import Knowledge, code_made
 from cryptobench.shared.digest.tree import byte_digest
 from ....dto.prompt import TaskPrompt
-from ...runtime.agent import Conversations, ScriptedConversations
+from ...dry_run import NO_MODEL, scripted
+from ...runtime.agent import Conversations
 from ...runtime.engine.ask import Limits
 from ...runtime.engine.decide import decide
 from ...log.where import Where
@@ -15,13 +16,11 @@ from cryptobench.shared.log.crypto_log import INFO_LINE
 
 
 def _dry_run(task: TaskPrompt, *_):
-    return {"group": "", "newGroup": {"id": f"dry-{byte_digest(task.item.encode())[:12]}", "description": "dry run: no model was called"},
+    return {"group": "", "newGroup": {"id": f"dry-{byte_digest(task.item.encode())[:12]}", "description": NO_MODEL},
             "amend": [], "reason": "dry run"}
 
 
-def dry_run() -> ScriptedConversations:
-    """The dry-run gateway's stand-in, one per command, so what it records lasts only as long as the command."""
-    return ScriptedConversations(_dry_run)
+dry_run = scripted(_dry_run)
 
 
 def assign(paths: GroupingTree, conversations: Conversations, library: PromptLibrary, limits: Limits = Limits(),

@@ -20,7 +20,7 @@ LAYERS = [
     ("ai/model", "ai/log"),
     ("ai/tools", "ai/attempt"),
     ("ai/runtime",),
-    ("ai/job",),
+    ("ai/job", "ai/dry_run"),
     ("ai", "ai/parse", "ai/repair", "ai/suggest", "ai/select", "ai/review"),
     ("grouping", "repair", "command"),
     ("device",),

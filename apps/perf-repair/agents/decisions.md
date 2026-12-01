@@ -43,6 +43,7 @@
 src/perfrepair/ai/__main__.py : command: `ai replace`, Select over an app's broken uses then its units
 src/perfrepair/ai/attempt/escalate.py : next_tier: the next model up the gateway's ladder at the same effort, else none; MAX_ESCALATIONS (1) steps per item
 src/perfrepair/ai/attempt/repass.py : Reason (source checks, no_submit or review; problems), Repass: at most MAX_REPASSES (2) fresh attempts carrying the earlier reasons
+src/perfrepair/ai/dry_run.py : scripted(reply): --dry-run's stand-in for the model, one ScriptedConversations per command; NO_MODEL, the reply reason
 src/perfrepair/ai/job.py : Job: the template of every AI job: candidates, render, turns, the submit tool's checks, review, repass, escalation, commit, log; sealed against override
 src/perfrepair/ai/log/attempt_log.py : AttemptLog: log/ai/<job>.yaml opened at the job's start, one entry appended per attempt, read_log for its readers, each also one pointer event with counts and one TTY line
 src/perfrepair/ai/log/where.py : Where: the stage, step and app a job's attempts belong to
