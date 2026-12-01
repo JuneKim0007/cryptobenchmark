@@ -7,7 +7,7 @@ from typing import Callable, TextIO
 
 from cryptobench.shared.log.event import RUN_END
 from .progress import Line, Progress
-from .read import Follower
+from cryptobench.shared.log.events_read import Follower
 
 
 class Screen:

@@ -19,7 +19,7 @@ from ..failure import reported
 from cryptobench.shared.document.document import read_json
 from cryptobench.shared.document.write import write_text
 from ..log import attach
-from ..log.read import read_events
+from cryptobench.shared.log.events_read import read_events
 from cryptobench.shared.log.flags import LogParser
 from cryptobench.shared.log.tty import answer
 

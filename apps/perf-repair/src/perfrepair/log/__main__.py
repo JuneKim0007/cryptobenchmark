@@ -10,7 +10,7 @@ from pathlib import Path
 
 from cryptobench.shared.paths import RunTree
 from cryptobench.shared.errors.input_error import InputError
-from .read import read_events
+from cryptobench.shared.log.events_read import read_events
 from .summary import summarize
 from .summary_text import summary_lines
 from cryptobench.shared.stop.exit_line import exit_line

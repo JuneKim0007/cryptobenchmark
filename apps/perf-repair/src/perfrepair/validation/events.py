@@ -1,11 +1,11 @@
 """log/events.jsonl: every line JSON, schema 1, every field present with its type, a known kind; a line a crash cut
-short is skipped, as every reader does (files.read_jsonl)."""
+short is skipped, as every reader does (events_read.read_jsonl)."""
 from __future__ import annotations
 
 from pathlib import Path
 
 from cryptobench.shared.log.event import FIELDS, KINDS, SCHEMA_VERSION
-from ..files import read_jsonl
+from cryptobench.shared.log.events_read import read_jsonl
 
 
 def _field_problems(doc: dict) -> list[str]:

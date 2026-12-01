@@ -16,7 +16,7 @@ from perfrepair.dto.interop import interop_section
 from perfrepair.dto.grouping_items import KEY_PROVIDER_HELD
 from perfrepair.dto.screen import BROKEN, CODE_GROUPED, PLATFORM_DEPRECATED, RANK, STATUSES, refused_target
 from perfrepair.dto.site import Scope, scope_id
-from perfrepair.files import read_document
+from cryptobench.shared.document.versioned import read_document
 from perfrepair.result import estimate
 from perfrepair.grouping.build.items import build
 from perfrepair.result.dossier import build_dossiers

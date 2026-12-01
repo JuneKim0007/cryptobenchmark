@@ -8,7 +8,7 @@ from cryptobench.shared.paths import RunTree
 from cryptobench.shared.paths import PIPELINE_LOGS, STATUS_LOG
 from perfrepair.app.facts.path_id import path_id
 from cryptobench.shared.log.event import BUG, END, ERROR, FINDING, RUN_END, RUN_START, Event
-from perfrepair.log.read import read_events
+from cryptobench.shared.log.events_read import read_events
 from perfrepair.log.status import code_in_line, status_line
 from perfrepair.log.views import render
 

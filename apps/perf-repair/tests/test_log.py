@@ -7,7 +7,7 @@ from testkit.flows.perf_repair.command import reported_run
 from cryptobench.shared.paths import RunTree
 from cryptobench.shared.paths import AI_LOGS
 from cryptobench.shared.log.emit import emit
-from perfrepair.log.read import read_events
+from cryptobench.shared.log.events_read import read_events
 from perfrepair.log.views import render
 
 

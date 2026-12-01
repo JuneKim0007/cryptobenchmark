@@ -35,7 +35,7 @@ from perfrepair.dto.primitives_missing import (
 )
 from perfrepair.dto.site import SITES_SCHEMA_VERSION
 from cryptobench.shared.document.json_dump import write_json
-from perfrepair.log.read import read_events
+from cryptobench.shared.log.events_read import read_events
 from perfrepair.result.primitives import NotScreened, build_table
 from cryptobench.shared.errors import policy
 from cryptobench.shared.errors.glossary import STOP

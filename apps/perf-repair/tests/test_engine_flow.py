@@ -42,7 +42,7 @@ from perfrepair.ai.select.command import select_units
 from cryptobench.shared.document.document import read_json
 from perfrepair.grouping.__main__ import main as grouping
 from perfrepair.log import attach
-from perfrepair.log.read import read_events
+from cryptobench.shared.log.events_read import read_events
 from testkit.capture import log_records
 from testkit.compare import Band
 from testkit.fakes.transport import transport

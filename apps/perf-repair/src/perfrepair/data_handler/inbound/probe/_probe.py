@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Callable
 
 from cryptobench.shared.catalogue.names import Names
-from ....files import read_document
+from cryptobench.shared.document.versioned import read_document
 from ._index import ProbeIndex, index_of
 from ._names import capture_names
 from ._services import attributes_of, class_names_of, generator_kind

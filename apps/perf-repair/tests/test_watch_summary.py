@@ -16,7 +16,7 @@ from perfrepair.ai.log.where import Where
 from cryptobench.shared.log.event import Event
 from cryptobench.shared.log.emit import step
 from perfrepair.log.__main__ import main as log_main
-from perfrepair.log.read import read_events
+from cryptobench.shared.log.events_read import read_events
 from perfrepair.log.summary import summarize
 from perfrepair.log.progress import Progress
 from perfrepair.log.watch import watch

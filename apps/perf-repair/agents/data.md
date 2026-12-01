@@ -100,7 +100,7 @@ src/perfrepair/dto/unit.py : Link, Unit, Stay, PairInterop, UnitDossiers (one de
 src/perfrepair/dto/upgrade.py : UpgradeItem (dossiers.json `upgrades` row: a broken use's dossier, identified, linked, providerHeld, its options' own medians, the screening reason); Upgrade and upgrades.json (schema 1): upgraded, needs_migration, no_secure_option, not_reached; as a Replacement for the edit step
 src/perfrepair/dto/used.py : UsedSet, UsedItem, AppUse: used.json (schema 1); via site, group, candidate or upgrade; names_digest
 src/perfrepair/dto/version_order.py : a Gradle dependency version: pinned or not; Gradle's newest-wins order of several
-src/perfrepair/files.py : text, JSON and YAML read (YAML through parse_yaml); read_versioned (a document refused unless its DocumentKind accepts it); a text write that makes its parent folders, through the shared atomic write_text; read_jsonl, the one JSON-lines reader (whole lines, cut lines skipped, bad ones listed)
+src/perfrepair/files.py : write_text_making_parents: write_text with the folders made first
 src/perfrepair/inputs/__init__.py : docstring only
 src/perfrepair/inputs/check.py : Invalid and the checks a row or a gateway's settings class names
 src/perfrepair/inputs/resolve.py : choose(): the first set candidate under its OnInvalid; unknown_key; resolve(): one input from its chain of candidates; Need, Resolved, InputError (`invalid`, `missing_file`, `missing_input`), a ../../lib/cryptobench/cryptobench/shared/errors/input_error.py InputError; a found default and a skipped optional input logged
@@ -109,7 +109,6 @@ src/perfrepair/log/__init__.py : exports attach
 src/perfrepair/log/__main__.py : command: `summary <device> [--run ID | --last] [--json]`, the runs of events.jsonl, status lines last
 src/perfrepair/log/attach.py : attach(): the library's attach under the `perfrepair` logger with log/views.py's VIEWS
 src/perfrepair/log/progress.py : Progress: the line watch prints per event; a running counter per model step (done/pending, rejected, cost, elapsed)
-src/perfrepair/log/read.py : events.jsonl through read_jsonl, read whole or followed, whole lines only; `events_unreadable`
 src/perfrepair/log/status.py : the status view: one line per outcome (run header and end, app targets, device stages, guide stops, terminate's findings, errors, bugs), each starting with its code word, data.code before the detail's first word; a line already written by terminate is not repeated; a pointer finding is its detail; code_in_line and line, the one parser and formatter
 src/perfrepair/log/summary.py : summarize(): the chosen runs per stage and per app folder: time, step durations, items, decisions, model calls, rejections, top problems, slowest items, tokens, cost; their status lines
 src/perfrepair/log/summary_text.py : the summary as text lines, `status:` last

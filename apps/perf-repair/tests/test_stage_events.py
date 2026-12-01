@@ -2,7 +2,7 @@
 from testkit.flows.perf_repair.guide import guide_from_root
 
 from cryptobench.shared.paths import RunTree
-from perfrepair.log.read import read_events
+from cryptobench.shared.log.events_read import read_events
 
 
 def _ends(events, stage, step=None):

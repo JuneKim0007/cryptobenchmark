@@ -8,7 +8,7 @@ from cryptobench.shared.catalogue.families import Families
 from cryptobench.shared.catalogue.names import Names
 from cryptobench.shared.document.document import REFUSED
 from cryptobench.shared.results.manifest import BenchmarkManifest
-from ...files import read_document
+from cryptobench.shared.document.versioned import read_document
 from cryptobench.shared.results.manifest import manifest_file, read_manifest
 from .probe import Probe
 

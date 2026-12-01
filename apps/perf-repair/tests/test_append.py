@@ -1,12 +1,12 @@
-"""files.read_jsonl for its three readers, and the sink's repair of a cut events line through the perf-repair views."""
+"""events_read.read_jsonl for its three readers, and the sink's repair of a cut events line through the perf-repair views."""
 import pytest
 from testkit.flows.perf_repair.command import reported_run
 
 from cryptobench.shared.paths import RunTree
 from cryptobench.shared.paths import EVENTS
-from perfrepair.files import read_jsonl
+from cryptobench.shared.log.events_read import read_jsonl
 from cryptobench.shared.log.emit import emit
-from perfrepair.log.read import Follower, read_events
+from cryptobench.shared.log.events_read import Follower, read_events
 from perfrepair.validation.events import validate_events
 
 CUT_LINE = '{"schemaVersion": 1, "ts": "2026'
