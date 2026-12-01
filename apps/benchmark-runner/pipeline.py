@@ -14,13 +14,14 @@ from cryptobench.shared.log.flags import LogParser
 from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.shared.log.stdout import IDENTITY
 from cryptobench.shared.log.tty import answer
+from cryptobench.pipeline import partial
 from cryptobench.pipeline.orchestrator import plan as session_plan
 from cryptobench.pipeline.orchestrator import run as session_run
 from cryptobench.pipeline.stage import Stage, StageContext
 from cryptobench.shared.settings.global_file import global_config
 from cryptobench.shared import paths
 from cryptobench.shared.results import layout as results_layout
-from cryptobench.shared.results import identity as run_identity, partial, run_inputs
+from cryptobench.shared.results import identity as run_identity, run_inputs
 from cryptobench.shared.results.lock import DeviceLock
 from cryptobench.shared.device import state as device_state
 from cryptobench.shared.document.document import read_yaml

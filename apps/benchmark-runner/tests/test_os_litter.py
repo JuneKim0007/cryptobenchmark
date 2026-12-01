@@ -2,7 +2,7 @@ import pathlib
 
 from cryptobench.shared import paths
 from cryptobench.shared.digest.tree import globbed
-from cryptobench.shared.results import partial
+from cryptobench.pipeline import partial
 
 
 def test_desktop_litter_is_named_and_a_run_file_is_not():
