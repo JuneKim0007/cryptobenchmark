@@ -10,7 +10,7 @@ from .. import run_dir as rd
 from ..data_handler.inbound import RunContext, read_manifest
 from ..dto.bundled import entries_digest
 from cryptobench.shared.log.event import END
-from cryptobench.shared.catalogue.grouping import read_items
+from ..dto.grouping_items import read_items
 from cryptobench.shared.document.document import read_json
 from cryptobench.shared.log.emit import emit, step
 from .bundled import check_bundled

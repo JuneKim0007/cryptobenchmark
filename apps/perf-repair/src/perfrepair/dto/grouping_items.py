@@ -1,10 +1,12 @@
+"""The grouping stage's documents: items.json and profiles.json with their schema, an Item's key, a Profile's key contract."""
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 
-from ..errors.input_error import InputError
-from ..document.document import DocumentKind
-from .signature import Signature
+from cryptobench.shared.catalogue.item_id import SEPARATOR, qualified
+from cryptobench.shared.catalogue.signature import Signature
+from cryptobench.shared.document.document import DocumentKind
+from cryptobench.shared.errors.input_error import InputError
 
 SCHEMA_VERSION = 1
 ITEMS_DOC = DocumentKind("items", SCHEMA_VERSION)
@@ -12,37 +14,11 @@ CURSOR_SCHEMA_VERSION = 1
 # 4: signature; 5: a generator's key contract from its trial, keyContractFrom and keyContractConflict
 PROFILES_SCHEMA_VERSION = 5
 PROFILES_DOC = DocumentKind("profiles", PROFILES_SCHEMA_VERSION)
-SEPARATOR = "|"
 KEY_APP_HELD, KEY_PROVIDER_HELD, KEY_UNKNOWN = "app_held", "provider_held", "unknown"
 KEY_CONTRACTS = (KEY_APP_HELD, KEY_PROVIDER_HELD, KEY_UNKNOWN)
 KEY_LABELS = {KEY_APP_HELD: "application-held", KEY_PROVIDER_HELD: "inside the provider"}
 # where keyContract came from: the probe's key attributes, or the key a generator's trial produced
 FROM_ATTRIBUTES, FROM_TRIAL = "attributes", "trial"
-
-
-def qualified(engine_type: str, name: str, provider: str) -> str:
-    return SEPARATOR.join((engine_type, name, provider))
-
-
-def parse_qualified(text: str) -> tuple[str, str, str]:
-    engine_type, name, provider = text.split(SEPARATOR)
-    return engine_type, name, provider
-
-
-def provider_of(item: str) -> str:
-    return parse_qualified(item)[2]
-
-
-def algorithm_of(item: str) -> str:
-    return parse_qualified(item)[1]
-
-
-@dataclass(frozen=True)
-class Family:
-    id: str
-    type: str
-    keyKind: str
-    description: str
 
 
 @dataclass(frozen=True)

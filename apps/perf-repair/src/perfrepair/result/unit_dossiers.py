@@ -5,7 +5,8 @@ from __future__ import annotations
 
 from itertools import product
 
-from cryptobench.shared.catalogue.grouping import KEY_PROVIDER_HELD, qualified
+from ..dto.grouping_items import KEY_PROVIDER_HELD
+from cryptobench.shared.catalogue.item_id import qualified
 from ..dto.interop import pair_status
 from ..dto.dossier import PROVIDER_HELD_KEY
 from ..dto.site import Scope

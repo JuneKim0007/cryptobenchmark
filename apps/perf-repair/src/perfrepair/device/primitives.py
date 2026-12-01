@@ -6,7 +6,7 @@ from pathlib import Path
 from cryptobench.shared.paths import GroupingTree, RunTree
 from cryptobench.shared.paths import MEASUREMENTS, PRIMITIVES
 from .. import run_dir as rd
-from cryptobench.shared.catalogue.grouping import read_items
+from ..dto.grouping_items import read_items
 from ..dto.primitives import SCHEMA_LINE, PrimitivesTable
 from cryptobench.shared.document.document import read_json
 from cryptobench.shared.digest.tree import file_digest

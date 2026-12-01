@@ -23,7 +23,7 @@ from ..dto.benchmark_coverage import (
     Coverage,
     Gap,
 )
-from cryptobench.shared.catalogue.grouping import parse_qualified, qualified
+from cryptobench.shared.catalogue.item_id import parse_qualified, qualified
 from ..dto import run_log
 from ..dto.metrics import METRICS
 from ..dto.perf_mode import PerfMode

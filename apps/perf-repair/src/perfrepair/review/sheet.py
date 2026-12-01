@@ -10,7 +10,7 @@ from cryptobench.shared.paths import AppTree, GroupingTree, RunTree
 from ..ai.runtime.engine.outbox import active_outbox
 from ..dto.decision import OutboxRecord
 from ..dto.dossier import Dossier
-from cryptobench.shared.catalogue.grouping import read_items, read_profiles
+from ..dto.grouping_items import read_items, read_profiles
 from cryptobench.shared.document.document import read_json
 from ..result.gain import option_label
 

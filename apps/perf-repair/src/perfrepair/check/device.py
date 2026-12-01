@@ -11,7 +11,7 @@ from ..ai.runtime.engine.outbox import FINGERPRINT, OUTBOXES
 from ..data_handler.inbound.manifest import read_manifest
 from ..data_handler.inbound.primitives import read_primitives
 from ..device.primitives import status_of
-from cryptobench.shared.catalogue.grouping import read_items
+from ..dto.grouping_items import read_items
 from cryptobench.shared.document.document import read_json
 from cryptobench.shared.document.document import read_yaml
 from ..validation.benchmark_coverage import validate_coverage

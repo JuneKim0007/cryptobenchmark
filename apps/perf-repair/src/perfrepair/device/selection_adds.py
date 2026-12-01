@@ -7,7 +7,8 @@ from pathlib import Path
 from cryptobench.shared.paths import RunTree
 from ..data_handler.inbound import read_manifest
 from ..data_handler.inbound.manifest import manifest_file
-from cryptobench.shared.catalogue.grouping import Item, qualified
+from ..dto.grouping_items import Item
+from cryptobench.shared.catalogue.item_id import qualified
 from cryptobench.shared.document.document import read_yaml
 from cryptobench.shared.document.write import write_text
 from cryptobench.shared.document.dump import dump_yaml, FLOW_LEAVES

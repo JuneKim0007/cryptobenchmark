@@ -3,13 +3,22 @@ from __future__ import annotations
 from .. import paths
 from pathlib import Path
 
+from dataclasses import dataclass
+
 from ..document.document import DocumentKind
-from .grouping import Family
 
 CATALOG = paths.repo().algorithms / "families.yaml"
 SCHEMA_VERSION = 1
 FAMILIES_DOC = DocumentKind("families", SCHEMA_VERSION)
 UNIDENTIFIED, ANY_TYPE = "unidentified", "any"
+
+
+@dataclass(frozen=True)
+class Family:
+    id: str
+    type: str
+    keyKind: str
+    description: str
 
 
 class Families:

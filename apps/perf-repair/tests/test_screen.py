@@ -5,7 +5,7 @@ from dataclasses import replace
 
 import pytest
 
-from cryptobench.shared.catalogue.grouping import Item, read_items
+from perfrepair.dto.grouping_items import Item, read_items
 from cryptobench.shared.catalogue.names import Names
 from helpers import CATALOG
 from perfrepair.catalog.screening import Screening

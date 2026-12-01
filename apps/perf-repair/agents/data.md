@@ -29,7 +29,6 @@ src/perfrepair/catalog/screening.py : the screening reader: crypto, component an
 src/perfrepair/catalog/screening.yaml : data: per (engine type, canonical name) a deprecated or accepted status with reason and source; Cipher base and mode rules; per-provider platform deprecation by targetSdk
 src/perfrepair/catalog/upgrades.py : reader of upgrades.yaml, checked whole: per family a broken canonical name, its accepted targets, each target's source; every name canonical with a type row, screened as said
 src/perfrepair/catalog/upgrades.yaml : the upgrade list, hand-curated and never seeded: broken name → accepted upgrade targets per family, source keys from screening.yaml
-src/perfrepair/catalog/version_order.py : a Gradle dependency version: pinned or not; Gradle's newest-wins order of several
 src/perfrepair/data_handler/inbound/__main__.py : command: manifest → rows.json, measurements.json, run_log.json, through device/inbound.py
 src/perfrepair/data_handler/inbound/bootstrap.py : median bootstrap that resamples processes, then blocks of runs; seeded
 src/perfrepair/data_handler/inbound/energy.py : the invalid energy cases of each energy.json a manifest's files.energy lists (a path or one per process)
@@ -80,6 +79,7 @@ src/perfrepair/dto/classify.py : Evidence (one unknown item as the classify mode
 src/perfrepair/dto/decision.py : OutboxRecord (schema 3): one committed decision of any kind, the tier asked and the model that answered it, and the evidence digest when its kind declares one
 src/perfrepair/dto/device.py : DeviceRecord: device.yaml (deviceId, mode, runtime summary, input digests, the manifest's sha256, primitives.tsv's input digests, the used-set benchmark: generated config digest, measured set digest and items)
 src/perfrepair/dto/dossier.py : Dossier, Option (pins null = unknown), Estimate (pImprove null = n<2), NoEstimate; Option.interop (pair_status), Option.screen (the app's status); NO_OPTION_REASONS in filter order and reason_code, pin_text; not_on_device_sites, a site list's missing names and which are absent
+src/perfrepair/dto/grouping_items.py : Item (key: what a record names), Profile (isolated: a generator of unknown key contract); key contract values, labels and sources; items.json (schema 1) and profiles.json (schema 5) documents
 src/perfrepair/dto/grouping_output.py : Finding and checks.json
 src/perfrepair/dto/grouping_state.py : Answer, Amendment, Group, Knowledge (open_groups: a family's catalog and model-made groups, never a `code_` one; retired: memberless groups a record still names); the `code_` id prefix
 src/perfrepair/dto/interop.py : PlannedPair, PairResult; interop_plan.yaml with its notCheckable pairs, the groups.json interop section, failed_pairs, pair_status, PAIR_STATUSES
@@ -102,6 +102,7 @@ src/perfrepair/dto/site.py : Scope, scope_id; each app artifact's schema version
 src/perfrepair/dto/unit.py : Link, Unit, Stay, PairInterop, UnitDossiers (one decision: a unit, its members' dossiers, the members that stay, inverse pairs' interop), unit_id, unit_entry, read_units, link kinds and their evidence
 src/perfrepair/dto/upgrade.py : UpgradeItem (dossiers.json `upgrades` row: a broken use's dossier, identified, linked, providerHeld, its options' own medians, the screening reason); Upgrade and upgrades.json (schema 1): upgraded, needs_migration, no_secure_option, not_reached; as a Replacement for the edit step
 src/perfrepair/dto/used.py : UsedSet, UsedItem, AppUse: used.json (schema 1); via site, group, candidate or upgrade; names_digest
+src/perfrepair/dto/version_order.py : a Gradle dependency version: pinned or not; Gradle's newest-wins order of several
 src/perfrepair/files.py : text, JSON and YAML read (YAML through parse_yaml); read_versioned (a document refused unless its DocumentKind accepts it); a text write that makes its parent folders, through the shared atomic write_text; read_jsonl, the one JSON-lines reader (whole lines, cut lines skipped, bad ones listed)
 src/perfrepair/inputs/__init__.py : docstring only
 src/perfrepair/inputs/check.py : Invalid and the checks a row or a gateway's settings class names

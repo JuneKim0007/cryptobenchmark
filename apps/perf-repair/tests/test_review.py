@@ -9,7 +9,7 @@ import pytest
 from cryptobench.shared.paths import AppTree, GroupingTree, RunTree
 from perfrepair.dto.change import PairDiff
 from perfrepair.dto.decision import OutboxRecord
-from cryptobench.shared.catalogue.grouping import Item, Profile, items_document, profiles_document
+from perfrepair.dto.grouping_items import Item, Profile, items_document, profiles_document
 from cryptobench.shared.catalogue.signature import Component, Signature
 from perfrepair.dto.site import DOSSIERS_SCHEMA_VERSION, Scope, scope_id
 from perfrepair.dto.dossier import Dossier, Option

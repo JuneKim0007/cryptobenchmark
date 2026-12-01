@@ -6,7 +6,7 @@ from pathlib import Path
 
 from ..errors.input_error import InputError
 from ..document.document import DocumentKind
-from .grouping import provider_of
+from cryptobench.shared.catalogue.item_id import provider_of
 from .glossary import names_problems
 
 CATALOG = paths.repo().algorithms / paths.NAME_INDEX

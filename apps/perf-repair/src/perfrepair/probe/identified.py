@@ -6,7 +6,7 @@ from cryptobench.shared.catalogue.groups import CatalogGroup, group_catalog
 from cryptobench.shared.catalogue.interchange import OUTPUT
 from cryptobench.shared.catalogue.names import Names
 from ..catalog.resolved import function_parameters
-from cryptobench.shared.catalogue.grouping import Item
+from ..dto.grouping_items import Item
 from ..dto.screen import CODE_GROUPED, Verdict
 
 

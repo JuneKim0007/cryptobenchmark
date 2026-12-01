@@ -30,7 +30,7 @@ from perfrepair.catalog.signature import signature
 from perfrepair.catalog.types import types
 from perfrepair.data_handler.inbound.probe import Probe
 from perfrepair.device.coverage import coverage
-from cryptobench.shared.catalogue.grouping import KEY_PROVIDER_HELD, items_document, profiles_document
+from perfrepair.dto.grouping_items import KEY_PROVIDER_HELD, items_document, profiles_document
 from perfrepair.dto.grouping_state import Group, code_made
 from perfrepair.dto.screen import screen_document
 from perfrepair.files import read_document

@@ -3,7 +3,8 @@ from __future__ import annotations
 
 from cryptobench.shared.catalogue.groups import group_catalog
 from cryptobench.shared.catalogue.interchange import KEY, interchange
-from cryptobench.shared.catalogue.grouping import KEY_LABELS, Family, Item, Profile
+from ....dto.grouping_items import KEY_LABELS, Item, Profile
+from cryptobench.shared.catalogue.families import Family
 from ....dto.grouping_state import Knowledge
 from cryptobench.shared.catalogue.signature import CONVENTION, UNKNOWN, Component, Signature
 from cryptobench.shared.document.dump import dump_yaml, WIDE_UNICODE

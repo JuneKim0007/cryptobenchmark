@@ -26,7 +26,7 @@ from ..dto.dossier import (
     ZERO_MEDIAN,
     Option,
 )
-from cryptobench.shared.catalogue.grouping import provider_of, qualified
+from cryptobench.shared.catalogue.item_id import provider_of, qualified
 from ..dto.interop import failed_pairs, pair_status
 from ..dto.perf_mode import PerfMode, no_evidence
 from ..dto.screen import ACCEPTED, BROKEN, Verdict, refused_target

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from cryptobench.shared.catalogue.grouping import Item, Profile
+from ...dto.grouping_items import Item, Profile
 from ...dto.grouping_output import GROUPS_SCHEMA_VERSION, Finding
 from ...dto.decision import OutboxRecord
 from ...dto.grouping_state import Knowledge

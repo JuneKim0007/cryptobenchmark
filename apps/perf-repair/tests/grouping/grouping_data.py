@@ -8,7 +8,7 @@ from perfrepair.run_dir import built
 from testkit.flows.perf_repair.model import LIBRARY
 
 from perfrepair.ai.parse.grouping_assign.kind import charter
-from cryptobench.shared.catalogue.grouping import Family
+from cryptobench.shared.catalogue.families import Family
 from cryptobench.shared.catalogue.families import Families
 from cryptobench.shared.catalogue.names import Names
 from perfrepair.data_handler.inbound.probe import Probe

@@ -13,7 +13,8 @@ from ..ai.runtime.engine.outbox import active_outbox
 from cryptobench.shared.catalogue.names import fold
 from ..catalog.upgrades import upgrades
 from ..data_handler.inbound import RunContext
-from cryptobench.shared.catalogue.grouping import Item, qualified
+from ..dto.grouping_items import Item
+from cryptobench.shared.catalogue.item_id import qualified
 from ..dto.grouping_state import Knowledge
 from ..dto.screen import ACCEPTED, BROKEN
 from ..dto.used import CANDIDATE, GROUP, SITE, UPGRADE, VIA, AppUse, UsedItem, UsedSet

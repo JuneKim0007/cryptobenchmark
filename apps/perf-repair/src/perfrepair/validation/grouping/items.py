@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections import Counter
 
-from cryptobench.shared.catalogue.grouping import KEY_CONTRACTS, Item, Profile
+from ...dto.grouping_items import KEY_CONTRACTS, Item, Profile
 from cryptobench.shared.catalogue.families import ANY_TYPE, Families
 
 

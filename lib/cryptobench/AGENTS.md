@@ -34,13 +34,13 @@ cryptobench/shared/catalogue/__init__.py : package of the implementation guide's
 cryptobench/shared/catalogue/algorithms.py : reader of the catalogues, checked whole: entry fields, sources, contracts, type facts, provider overrides, linkage to the names file (canonical ids, key types, contract digests); lookup by family and id
 cryptobench/shared/catalogue/deviations.py : reads algorithms/deviations.yaml, every word a glossary term; what an entry's providers holds once provider behaviours and deviations apply
 cryptobench/shared/catalogue/engine_operations.py : algorithms/engine-operations.yaml read: per engine type the operations the harness times
-cryptobench/shared/catalogue/families.py : the family catalog and (engine type, key kind) → family
+cryptobench/shared/catalogue/families.py : Family; the family catalog and (engine type, key kind) → family
 cryptobench/shared/catalogue/glossary.py : what_is: a term, a subtree or one value's meaning of glossary.yaml; term_problems: an entry's words checked against it
-cryptobench/shared/catalogue/grouping.py : Family, Item (key: what a record names), Profile (isolated: a generator of unknown key contract); key contract values, labels and sources; items.json (schema 1) and profiles.json (schema 5) documents; provider_of, algorithm_of
 cryptobench/shared/catalogue/groups.py : reader of groups.yaml, checked whole: one group per family, its members the family catalogue's entries, contract rows from each member's catalogue contract, a row at each key contract
 cryptobench/shared/catalogue/guide_items.py : guide_items: what the guide says for one effective.yaml's items at this device's builds
 cryptobench/shared/catalogue/identified.py : split, which effective entries the algorithm catalogues name and which they do not (unidentified.yaml); the guide reads it
 cryptobench/shared/catalogue/interchange.py : reader of interchange.yaml: engines, rules by canonical name; a component outside its splits is refused
+cryptobench/shared/catalogue/item_id.py : an item's qualified id (engine type|name|provider): qualified, parse_qualified, provider_of, algorithm_of
 cryptobench/shared/catalogue/key_types.py : a spelling's catalogue entry; its key.type as every build of a provider gives it, none when they differ; two key types compared through the names file's keyTypes
 cryptobench/shared/catalogue/name_layers.py : merged: the capture's provider aliases over the names file; the base answers every spelling it knows; conflicts recorded, each naming every row in any row order (base-known: catalog wins; base-unknown meant two ways: name_conflict on a user lookup)
 cryptobench/shared/catalogue/names.py : the names reader: Canonical (name, keySize, known), engine types (what detection scans), fold, same_engine, key formats, key types, linkage refusals (sized and named, OID. split), name_conflict, key_or_spelling (a conflict keys by its spelling)

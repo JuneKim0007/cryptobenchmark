@@ -6,7 +6,7 @@ from cryptobench.shared.paths import GroupingTree
 from cryptobench.shared.catalogue.names import NAME_CONFLICT
 from ..dto.classify import Answer
 from .. import run_dir as rd
-from cryptobench.shared.catalogue.grouping import Item, read_items
+from ..dto.grouping_items import Item, read_items
 from ..dto.screen import (ACCEPTED, MODEL_SOURCE, MODEL_STATUS, STATUSES, UNKNOWN, UNVERIFIED, Verdict, read_screen,
                           read_screen_built, read_screen_catalog, read_screen_review)
 from cryptobench.shared.document.document import read_json

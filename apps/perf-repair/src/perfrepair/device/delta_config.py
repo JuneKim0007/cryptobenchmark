@@ -8,7 +8,7 @@ from pathlib import Path
 from cryptobench.shared import paths
 from cryptobench.shared.paths import RunTree
 from ..dto.benchmark_coverage import PARTIAL, VARIANT_MISSING, Gap
-from cryptobench.shared.catalogue.grouping import parse_qualified
+from cryptobench.shared.catalogue.item_id import parse_qualified
 from ..dto.metrics import BY_NAME, TIME
 from ..files import write_text_making_parents
 from . import run_passes

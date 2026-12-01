@@ -9,7 +9,7 @@ from cryptobench.shared.catalogue.names import fold
 from ..catalog.types import Types
 from ..catalog.upgrades import Upgrades
 from ..dto.change import DROP_IN, Change, admits
-from cryptobench.shared.catalogue.grouping import parse_qualified, provider_of
+from cryptobench.shared.catalogue.item_id import parse_qualified, provider_of
 from cryptobench.shared.catalogue.key_types import build_key_types, entry_of
 from ..dto.site import Scope
 from cryptobench.shared.catalogue.types import TypeRow

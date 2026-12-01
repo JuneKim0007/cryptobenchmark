@@ -17,15 +17,7 @@ from cryptobench.shared.catalogue.names import Names
 from perfrepair.catalog.screening import Screening
 from perfrepair.catalog.signature import signature
 from perfrepair.data_handler.inbound.probe import Probe
-from cryptobench.shared.catalogue.grouping import (
-    KEY_APP_HELD,
-    KEY_PROVIDER_HELD,
-    KEY_UNKNOWN,
-    Item,
-    Profile,
-    items_document,
-    profiles_document,
-)
+from perfrepair.dto.grouping_items import KEY_APP_HELD, KEY_PROVIDER_HELD, KEY_UNKNOWN, Item, Profile, items_document, profiles_document
 from perfrepair.dto.grouping_state import Group, code_made
 from perfrepair.dto.screen import Verdict, screen_document
 from cryptobench.shared.catalogue.signature import (

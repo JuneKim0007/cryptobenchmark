@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from cryptobench.shared.catalogue.grouping import SEPARATOR, qualified
+from cryptobench.shared.catalogue.item_id import SEPARATOR, qualified
 from cryptobench.shared.catalogue.groups import GroupCatalog, group_catalog
 from cryptobench.shared.catalogue.names import Names
 

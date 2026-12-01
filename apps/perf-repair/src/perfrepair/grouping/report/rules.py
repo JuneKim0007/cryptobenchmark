@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Callable
 
 from cryptobench.shared.catalogue.groups import group_catalog
-from cryptobench.shared.catalogue.grouping import KEY_APP_HELD, KEY_PROVIDER_HELD, Item, Profile
+from ...dto.grouping_items import KEY_APP_HELD, KEY_PROVIDER_HELD, Item, Profile
 from ...dto.grouping_output import Finding
 from ...dto.grouping_state import Knowledge, code_made
 from ...dto.interop import PairResult

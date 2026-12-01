@@ -4,7 +4,7 @@ from dataclasses import replace
 
 from cryptobench.shared.catalogue.names import Names
 from ..catalog.screening import Screening
-from cryptobench.shared.catalogue.grouping import KEY_PROVIDER_HELD, Item, Profile
+from ..dto.grouping_items import KEY_PROVIDER_HELD, Item, Profile
 from ..dto.screen import Verdict
 from .handler import ScreeningHandler
 

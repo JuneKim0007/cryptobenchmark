@@ -10,7 +10,7 @@ from ..catalog.identity import case_id_pattern, resolve
 from cryptobench.shared.catalogue.names import Names
 from ..catalog.types import types as type_catalog
 from ..data_handler.inbound.manifest import read_manifest
-from cryptobench.shared.catalogue.grouping import SEPARATOR, qualified
+from cryptobench.shared.catalogue.item_id import SEPARATOR, qualified
 from cryptobench.shared.document.document import read_json
 from .finding import ADVISORY, BLOCKING, Violation
 

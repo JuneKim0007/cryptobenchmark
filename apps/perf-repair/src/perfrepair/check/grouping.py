@@ -11,7 +11,7 @@ from ..ai.parse.grouping_assign.kind import GroupingKind
 from ..ai.runtime.engine.kind import rebuild_problems
 from ..ai.runtime.engine.outbox import OutboxError, active_outbox
 from ..dto.classify import read_batches
-from cryptobench.shared.catalogue.grouping import read_items
+from ..dto.grouping_items import read_items
 from ..dto.grouping_state import Knowledge
 from cryptobench.shared.document.document import read_json
 from ..screen.catalog import Catalog

@@ -7,7 +7,7 @@ from pathlib import Path
 from cryptobench.shared.paths import RunTree
 from cryptobench.shared.settings import authored
 from ..dto.device import DeviceRecord
-from cryptobench.shared.catalogue.grouping import Item
+from ..dto.grouping_items import Item
 from ..dto.screen import Verdict
 from ..dto.used import names_digest
 from .selection_adds import write_test_set

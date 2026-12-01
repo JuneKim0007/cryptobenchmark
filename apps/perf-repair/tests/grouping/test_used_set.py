@@ -13,7 +13,7 @@ from perfrepair.ai.parse.grouping_assign.kind import GroupingKind, charter
 from testkit.fakes.transport import transport
 from perfrepair.ai.runtime.engine.decide import decide
 from perfrepair.device.used import used_set, write_used
-from cryptobench.shared.catalogue.grouping import profiles_document, read_profiles
+from perfrepair.dto.grouping_items import profiles_document, read_profiles
 from cryptobench.shared.catalogue.signature import Component, Signature
 from perfrepair.dto.used import UsedItem, UsedSet
 from cryptobench.shared.document.document import read_json

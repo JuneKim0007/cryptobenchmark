@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 
 from cryptobench.shared.catalogue.groups import group_catalog
-from cryptobench.shared.catalogue.grouping import Item, Profile
+from ...dto.grouping_items import Item, Profile
 from ...dto.grouping_state import Amendment, Answer, Group, Knowledge
 from cryptobench.shared.catalogue.signature import UNKNOWN
 from cryptobench.shared.catalogue.families import Families

@@ -16,7 +16,7 @@ from ..dto.benchmark_coverage import (
     Coverage,
     Gap,
 )
-from cryptobench.shared.catalogue.grouping import read_items
+from ..dto.grouping_items import read_items
 from ..dto.perf_mode import PerfMode
 from ..dto.used import UsedSet
 from cryptobench.shared.document.document import read_json

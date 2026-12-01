@@ -4,7 +4,8 @@ from __future__ import annotations
 from collections import defaultdict
 
 from ..dto import PrimitiveRow, Summary
-from cryptobench.shared.catalogue.grouping import Item, qualified
+from ..dto.grouping_items import Item
+from cryptobench.shared.catalogue.item_id import qualified
 from ..dto.metrics import METRICS
 from ..dto.primitives import PrimitiveLine, PrimitivesTable, column, rounded
 from ..dto.screen import Verdict

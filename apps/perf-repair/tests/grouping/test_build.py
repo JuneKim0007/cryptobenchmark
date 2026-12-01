@@ -2,7 +2,7 @@ import pytest
 from grouping_data import BENCHMARK, FAMILIES, INVENTORY, NAMES, PREPARED, PROBE, TRIAL
 
 from perfrepair.device.selection import exclusions
-from cryptobench.shared.catalogue.grouping import Item, items_document, profiles_document, read_items, read_profiles
+from perfrepair.dto.grouping_items import Item, items_document, profiles_document, read_items, read_profiles
 from perfrepair.grouping.build.items import build
 from perfrepair.validation.grouping.items import validate_items
 

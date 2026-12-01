@@ -4,7 +4,7 @@ import hashlib
 import json
 
 from cryptobench.shared.catalogue.groups import group_catalog, variant
-from cryptobench.shared.catalogue.grouping import KEY_PROVIDER_HELD, Item, Profile
+from ..dto.grouping_items import KEY_PROVIDER_HELD, Item, Profile
 from ..dto.grouping_state import CODE_PREFIX, Group
 from ..dto.screen import Verdict
 from cryptobench.shared.catalogue.signature import KEY_MATERIAL

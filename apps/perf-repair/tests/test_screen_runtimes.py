@@ -13,7 +13,7 @@ from cryptobench.shared.catalogue.names import Names, fold
 from perfrepair.catalog.screening import Screening
 from perfrepair.data_handler.inbound.probe import Probe
 from perfrepair.dto.interop import interop_section
-from cryptobench.shared.catalogue.grouping import KEY_PROVIDER_HELD
+from perfrepair.dto.grouping_items import KEY_PROVIDER_HELD
 from perfrepair.dto.screen import BROKEN, CODE_GROUPED, PLATFORM_DEPRECATED, RANK, STATUSES, refused_target
 from perfrepair.dto.site import Scope, scope_id
 from perfrepair.files import read_document

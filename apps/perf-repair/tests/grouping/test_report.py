@@ -5,7 +5,7 @@ import pytest
 from grouping_data import by_name, CHARTER, FAMILIES
 from helpers import QUIET
 
-from cryptobench.shared.catalogue.grouping import Item, Profile
+from perfrepair.dto.grouping_items import Item, Profile
 from perfrepair.dto.grouping_state import Group, Knowledge
 from perfrepair.ai.parse.grouping_assign.kind import GroupingKind
 from perfrepair.ai.runtime.engine.decide import decide

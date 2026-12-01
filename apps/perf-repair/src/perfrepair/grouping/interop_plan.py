@@ -5,7 +5,7 @@ from itertools import combinations
 from cryptobench.shared.paths import GroupingTree
 from .. import run_dir as rd
 from cryptobench.shared.catalogue.names import same_engine
-from cryptobench.shared.catalogue.grouping import KEY_APP_HELD, KEY_PROVIDER_HELD, Profile, read_profiles
+from ..dto.grouping_items import KEY_APP_HELD, KEY_PROVIDER_HELD, Profile, read_profiles
 from ..dto.interop import NOT_CHECKABLE, PairResult, PlannedPair, plan_document
 from ..dto.screen import Verdict
 from cryptobench.shared.document.document import read_json

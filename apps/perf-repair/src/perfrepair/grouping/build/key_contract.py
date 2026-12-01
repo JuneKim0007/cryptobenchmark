@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from ...catalog.key_contract import generated_key_formats, standard_key_interfaces
-from cryptobench.shared.catalogue.grouping import KEY_APP_HELD, KEY_PROVIDER_HELD, KEY_UNKNOWN
+from ...dto.grouping_items import KEY_APP_HELD, KEY_PROVIDER_HELD, KEY_UNKNOWN
 from cryptobench.shared.catalogue.signature import EXPORTABLE, NON_EXPORTABLE
 
 

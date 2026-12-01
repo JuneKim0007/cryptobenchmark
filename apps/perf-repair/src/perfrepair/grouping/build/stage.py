@@ -8,7 +8,7 @@ from ...ai.parse.algorithm_classify.command import Reviewer, classify
 from cryptobench.shared.catalogue.families import Families
 from cryptobench.shared.catalogue.names import Names
 from ...data_handler.inbound import RunContext
-from cryptobench.shared.catalogue.grouping import items_document, profiles_document
+from ...dto.grouping_items import items_document, profiles_document
 from ...dto.screen import CODE_GROUPED, screen_document
 from cryptobench.shared.document.json_dump import json_text
 from cryptobench.shared.digest.tree import byte_digest
