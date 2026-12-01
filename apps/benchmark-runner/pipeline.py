@@ -29,19 +29,13 @@ from cryptobench.shared.settings import authored, config_check, effective_view
 from cryptobench.shared.results.manifest import manifest
 from cryptobench.shared.stop.interrupt import stop_like_ctrl_c
 from cryptobench.shared.stop.exit_line import exit_line
-from cryptobench.stages.verification.scope import code_digest
-from cryptobench.stages.analysis import not_measured
-from cryptobench.stages.analysis.scripts import analyse
-from cryptobench.stages.configuration import guide
+from cryptobench.stages.analysis import analyse, report_not_measured
+from cryptobench.stages.configuration import write_guide
+from cryptobench.stages.discovery import discover_in_place, discover_published, discover_staged, host_runtime, keep_nothing, located
 from cryptobench.stages.measurement import resume
 from cryptobench.stages.measurement.validation import audit
 from cryptobench.stages.measurement.benchmark import measure_cases
-from cryptobench.stages.verification.check import check_run, require_check_run
-from cryptobench.stages.discovery.discover import discover_in_place, host_runtime
-from cryptobench.stages.discovery.probe.files import located
-from cryptobench.stages.discovery.publish import discover_published, discover_staged, keep_nothing
-from cryptobench.stages.verification.harness import harness_run, checked_folder
-from cryptobench.stages.verification.interop import interop_run
+from cryptobench.stages.verification import check_run, checked_folder, harness_digest, harness_run, interop_run, require_check_run
 
 
 
@@ -152,7 +146,7 @@ def identify(options, configuration, device):
     """The device id before any probe: getprop on a device, the JVM's fields on a host; the probe's capture gives the same."""
     runtime = device.identity() if device else host_runtime(options)
     identity = {"deviceId": device_id(runtime), "mode": "device" if device else "host", "config": str(configuration),
-                "inputs": run_inputs.digests(configuration), "harness": code_digest.digest(), "code": run_identity.code()}
+                "inputs": run_inputs.digests(configuration), "harness": harness_digest(), "code": run_identity.code()}
     process_log.data(IDENTITY, json.dumps(identity, sort_keys=True))
 
 
@@ -187,7 +181,7 @@ def interoperated(context):
 def guided(context, root, kept):
     """Discovery published under the capture's device id, the earlier unit's kept paths left in place, then guide.yaml beside its effective.yaml."""
     results, found = discover_published(context.options, context.configuration, context.device, root, context.checked["bundled"], kept, context.suite)
-    found.files["guide"] = guide.write(found.effective, found.capture)
+    found.files["guide"] = write_guide(found.effective, found.capture)
     return results, found
 
 
@@ -195,7 +189,7 @@ def guided_in(context):
     """guided's steps inside a stage the caller publishes: discovery there, then guide.yaml beside its effective.yaml."""
     def discovered(root, stage):
         found = discover_staged(context.options, context.configuration, context.device, root, stage, context.checked["bundled"], context.suite)
-        found.files["guide"] = guide.write(found.effective, found.capture)
+        found.files["guide"] = write_guide(found.effective, found.capture)
         return found
     return discovered
 
@@ -243,7 +237,7 @@ def benchmarked(options, device, results, found, problems, run, redo, cleared=No
     timed, written, repetitions = measure_cases(options, device, results, found, problems, dependencies.require_energy, run, redo, cleared)
     if timed:
         benchmark, preparation = paths.RunTree(results).benchmark.root, paths.RunTree(results).preparation.root
-        not_measured.report(paths.Preparation(preparation).prepared, paths.Measurement(benchmark).json)
+        report_not_measured(paths.Preparation(preparation).prepared, paths.Measurement(benchmark).json)
         analyse(results, found.files, found.effective, preparation, benchmark, written, repetitions)
 
 

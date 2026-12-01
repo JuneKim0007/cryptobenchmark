@@ -63,7 +63,7 @@ def test_a_file_added_beside_a_finished_run_reprints_the_manifest_line(tmp_path,
 def test_identify_prints_one_sorted_json_line(tmp_path, monkeypatch, capsys):
     (tmp_path / "global.yaml").write_text("schemaVersion: 1\n")
     monkeypatch.setattr(pipeline, "host_runtime", lambda _options: RUNTIME)
-    monkeypatch.setattr(pipeline.code_digest, "digest", lambda: "c" * 64)
+    monkeypatch.setattr(pipeline, "harness_digest", lambda: "c" * 64)
     pipeline.identify(types.SimpleNamespace(), tmp_path / "global.yaml", None)
     lines = capsys.readouterr().out.splitlines()
     assert len(lines) == 1 and lines[0].startswith("identity:  {")
@@ -76,7 +76,7 @@ def test_identify_prints_one_sorted_json_line(tmp_path, monkeypatch, capsys):
 
 def test_identify_on_a_device_reads_getprop_and_says_device(tmp_path, monkeypatch, capsys):
     (tmp_path / "global.yaml").write_text("schemaVersion: 1\n")
-    monkeypatch.setattr(pipeline.code_digest, "digest", lambda: "c" * 64)
+    monkeypatch.setattr(pipeline, "harness_digest", lambda: "c" * 64)
     pipeline.identify(types.SimpleNamespace(), tmp_path / "global.yaml", types.SimpleNamespace(identity=lambda: RUNTIME))
     found = json.loads(capsys.readouterr().out.removeprefix("identity:  "))
     assert found["mode"] == "device" and found["deviceId"] == device_id(RUNTIME)

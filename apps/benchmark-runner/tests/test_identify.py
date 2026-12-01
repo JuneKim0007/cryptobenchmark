@@ -15,7 +15,7 @@ class Identified:
 
 def test_identify_line_names_the_code_and_no_order_or_suppress_errors(tmp_path, monkeypatch, capsys):
     digests(tmp_path)
-    monkeypatch.setattr(pipeline.code_digest, "digest", lambda: "<harness digest>")
+    monkeypatch.setattr(pipeline, "harness_digest", lambda: "<harness digest>")
     monkeypatch.setattr(pipeline.run_identity, "code", lambda: {"timed": "<timed digest>", "runner": "<runner digest>"})
     pipeline.identify(types.SimpleNamespace(), tmp_path / "global.yaml", Identified())
     line = capsys.readouterr().out.replace(str(tmp_path), "<tmp>")

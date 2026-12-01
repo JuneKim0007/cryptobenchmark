@@ -35,7 +35,7 @@ class Rerun:
         monkeypatch.setattr(pipeline.config_check, "parsed", lambda _file: {"bundled": []})
         monkeypatch.setattr(pipeline.dependencies, "check", lambda *_arguments: None)
         monkeypatch.setattr(pipeline, "Device", lambda *_arguments: self.phone)
-        monkeypatch.setattr(pipeline.guide, "write", lambda effective, _capture: written(paths.Configuration.holding(effective).guide, "{}"))
+        monkeypatch.setattr(pipeline, "write_guide", lambda effective, _capture: written(paths.Configuration.holding(effective).guide, "{}"))
         flow.measured_fakes(monkeypatch, self.phone)
 
     def __call__(self, run=None, **flags):

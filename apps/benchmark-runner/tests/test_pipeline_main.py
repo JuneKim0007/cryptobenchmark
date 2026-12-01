@@ -42,7 +42,7 @@ def calls(monkeypatch, tmp_path):
     monkeypatch.setattr(pipeline, "checked_folder", recorder("checked_folder"))
     monkeypatch.setattr(pipeline.results_layout, "warn_if_temp", recorder("warn_if_temp"))
     monkeypatch.setattr(pipeline, "discover_published", recorder("discover_published", (tmp_path, Discovered(None, None, None, None, {}))))
-    monkeypatch.setattr(pipeline.guide, "write", recorder("guide"))
+    monkeypatch.setattr(pipeline, "write_guide", recorder("guide"))
     monkeypatch.setattr(pipeline.resume, "record", recorder("run_record", {}))
 
     def run(**flags):
