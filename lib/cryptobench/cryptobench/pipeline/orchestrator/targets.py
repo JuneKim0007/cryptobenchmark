@@ -9,7 +9,7 @@ from typing import Callable
 
 from cryptobench.shared.device.probe import EMULATOR, DeviceRow
 from cryptobench.shared.errors.input_error import InputError
-from cryptobench.shared.session.document import HOST, Session
+from cryptobench.pipeline.orchestrator.session_file import HOST, Session
 
 
 @dataclasses.dataclass(frozen=True)

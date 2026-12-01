@@ -2,7 +2,7 @@
 
 ## session.yaml
 
-`pipeline.py --check-session SESSION_YAML` reads it; `lib/cryptobench/cryptobench/shared/session/document.py`. Paths are relative to the session file.
+`pipeline.py --check-session SESSION_YAML` reads it; `lib/cryptobench/cryptobench/pipeline/orchestrator/session_file.py`. Paths are relative to the session file.
 
 ```yaml
 schemaVersion: 1
@@ -35,7 +35,7 @@ targets:                     # keys: a device key, an alias, a transport serial,
 
 ## Resolution
 
-`lib/cryptobench/cryptobench/shared/session/targets.py`. A session file that cannot be read stops: `missing_file`, `not_readable`, `unreadable_yaml`, `unknown_keys`, `not_a_mapping`, `wrong_type`, `missing_field` (`discovery: verify` without `probeStore`, or no `schemaVersion`), `unsupported_schema_version`. Every other problem skips one target:
+`lib/cryptobench/cryptobench/pipeline/orchestrator/targets.py`. A session file that cannot be read stops: `missing_file`, `not_readable`, `unreadable_yaml`, `unknown_keys`, `not_a_mapping`, `wrong_type`, `missing_field` (`discovery: verify` without `probeStore`, or no `schemaVersion`), `unsupported_schema_version`. Every other problem skips one target:
 
 | problem | line |
 |---|---|

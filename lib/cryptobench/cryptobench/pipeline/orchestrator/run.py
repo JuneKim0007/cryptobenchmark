@@ -26,9 +26,9 @@ from cryptobench.shared.log.sink import timestamp
 from cryptobench.shared.log.stdout import label
 from cryptobench.shared.log.tty import answer
 from cryptobench.shared.results.lock import DeviceLock
-from cryptobench.shared.session import targets as session_targets
-from cryptobench.shared.session.document import HOST
-from cryptobench.shared.session.targets import TargetSpec
+from cryptobench.pipeline.orchestrator import targets as session_targets
+from cryptobench.pipeline.orchestrator.session_file import HOST
+from cryptobench.pipeline.orchestrator.targets import TargetSpec
 from cryptobench.shared.stop import child
 
 POLL_SECONDS = 1.0

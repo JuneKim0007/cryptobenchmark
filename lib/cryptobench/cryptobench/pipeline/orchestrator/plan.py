@@ -6,13 +6,13 @@ from cryptobench.shared.device.adb import Device
 from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.shared.log.tty import answer
 from cryptobench.shared.log.stdout import label, line
-from cryptobench.shared.session import document, targets
-from cryptobench.shared.session.document import HOST
+from cryptobench.pipeline.orchestrator import targets
+from cryptobench.pipeline.orchestrator.session_file import HOST, parse as parse_session
 
 
 def resolved(session_file, config):
     """The session and its targets; config() is the run's global.yaml chain for a target naming none."""
-    session = document.parse(session_file)
+    session = parse_session(session_file)
     adb = Device(paths.repo().gradle_root, False, False)
     adb.require_adb()
     rows = probe.enumerate_devices(adb.raw)

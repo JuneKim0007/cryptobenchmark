@@ -15,7 +15,7 @@ from cryptobench.shared.errors.failures import ALL_CASES_SKIPPED
 from cryptobench.shared.log.flags import captured
 from cryptobench.shared.log.stdout import ERROR, RESULTS, last
 from cryptobench.shared.results.identity import error_names
-from cryptobench.shared.session.document import HOST
+from cryptobench.pipeline.orchestrator.session_file import HOST
 from cryptobench.shared.stop import child
 from cryptobench.shared.stop.exit_line import signal_name
 

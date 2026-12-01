@@ -2,7 +2,7 @@
 import pytest
 
 from cryptobench.shared.errors.input_error import InputError
-from cryptobench.shared.session import document, targets
+from cryptobench.pipeline.orchestrator import session_file, targets
 from testkit.fakes.device_rows import EMU, OLD, PIXEL, SAMSUNG, TV
 from testkit.files import tree
 
@@ -22,7 +22,7 @@ def folder(tmp_path):
 def session(folder, text):
     path = folder / "session.yaml"
     path.write_text("schemaVersion: 1\n" + text)
-    return document.parse(path)
+    return session_file.parse(path)
 
 
 @pytest.mark.parametrize("text, expected", [
@@ -42,7 +42,7 @@ def session(folder, text):
         "config-not-path", "name-with-slash", "unknown-top-key", "missing-file", "name-is-the-stem", "name-given", "discovery-read",
         "discovery-unset", "discovery-unknown", "verify-without-store", "store-with-keep", "store-without-discovery", "store-not-a-path"])
 def test_parse(text, expected, folder):
-    read = (lambda: session(folder, text)) if text is not None else (lambda: document.parse(folder / "absent.yaml"))
+    read = (lambda: session(folder, text)) if text is not None else (lambda: session_file.parse(folder / "absent.yaml"))
     if isinstance(expected, str):
         with pytest.raises(InputError, match=expected if expected.startswith("^") else None) as refused:
             read()
