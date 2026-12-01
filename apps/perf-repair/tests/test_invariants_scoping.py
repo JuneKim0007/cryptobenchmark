@@ -145,30 +145,43 @@ INIT_PER_CALL = frozenset({("Cipher", "ALG-C/Z")})
 LOCAL = scope(59, "created_per_call", ("configure", "init", 60, "same"), ("use", "doFinal", 61, "same"))
 
 
-def test_the_cited_line_must_start_the_call():
-    assert inv.site_line_holds_call(LOCAL, SRC.code("Ledger.java")) == []
-    moved = dataclasses.replace(LOCAL, line=60)
-    found = inv.site_line_holds_call(moved, SRC.code("Ledger.java"))
-    assert [(v.invariant, v.severity, v.evidence[0]) for v in found] == [("site_line_holds_call", BLOCKING, "Ledger.java:60")]
+def fresh(class_name="FreshIv"):
+    lines = (F / "Ledger.java").read_text().splitlines()
+    start = lines.index(f"class {class_name} {{")
+    site = next(n for n, text in enumerate(lines[start:], start + 1) if "Cipher.getInstance" in text)
+    use = next(n for n, text in enumerate(lines[start:], start + 1) if "stream.doFinal" in text)
+    return scope(site, "held_in_field", ("configure", "init", use - 1, "depth1"), ("use", "doFinal", use, "depth1"),
+                 call='Cipher.getInstance("ALG-C/Z")')
 
 
-def test_created_per_call_needs_a_use_in_the_creating_function_on_a_line_that_holds_it():
-    assert inv.created_per_call_one_function(LOCAL, SRC.code("Ledger.java")) == []
-    elsewhere = scope(59, "created_per_call", ("use", "doFinal", 114, "depth1"))
-    found = inv.created_per_call_one_function(elsewhere, SRC.code("Ledger.java"))
-    assert [v.severity for v in found] == [BLOCKING] and "no use inside once" in found[0].evidence[1]
-    off = scope(59, "created_per_call", ("use", "doFinal", 60, "same"))
-    assert any("line holds no doFinal" in v.evidence[1] for v in inv.created_per_call_one_function(off, SRC.code("Ledger.java")))
+def held(line, *steps):
+    return scope(line, "held_in_field", *steps)
 
 
-def test_held_in_field_refuses_setup_in_the_using_method_and_says_when_it_cannot_tell():
-    held = scope(13, "held_in_field", ("configure", "init", 14, "same"), ("use", "doFinal", 18, "depth1"), call='Mac.getInstance("ALG-M")', engine="Mac")
-    assert inv.held_in_field_setup_once(held, SRC.code("Ledger.java")) == []
-    reinit = scope(28, "held_in_field", ("configure", "init", 32, "depth1"), ("use", "doFinal", 33, "depth1"))
-    found = inv.held_in_field_setup_once(reinit, SRC.code("Ledger.java"))
-    assert [v.severity for v in found] == [BLOCKING] and "held.init" in found[0].evidence[1]
-    blind = scope(28, "held_in_field", ("use", "doFinal", 31, "depth1"))
-    assert [v.severity for v in inv.held_in_field_setup_once(blind, SRC.code("Ledger.java"))] == [UNDECIDED]
+MAC_HELD = scope(13, "held_in_field", ("configure", "init", 14, "same"), ("use", "doFinal", 18, "depth1"), call='Mac.getInstance("ALG-M")',
+                 engine="Mac")
+
+
+# id, a source invariant, the scope it checks in Ledger.java and the items whose fixed variant inits per call -> the violations
+# (invariant, severity, evidence)
+@pytest.mark.parametrize("check, scoped, per_call, found", [
+    pytest.param(inv.site_line_holds_call, LOCAL, None, [], id="the-cited-line-starts-the-call"),
+    pytest.param(inv.site_line_holds_call, dataclasses.replace(LOCAL, line=60), None, [("site_line_holds_call", BLOCKING, ("Ledger.java:60", "line reads 'c.init(Cipher.ENCRYPT_MODE, key);'"))], id="a-cited-line-not-starting-the-call"),
+    pytest.param(inv.created_per_call_one_function, LOCAL, None, [], id="created-per-call-used-in-its-function"),
+    pytest.param(inv.created_per_call_one_function, scope(59, "created_per_call", ("use", "doFinal", 114, "depth1")), None, [("created_per_call_one_function", BLOCKING, ("Ledger.java:59", "no use inside once; uses at [114]"))],
+                 id="created-per-call-used-elsewhere"),
+    pytest.param(inv.created_per_call_one_function, scope(59, "created_per_call", ("use", "doFinal", 60, "same")), None, [("created_per_call_one_function", BLOCKING, ("Ledger.java:60", "line holds no doFinal call"))],
+                 id="created-per-call-a-use-line-not-holding-it"),
+    pytest.param(inv.held_in_field_setup_once, MAC_HELD, None, [], id="held-in-field-set-up-once"),
+    pytest.param(inv.held_in_field_setup_once, held(28, ("configure", "init", 32, "depth1"), ("use", "doFinal", 33, "depth1")), None, [("held_in_field_setup_once", BLOCKING, ("Ledger.java:33", "function again also calls held.init"))],
+                 id="held-in-field-set-up-in-the-using-method"),
+    pytest.param(inv.held_in_field_setup_once, held(28, ("use", "doFinal", 31, "depth1")), None, [("held_in_field_setup_once", UNDECIDED, ("Ledger.java:28", "Ledger.java:31: no single receiver of doFinal in a function"))], id="held-in-field-cannot-tell"),
+    pytest.param(inv.held_in_field_setup_once, dataclasses.replace(fresh(class_name="Rebuilt"), algorithm="ALG-C/Z"), INIT_PER_CALL, [("held_in_field_setup_once", BLOCKING, ("Ledger.java:153", "function next also calls Cipher.getInstance"))],
+                 id="a-factory-call-in-the-using-method-blocks-even-when-the-fixed-variant-inits-per-call"),
+])
+def test_source_invariant(check, scoped, per_call, found):
+    args = (per_call,) if per_call is not None else ()
+    assert [(v.invariant, v.severity, v.evidence) for v in check(scoped, SRC.code("Ledger.java"), *args)] == found
 
 
 def test_an_inverse_link_between_two_encrypting_sides_blocks():
@@ -182,15 +195,6 @@ def test_an_inverse_link_between_two_encrypting_sides_blocks():
 
 def test_no_source_is_undecided_never_a_guess():
     assert [(v.invariant, v.severity) for v in inv.scoping_invariants([LOCAL], [], Sources(None))] == [("site_line_holds_call", UNDECIDED)]
-
-
-def fresh(class_name="FreshIv"):
-    lines = (F / "Ledger.java").read_text().splitlines()
-    start = lines.index(f"class {class_name} {{")
-    site = next(n for n, text in enumerate(lines[start:], start + 1) if "Cipher.getInstance" in text)
-    use = next(n for n, text in enumerate(lines[start:], start + 1) if "stream.doFinal" in text)
-    return scope(site, "held_in_field", ("configure", "init", use - 1, "depth1"), ("use", "doFinal", use, "depth1"),
-                 call='Cipher.getInstance("ALG-C/Z")')
 
 
 def device_with(tmp_path, s, per_call):
@@ -214,13 +218,6 @@ def test_a_re_init_still_blocks_when_the_fixed_variant_does_not_init_per_call(tm
     found = [v for v in run_invariants(device_with(tmp_path, fresh(), "operation")) if v.invariant != "inputs_present"]
     assert [(v.invariant, v.severity) for v in found] == [("held_in_field_setup_once", BLOCKING)]
     assert "stream.init" in found[0].evidence[1]
-
-
-def test_a_factory_call_in_the_using_method_blocks_even_when_the_fixed_variant_inits_per_call():
-    rebuilt = dataclasses.replace(fresh(class_name="Rebuilt"), algorithm="ALG-C/Z")
-    found = inv.held_in_field_setup_once(rebuilt, SRC.code("Ledger.java"), INIT_PER_CALL)
-    assert [v.severity for v in found] == [BLOCKING]
-    assert "Cipher.getInstance" in found[0].evidence[1] and "stream.init" not in found[0].evidence[1]
 
 
 def test_the_app_gate_reads_the_source_from_the_root_the_guide_passes(tmp_path):
