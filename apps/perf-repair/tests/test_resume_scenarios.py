@@ -2,11 +2,11 @@
 scripted model, fixture apps, the fake pipeline, no device."""
 import pytest
 import yaml
-from helpers import LATENCY, LIBRARY, guide_ends
+from testkit.flows.perf_repair.model import guide_ends, LIBRARY
+from testkit.flows.perf_repair.names import LATENCY
 from testkit.capture import log_records
 from testkit.fakes.lock import held_lock
-from test_guide_targets import Base, apps, steps
-from test_stages import run  # noqa: F401  the recorded run, grouped
+from testkit.flows.perf_repair.targets import step_names as steps, target_ends as apps, Targets as Base
 
 from cryptobench.shared.paths import AppTree, RunTree
 from perfrepair.ai.select.command import dry_run

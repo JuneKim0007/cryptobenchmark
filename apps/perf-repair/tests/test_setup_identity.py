@@ -6,9 +6,8 @@ import yaml
 from cryptobench.shared.paths import RunTree
 from cryptobench.shared.document.document import read_yaml
 from perfrepair.device.setup_fingerprint import differing, fingerprint, provider_setup
-from test_benchmark_gate import device  # noqa: F401
-from test_device_stage import ALL_RAN, setup  # noqa: F401
-from test_device_stage import device as stage
+from testkit.flows.perf_repair.stage import ALL_RAN, stage
+from testkit.flows.perf_repair.steps import edit_yaml
 
 
 def edited(folder, manifest=lambda m: None, effective=lambda e: None, extra=None):
@@ -24,6 +23,12 @@ def edited(folder, manifest=lambda m: None, effective=lambda e: None, extra=None
 FIELDS = [
     ("deviceId", lambda f: edited(f, lambda m: m.update(deviceId="other")), ["deviceId"]),
     ("mode", lambda f: edited(f, lambda m: m.update(mode="host")), ["mode"]),
+    ("runtime.fingerprint", lambda f: edited(f, lambda m: m["runtime"].update(fingerprint="other")), ["runtime.fingerprint"]),
+    ("runtime.compilationMode", lambda f: edited(f, lambda m: m["runtime"].update(compilationMode="quicken")), ["runtime.compilationMode"]),
+    ("processes", lambda f: edited(f, lambda m: m["files"].update(processes=["benchmark/benchmark.json"])), ["processes"]),
+    ("energy", lambda f: edited(f, lambda m: m.update(energy={"source": "manafa", "kind": "estimated"})), ["energy"]),
+    ("bundled", lambda f: edit_yaml(f / read_yaml(RunTree(f).manifest)["files"]["probe"], lambda p: p["providers"].append(
+        {"name": "New", "version": "1", "origin": "bundled", "artifact": "g:a:1", "services": []})), ["bundled"]),
     ("runtime.sdkInt", lambda f: edited(f, lambda m: m["runtime"].update(sdkInt=35)), ["runtime.sdkInt"]),
     ("runtime.javaRuntimeVersion", lambda f: edited(f, lambda m: m["runtime"].update(javaRuntimeVersion="x")), ["runtime.javaRuntimeVersion"]),
     ("effective run block left to the run record", lambda f: edited(f, effective=lambda e: e["run"].update(orderSeed=3)), []),
@@ -37,23 +42,23 @@ FIELDS = [
 
 
 @pytest.mark.parametrize("name, edit, named", FIELDS, ids=[f[0] for f in FIELDS])
-def test_setup_fingerprint_compares_these_fields_and_ignores_the_rest(device, name, edit, named):  # noqa: F811
+def test_setup_fingerprint_compares_these_fields_and_ignores_the_rest(device, name, edit, named):
     stored = fingerprint(device)
     edit(device)
     assert [line.split(":")[0] for line in differing(stored, fingerprint(device))] == named
 
 
-def test_setup_fingerprint_leaves_code_build_facts_suppress_errors_and_the_run_block_to_the_run_record(device):  # noqa: F811
+def test_setup_fingerprint_leaves_code_build_facts_suppress_errors_and_the_run_block_to_the_run_record(device):
     keys = set(fingerprint(device))
-    assert not [k for k in keys if k.startswith("run.") or any(word in k.lower() for word in ("code", "suppress", "facts", "patch", "apex"))]
-    assert {"deviceId", "mode", "bundled", "processes", "energy"} <= keys
+    assert ([k for k in keys if k.startswith("run.") or any(word in k.lower() for word in ("code", "suppress", "facts", "patch", "apex"))],
+            sorted({"deviceId", "mode", "bundled", "processes", "energy"} - keys)) == ([], [])
 
 
-def test_provider_setup_drops_run_prepared_processes_and_energy(device):  # noqa: F811
+def test_provider_setup_drops_run_prepared_processes_and_energy(device):
     assert not [k for k in provider_setup(device) if k.startswith(("run.", "prepared.")) or k in ("processes", "energy")]
 
 
-def test_a_changed_code_digest_reruns_the_benchmark_and_what_reads_it(setup, monkeypatch):  # noqa: F811
+def test_a_changed_code_digest_reruns_the_benchmark_and_what_reads_it(setup, monkeypatch):
     root, config = setup
     assert stage(root, config).ran == ALL_RAN
     assert stage(root, config).ran == []

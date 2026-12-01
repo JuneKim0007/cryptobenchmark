@@ -1,10 +1,9 @@
-"""One fake command run's events.jsonl, status.log, crypto.log and stderr against fixtures/log/golden_run.json; ts, run id and durations vary."""
+"""One fake command run's events.jsonl, status.log, crypto.log and stderr against golden/golden_run.json; ts, run id and durations vary."""
 import json
 import logging
 import re
 import sys
 from pathlib import Path
-
 
 from cryptobench.shared.log.emit import emit, step
 from cryptobench.shared.log.event import DECISION
@@ -13,7 +12,6 @@ from cryptobench.shared.stop.terminate import terminate
 from perfrepair import failure
 from perfrepair.log import attach
 
-GOLDEN = Path(__file__).parent / "fixtures" / "log" / "golden_run.json"
 TIMED = ("end", "run_end")
 
 
@@ -53,7 +51,7 @@ def snapshot(folder: Path, err: str) -> dict:
     return {"events": events, "status": plain(tree.status.read_text()).splitlines(), "runLog": run_log, "stderr": err}
 
 
-def test_a_fake_run_writes_the_golden_events_status_and_stderr(tmp_path, logger, capsys, monkeypatch):
+def test_a_fake_run_writes_the_golden_events_status_and_stderr(tmp_path, logger, capsys, monkeypatch, golden):
     monkeypatch.setattr(sys, "argv", ["/x/perfrepair/app/__main__.py", "--app", "a"])
     assert fake_run(tmp_path) == 66
-    assert snapshot(tmp_path, capsys.readouterr().err) == json.loads(GOLDEN.read_text())
+    golden("golden_run.json", snapshot(tmp_path, capsys.readouterr().err))

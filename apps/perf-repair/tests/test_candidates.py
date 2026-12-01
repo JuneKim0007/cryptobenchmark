@@ -3,7 +3,8 @@ import json
 from dataclasses import replace
 
 import pytest
-from helpers import TIMING, row, summary
+from helpers import row, summary
+from testkit.flows.perf_repair.names import TIMING
 
 from perfrepair.ai.select.render import render
 from perfrepair.catalog.types import Types
@@ -61,124 +62,15 @@ def build(tmp_path, top, sinks=("return",)):
     return build_dossiers("app", [scope(sinks)], {"bundled": []}, GROUPS, ROWS, M, tmp_path, None, TIMING, family(top))
 
 
-def test_drop_in_offers_no_other_class_and_keeps_it_as_a_recommendation(tmp_path):
-    doc = build(tmp_path, "drop-in")
-    assert doc["dossiers"] == [] and doc["noOptions"][0]["reason"] == "not_grouped"
-    assert [(n["item"], n["change"]) for n in doc["notOffered"] if n["change"] != "rejected"] == [(B, "local-edit")]
-
-
-def test_local_edit_offers_the_candidate_with_its_class_and_diff(tmp_path):
-    doc = build(tmp_path, "local-edit")
-    option = doc["dossiers"][0]["options"][0]
-    assert (option["item"], option["change"]) == (B, "local-edit")
-    assert option["diff"] == {"input": "same", "key": "same", "output": "bytes", "reach": "return", "addsDependency": False}
-    assert validate_dossiers(doc, [scope()], GROUPS, None) == []
-
-
-def test_each_rejected_candidate_keeps_its_reason(tmp_path):
-    reasons = {n["item"]: n["reasons"] for n in build(tmp_path, "local-edit")["notOffered"]}
-    assert reasons == {C: ["unavailable"], D: ["not_measured"]}
-
-
-def test_persisted_output_stays_a_recommendation_until_migration(tmp_path):
-    assert build(tmp_path, "local-edit", ("persist",))["dossiers"] == []
-    kept = build(tmp_path, "local-edit", ("persist",))["notOffered"]
-    assert {n["item"]: n["change"] for n in kept}[B] == "migration"
-    option = build(tmp_path, "migration", ("persist",))["dossiers"][0]["options"][0]
-    assert (option["item"], option["change"], option["diff"]["reach"]) == (B, "migration", "persist")
-
-
-def test_without_a_family_nothing_is_classed(tmp_path):
+def harness(tmp_path, top, available, measured=None):
     (tmp_path / "A.java").write_text("void f() {\n  x();\n}\n")
-    doc = build_dossiers("app", [scope()], {"bundled": []}, GROUPS, ROWS, M, tmp_path, None, TIMING)
-    assert doc["notOffered"] == [] and doc["maxChange"] == "drop-in"
+    f = Family({A: "fam", H: "fam"}, {A: "WEAK", H: "WEAK"}, TYPES, 21, frozenset(), top)
+    return build_dossiers("app", [scope(("local",))], {"bundled": []}, GROUPED, H_ROWS, measured or H_M, tmp_path, None, TIMING, f, available)
 
 
-def test_a_drop_in_option_writes_no_change_and_its_output_stays():
-    written = Option("R1", B, {}, "pass").to_json()
-    assert set(written) == {"alias", "item", "pins", "interop", "screen", "estimates", "track", "outputChanges", "reach",
-                            "needsReview"}
-    assert (written["outputChanges"], written["needsReview"]) == (False, [])
-
-
-def test_a_returned_output_that_changes_is_offered_and_lists_what_to_review(tmp_path):
-    o = build(tmp_path, "local-edit")["dossiers"][0]["options"][0]
-    assert (o["change"], o["outputChanges"], o["reach"]) == ("local-edit", True, "return")
-    assert o["needsReview"] == ["reach_return_unverified"]
-    assert "safe" not in json.dumps(o)
-
-
-def test_the_validator_refuses_an_option_above_max_change(tmp_path):
-    raw = build(tmp_path, "migration", ("persist",))["dossiers"][0]
-    problems = check_dossier(raw, "app", TIMING, "local-edit")[1]
-    assert any("above maxChange local-edit" in p for p in problems)
-
-
-def test_the_validator_refuses_a_recommendation_within_max_change(tmp_path):
-    doc = build(tmp_path, "local-edit", ("persist",))
-    doc["maxChange"] = "migration"
-    assert any("within maxChange" in p for p in validate_dossiers(doc, [scope(("persist",))], GROUPS, None))
-
-
-
-def _unit(change="local-edit") -> UnitDossiers:
-    d = Dossier(scope(("local",)), "src", A, (Option("R1", B, {}, "not_planned", (FASTER,), change=change, diff=PairDiff("same", "same", "bytes", "local")),))
-    return UnitDossiers(Unit(unit_id("app", [d.key]), (d.key,)), (d,))
-
-
-FASTER = Estimate("timeNs", 0.6, 0.99, 50, "OP key 1 input 1 p")
-
-
-def test_a_pick_within_max_change_is_a_candidate():
-    [c] = unit_candidates(_unit(), GENERIC_MODE, "local-edit")
-    assert c.item == B and c.decision == "replace"
-
-
-@pytest.mark.parametrize("change,top", [("local-edit", "drop-in"), ("migration", "local-edit")])
-def test_a_listed_option_above_max_change_is_no_candidate(change, top):
-    assert unit_candidates(_unit(change), GENERIC_MODE, top) == []
-
-
-def test_the_report_recommends_above_max_change_and_counts_rejects(tmp_path):
-    report = recommendations(build(tmp_path, "local-edit", ("persist",)))
-    assert report["maxChange"] == "local-edit"
-    assert [(n["item"], n["change"]) for n in report["recommendations"]] == [(B, "migration")]
-    assert report["rejected"] == {"not_measured": 1, "unavailable": 1} and _recommendations(report) == []
-    assert summed([report, report]) == {"recommendations": {"migration": 2}, "rejected": {"not_measured": 2, "unavailable": 2}}
-
-
-def test_the_report_validator_refuses_a_recommendation_within_max_change():
-    bad = {"maxChange": "migration", "recommendations": [{"scope": "s", "item": B, "change": "migration"}], "rejected": {}}
-    assert _recommendations(bad)
-
-
-def _pair(a_item, b_item):
-    diff = PairDiff("same", "same", "bytes", "local")
-    a = Dossier(replace(scope(("local",)), id="a"), "src", A, (Option("R1", B, {}, "not_planned", (FASTER,), change="local-edit", diff=diff),))
-    b = Dossier(replace(scope(("local",)), id="b"), "src", A, (Option("R1", B, {}, "not_planned", (FASTER,), change="local-edit", diff=diff),))
-    unit = UnitDossiers(Unit("u", ("a", "b"), (Link("inverse", "a", "b", (1,), (2,), "key"),)), (a, b))
-    member = lambda m: {"member": m, "option": "R1", "risks": ["unverified_interop", "key_compatibility"],
-                        "edits": [{"kind": "set_algorithm", "provider": "", "algorithm": "STRONG", "parameters": []}]}
-    return unit, member
-
-
-def test_inverse_sides_above_drop_in_must_end_on_one_item():
-    unit, _ = _pair(B, B)
-    assert [c.item for c in unit_candidates(unit, GENERIC_MODE, "local-edit")] == [B]
-    lone = UnitDossiers(replace(unit.unit), (unit.dossiers[0],), (Stay("b", A, "no_alternative"),))
-    assert unit_candidates(lone, GENERIC_MODE, "local-edit") == []
-
-
-def test_render_shows_the_class_and_diff_of_an_option_above_drop_in():
-    text = render(_unit())
-    assert "change: local-edit | input same | key same | output bytes | reach local" in text
-    plain = Dossier(scope(), "src", A, (Option("R1", B, {}, "pass"),))
-    assert "change:" not in render(UnitDossiers(Unit(unit_id("app", [plain.key]), (plain.key,)), (plain,)))
-
-
-def test_a_candidate_of_the_same_name_is_left_to_grouping():
-    f = Family({A: "fam", "TypeA|weak|P2": "fam"}, {A: "WEAK", "TypeA|weak|P2": "weak"}, TYPES, 21)
-    assert f.items(A, set()) == []
+def unfamilied(tmp_path):
+    (tmp_path / "A.java").write_text("void f() {\n  x();\n}\n")
+    return build_dossiers("app", [scope()], {"bundled": []}, GROUPS, ROWS, M, tmp_path, None, TIMING)
 
 
 H = "TypeA|WEAK|HARNESS"
@@ -186,40 +78,153 @@ GROUPED = {"groups": [{"id": "g", "family": "fam", "members": [1, 2]}], "interop
            "items": {"1": {"qualified": A, "group": "g", "runs": True}, "2": {"qualified": H, "group": "g", "runs": True}}}
 H_ROWS = [replace(row("a", "P1", algorithm="WEAK"), parameters=PARAMS), replace(row("h", "HARNESS", algorithm="WEAK"), parameters=PARAMS)]
 H_M = {"a": {"timeNs": summary(100)}, "h": {"timeNs": summary(80)}}
+SLOW = {"a": {"timeNs": summary(100)}, "h": {"timeNs": summary(2000)}}
 
 
-def _harness(tmp_path, top, available):
-    (tmp_path / "A.java").write_text("void f() {\n  x();\n}\n")
-    f = Family({A: "fam", H: "fam"}, {A: "WEAK", H: "WEAK"}, TYPES, 21, frozenset(), top)
-    return build_dossiers("app", [scope(("local",))], {"bundled": []}, GROUPED, H_ROWS, H_M, tmp_path, None, TIMING, f, available)
+def first_option(doc):
+    return doc["dossiers"][0]["options"][0]
 
 
-def test_a_harness_only_provider_the_app_does_not_ship_is_no_drop_in(tmp_path):
-    doc = _harness(tmp_path, "drop-in", {"P1"})
-    assert doc["dossiers"] == [] and doc["noOptions"][0]["reason"] == "none_available"
-    [kept] = doc["notOffered"]
-    assert (kept["item"], kept["change"], kept["diff"]["addsDependency"]) == (H, "migration", True)
+def not_offered(doc):
+    return [(n["item"], n["change"], n["reasons"]) for n in doc["notOffered"]]
 
 
-def test_under_migration_it_is_an_option_whose_diff_adds_a_dependency(tmp_path):
-    doc = _harness(tmp_path, "migration", {"P1"})
-    [option] = doc["dossiers"][0]["options"]
-    assert (option["item"], option["change"], option["diff"]["addsDependency"], option["diff"]["output"]) == (H, "migration", True, "same")
-    assert validate_dossiers(doc, [scope(("local",))], GROUPED, None) == []
-    assert "adds a dependency" in render(UnitDossiers(Unit("u", (scope().id,)), (Dossier.from_json(doc["dossiers"][0]),)))
+# id, the build (given tmp_path), the read of the dossiers document, its value, the scopes and groups validate_dossiers holds it to
+BUILDS = [
+    ("drop-in-offers-no-other-class-and-keeps-it-as-a-recommendation", lambda t: build(t, "drop-in"),
+     lambda d: (d["dossiers"], d["noOptions"][0]["reason"], [(n["item"], n["change"]) for n in d["notOffered"] if n["change"] != "rejected"]),
+     ([], "not_grouped", [(B, "local-edit")]), None),
+    ("local-edit-offers-the-candidate-with-its-class-and-diff", lambda t: build(t, "local-edit"),
+     lambda d: (first_option(d)["item"], first_option(d)["change"], first_option(d)["diff"]),
+     (B, "local-edit", {"input": "same", "key": "same", "output": "bytes", "reach": "return", "addsDependency": False}), ([scope()], GROUPS)),
+    ("each-rejected-candidate-keeps-its-reason", lambda t: build(t, "local-edit"), lambda d: {n["item"]: n["reasons"] for n in d["notOffered"]},
+     {C: ["unavailable"], D: ["not_measured"]}, None),
+    ("a-returned-output-that-changes-is-offered-and-lists-what-to-review", lambda t: build(t, "local-edit"),
+     lambda d: (first_option(d)["change"], first_option(d)["outputChanges"], first_option(d)["reach"], first_option(d)["needsReview"],
+                json.dumps(first_option(d)).count("safe")), ("local-edit", True, "return", ["reach_return_unverified"], 0), None),
+    ("persisted-output-is-no-option-under-local-edit", lambda t: build(t, "local-edit", ("persist",)),
+     lambda d: (d["dossiers"], {n["item"]: n["change"] for n in d["notOffered"]}[B]), ([], "migration"), None),
+    ("persisted-output-is-an-option-under-migration", lambda t: build(t, "migration", ("persist",)),
+     lambda d: (first_option(d)["item"], first_option(d)["change"], first_option(d)["diff"]["reach"]), (B, "migration", "persist"), None),
+    ("without-a-family-nothing-is-classed", unfamilied, lambda d: (d["notOffered"], d["maxChange"]), ([], "drop-in"), None),
+    ("a-harness-only-provider-the-app-does-not-ship-is-no-drop-in", lambda t: harness(t, "drop-in", {"P1"}),
+     lambda d: (d["dossiers"], d["noOptions"][0]["reason"], [(n["item"], n["change"], n["diff"]["addsDependency"]) for n in d["notOffered"]]),
+     ([], "none_available", [(H, "migration", True)]), None),
+    ("under-migration-it-is-an-option-whose-diff-adds-a-dependency", lambda t: harness(t, "migration", {"P1"}),
+     lambda d: [(o["item"], o["change"], o["diff"]["addsDependency"], o["diff"]["output"]) for o in d["dossiers"][0]["options"]],
+     [(H, "migration", True, "same")], ([scope(("local",))], GROUPED)),
+    ("a-provider-the-app-ships-stays-a-drop-in", lambda t: harness(t, "drop-in", {"P1", "HARNESS"}),
+     lambda d: [(o["item"], "change" in o) for o in d["dossiers"][0]["options"]], [(H, False)], None),
+    ("a-twenty-times-slower-candidate-is-rejected-no-gain-and-the-scope-says-so", lambda t: harness(t, "drop-in", {"P1", "HARNESS"}, SLOW),
+     lambda d: (d["dossiers"], d["noOptions"], not_offered(d)), ([], [{"scope": scope().id, "reason": "no_gain"}], [(H, "rejected", ["no_gain"])]),
+     ([scope(("local",))], GROUPED)),
+]
 
 
-def test_a_provider_the_app_ships_stays_a_drop_in(tmp_path):
-    [option] = _harness(tmp_path, "drop-in", {"P1", "HARNESS"})["dossiers"][0]["options"]
-    assert option["item"] == H and "change" not in option
+@pytest.mark.parametrize("built, read, value, held", [pytest.param(*row_[1:], id=row_[0]) for row_ in BUILDS])
+def test_build(tmp_path, built, read, value, held):
+    doc = built(tmp_path)
+    assert read(doc) == value
+    if held:
+        assert validate_dossiers(doc, *held, None) == []
 
 
-def test_available_is_the_platform_and_what_the_app_ships_also_under_the_harness_name():
-    platform = frozenset({"P1"})
-    harness = {"Ours": "org.example:lib", "Other": "org.example:other"}
-    app = {"bundled": [{"artifact": "org.example:lib", "providerName": "Lib"}, {"artifact": "org.example:none", "providerName": None}]}
-    assert available_providers(platform, harness, app) == {"P1", "Lib", "Ours"}
-    assert available_providers(platform, harness, {}) == {"P1"}
+def within_max_change(tmp_path):
+    doc = build(tmp_path, "local-edit", ("persist",))
+    doc["maxChange"] = "migration"
+    return validate_dossiers(doc, [scope(("persist",))], GROUPS, None)
+
+
+# id, the problems (given tmp_path), a substring one of them holds
+REFUSED = [
+    ("an-option-above-max-change", lambda t: check_dossier(build(t, "migration", ("persist",))["dossiers"][0], "app", TIMING, "local-edit")[1],
+     "above maxChange local-edit"),
+    ("a-recommendation-within-max-change", within_max_change, "within maxChange"),
+    ("a-report-recommendation-within-max-change", lambda t: _recommendations(
+        {"maxChange": "migration", "recommendations": [{"scope": "s", "item": B, "change": "migration"}], "rejected": {}}), ""),
+    ("a-no-gain-option", lambda t: check_dossier(Dossier(scope(), "src", A, (Option("R1", H, {}, "pass", (_estimate(20.0, 0.0),)),)).to_json(),
+                                                 "app", TIMING)[1], "no_gain"),
+]
+
+
+@pytest.mark.parametrize("problems, words", [pytest.param(*row_[1:], id=row_[0]) for row_ in REFUSED])
+def test_refused(tmp_path, problems, words):
+    found = problems(tmp_path)
+    assert found and any(words in p for p in found), found
+
+
+FASTER = Estimate("timeNs", 0.6, 0.99, 50, "OP key 1 input 1 p")
+
+
+def one_unit(change="local-edit") -> UnitDossiers:
+    d = Dossier(scope(("local",)), "src", A, (Option("R1", B, {}, "not_planned", (FASTER,), change=change, diff=PairDiff("same", "same", "bytes", "local")),))
+    return UnitDossiers(Unit(unit_id("app", [d.key]), (d.key,)), (d,))
+
+
+def pair():
+    diff = PairDiff("same", "same", "bytes", "local")
+    a = Dossier(replace(scope(("local",)), id="a"), "src", A, (Option("R1", B, {}, "not_planned", (FASTER,), change="local-edit", diff=diff),))
+    b = Dossier(replace(scope(("local",)), id="b"), "src", A, (Option("R1", B, {}, "not_planned", (FASTER,), change="local-edit", diff=diff),))
+    return UnitDossiers(Unit("u", ("a", "b"), (Link("inverse", "a", "b", (1,), (2,), "key"),)), (a, b))
+
+
+PAIR = pair()
+
+# id, the unit, maxChange, its candidates (item, decision)
+UNIT_CANDIDATES = [
+    ("a-pick-within-max-change-is-a-candidate", one_unit(), "local-edit", [(B, "replace")]),
+    ("a-local-edit-above-drop-in-is-no-candidate", one_unit("local-edit"), "drop-in", []),
+    ("a-migration-above-local-edit-is-no-candidate", one_unit("migration"), "local-edit", []),
+    ("inverse-sides-above-drop-in-end-on-one-item", PAIR, "local-edit", [(B, "replace")]),
+    ("an-inverse-side-alone-above-drop-in-is-none", UnitDossiers(replace(PAIR.unit), (PAIR.dossiers[0],), (Stay("b", A, "no_alternative"),)),
+     "local-edit", []),
+]
+
+
+@pytest.mark.parametrize("unit, top, found", [pytest.param(*row_[1:], id=row_[0]) for row_ in UNIT_CANDIDATES])
+def test_unit_candidates(unit, top, found):
+    assert [(c.item, c.decision) for c in unit_candidates(unit, GENERIC_MODE, top)] == found
+
+
+PLAIN = Dossier(scope(), "src", A, (Option("R1", B, {}, "pass"),))
+
+# id, the unit (given tmp_path), the line, whether the message holds it
+RENDERED = [
+    ("the-class-and-diff-of-an-option-above-drop-in", lambda t: one_unit(), "change: local-edit | input same | key same | output bytes | reach local", True),
+    ("no-class-on-a-drop-in", lambda t: UnitDossiers(Unit(unit_id("app", [PLAIN.key]), (PLAIN.key,)), (PLAIN,)), "change:", False),
+    ("a-migration-that-adds-a-dependency", lambda t: UnitDossiers(Unit("u", (scope().id,)), (Dossier.from_json(
+        harness(t, "migration", {"P1"})["dossiers"][0]),)), "adds a dependency", True),
+]
+
+
+@pytest.mark.parametrize("unit, line, held", [pytest.param(*row_[1:], id=row_[0]) for row_ in RENDERED])
+def test_rendered(tmp_path, unit, line, held):
+    assert (line in render(unit(tmp_path))) is held
+
+
+def test_a_drop_in_option_writes_no_change_and_its_output_stays():
+    written = Option("R1", B, {}, "pass").to_json()
+    assert set(written) == {"alias", "item", "pins", "interop", "screen", "estimates", "track", "outputChanges", "reach", "needsReview"}
+    assert (written["outputChanges"], written["needsReview"]) == (False, [])
+
+
+def test_the_report_recommends_above_max_change_and_counts_rejects(tmp_path):
+    report = recommendations(build(tmp_path, "local-edit", ("persist",)))
+    assert (report["maxChange"], [(n["item"], n["change"]) for n in report["recommendations"]], report["rejected"], _recommendations(report)) == (
+        "local-edit", [(B, "migration")], {"not_measured": 1, "unavailable": 1}, [])
+    assert summed([report, report]) == {"recommendations": {"migration": 2}, "rejected": {"not_measured": 2, "unavailable": 2}}
+
+
+def test_a_candidate_of_the_same_name_is_left_to_grouping():
+    f = Family({A: "fam", "TypeA|weak|P2": "fam"}, {A: "WEAK", "TypeA|weak|P2": "weak"}, TYPES, 21)
+    assert f.items(A, set()) == []
+
+
+@pytest.mark.parametrize("app, available", [
+    ({"bundled": [{"artifact": "org.example:lib", "providerName": "Lib"}, {"artifact": "org.example:none", "providerName": None}]}, {"P1", "Lib", "Ours"}),
+    ({}, {"P1"})], ids=["the-platform-and-what-the-app-ships-also-under-the-harness-name", "the-platform-alone"])
+def test_available_providers(app, available):
+    assert available_providers(frozenset({"P1"}), {"Ours": "org.example:lib", "Other": "org.example:other"}, app) == available
 
 
 def test_the_probe_names_a_harness_providers_artifact_without_its_version():
@@ -231,44 +236,21 @@ def _estimate(ratio, p, metric="timeNs", n=9):
     return Estimate(metric, ratio, p, n, "OP key 1 input 1 p")
 
 
-@pytest.mark.parametrize("estimates,want", [
-    ((_estimate(20.0, 0.0),), True),
-    ((_estimate(20.0, 0.0), _estimate(1.5, 0.01, "allocationCount")), True),
-    ((_estimate(20.0, 0.0), _estimate(0.9, 0.99, "allocationCount")), False),
-    ((_estimate(1.01, 0.0),), False),
-    ((_estimate(20.0, 0.4),), False),
-    ((_estimate(20.0, None, n=1),), False),
-    ((), False)])
-def test_no_gain_is_one_metric_proven_worse_and_none_better(estimates, want):
+# id, the estimates, whether they are no gain: one metric proven worse and none better
+NO_GAIN = [
+    ("proven-slower", (_estimate(20.0, 0.0),), True),
+    ("proven-slower-and-more-allocation", (_estimate(20.0, 0.0), _estimate(1.5, 0.01, "allocationCount")), True),
+    ("proven-slower-but-less-allocation", (_estimate(20.0, 0.0), _estimate(0.9, 0.99, "allocationCount")), False),
+    ("within-noise", (_estimate(1.01, 0.0),), False),
+    ("not-proven", (_estimate(20.0, 0.4),), False),
+    ("one-window-reading", (_estimate(20.0, None, n=1),), False),
+    ("no-estimate", (), False),
+    ("a-single-window-reading-does-not-save-a-proven-slower-option", (_estimate(1.5, 0.0), _estimate(1.56, None, n=1)), True),
+    ("a-single-window-reading-that-improves-keeps-the-trade-off", (_estimate(1.5, 0.0), _estimate(0.8, None, n=1)), False),
+    ("an-unchanged-metric-does-not-save-a-proven-slower-option", (_estimate(1.5, 0.0), _estimate(1.0, 0.5)), True),
+]
+
+
+@pytest.mark.parametrize("estimates, want", [pytest.param(*row_[1:], id=row_[0]) for row_ in NO_GAIN])
+def test_no_gain(estimates, want):
     assert no_gain(estimates) is want
-
-
-def test_a_single_window_reading_does_not_save_a_proven_slower_option():
-    assert no_gain((_estimate(1.5, 0.0), _estimate(1.56, None, n=1)))
-
-
-def test_a_single_window_reading_that_improves_keeps_the_trade_off():
-    assert not no_gain((_estimate(1.5, 0.0), _estimate(0.8, None, n=1)))
-
-
-def test_an_unchanged_metric_does_not_save_a_proven_slower_option():
-    assert no_gain((_estimate(1.5, 0.0), _estimate(1.0, 0.5)))
-
-
-def _slow(tmp_path, top="drop-in"):
-    (tmp_path / "A.java").write_text("void f() {\n  x();\n}\n")
-    f = Family({A: "fam", H: "fam"}, {A: "WEAK", H: "WEAK"}, TYPES, 21, frozenset(), top)
-    slow = {"a": {"timeNs": summary(100)}, "h": {"timeNs": summary(2000)}}
-    return build_dossiers("app", [scope(("local",))], {"bundled": []}, GROUPED, H_ROWS, slow, tmp_path, None, TIMING, f, {"P1", "HARNESS"})
-
-
-def test_a_twenty_times_slower_candidate_is_rejected_no_gain_and_the_scope_says_so(tmp_path):
-    doc = _slow(tmp_path)
-    assert doc["dossiers"] == [] and doc["noOptions"] == [{"scope": scope().id, "reason": "no_gain"}]
-    assert [(n["item"], n["change"], n["reasons"]) for n in doc["notOffered"]] == [(H, "rejected", ["no_gain"])]
-    assert validate_dossiers(doc, [scope(("local",))], GROUPED, None) == []
-
-
-def test_the_validator_refuses_a_no_gain_option():
-    d = Dossier(scope(), "src", A, (Option("R1", H, {}, "pass", (_estimate(20.0, 0.0),)),))
-    assert any("no_gain" in p for p in check_dossier(d.to_json(), "app", TIMING)[1])

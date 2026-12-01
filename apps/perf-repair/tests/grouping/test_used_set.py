@@ -2,14 +2,15 @@ from dataclasses import replace
 
 import pytest
 from grouping_data import by_name
-from helpers import LIBRARY, QUIET
+from helpers import QUIET
+from testkit.flows.perf_repair.model import LIBRARY
 from grouping_data import FAMILIES
-from test_code_groups import screen
+from grouping_data import screen
 
 from cryptobench.shared.paths import AppTree, RunTree, app_dir
 from perfrepair.dto.site import SITES_SCHEMA_VERSION
 from perfrepair.ai.parse.grouping_assign.kind import GroupingKind, charter
-from perfrepair.ai.runtime.agent import ScriptedConversations
+from testkit.fakes.transport import transport
 from perfrepair.ai.runtime.engine.decide import decide
 from perfrepair.device.used import used_set, write_used
 from cryptobench.shared.catalogue.grouping import profiles_document, read_profiles
@@ -44,29 +45,32 @@ def via(used):
 
 def assign(paths):
     kind = GroupingKind(paths, FAMILIES)
-    agent = ScriptedConversations(by_name)
+    agent = transport(by_name)
     decide(kind, charter(LIBRARY), agent, paths.root, **QUIET)
     return agent.started
 
 
-def test_a_site_brings_its_code_group_and_nothing_else(paths):
-    screen(paths)
-    used = used_set(paths.root.parent, [app(paths, "a1", S_M1_P1, unresolved=2)])
-    assert via(used) == {S_M1_P1: "site", S_M1_P2: "group", RAW: "upgrade"}
-    assert used.apps["a1"].sites == 3 and used.apps["a1"].matched == 1 and used.deviceItems == 6
-
-
-def test_an_item_with_no_record_brings_the_askable_items_of_its_family_it_could_join(paths):
-    used = used_set(paths.root.parent, [app(paths, "a1", S_M1_P1)])
-    assert via(used) == {S_M1_P1: "site", S_M1_P2: "candidate", RAW: "candidate"}
-
-
-def test_a_known_component_both_sides_differ_on_keeps_an_item_out(paths):
+def apart(paths):
     profiles = read_profiles(read_json(paths.profiles))
     for n, value in ((2, "raw"), (3, "s")):
         profiles[n] = replace(profiles[n], signature=Signature((Component("name", value),)))
     write_json(paths.profiles, profiles_document(profiles))
-    assert RAW not in via(used_set(paths.root.parent, [app(paths, "a1", S_M1_P1)]))
+
+
+# id, the folder's change, the app's sites (the resolved and how many unresolved) -> each used item's via, and a1's sites, matched, device items
+@pytest.mark.parametrize("change, sites, read", [
+    pytest.param(screen, ((S_M1_P1,), 2), ({S_M1_P1: "site", S_M1_P2: "group", RAW: "upgrade"}, (3, 1, 6)),
+                 id="a-site-brings-its-code-group-and-nothing-else"),
+    pytest.param(None, ((S_M1_P1,), 0), ({S_M1_P1: "site", S_M1_P2: "candidate", RAW: "candidate"}, (1, 1, 6)),
+                 id="an-item-with-no-record-brings-the-askable-items-of-its-family-it-could-join"),
+    pytest.param(apart, ((S_M1_P1,), 0), ({S_M1_P1: "site", S_M1_P2: "candidate"}, (1, 1, 6)),
+                 id="a-known-component-both-sides-differ-on-keeps-an-item-out"),
+])
+def test_used_set(paths, change, sites, read):
+    if change:
+        change(paths)
+    used = used_set(paths.root.parent, [app(paths, "a1", *sites[0], unresolved=sites[1])])
+    assert (via(used), (used.apps["a1"].sites, used.apps["a1"].matched, used.deviceItems)) == read
 
 
 def test_used_json_narrows_what_is_asked_and_the_rest_is_not_used_never_dropped(paths):
@@ -95,10 +99,9 @@ def test_without_used_json_every_askable_item_is_asked_and_no_not_used_list(path
 
 def test_the_validator_names_a_foreign_item_and_an_unlisted_app():
     used = UsedSet(1, {}, (UsedItem("T|X|P", "site", ("ghost",)), UsedItem("T|X|P", "odd", ())))
-    problems = validate_used(used, {"T|Y|P"})
-    assert "item T|X|P: listed 2 times" in problems and "item T|X|P: not in items.json" in problems
-    assert "item T|X|P: app ghost is not listed" in problems and "item T|X|P: no app needs it" in problems
-    assert any("via 'odd'" in p for p in problems)
+    assert validate_used(used, {"T|Y|P"}) == [
+        "item T|X|P: listed 2 times", "item T|X|P: not in items.json", "item T|X|P: app ghost is not listed", "item T|X|P: not in items.json",
+        "item T|X|P: via 'odd' is not one of ['site', 'group', 'candidate', 'upgrade']", "item T|X|P: no app needs it"]
 
 
 def test_write_used_refuses_what_its_validator_refuses(paths, monkeypatch):

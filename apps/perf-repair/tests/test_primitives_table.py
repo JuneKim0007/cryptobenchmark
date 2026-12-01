@@ -51,7 +51,7 @@ def test_the_text_form_reads_back_equal_and_is_compact(tmp_path):
 
 
 def test_another_schema_is_refused():
-    with pytest.raises(ValueError, match="schemaVersion"):
+    with pytest.raises(ValueError, match=r"^primitives.tsv first line '#schemaVersion\\t2' is not '#schemaVersion\\t3'$"):
         PrimitivesTable.from_tsv(TABLE.to_tsv().replace("#schemaVersion\t3", "#schemaVersion\t2"))
 
 
@@ -59,9 +59,10 @@ def test_the_validator_accepts_the_table_and_names_an_edited_line():
     measurements = Measurements({}, [], M)
     assert validate_primitives(PrimitivesTable.from_tsv(TABLE.to_tsv()), ROWS, measurements, STATUS) == []
     edited = TABLE.to_tsv().replace("\tbroken\t", "\tsomething\t")
-    problems = validate_primitives(PrimitivesTable.from_tsv(edited), ROWS, measurements, STATUS)
-    assert "status 'something' is not in" in problems[0]
-    assert any("not the line" in p for p in problems) and any("missing" in p for p in problems)
+    line = "line ('TypeA', 'ALG-D', 'P3', 'OP1', 128, 'WARM', 'notFixed', '{}')"
+    assert validate_primitives(PrimitivesTable.from_tsv(edited), ROWS, measurements, STATUS) == [
+        line.format("something") + ": status 'something' is not in ['broken', 'platform_deprecated', 'unverified', 'accepted', 'unknown']",
+        line.format("something") + ": not the line rows, measurements and screen.json make", line.format("broken") + ": missing"]
 
 
 def test_each_variant_of_one_primitive_is_its_own_line():

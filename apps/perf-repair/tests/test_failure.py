@@ -18,8 +18,9 @@ from perfrepair.failure import reported
 from cryptobench.shared.errors.coded import code_of
 from cryptobench.shared.settings.bundled import BundledError
 from cryptobench.shared.errors.validation import ValidationFailed, require
-from helpers import with_results
+from testkit.flows.perf_repair.recorded import with_results
 from testkit.capture import log_records
+from testkit.compare import Matches
 
 F = Path(__file__).parent / "fixtures" / "results" / "test-api36-00000000" / "manifest.yaml"
 
@@ -52,59 +53,69 @@ def test_a_bad_input_is_one_error_line_and_its_class_s_exit(n, tmp_path, capsys)
     assert code == exit_of(coded_parts(line.removeprefix("error: "))[0]) != EXITS["bug"]
 
 
-def test_a_malformed_rows_json_is_a_reported_problem(tmp_path, capsys):
+def malformed_rows(tmp_path, patch):
     (tmp_path / "manifest.yaml").write_text("{}")
     (tmp_path / "rows.json").write_text("{not json")
-    assert validation(["--device-results", str(tmp_path)]) == 1
-    assert capsys.readouterr().out.startswith("rows.json: 1 problem(s)")
+    return lambda: validation(["--device-results", str(tmp_path)])
 
 
-def _claude_missing(tmp_path) -> Path:
-    config = tmp_path / "perfrepair.yaml"
-    config.write_text(f"aiGateway: {{use: claude, claude: {{auth: subscription, binary: {tmp_path / 'no-claude'}}}}}\n")
-    return config
-
-
-@pytest.mark.usefixtures("asked_by_model")
-def test_a_cli_that_cannot_run_is_claude_cli_failed_in_a_model_command(tmp_path, capsys):
+def claude_missing(tmp_path, patch):
     run = tmp_path / "run"
     assert inbound(["--device-results", str(with_results(run))]) == 0
     assert grouping(["build", "--device-results", str(with_results(run))]) == 0
-    capsys.readouterr()
-    assert grouping(["assign", "--device-results", str(run), "--perfrepair-config", str(_claude_missing(tmp_path))]) == 1
-    assert capsys.readouterr().err.splitlines()[-1].startswith("error: claude_cli_failed: cannot run ")
+    config = tmp_path / "perfrepair.yaml"
+    config.write_text(f"aiGateway: {{use: claude, claude: {{auth: subscription, binary: {tmp_path / 'no-claude'}}}}}\n")
+    return lambda: grouping(["assign", "--device-results", str(run), "--perfrepair-config", str(config)])
 
 
-def test_the_guide_stops_on_claude_cli_failed(tmp_path, capsys, monkeypatch):
+def guide_claude_fails(tmp_path, patch):
+    from perfrepair.ai.runtime.gateway.claude_cli import ClaudeCliError
     from perfrepair.guide import targets
 
     def failing(g):
-        from perfrepair.ai.runtime.gateway.claude_cli import ClaudeCliError
         raise ClaudeCliError("not logged in")
-    monkeypatch.setattr(targets, "DEVICE_LEVEL", (("dossier", failing),))
-    run = tmp_path / "run"
-    run.mkdir()
-    assert guide(["--app", str(tmp_path), "--device-results", str(run),
-                  "--agent", "dry-run"]) == 1
-    assert "claude_cli_failed" in capsys.readouterr().err
+    patch.setattr(targets, "DEVICE_LEVEL", (("dossier", failing),))
+    (tmp_path / "run").mkdir()
+    return lambda: guide(["--app", str(tmp_path), "--device-results", str(tmp_path / "run"), "--agent", "dry-run"])
 
 
-def test_a_failed_validator_carries_artifact_invalid_and_no_failure_is_coded_by_its_words():
-    assert code_of(ValidationFailed("items", ["x"])) == "artifact_invalid"
-    assert code_of(ValueError("items: not a code")) is None
-    assert code_of(ValueError("journal_unreadable: not raised through a coded type")) is None
-
-
-def test_a_failed_validator_is_one_error_event_with_its_code(capsys):
-    with log_records("events") as events:
-        assert reported(lambda: require("items", ["bad row"])) == 1
-    [error] = [e for e in events if e.event == "error"]
-    assert error.data["code"] == "artifact_invalid" and "items: 1 problem(s)" in capsys.readouterr().err
-
-
-def test_a_refused_bundled_list_is_a_coded_error_not_a_bug(capsys):
+def bundled_refused(tmp_path, patch):
     def step():
         raise BundledError("wrong_type: g.yaml: providers.bundled, expected a list of {artifact, create, alias?}")
-    assert reported(step) == 78
-    err = capsys.readouterr().err
-    assert err.startswith("error: wrong_type: g.yaml: providers.bundled") and "bug" not in err, err
+    return lambda: reported(step)
+
+
+# id, the setup (returns the command), its exit, the stream, the line that says why (matched whole: the stream's first, its last, or any),
+# the error event's code, and the fixtures a row asks for
+CODED = [
+    ("a-malformed-rows-json-is-a-reported-problem", malformed_rows, 1, ("out", 0), r"rows\.json: 1 problem\(s\).*", None),
+    ("a-cli-that-cannot-run-is-claude-cli-failed-in-a-model-command", claude_missing, 1, ("err", -1), r"error: claude_cli_failed: cannot run .*", None,
+     ("asked_by_model",)),
+    ("the-guide-stops-on-claude-cli-failed", guide_claude_fails, 1, ("err", None), r".*claude_cli_failed.*", None),
+    ("a-failed-validator-is-one-error-event-with-its-code", lambda t, p: lambda: reported(lambda: require("items", ["bad row"])), 1, ("err", None),
+     r".*items: 1 problem\(s\).*", "artifact_invalid"),
+    ("a-refused-bundled-list-is-a-coded-error-not-a-bug", bundled_refused, 78, ("err", 0),
+     r"error: wrong_type: g\.yaml: providers\.bundled, expected a list of \{artifact, create, alias\?\}", None),
+]
+
+
+@pytest.mark.parametrize("setup, code, stream, line, event, fixtures", [pytest.param(*row[1:6], (row + ((),))[6], id=row[0]) for row in CODED])
+def test_coded_failure(request, tmp_path, monkeypatch, capsys, setup, code, stream, line, event, fixtures):
+    for name in fixtures:
+        request.getfixturevalue(name)
+    command = setup(tmp_path, monkeypatch)
+    capsys.readouterr()
+    with log_records("events") as events:
+        assert command() == code
+    printed = getattr(capsys.readouterr(), stream[0])
+    lines = printed.splitlines()
+    assert (Matches(line) in lines if stream[1] is None else lines[stream[1]] == Matches(line)) and "bug" not in printed and "Traceback" not in printed, printed
+    if event:
+        assert [e.data["code"] for e in events if e.event == "error"] == [event]
+
+
+@pytest.mark.parametrize("error, code", [(ValidationFailed("items", ["x"]), "artifact_invalid"), (ValueError("items: not a code"), None),
+                                         (ValueError("journal_unreadable: not raised through a coded type"), None)],
+                         ids=["a-failed-validator-carries-artifact-invalid", "words-are-no-code", "a-code-in-an-uncoded-type-is-none"])
+def test_code_of(error, code):
+    assert code_of(error) == code

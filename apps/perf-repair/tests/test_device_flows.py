@@ -1,150 +1,104 @@
 """Flows across runs on the fake pipeline and the dry-run gateway: what reruns, how many device runs and model calls."""
 import json
-import logging
 import shutil
-from pathlib import Path
+from collections import Counter
 
 import pytest
 import yaml
-from helpers import FLOW_APP as APP
+from testkit.flows.perf_repair.names import APP, CONSCRYPT, GCM, GCM_SLOW, HMAC, SHA
 
+from cryptobench.shared.document.document import read_json
 from cryptobench.shared.paths import AppTree, RunTree
 from perfrepair import run_dir as rd
 from perfrepair.ai.runtime.engine.outbox import active_fingerprint
-from cryptobench.shared.document.document import read_json
-from cryptobench.shared.catalogue import groups as group_catalog_file
-from perfrepair.catalog import signature
 from perfrepair.app.facts.path_id import path_id
 from perfrepair.guide.command import main as guide
+from testkit.capture import log_records
+from testkit.flows.perf_repair.steps import Keep
+from testkit.flows.perf_repair.catalog import real_catalog
+from testkit.flows.perf_repair.targets import flow_targets, target
 
-F = Path(__file__).parent / "fixtures"
 OLD_ITEMS = 4
-INTERCHANGE = signature.interchange
-LOAD = group_catalog_file.load
+TLS = "MessageDigest|SHA-256|BundledConscrypt"
 pytestmark = pytest.mark.usefixtures("asked_by_model")
 
 
-def _real_catalog(monkeypatch):
-    """Undo asked_by_model for a test of what the catalog groups across providers."""
-    monkeypatch.setattr(signature, "interchange", INTERCHANGE)
-    monkeypatch.setattr(group_catalog_file, "load", LOAD)
-    group_catalog_file.group_catalog.cache_clear()
+def group_by_name(flow):
+    return {e["qualified"]: e["group"] for e in read_json(flow.paths.groups)["items"].values()}
 
 
-def _group_by_name(paths):
-    doc = read_json(paths.groups)
-    return {e["qualified"]: e["group"] for e in doc["items"].values()}
+def ids_of(flow):
+    return {e["qualified"]: n for n, e in read_json(flow.paths.groups)["items"].items()}
 
 
-def test_a_first_run_asks_every_item_once(flow):
+def run(flow):
     flow.run()
-    assert flow.ended("grouping") == ("ran", {"items": OLD_ITEMS, "asked": OLD_ITEMS})
-    assert flow.calls() == OLD_ITEMS and flow.device_runs() == 1 and flow.problems() == {}
 
 
-def test_a_provider_added_asks_only_its_new_items_and_rebuilds_the_groups(flow):
-    flow.run()
-    kept = _group_by_name(flow.paths)
-    outbox = active_fingerprint(flow.paths.root)
-    ids_before = {e["qualified"]: n for n, e in read_json(flow.paths.groups)["items"].items()}
-    flow.add_provider()
-    flow.run()
-    groups = _group_by_name(flow.paths)
-    assert flow.device_runs() == 2 and active_fingerprint(flow.paths.root) == outbox
-    # AES/GCM and SHA-256 of the new provider; its MD5 is screened out and grouped by code
-    assert flow.calls() == OLD_ITEMS + 2 and flow.ended("grouping") == ("ran", {"items": OLD_ITEMS + 2, "asked": 2})
-    assert {q: g for q, g in groups.items() if q in kept} == kept
-    new = [q for q in groups if q.endswith("|Aaa")]
-    assert len(new) == 3 and all(groups[q] for q in new)
-    assert any(ids_before[q] != n for n, q in ((n, e["qualified"]) for n, e in read_json(flow.paths.groups)["items"].items())
-               if q in ids_before), "the new provider sorts first, so old ids moved"
-    assert flow.problems() == {}
+def delete(*names):
+    def remove(flow):
+        for name in names:
+            path = getattr(flow.paths, name) if name != "outbox" else flow.paths.root / "outbox"
+            shutil.rmtree(path) if path.is_dir() else path.unlink()
+    return remove
 
 
-def test_a_provider_removed_leaves_no_stale_entry_and_asks_nothing(flow):
-    flow.add_provider()
-    flow.run()
-    asked = flow.calls()
-    flow.remove_provider()
-    flow.run()
+def stale(flow):
     doc = read_json(flow.paths.groups)
-    assert flow.calls() == asked and flow.device_runs() == 2 and flow.ended("grouping")[1]["asked"] == 0
-    assert "Aaa" not in str(doc["items"]) and all(g["members"] for g in doc["groups"])
-    assert sorted(m for g in doc["groups"] for m in g["members"]) == sorted(int(n) for n in doc["items"])
-    assert "Aaa" not in flow.paths.knowledge.read_text() and flow.problems() == {}
+    return ("Aaa" in str(doc["items"]), [g["id"] for g in doc["groups"] if not g["members"]],
+            sorted(m for m, n in Counter(m for g in doc["groups"] for m in g["members"]).items() if n != 1)
+            + sorted({int(n) for n in doc["items"]} - {m for g in doc["groups"] for m in g["members"]}),
+            "Aaa" in flow.paths.knowledge.read_text())
 
 
-def test_a_provider_added_back_asks_nothing(flow):
-    flow.add_provider()
-    flow.run()
-    asked = flow.calls()
-    groups = _group_by_name(flow.paths)
-    flow.remove_provider()
-    flow.run()
-    flow.add_provider()
-    flow.run()
-    assert flow.calls() == asked and _group_by_name(flow.paths) == groups
+# id, the steps (a run, a change of the flow, or a Keep), the read of (flow, kept), its value
+UNFILTERED = [
+    ("a-first-run-asks-every-item-once", [run],
+     lambda f, k: (f.ended("grouping"), f.calls(), f.device_runs(), f.problems()), (("ran", {"items": OLD_ITEMS, "asked": OLD_ITEMS}), OLD_ITEMS, 1, {})),
+    ("a-provider-added-asks-only-its-new-items-and-rebuilds-the-groups",
+     [run, Keep("groups", group_by_name), Keep("outbox", lambda f: active_fingerprint(f.paths.root)), Keep("ids", ids_of),
+      lambda f: f.add_provider(), run],
+     lambda f, k: (f.device_runs(), active_fingerprint(f.paths.root), f.calls(), f.ended("grouping"),
+                   {q: g for q, g in group_by_name(f).items() if q in k["groups"]},
+                   sorted(q for q, g in group_by_name(f).items() if q.endswith("|Aaa") and g),
+                   # the new provider sorts first, so old ids moved
+                   sum(k["ids"][q] != n for q, n in ids_of(f).items() if q in k["ids"]), f.problems()),
+     # AES/GCM and SHA-256 of the new provider; its MD5 is screened out and grouped by code
+     lambda k: (2, k["outbox"], OLD_ITEMS + 2, ("ran", {"items": OLD_ITEMS + 2, "asked": 2}), k["groups"],
+                ["Cipher|AES/GCM/NoPadding|Aaa", "MessageDigest|MD5|Aaa", "MessageDigest|SHA-256|Aaa"], OLD_ITEMS, {})),
+    ("a-provider-removed-leaves-no-stale-entry-and-asks-nothing",
+     [lambda f: f.add_provider(), run, Keep("calls", lambda f: f.calls()), lambda f: f.remove_provider(), run],
+     lambda f, k: (f.calls() - k["calls"], f.device_runs(), f.ended("grouping")[1]["asked"], stale(f), f.problems()),
+     (0, 2, 0, (False, [], [], False), {})),
+    ("a-provider-added-back-asks-nothing",
+     [lambda f: f.add_provider(), run, Keep("calls", lambda f: f.calls()), Keep("groups", group_by_name), lambda f: f.remove_provider(), run,
+      lambda f: f.add_provider(), run],
+     lambda f, k: (f.calls() - k["calls"], group_by_name(f)), lambda k: (0, k["groups"])),
+    ("knowledge-deleted-runs-anyway", [run, delete("outbox"), run],
+     lambda f, k: (f.ended("grouping"), f.calls()), (("ran", {"items": OLD_ITEMS, "asked": OLD_ITEMS}), 2 * OLD_ITEMS)),
+    ("derived-files-deleted-are-rebuilt-with-no-call", [run, delete("knowledge", "groups"), run],
+     lambda f, k: (f.ended("grouping")[1]["asked"], f.calls(), f.problems()), (0, OLD_ITEMS, {})),
+    ("a-deleted-device-yaml-keeps-the-measured-run-redoes-the-rest-and-asks-nothing",
+     [run, lambda f: RunTree(f.device).device.unlink(), run],
+     lambda f, k: (f.ended("benchmark")[0], f.ended("inbound")[0], f.device_runs(), f.ended("grouping")[0], f.calls(), f.problems()),
+     ("reused", "ran", 1, "reused", OLD_ITEMS, {})),
+]
 
 
-def test_knowledge_deleted_runs_anyway(flow):
-    flow.run()
-    shutil.rmtree(flow.paths.root / "outbox")
-    flow.run()
-    assert flow.ended("grouping") == ("ran", {"items": OLD_ITEMS, "asked": OLD_ITEMS}) and flow.calls() == 2 * OLD_ITEMS
+def walk(flow, steps):
+    kept = {}
+    for step in steps:
+        if isinstance(step, Keep):
+            kept[step.name] = step.read(flow)
+        else:
+            step(flow)
+    return kept
 
 
-def test_derived_files_deleted_are_rebuilt_with_no_call(flow):
-    flow.run()
-    flow.paths.knowledge.unlink()
-    flow.paths.groups.unlink()
-    flow.run()
-    assert flow.ended("grouping")[1]["asked"] == 0 and flow.calls() == OLD_ITEMS
-    assert flow.problems() == {}
-
-
-def test_a_deleted_device_yaml_keeps_the_measured_run_redoes_the_rest_and_asks_nothing(flow):
-    flow.run()
-    (RunTree(flow.device).device).unlink()
-    flow.run()
-    assert flow.ended("benchmark")[0] == "reused" and flow.ended("inbound")[0] == "ran" and flow.device_runs() == 1
-    assert flow.ended("grouping")[0] == "reused" and flow.calls() == OLD_ITEMS and flow.problems() == {}
-
-
-SHA = "MessageDigest|SHA-256|Fast"
-HMAC = "Mac|HmacSHA256|Slow"
-GCM_FAST, GCM_SLOW = "Cipher|AES/GCM/NoPadding|Fast", "Cipher|AES/GCM/NoPadding|Slow"
-CALLS = {SHA: 'java.security.MessageDigest.getInstance("SHA-256")', HMAC: 'javax.crypto.Mac.getInstance("HmacSHA256")'}
-
-
-def target(flow, name, *items, ships=""):
-    """The demo app's build files around one class calling only these items; ships: one more dependency it declares."""
-    root = flow.tmp / "apps" / name
-    shutil.copytree(APP, root, ignore=shutil.ignore_patterns("java", "kotlin"))
-    # one applicationId per target, else apps.targets merges them
-    (root / "src/main/AndroidManifest.xml").write_text(f'<manifest package="demo.{name}" />')
-    if ships:
-        build = root / "build.gradle"
-        build.write_text(build.read_text().replace("dependencies {", f"dependencies {{\n    implementation '{ships}'"))
-    body = "\n".join(f"    Object m{n}() throws Exception {{ return {CALLS[q]}; }}" for n, q in enumerate(items))
-    (root / "src/main/java/demo").mkdir(parents=True)
-    (root / "src/main/java/demo/Uses.java").write_text(f"package demo;\n\nclass Uses {{\n{body}\n}}\n")
-    return root
-
-
-@pytest.fixture
-def scoped(flow):
-    flow.filter = True
-    flow.sha, flow.hmac = target(flow, "sha", SHA), target(flow, "hmac", HMAC)
-    return flow
-
-
-def run_targets(flow, *roots, device=False):
-    path = flow.settings()
-    document = yaml.safe_load(path.read_text())
-    document["apps"] = {"targets": [str(r) for r in roots], "perfMode": ["latency", "throughput"]}
-    path.write_text(yaml.safe_dump(document))
-    guide(["--agent", "dry-run", "--perfrepair-config", str(path), *flow.where(), *(("--device",) if device else ())])
-    return [line for line in flow.capsys.readouterr().out.splitlines() if line.startswith(("device ", "guide "))]
+@pytest.mark.parametrize("steps, read, value", [pytest.param(*row[1:], id=row[0]) for row in UNFILTERED])
+def test_flow(flow, steps, read, value):
+    kept = walk(flow, steps)
+    assert read(flow, kept) == (value(kept) if callable(value) else value)
 
 
 def excluded(flow):
@@ -155,55 +109,47 @@ def used(flow):
     return {u["item"]: u["via"] for u in read_json(RunTree(flow.device).used)["items"]}
 
 
-def test_filter_a_first_target_groups_and_measures_only_what_it_uses(scoped):
-    run_targets(scoped, scoped.sha)
-    assert used(scoped) == {SHA: "site"} and scoped.calls() == 1 and scoped.device_runs() == 2
-    assert scoped.ended("grouping") == ("ran", {"items": 1, "asked": 1, "notUsed": 3})
-    assert excluded(scoped) == sorted([HMAC, GCM_FAST, GCM_SLOW])
-    assert len(read_json(scoped.paths.groups)["notUsed"]) == 3 and scoped.problems() == {}
+def targets(*names, device=False):
+    return lambda f: flow_targets(f, *(getattr(f, n) for n in names), device=device)
 
 
-def test_filter_nothing_changed_is_no_call_no_device_run_and_grouping_reused(scoped):
-    run_targets(scoped, scoped.sha)
-    before = scoped.paths.groups.stat().st_mtime_ns
-    run_targets(scoped, scoped.sha)
-    assert scoped.ended("grouping")[0] == "reused" and scoped.calls() == 1 and scoped.device_runs() == 2
-    assert scoped.ended("benchmark")[0] == "reused" and scoped.paths.groups.stat().st_mtime_ns == before
+def benchmarked(flow):
+    record, _ = rd.load_device_record(flow.device)
+    return record.benchmark
 
 
-def test_filter_a_new_target_asks_only_its_new_items_and_reruns_no_benchmark_for_a_refused_one(scoped):
-    run_targets(scoped, scoped.sha)
-    run_targets(scoped, scoped.sha, scoped.hmac)
-    # the used set grew by an item the preparation refused: a coded gap, no delta and no whole rerun
-    assert scoped.calls() == 2 and scoped.device_runs() == 2 and scoped.ended("benchmark")[0] == "reused"
-    coverage = yaml.safe_load((RunTree(scoped.device).log.benchmark_coverage).read_text())
-    assert coverage["items"][HMAC] == "refused" and coverage["totals"]["refused"] == 1
-    assert scoped.ended("grouping") == ("ran", {"items": 2, "asked": 1, "notUsed": 2})
-    assert scoped.problems() == {}
+# id, the steps, the read of (flow, kept), its value
+FILTERED = [
+    ("a-first-target-groups-and-measures-only-what-it-uses", [targets("sha")],
+     lambda f, k: (used(f), f.calls(), f.device_runs(), f.ended("grouping"), excluded(f), len(read_json(f.paths.groups)["notUsed"]), f.problems()),
+     ({SHA: "site"}, 1, 2, ("ran", {"items": 1, "asked": 1, "notUsed": 3}), sorted([HMAC, GCM, GCM_SLOW]), 3, {})),
+    ("nothing-changed-is-no-call-no-device-run-and-grouping-reused",
+     [targets("sha"), Keep("groups", lambda f: f.paths.groups.stat().st_mtime_ns), targets("sha")],
+     lambda f, k: (f.ended("grouping")[0], f.calls(), f.device_runs(), f.ended("benchmark")[0], f.paths.groups.stat().st_mtime_ns - k["groups"]),
+     ("reused", 1, 2, "reused", 0)),
+    ("a-new-target-asks-only-its-new-items-and-reruns-no-benchmark-for-a-refused-one", [targets("sha"), targets("sha", "hmac")],
+     # the used set grew by an item the preparation refused: a coded gap, no delta and no whole rerun
+     lambda f, k: (f.calls(), f.device_runs(), f.ended("benchmark")[0],
+                   (lambda c: (c["items"][HMAC], c["totals"]["refused"]))(yaml.safe_load(RunTree(f.device).log.benchmark_coverage.read_text())),
+                   f.ended("grouping"), f.problems()),
+     (2, 2, "reused", ("refused", 1), ("ran", {"items": 2, "asked": 1, "notUsed": 2}), {})),
+    ("a-target-removed-keeps-its-groups-and-rows-and-asks-nothing",
+     [targets("sha", "hmac"), Keep("sha", lambda f: group_by_name(f)[SHA]), targets("hmac")],
+     lambda f, k: (f.calls(), f.device_runs(), f.ended("benchmark")[0], used(f), group_by_name(f)[SHA],
+                   sorted({f"{r['type']}|{r['algorithm']}|{r['provider']}" for r in read_json(RunTree(f.device).rows)["rows"]}),
+                   sorted(benchmarked(f)["items"]), f.problems()),
+     lambda k: (2, 2, "reused", {HMAC: "site"}, k["sha"], sorted([GCM, GCM_SLOW, SHA]), sorted([SHA, HMAC]), {})),
+    ("off-asks-and-measures-every-item", [targets("sha"), lambda f: setattr(f, "filter", False), targets("sha")],
+     lambda f, k: (f.calls(), f.device_runs(), excluded(f), RunTree(f.device).used.exists(), "notUsed" in read_json(f.paths.groups),
+                   benchmarked(f), f.problems()),
+     (OLD_ITEMS, 3, [], False, False, {}, {})),
+]
 
 
-def test_filter_a_target_removed_keeps_its_groups_and_rows_and_asks_nothing(scoped):
-    run_targets(scoped, scoped.sha, scoped.hmac)
-    kept = _group_by_name(scoped.paths)[SHA]
-    run_targets(scoped, scoped.hmac)
-    assert scoped.calls() == 2 and scoped.device_runs() == 2 and scoped.ended("benchmark")[0] == "reused"
-    assert used(scoped) == {HMAC: "site"} and _group_by_name(scoped.paths)[SHA] == kept
-    assert SHA in {f"{r['type']}|{r['algorithm']}|{r['provider']}" for r in read_json(RunTree(scoped.device).rows)["rows"]}
-    record, _ = rd.load_device_record(scoped.device)
-    assert set(record.benchmark["items"]) == {SHA, HMAC} and scoped.problems() == {}
-
-
-def test_filter_off_asks_and_measures_every_item(scoped):
-    run_targets(scoped, scoped.sha)
-    scoped.filter = False
-    run_targets(scoped, scoped.sha)
-    assert scoped.calls() == OLD_ITEMS and scoped.device_runs() == 3 and excluded(scoped) == []
-    assert not (RunTree(scoped.device).used).exists() and "notUsed" not in read_json(scoped.paths.groups)
-    record, _ = rd.load_device_record(scoped.device)
-    assert record.benchmark == {} and scoped.problems() == {}
-
-
-CONSCRYPT = "org.conscrypt:conscrypt-android:2.5.2"
+@pytest.mark.parametrize("steps, read, value", [pytest.param(*row[1:], id=row[0]) for row in FILTERED])
+def test_filtered(scoped, steps, read, value):
+    kept = walk(scoped, steps)
+    assert read(scoped, kept) == (value(kept) if callable(value) else value)
 
 
 def suggestions(flow):
@@ -211,109 +157,102 @@ def suggestions(flow):
 
 
 def applied(flow):
-    used = yaml.safe_load((RunTree(flow.device).used_config).read_text())
-    return used["providers"]["bundled"]
+    return yaml.safe_load((RunTree(flow.device).used_config).read_text())["providers"]["bundled"]
 
 
-def test_bundled_stop_halts_before_the_benchmark_naming_each_provider(scoped):
-    scoped.stops = {"bundled_missing": "stop"}
-    run_targets(scoped, scoped.sha)
-    assert scoped.device_runs() == 1 and not (RunTree(scoped.device).used_config).exists()
-    assert scoped.found("bundled_missing") == [("bundled", "stop", ["BC"])]
+def tls(device=False):
+    return lambda f: flow_targets(f, target(f, "tls", SHA, ships=CONSCRYPT) if not (f.tmp / "apps/tls").exists() else f.tmp / "apps/tls",
+                                  device=device)
 
 
-def test_bundled_warn_logs_and_the_run_goes_on(scoped):
-    run_targets(scoped, scoped.sha)
-    assert scoped.found("bundled_missing") == [("bundled", "warn", ["BC"])] and scoped.device_runs() == 2
-    assert not (RunTree(scoped.device).bundled_suggestions).exists() and scoped.problems() == {}
+def bundled(**settings):
+    return lambda f: setattr(f, "bundled", settings)
 
 
-def test_bundled_suggest_writes_the_matched_the_blocked_and_applies_nothing(scoped):
-    scoped.bundled = {"fromApps": "suggest"}
-    run_targets(scoped, target(scoped, "tls", SHA, ships=CONSCRYPT))
-    doc = suggestions(scoped)
-    assert [(s["provider"], s["entry"], s.get("applied")) for s in doc["matched"]] == [
-        ("Conscrypt", {"artifact": CONSCRYPT, "create": "org.conscrypt.Conscrypt#newProvider", "alias": "BundledConscrypt"},
-         False)]
-    assert [(s["provider"], s["artifact"], s["version"]) for s in doc["blocked"]] == [
-        ("BC", "org.bouncycastle:bcprov-jdk18on", "1.78")]
-    assert "duplicate_name" in doc["blocked"][0]["reason"] and applied(scoped) == []
-    assert scoped.problems() == {}
+def matched(flow):
+    doc = suggestions(flow)
+    return ([(s["provider"], s["entry"], s.get("applied")) for s in doc["matched"]], [(s["provider"], s["artifact"], s["version"]) for s in doc["blocked"]],
+            [s["reason"] for s in doc["blocked"]])
 
 
-def test_bundled_apply_builds_the_matched_row_in_and_a_second_run_reuses_it(scoped):
-    scoped.bundled = {"fromApps": "apply"}
-    tls = target(scoped, "tls", SHA, ships=CONSCRYPT)
-    run_targets(scoped, tls, device=True)
-    assert applied(scoped) == [{"artifact": CONSCRYPT, "create": "org.conscrypt.Conscrypt#newProvider",
-                                "alias": "BundledConscrypt"}]
-    # the blocked BC is listed, never built in, so it is still missing
-    # three runs: the first probe finds the apps, the second holds the applied provider, then the benchmark
-    assert scoped.found("bundled_missing") == [("bundled", "warn", ["BC"])] and scoped.device_runs() == 3
-    assert suggestions(scoped)["counts"]["applied"] == 1 and scoped.problems() == {}
-    run_targets(scoped, tls, device=True)
-    assert scoped.device_runs() == 3 and scoped.ended("probe")[0] == scoped.ended("benchmark")[0] == "reused"
+ROW = {"artifact": CONSCRYPT, "create": "org.conscrypt.Conscrypt#newProvider", "alias": "BundledConscrypt"}
 
 
-def test_bundled_apply_turned_off_reruns_the_benchmark_on_the_base_set(scoped):
-    scoped.bundled = {"fromApps": "apply"}
-    tls = target(scoped, "tls", SHA, ships=CONSCRYPT)
-    run_targets(scoped, tls, device=True)
-    scoped.bundled = {}
-    run_targets(scoped, tls, device=True)
-    # the kept probe still holds the provider: probed again without it, then measured
-    assert scoped.device_runs() == 5 and applied(scoped) == [] and scoped.ended("benchmark")[0] == "ran"
-    record, _ = rd.load_device_record(scoped.device)
-    assert record.bundled == {} and not (RunTree(scoped.device).bundled_config).exists()
-
-
-def test_bundled_apply_measures_only_the_algorithms_the_sites_name_and_groups_them_with_the_platform(scoped, monkeypatch):
-    _real_catalog(monkeypatch)
-    scoped.bundled = {"fromApps": "apply"}
-    run_targets(scoped, target(scoped, "tls", SHA, ships=CONSCRYPT), device=True)
-    groups = read_json(scoped.paths.groups)
+def sha_group(flow):
+    groups = read_json(flow.paths.groups)
     names = {k: v["qualified"] for k, v in groups["items"].items()}
     members = [{names[str(m)] for m in g["members"]} for g in groups["groups"]]
-    sha = next(m for m in members if "MessageDigest|SHA-256|BundledConscrypt" in m)
-    assert {q.rsplit("|", 1)[1] for q in sha} - {"BundledConscrypt"}
-    assert used(scoped)["MessageDigest|SHA-256|BundledConscrypt"] == "group"
-    assert {"MessageDigest|MD5|BundledConscrypt", "Cipher|AES/GCM/NoPadding|BundledConscrypt"} <= set(excluded(scoped))
-    assert "MessageDigest|SHA-256|BundledConscrypt" not in excluded(scoped)
+    sha = next(m for m in members if TLS in m)
+    return (sorted({q.rsplit("|", 1)[1] for q in sha} - {"BundledConscrypt"}), used(flow)[TLS],
+            sorted({"MessageDigest|MD5|BundledConscrypt", "Cipher|AES/GCM/NoPadding|BundledConscrypt"} - set(excluded(flow))), TLS in excluded(flow))
 
 
-def _sha_options(flow, root):
-    doc = read_json(AppTree(flow.device, path_id(root)).dossiers)
-    [d] = [d for d in doc["dossiers"] if d["current"].startswith("MessageDigest|SHA-256|")]
-    return d["current"], {o["item"]: (o["track"], o["needsReview"]) for o in d["options"]}
+def ignored(step):
+    """step run, read as the device.bundled settings its invalid_ignored lines name."""
+    def run(flow):
+        with log_records("lines") as lines:
+            step(flow)
+        return {m.split(" ")[1] for m in lines if m.startswith("invalid_ignored: device.bundled.")}
+    return run
 
 
-@pytest.mark.parametrize("registers, current, offered", [
-    (False, "MessageDigest|SHA-256|Fast", "MessageDigest|SHA-256|BundledConscrypt"),
-    (True, "MessageDigest|SHA-256|BundledConscrypt", "MessageDigest|SHA-256|Fast")])
+# id, the steps, the read of (flow, kept), its value
+BUNDLED = [
+    ("stop-halts-before-the-benchmark-naming-each-provider", [lambda f: setattr(f, "stops", {"bundled_missing": "stop"}), targets("sha")],
+     lambda f, k: (f.device_runs(), RunTree(f.device).used_config.exists(), f.found("bundled_missing")), (1, False, [("bundled", "stop", ["BC"])])),
+    ("warn-logs-and-the-run-goes-on", [targets("sha")],
+     lambda f, k: (f.found("bundled_missing"), f.device_runs(), RunTree(f.device).bundled_suggestions.exists(), f.problems()),
+     ([("bundled", "warn", ["BC"])], 2, False, {})),
+    *((f"a-bad-value-{value}-warns-and-takes-the-default", [bundled(fromApps=value), Keep("ignored", ignored(targets("sha")))],
+       lambda f, k: (k["ignored"], f.found("bundled_missing"), f.device_runs(), RunTree(f.device).bundled_suggestions.exists()),
+       ({"device.bundled.fromApps"}, [("bundled", "warn", ["BC"])], 2, False))
+      for value in ("always", 1)),
+    ("suggest-writes-the-matched-the-blocked-and-applies-nothing", [bundled(fromApps="suggest"), tls()],
+     lambda f, k: (matched(f), applied(f), f.problems()),
+     (([("Conscrypt", ROW, False)], [("BC", "org.bouncycastle:bcprov-jdk18on", "1.78")], ["harness duplicate_name: the provider registers Cipher.AES and the alias RIJNDAEL for it; to be fixed in the harness"]), [], {})),
+    ("apply-builds-the-matched-row-in-and-a-second-run-reuses-it",
+     [bundled(fromApps="apply"), tls(True), Keep("first", lambda f: (applied(f), f.found("bundled_missing"), f.device_runs(),
+                                                                     suggestions(f)["counts"]["applied"], f.problems())), tls(True)],
+     # the blocked BC is listed, never built in, so it is still missing; three runs: the first probe finds the apps, the second holds
+     # the applied provider, then the benchmark
+     lambda f, k: (k["first"], f.device_runs(), f.ended("probe")[0], f.ended("benchmark")[0]),
+     (([ROW], [("bundled", "warn", ["BC"])], 3, 1, {}), 3, "reused", "reused")),
+    ("apply-turned-off-reruns-the-benchmark-on-the-base-set", [bundled(fromApps="apply"), tls(True), bundled(), tls(True)],
+     # the kept probe still holds the provider: probed again without it, then measured
+     lambda f, k: (f.device_runs(), applied(f), f.ended("benchmark")[0], rd.load_device_record(f.device)[0].bundled, RunTree(f.device).bundled_config.exists()),
+     (5, [], "ran", {}, False)),
+    ("apply-measures-only-the-algorithms-the-sites-name-and-groups-them-with-the-platform", [real_catalog, bundled(fromApps="apply"), tls(True)],
+     lambda f, k: sha_group(f), (["Fast"], "group", [], False)),
+]
+
+
+@pytest.mark.parametrize("steps, read, value", [pytest.param(*row[1:], id=row[0]) for row in BUNDLED])
+def test_bundled(scoped, steps, read, value):
+    assert read(scoped, walk(scoped, steps)) == value
+
+
+def boot(root):
+    (root / "src/main/java/demo/Boot.java").write_text(
+        "package demo;\n\nimport java.security.Security;\nimport org.conscrypt.Conscrypt;\n\nclass Boot {\n"
+        "    void boot() { Security.insertProviderAt(Conscrypt.newProvider(), 1); }\n}\n")
+
+
+@pytest.mark.parametrize("registers, current, offered", [(False, "MessageDigest|SHA-256|Fast", TLS), (True, TLS, "MessageDigest|SHA-256|Fast")],
+                         ids=["the-platform-site-offers-the-shipped-provider", "a-registered-provider-site-offers-the-platform"])
 def test_a_shipped_provider_is_a_provider_path_in_both_directions(scoped, monkeypatch, registers, current, offered):
-    _real_catalog(monkeypatch)
+    real_catalog(scoped)
     scoped.bundled = {"fromApps": "apply"}
     root = target(scoped, "tls", SHA, ships=CONSCRYPT)
     if registers:
-        (root / "src/main/java/demo/Boot.java").write_text(
-            "package demo;\n\nimport java.security.Security;\nimport org.conscrypt.Conscrypt;\n\nclass Boot {\n"
-            "    void boot() { Security.insertProviderAt(Conscrypt.newProvider(), 1); }\n}\n")
-    run_targets(scoped, root, device=True)
-    on, options = _sha_options(scoped, root)
-    assert on == current and options[offered] == ("provider_path", ["resolved_by_order"])
+        boot(root)
+    flow_targets(scoped, root, device=True)
+    doc = read_json(AppTree(scoped.device, path_id(root)).dossiers)
+    [d] = [d for d in doc["dossiers"] if d["current"].startswith("MessageDigest|SHA-256|")]
+    assert (d["current"], {o["item"]: (o["track"], o["needsReview"]) for o in d["options"]}[offered]) == (
+        current, ("provider_path", ["resolved_by_order"]))
 
 
-@pytest.mark.parametrize("value", ["always", 1])
-def test_a_bad_bundled_value_warns_and_takes_the_default(scoped, caplog, value):
-    scoped.bundled = {"fromApps": value}
-    with caplog.at_level(logging.WARNING, "perfrepair"):
-        run_targets(scoped, scoped.sha)
-    assert scoped.found("bundled_missing") == [("bundled", "warn", ["BC"])] and scoped.device_runs() == 2
-    assert not (RunTree(scoped.device).bundled_suggestions).exists()
-    assert {m.split(" ")[1] for m in caplog.messages if m.startswith("invalid_ignored: device.bundled.")} == {"device.bundled.fromApps"}
-
-
-def _stage(flow, *flags):
+def stage(flow, *flags):
     path = flow.settings()
     document = yaml.safe_load(path.read_text())
     document["apps"] = {"targets": [str(flow.sha)], "perfMode": ["latency", "throughput"]}
@@ -323,29 +262,33 @@ def _stage(flow, *flags):
     return code, json.loads(outcome.read_text())
 
 
-def test_stop_after_device_measures_once_and_asks_no_model(scoped):
-    code, outcome = _stage(scoped, "--results-root", str(scoped.root), "--stop-after-device", "--run-id", "one")
-    assert code == 0 and scoped.device_runs() == 2 and scoped.calls() == 0
-    assert not [e for e in scoped.events() if e["stage"] == "guide" and e["step"] in ("grouping", "targets", "app")]
-    assert outcome == {"device": str(scoped.device), "run": "one", "exit": 0, "code": None}
-    assert not scoped.paths.groups.exists()
+def first_stage(f, *more):
+    return stage(f, "--results-root", str(f.root), "--stop-after-device", *more)
 
 
-def test_the_named_folder_after_it_groups_and_runs_the_apps_with_no_second_benchmark(scoped):
-    _stage(scoped, "--results-root", str(scoped.root), "--stop-after-device", "--run-id", "one")
-    code, outcome = _stage(scoped, "--device-results", str(scoped.device), "--run-id", "one", "--on-existing", "resume")
-    assert scoped.device_runs() == 2 and scoped.calls() > 0 and scoped.paths.groups.is_file()
-    assert scoped.ended("grouping")[0] == "ran" and scoped.ended("app", stage="guide")[0] == "ok"
-    assert outcome["device"] == str(scoped.device) and outcome["run"] == "one" and outcome["exit"] == code
+# id, the knobs of the fake pipeline, the stages run (each its outcome), the read of (flow, outcomes), its value
+STAGES = [
+    ("stop-after-device-measures-once-and-asks-no-model", {}, [lambda f: first_stage(f, "--run-id", "one")],
+     lambda f, o: (o[0][0], f.device_runs(), f.calls(), [e["step"] for e in f.events() if e["stage"] == "guide" and e["step"] in ("grouping", "targets", "app")],
+                   o[0][1], f.paths.groups.exists()),
+     lambda f: (0, 2, 0, [], {"device": str(f.device), "run": "one", "exit": 0, "code": None}, False)),
+    ("the-named-folder-after-it-groups-and-runs-the-apps-with-no-second-benchmark", {},
+     [lambda f: first_stage(f, "--run-id", "one"), lambda f: stage(f, "--device-results", str(f.device), "--run-id", "one", "--on-existing", "resume")],
+     lambda f, o: (f.device_runs(), f.calls(), f.paths.groups.is_file(), f.ended("grouping")[0], f.ended("app", stage="guide")[0],
+                   o[1][1]["device"], o[1][1]["run"], o[1][1]["exit"] - o[1][0]),
+     lambda f: (2, 1, True, "ran", "ok", str(f.device), "one", 0)),
+    ("a-failed-device-stage-gives-its-code", {"interrupt": True}, [lambda f: first_stage(f)],
+     lambda f, o: (o[0][0], o[0][1]["exit"], o[0][1]["code"]), lambda f: (1, 1, "pipeline_failed")),
+]
 
 
-def test_a_failed_device_stage_gives_its_code(scoped, monkeypatch):
-    monkeypatch.setenv("FAKE_INTERRUPT", "1")
-    code, outcome = _stage(scoped, "--results-root", str(scoped.root), "--stop-after-device")
-    assert code == 1 and outcome["exit"] == 1 and outcome["code"] == "pipeline_failed"
+@pytest.mark.parametrize("knobs, stages, read, value", [pytest.param(*row[1:], id=row[0]) for row in STAGES])
+def test_stage(scoped, fake_pipeline, knobs, stages, read, value):
+    fake_pipeline(**knobs)
+    assert read(scoped, [s(scoped) for s in stages]) == value(scoped)
 
 
-def test_a_bad_run_id_is_a_usage_error(scoped, capsys):
+def test_a_bad_run_id_is_a_usage_error(capsys):
     with pytest.raises(SystemExit) as e:
         guide(["--app", str(APP), "--agent", "dry-run", "--run-id", "a/b"])
     assert e.value.code == 2 and "--run-id" in capsys.readouterr().err

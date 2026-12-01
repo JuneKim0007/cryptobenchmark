@@ -69,16 +69,11 @@ def test_a_policy_appends_its_packaged_default(tmp_path, caplog):
     assert [record_data(r)["code"] for r in caplog.records] == ["default"]
 
 
-def test_the_tty_is_attached_once_and_follows_a_replaced_stream(capsys):
-    logger = logging.getLogger("perfrepair")
-    before = list(logger.handlers)
+def test_the_tty_is_attached_once_and_follows_a_replaced_stream(logger, capsys):
     logger.handlers[:] = []
-    try:
-        attach()
-        attach()
-        assert logger.handlers.count(TTY) == 1 and len(logger.handlers) == 2
-        logging.getLogger("perfrepair.inputs").info("hello")
-        logging.getLogger("perfrepair.inputs").debug("for the run log only")
-        assert capsys.readouterr().err == "hello\n"
-    finally:
-        logger.handlers[:] = before
+    attach()
+    attach()
+    assert (logger.handlers.count(TTY), len(logger.handlers)) == (1, 2)
+    logging.getLogger("perfrepair.inputs").info("hello")
+    logging.getLogger("perfrepair.inputs").debug("for the run log only")
+    assert capsys.readouterr().err == "hello\n"

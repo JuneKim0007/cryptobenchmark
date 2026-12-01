@@ -6,14 +6,14 @@ from pathlib import Path
 
 import pytest
 
-from helpers import ANY_EVIDENCE, measured_alike
+from helpers import measured_alike
+from testkit.flows.perf_repair.names import ANY_EVIDENCE
 from cryptobench.shared.catalogue.families import Families
 from cryptobench.shared.catalogue.names import Names, fold
 from perfrepair.catalog.screening import Screening
 from perfrepair.data_handler.inbound.probe import Probe
 from perfrepair.dto.interop import interop_section
 from cryptobench.shared.catalogue.grouping import KEY_PROVIDER_HELD
-from helpers import ANY_EVIDENCE
 from perfrepair.dto.screen import BROKEN, CODE_GROUPED, PLATFORM_DEPRECATED, RANK, STATUSES, refused_target
 from perfrepair.dto.site import Scope, scope_id
 from perfrepair.files import read_document
@@ -67,11 +67,10 @@ def test_every_runtime_fixture_has_pinned_expectations():
 @pytest.mark.parametrize("runtime", RUNTIMES)
 def test_each_item_gets_one_verdict_and_the_counts_are_pinned(runtime):
     items, verdicts = loaded(runtime)
-    assert validate_screen(verdicts, items) == []
     counts = Counter(v.status for v in verdicts.values())
     want = EXPECTED[runtime]
-    assert len(items) == want["items"]
-    assert {s: counts[s] for s in STATUSES} == {s: want.get(s, 0) for s in STATUSES}
+    assert (validate_screen(verdicts, items), len(items), {s: counts[s] for s in STATUSES}) == (
+        [], want["items"], {s: want.get(s, 0) for s in STATUSES})
 
 
 def _screened_groups(items, verdicts):
@@ -80,18 +79,21 @@ def _screened_groups(items, verdicts):
 
 @pytest.mark.parametrize("runtime", RUNTIMES)
 def test_every_screened_out_item_is_in_exactly_the_code_group_its_key_implies(runtime):
+    """The key holds providerHeld, so no group mixes a key held inside the provider with any other."""
     items, verdicts = loaded(runtime)
     groups = _screened_groups(items, verdicts)
     by_id = {i.id: i for i in items}
     placed = Counter(m for g in groups.values() for m in g.members)
     out = {i.id for i in items if verdicts[i.id].status in CODE_GROUPED}
-    assert set(placed) == out and set(placed.values()) == {1}
-    for gid, g in groups.items():
-        keys = {(by_id[m].family, verdicts[m].status, verdicts[m].canonical, verdicts[m].providerHeld) for m in g.members}
-        assert len(keys) == 1 and all(code_group_id(by_id[m], verdicts[m]) == gid for m in g.members)
+    mixed = sorted(gid for gid, g in groups.items()
+                   if len({(by_id[m].family, verdicts[m].status, verdicts[m].canonical, verdicts[m].providerHeld) for m in g.members}) > 1
+                   or any(code_group_id(by_id[m], verdicts[m]) != gid for m in g.members))
     multi = [g for g in groups.values() if len({by_id[m].provider for m in g.members}) > 1]
-    assert (len(groups), len(multi)) == (EXPECTED[runtime]["codeGroups"], EXPECTED[runtime]["multiProvider"])
+    assert (sorted(set(placed) ^ out), sorted(m for m, n in placed.items() if n > 1), mixed, len(groups), len(multi)) == (
+        [], [], [], EXPECTED[runtime]["codeGroups"], EXPECTED[runtime]["multiProvider"])
+    # an android runtime ships more than one provider, so some group mixes providers
     assert multi or not runtime.startswith("android")
+
 
 def _family_groups(items):
     """Worst case for the rule: one group per family holding every item of it."""
@@ -114,36 +116,33 @@ def test_no_dossier_option_lowers_the_status_over_the_real_provider_mix(runtime,
     items, screen = loaded(runtime)
     (tmp_path / "A.java").write_text("void f() {}\n")
     groups, scopes = _family_groups(items), [_scope(i) for i in items]
-    sizes, pairs, refused = Counter(i.family for i in items), 0, 0
+    sizes, pairs, refused, wrong = Counter(i.family for i in items), 0, 0, []
     for sdk in TARGET_SDKS:
         verdicts = PACKAGED.app_verdicts(groups, screen, sdk)
         doc = build_dossiers("app", scopes, {"bundled": []}, groups, *measured_alike([i.qualified for i in items]), tmp_path,
                              verdicts, ANY_EVIDENCE)
-        assert validate_dossiers(doc, scopes, groups, verdicts) == []
+        wrong += validate_dossiers(doc, scopes, groups, verdicts)
         offered = {d["current"]: {o["item"]: o["screen"] for o in d["options"]} for d in doc["dossiers"]}
         alone = {s.id for s, i in zip(scopes, items) if sizes[i.family] == 1}
-        assert all(n["reason"] in (("no_alternative", "no_secure_option") if n["scope"] in alone else ("deprecated_only", "no_alternative", "no_secure_option"))
-                   for n in doc["noOptions"])
+        wrong += [(sdk, n["scope"], n["reason"]) for n in doc["noOptions"]
+                  if n["reason"] not in ("no_alternative", "no_secure_option", *(() if n["scope"] in alone else ("deprecated_only",)))]
         for i in items:
             current = verdicts[i.qualified]
-            others = [o for o in items if o.family == i.family and o.id != i.id]
-            for o in others:
+            for o in (o for o in items if o.family == i.family and o.id != i.id):
                 target, shown = verdicts[o.qualified], offered.get(i.qualified, {}).get(o.qualified)
                 pairs += 1
                 refused += refused_target(current, target)
-                if current.status == BROKEN:
-                    assert shown is None, "a broken current goes to the upgrade role, never to replace"
-                    continue
-                if o.provider == i.provider and fold(target.canonical) == fold(current.canonical):
-                    assert shown is None, "another spelling of one engine is never an option"
-                    continue
-                if target.status == "accepted":
-                    assert shown == target.status
-                    continue
-                own = target.canonical == current.canonical
-                allowed = own and target.status != BROKEN and RANK[target.status] >= RANK[current.status]
-                assert (shown is not None) == allowed, (sdk, i.qualified, o.qualified)
-    assert (pairs, refused) == (EXPECTED[runtime]["pairs"], EXPECTED[runtime]["refused"])
+                if current.status == BROKEN or (o.provider == i.provider and fold(target.canonical) == fold(current.canonical)):
+                    # a broken current goes to the upgrade role; another spelling of one engine is never an option
+                    want = None
+                elif target.status == "accepted":
+                    want = target.status
+                else:
+                    own = target.canonical == current.canonical
+                    want = target.status if own and target.status != BROKEN and RANK[target.status] >= RANK[current.status] else None
+                if shown != want:
+                    wrong.append((sdk, i.qualified, o.qualified, shown, want))
+    assert (wrong, pairs, refused) == ([], EXPECTED[runtime]["pairs"], EXPECTED[runtime]["refused"])
 
 
 def _platform_rules(provider):
@@ -194,10 +193,3 @@ def test_code_group_ids_are_the_same_across_runtimes_for_the_same_key():
     shared = [k for k in ids if all(any((i.family, verdicts[i.id].status, verdicts[i.id].canonical, verdicts[i.id].providerHeld) == k for i in items)
                                     for items, verdicts in map(loaded, RUNTIMES))]
     assert shared
-
-
-@pytest.mark.parametrize("runtime", RUNTIMES)
-def test_no_code_group_mixes_a_key_held_inside_the_provider_with_any_other(runtime):
-    items, verdicts = loaded(runtime)
-    for group in _screened_groups(items, verdicts).values():
-        assert len({verdicts[m].providerHeld for m in group.members}) == 1

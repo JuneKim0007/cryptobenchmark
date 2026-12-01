@@ -27,7 +27,7 @@ from perfrepair.source.language import JAVA, KOTLIN
 from perfrepair.source.code import Code
 from perfrepair.source.lexer import literal
 from perfrepair.app.facts.path_id import path_id
-from helpers import with_results
+from testkit.flows.perf_repair.recorded import with_results
 
 F = Path(__file__).parent / "fixtures"
 APP = F / "app"
@@ -51,102 +51,324 @@ def _sites(text: str, probe, language=JAVA):
     return scan(Code.of(text, language), "A", MAIN, call_pattern(probe.index.engine_types))
 
 
-def test_gate_accepts_an_android_project():
-    app = open_app(APP)
-    assert app.path == APP.resolve() and app.files > 0
-
-
-@pytest.mark.parametrize("make, reason", [
-    (lambda r: r / "missing", "not_a_directory"),
-    (lambda r: r, "not_android_project"),
-])
-def test_gate_refuses_with_a_coded_reason(tmp_path, make, reason):
-    with pytest.raises(GateError) as e:
-        open_app(make(tmp_path))
-    assert e.value.reason == reason
-
-
-def test_gate_needs_a_manifest_or_a_source_set(tmp_path):
-    (tmp_path / "build.gradle").write_text("")
-    with pytest.raises(GateError, match="not_android_project"):
-        open_app(tmp_path)
-    (tmp_path / "AndroidManifest.xml").write_text("<manifest/>")
-    assert open_app(tmp_path).files == 2
-
-
-def test_gate_refuses_a_symlink_out_of_the_root(tmp_path):
+def symlinked_out(tmp_path):
     root = _android(tmp_path / "app")
     os.symlink(tmp_path, root / "src" / "main" / "java" / "out")
-    with pytest.raises(GateError) as e:
-        open_app(root)
-    assert e.value.reason == "escapes_root"
+    return root
 
 
-def test_roots_top_level_is_the_folder_itself(tmp_path):
+def gradle_only(tmp_path, manifest=False):
+    (tmp_path / "build.gradle").write_text("")
+    if manifest:
+        (tmp_path / "AndroidManifest.xml").write_text("<manifest/>")
+    return tmp_path
+
+
+def oversized(tmp_path):
+    root = _android(tmp_path)
+    (root / "src" / "main" / "java" / "A.java").write_text("x" * 100)
+    return root
+
+
+def web(tmp_path):
+    (tmp_path / "web" / "src").mkdir(parents=True)
+    (tmp_path / "web" / "package.json").write_text("{}")
+    return tmp_path
+
+
+def linked_outside(tmp_path):
+    _android(tmp_path / "outside")
+    (tmp_path / "app").mkdir()
+    os.symlink(tmp_path / "outside", tmp_path / "app" / "android")
+    return tmp_path / "app"
+
+
+# id, the folder (given tmp_path), the gate, the refusal's reason (None: it opens) and the file count it opens with
+GATE = [
+    ("accepts-an-android-project", lambda t: APP, open_app, None, None),
+    ("refuses-a-missing-folder", lambda t: t / "missing", open_app, "not_a_directory", None),
+    ("refuses-an-empty-folder", lambda t: t, open_app, "not_android_project", None),
+    ("needs-a-manifest-or-a-source-set", gradle_only, open_app, "not_android_project", None),
+    ("a-manifest-beside-the-build-file-is-enough", lambda t: gradle_only(t, True), open_app, None, 2),
+    ("refuses-a-symlink-out-of-the-root", symlinked_out, open_app, "escapes_root", None),
+    ("caps-the-source-size", oversized, lambda r: open_app(r, max_source_bytes=50), "too_large", None),
+    ("no-root-is-not-an-android-project", web, open_apps, "not_android_project", None),
+    ("roots-never-follow-a-symlink-out-of-the-folder", linked_outside, open_apps, "escapes_root", None),
+]
+
+
+@pytest.mark.parametrize("folder, gate, reason, files", [pytest.param(*row[1:], id=row[0]) for row in GATE])
+def test_gate(tmp_path, folder, gate, reason, files):
+    root = folder(tmp_path)
+    if reason:
+        with pytest.raises(GateError) as e:
+            gate(root)
+        assert e.value.reason == reason
+        return
+    app = gate(root)
+    assert (app.path, app.files if files else app.files > 0) == (root.resolve(), files or True)
+
+
+def top_level(tmp_path):
     _android(tmp_path / "app")
     (tmp_path / "app" / "lib").mkdir()
     (tmp_path / "app" / "lib" / "settings.gradle").write_text("")
-    assert project_roots(tmp_path / "app") == ["."]
+    return tmp_path / "app"
+
+
+def bare(tmp_path):
     (tmp_path / "bare" / "mod").mkdir(parents=True)
     (tmp_path / "bare" / "build.gradle").write_text("")
     _android(tmp_path / "bare" / "mod")
-    assert project_roots(tmp_path / "bare") == ["."]
+    return tmp_path / "bare"
 
 
-def test_roots_nested_and_several(tmp_path):
+def nested(tmp_path):
     _android(tmp_path / "one")
     (tmp_path / "deep" / "two" / "src" / "main" / "kotlin").mkdir(parents=True)
     (tmp_path / "deep" / "two" / "build.gradle.kts").write_text("")
     (tmp_path / "docs").mkdir()
     (tmp_path / "docs" / "build.gradle").write_text("")
     _android(tmp_path / "build" / "skipped")
-    assert project_roots(tmp_path) == ["deep/two", "one"]
-    assert [a.projectRoot for a in open_apps(tmp_path)] == ["deep/two", "one"]
+    return tmp_path
 
 
-def test_roots_stop_at_the_depth_bound(tmp_path):
+def deep(tmp_path, under=""):
     _android(tmp_path / "a" / "b" / "c" / "d" / "e")
-    assert project_roots(tmp_path) == []
-    assert project_roots(tmp_path / "a") == ["b/c/d/e"]
+    return tmp_path / under
 
 
-def test_no_root_is_not_an_android_project(tmp_path):
-    (tmp_path / "web" / "src").mkdir(parents=True)
-    (tmp_path / "web" / "package.json").write_text("{}")
-    with pytest.raises(GateError) as e:
-        open_apps(tmp_path)
-    assert e.value.reason == "not_android_project"
+def ant(tmp_path):
+    root = tmp_path / "ant"
+    (root / "src" / "x").mkdir(parents=True)
+    (root / "AndroidManifest.xml").write_text('<manifest package="legacy.app" />')
+    (root / "project.properties").write_text("target=android-19\n")
+    (root / "src" / "x" / "A.java").write_text("import javax.crypto.Cipher;\nclass A { void f() throws Exception "
+                                              "{ Cipher.getInstance(\"AES/GCM/NoPadding\"); } }\n")
+    return tmp_path
 
 
-def test_roots_never_follow_a_symlink_out_of_the_folder(tmp_path):
-    _android(tmp_path / "outside")
-    (tmp_path / "app").mkdir()
-    os.symlink(tmp_path / "outside", tmp_path / "app" / "android")
-    with pytest.raises(GateError) as e:
-        open_apps(tmp_path / "app")
-    assert e.value.reason == "escapes_root"
+# id, the folder (given tmp_path), its project roots, the apps open_apps opens there (None: not asked)
+ROOTS = [
+    ("top-level-is-the-folder-itself", top_level, ["."], None),
+    ("a-bare-build-file-above-a-module", bare, ["."], None),
+    ("nested-and-several", nested, ["deep/two", "one"], ["deep/two", "one"]),
+    ("stop-at-the-depth-bound", deep, [], None),
+    ("one-level-closer-is-within-it", lambda t: deep(t, "a"), ["b/c/d/e"], None),
+    ("a-legacy-ant-app", ant, ["ant"], None),
+    ("a-legacy-ant-app-opens-at-its-root", lambda t: ant(t) / "ant", ["."], ["."]),
+]
 
 
-def test_command_writes_one_unit_per_root(tmp_path):
+@pytest.mark.parametrize("folder, roots, opened", [pytest.param(*row[1:], id=row[0]) for row in ROOTS])
+def test_roots(tmp_path, folder, roots, opened):
+    root = folder(tmp_path)
+    assert project_roots(root) == roots
+    if opened is not None:
+        assert [a.projectRoot for a in open_apps(root)] == opened
+
+
+def site_of(text, language=JAVA):
+    return lambda probe: _sites(text, probe, language)
+
+
+# id, the sites read from a source (given the probe), its value
+SITES = [
+    ("calls-inside-comments-and-strings-are-not-sites", lambda p: [(s.engineType, s.line) for s in _sites(
+        'class A {\n  // Object a = Cipher.getInstance("AES/GCM/NoPadding");\n  /* Object b = Mac.getInstance("HmacSHA256"); */\n'
+        '  String s = "Mac.getInstance(x)"; Object c = Mac.getInstance("HmacSHA256");\n}\n', p)], [("Mac", 4)]),
+    ("a-call-split-across-lines-keeps-its-exact-text", lambda p: [(s.line, s.algorithm.literal, s.provider.literal, s.call) for s in _sites(
+        'val c = Cipher\n    .getInstance(\n  "AES/GCM/NoPadding",\n "Fast")\n', p, KOTLIN)],
+     [(1, "AES/GCM/NoPadding", "Fast", 'Cipher\n    .getInstance(\n  "AES/GCM/NoPadding",\n "Fast")')]),
+    ("an-argument-next-to-a-comment-is-still-a-literal", lambda p: [(s.algorithm.expr, s.provider.expr, s.algorithm.literal, s.provider.literal)
+                                                                   for s in _sites('Object c = Cipher.getInstance(\n  "AES/GCM/NoPadding", // why\n  /* who */ "Fast");\n', p)],
+     [('"AES/GCM/NoPadding"', '"Fast"', "AES/GCM/NoPadding", "Fast")]),
+]
+
+
+@pytest.mark.parametrize("read, value", [pytest.param(*row[1:], id=row[0]) for row in SITES])
+def test_sites(run, read, value):
+    assert read(run[1]) == value
+
+
+# id, the source before the call, the language, which Cipher.get occurrence, the import reason (None: the platform class)
+IMPORTS = [
+    *((f"kotlin-{reason or 'platform'}-{n}", text + "x = Cipher.getInstance(a)", KOTLIN, 0, reason) for n, (text, reason) in enumerate([
+        ("import javax.crypto.Cipher;\n", None), ("import javax.crypto.*;\n", None), ("import com.other.Cipher;\n", "other_import"),
+        ("import javax.crypto.Cipher as C\n", "not_imported"), ("class Cipher {}\nimport javax.crypto.*;\n", "local_declaration"),
+        ("", "not_imported")])),
+    ("a-fully-qualified-name-needs-no-import", "x = javax.crypto.Cipher.getInstance(a); y = other.Cipher.getInstance(a)", JAVA, 0, None),
+    ("another-qualifier-is-not-the-platform-class", "x = javax.crypto.Cipher.getInstance(a); y = other.Cipher.getInstance(a)", JAVA, 1, "other_qualifier"),
+]
+
+
+@pytest.mark.parametrize("text, language, nth, reason", [pytest.param(*row[1:], id=row[0]) for row in IMPORTS])
+def test_import_reason(text, language, nth, reason):
+    code = Code.of(text, language)
+    at = [i for i in range(len(code.text)) if code.text.startswith("Cipher.get", i) and code.masked[i] == "C"][nth]
+    assert import_reason(code, "Cipher", at) == reason
+
+
+JAVA_CONSTANTS = 'class A { private static final String M = "GCM";\nstatic final String T = "AES/" + M + "/NoPadding"; String inst = "x"; }'
+KOTLIN_CONSTANTS = ('const val A = "x"\nval B = A + "y"\nobject O { val C = "z" }\nclass K { val D = "w"\n fun f() { val E = "v" } }\n'
+                    'val T = "$A/${B}"\n')
+TWO_TYPES = ('object Sha { const val ALG = "H-512" }\nobject Aes { const val ALG = KeyProperties.KEY_ALGORITHM_AES }\n'
+             'class Use { fun f() = Get.getInstance(Aes.ALG) }\n')
+LOCALS = ('class A { void f() { String alg = "H1"; Get.getInstance(alg); }\n'
+          ' void g() { String t = KeyStore.getDefaultType(); t = x; Get.getInstance(t); }\n void h() { Get.getInstance(alg); } }')
+
+
+def nth_get(text, n):
+    return [i for i in range(len(text)) if text.startswith("Get.", i)][n]
+
+
+# id, the source, its language, the expression folded, where (None: nowhere in particular), its value (None: not folded)
+FOLDS = [
+    *((f"java-{expr}", JAVA_CONSTANTS, JAVA, expr, None, value) for expr, value in (("T", "AES/GCM/NoPadding"), ("inst", None), ("A.T", "AES/GCM/NoPadding"))),
+    *((f"kotlin-{expr}", KOTLIN_CONSTANTS, KOTLIN, expr, None, value)
+      for expr, value in (("B", "xy"), ("O.C", "z"), ("D", None), ("E", None), ("T", "x/xy"))),
+    *((f"two-types-{expr}", TWO_TYPES, KOTLIN, expr, None, value) for expr, value in (("Sha.ALG", "H-512"), ("Aes.ALG", "AES"), ("ALG", None))),
+    ("two-types-the-sites-own", TWO_TYPES, KOTLIN, "ALG", TWO_TYPES.index("Sha {") + 6, "H-512"),
+    ("a-local-assigned-once-in-the-sites-function", LOCALS, JAVA, "alg", nth_get(LOCALS, 0), "H1"),
+    ("a-local-reassigned", LOCALS, JAVA, "t", nth_get(LOCALS, 1), None),
+    ("a-local-of-another-function", LOCALS, JAVA, "alg", nth_get(LOCALS, 2), None),
+    ("the-default-keystore-type", LOCALS, JAVA, "KeyStore.getDefaultType()", None, "BKS"),
+    ("a-platform-constant-in-a-concatenation", LOCALS, JAVA, '"A/ECB/" + android.security.keystore.KeyProperties.ENCRYPTION_PADDING_RSA_OAEP', None,
+     "A/ECB/OAEPPadding"),
+    ("a-name-declared-twice-is-not-folded", 'class A { static final String X = "a"; void f() { String X = "b"; } }', JAVA, "X", None, None),
+    ("a-kotlin-constant-with-a-trailing-comment-folds", 'const val A = "x" // note\n', KOTLIN, "A", None, "x"),
+]
+
+
+@pytest.mark.parametrize("text, language, expr, at, value", [pytest.param(*row[1:], id=row[0]) for row in FOLDS])
+def test_fold(text, language, expr, at, value):
+    c = Constants(Code.of(text, language))
+    assert (c.fold(expr) if at is None else c.fold(expr, at=at)) == value
+
+
+# id, the build file, its text, the pinned versions
+PINS = [
+    ("the-last-literal-wins", "build.gradle", "implementation 'g:a:1.2'\nimplementation \"g:a:1.10\"", {"g:a": "1.10"}),
+    ("a-variable-a-concatenation-or-a-range-is-no-pin", "build.gradle", "implementation \"g:a:$v\"\nimplementation 'g:b:' + v\nimplementation 'g:c:1.+'", {}),
+    ("a-hash-is-no-version", "build.gradle", "'g:a:b8c3fec3a59aac1aa04ccf4dad7179351e54ef7672f53f508151b614c131398a'", {}),
+    ("the-map-form", "build.gradle", "implementation group: 'g', name: 'a', version: '2.0'", {"g:a": "2.0"}),
+    ("a-version-catalog-entry-takes-its-version-or-its-ref", "libs.versions.toml",
+     '[versions]\nc = "2.5.3"\n[libraries]\nc = { module = "g:a", version.ref = "c" }\nd = { group = "g", name = "b", version = "1.0" }\n'
+     'e = { module = "g:c", version.ref = "missing" }\n', {"g:a": "2.5.3", "g:b": "1.0"}),
+]
+
+
+@pytest.mark.parametrize("name, text, pins", [pytest.param(*row[1:], id=row[0]) for row in PINS])
+def test_pinned_versions(name, text, pins):
+    assert pinned_versions([(Path(name), text)]) == pins
+
+
+# id, the source, the file, the registrations (line, expr, call, position)
+REGISTRATIONS = [
+    ("they-need-the-platform-class", "import java.security.Security\nfun f() { Security.addProvider(P())\nother.Security.addProvider(Q()) }", "A.kt",
+     [(2, "P()", "addProvider", None)]),
+    ("each-records-its-call-and-position", "import java.security.Security;\nclass A { void f() { Security.insertProviderAt(Lib.make(), 1); "
+     "Security.addProvider(new P()); } }", "A.java", [(2, "Lib.make()", "insertProviderAt", "1"), (2, "new P()", "addProvider", None)]),
+]
+
+
+@pytest.mark.parametrize("text, file, found", [pytest.param(*row[1:], id=row[0]) for row in REGISTRATIONS])
+def test_registrations(text, file, found):
+    code = Code.of(text, file.endswith(".kt"))
+    assert [(r.line, r.expr, r.call, r.position) for r in registrations(code, file)] == found
+
+
+def resolved(run, text, keys, providers=None):
+    manifest, probe, names = run
+    return [{k: resolve(s, probe, names, providers or manifest.providers)[k] for k in keys} for s in _sites(text, probe)]
+
+
+PRECEDENCE = 'Object c = Cipher.getInstance("aes/gcm/nopadding"); Object m = Mac.getInstance("HmacSHA256");'
+
+# id, the read (given the run), its value
+RESOLVE = [
+    ("default-resolution-follows-manifest-precedence", lambda r: resolved(r, PRECEDENCE, ("resolvedProvider", "resolvedAlgorithm")),
+     [{"resolvedProvider": "Fast", "resolvedAlgorithm": "AES/GCM/NoPadding"}, {"resolvedProvider": "Slow", "resolvedAlgorithm": "HmacSHA256"}]),
+    ("flipped-precedence", lambda r: resolved(r, PRECEDENCE, ("resolvedProvider",), [ProviderEntry("Slow", 1, 2), ProviderEntry("Fast", 2, 2)])[:1],
+     [{"resolvedProvider": "Slow"}]),
+    ("a-site-carries-its-canonical-name", lambda r: resolved(r, 'Object d = MessageDigest.getInstance("sha");',
+                                                             ("resolvedAlgorithm", "resolution", "canonicalAlgorithm", "canonicalKeySize")),
+     [{"resolvedAlgorithm": "SHA-1", "resolution": "not_on_device", "canonicalAlgorithm": "SHA-1", "canonicalKeySize": None}]),
+    ("a-site-carries-its-canonical-key-size", lambda r: resolved(r, 'Object c = Cipher.getInstance("AES_256/GCM/PKCS7Padding");',
+                                                                 ("canonicalAlgorithm", "canonicalKeySize")),
+     [{"canonicalAlgorithm": "AES/GCM/PKCS5Padding", "canonicalKeySize": 256}]),
+]
+
+
+@pytest.mark.parametrize("read, value", [pytest.param(*row[1:], id=row[0]) for row in RESOLVE])
+def test_resolve(run, read, value):
+    assert read(run) == value
+
+
+def two_roots(tmp_path):
     src = tmp_path / "src"
     for rel in ("android", "android_donation"):
         _android(src / rel)
-        (src / rel / "src" / "main" / "java" / "A.java").write_text(
-            "import javax.crypto.Cipher;\nclass A { void f() { Cipher.getInstance(\"AES\"); } }\n")
-    assert main(["--app", str(src), "--device-results", str(with_results(tmp_path / "run"))]) == 0
-    for rel in ("android", "android_donation"):
-        unit = f"{path_id(src)}.{rel}"
-        out = tmp_path / "run" / unit
-        assert json.loads((out / "app.json").read_text())["projectRoot"] == rel
-        assert json.loads((out / "scopes.json").read_text())["app"] == unit
+        (src / rel / "src" / "main" / "java" / "A.java").write_text("import javax.crypto.Cipher;\nclass A { void f() { Cipher.getInstance(\"AES\"); } }\n")
+    return src
 
 
-def test_gate_caps_size(tmp_path):
-    root = _android(tmp_path)
-    (root / "src" / "main" / "java" / "A.java").write_text("x" * 100)
-    with pytest.raises(GateError) as e:
-        open_app(root, max_source_bytes=50)
-    assert e.value.reason == "too_large"
+def without_bcprov(tmp_path):
+    root = tmp_path / "app"
+    shutil.copytree(APP, root)
+    build = root / "build.gradle"
+    build.write_text("\n".join(line for line in build.read_text().splitlines() if "bcprov" not in line) + "\n")
+    return root
+
+
+def out_of(device, app):
+    out = device / path_id(app)
+    return lambda name: json.loads((out / f"{name}.json").read_text())
+
+
+def units(device, src):
+    return [(json.loads((device / f"{path_id(src)}.{rel}" / "app.json").read_text())["projectRoot"],
+             json.loads((device / f"{path_id(src)}.{rel}" / "scopes.json").read_text())["app"]) for rel in ("android", "android_donation")]
+
+
+def app_folder(device, app):
+    docs = out_of(device, app)
+    found = docs("app")
+    return (found["pathId"], found["root"], len(docs("sites")["sites"]), len(docs("scopes")["scopes"]), found["projectRoot"], found["minSdk"],
+            found["registers"][0]["expr"], [(s["resolution"], s["missing"], s["resolvedProvider"]) for s in docs("sites")["sites"] if s["engineType"] == "KeyStore"])
+
+
+# id, the app (given tmp_path), perfrepair.yaml, the exit, the read of (device folder, app, stderr), its value (a callable takes device and app)
+COMMAND = [
+    ("writes-the-app-folder", lambda t: APP, None, 0, lambda d, a, err: app_folder(d, a),
+     (path_id(APP), str(APP.resolve()), 13, 12, ".", 24, "new BundledProvider()", [("not_on_device", "KeyStore AndroidKeyStore", None)])),
+    ("writes-one-unit-per-root", two_roots, None, 0, lambda d, a, err: units(d, a),
+     lambda d, a: [(rel, f"{path_id(a)}.{rel}") for rel in ("android", "android_donation")]),
+    ("stops-not-on-device-stop-ends-the-command-after-the-app-folder-is-written", lambda t: APP, "stops: {not_on_device: stop}\n", 1,
+     lambda d, a, err: ([line.split(":")[1].strip() for line in err.splitlines() if line.startswith("error: ")], (d / path_id(a) / "scopes.json").is_file()),
+     (["not_on_device"], True)),
+    ("refuses-a-gate-failure", lambda t: t / "empty", None, 2, lambda d, a, err: [line for line in err.splitlines() if "not_android_project" in line],
+     lambda d, a: [f"error: not_android_project: {a}: no settings.gradle(.kts), build.gradle(.kts) beside an Android source set, or Ant project, "
+                   "within 4 levels"]),
+    ("a-name-no-provider-registers-in-an-app-shipping-none-is-absent-not-a-bundled-step", without_bcprov, None, 0,
+     lambda d, a, err: [("absent on this device" in line, "providers.bundled" in line) for line in err.splitlines()
+                        if line.startswith("warning: sites_not_on_device: KeyStore")], [(True, False)]),
+    ("a-legacy-ant-app-is-scanned", lambda t: ant(t) / "ant", None, 0, lambda d, a, err: [s["engineType"] for s in out_of(d, a)("sites")["sites"]], ["Cipher"]),
+]
+
+
+@pytest.mark.parametrize("app, settings, code, read, value", [pytest.param(*row[1:], id=row[0]) for row in COMMAND])
+def test_command(tmp_path, capsys, app, settings, code, read, value):
+    root = app(tmp_path)
+    root.mkdir(exist_ok=True)
+    device = with_results(tmp_path / "d")
+    extra = []
+    if settings:
+        (tmp_path / "perfrepair.yaml").write_text(settings)
+        extra = ["--perfrepair-config", str(tmp_path / "perfrepair.yaml")]
+    capsys.readouterr()
+    assert main(["--app", str(root), "--device-results", str(device), *extra]) == code
+    assert read(device, root, capsys.readouterr().err) == (value(device, root) if callable(value) else value)
 
 
 def test_a_copy_folder_apps_copies_names_is_not_scanned_and_is_counted(tmp_path):
@@ -187,102 +409,10 @@ def test_lexer_masks_comments_strings_and_nested_kotlin_comments():
     assert literal('"""raw"""', KOTLIN) == "raw"
 
 
-def test_calls_inside_comments_and_strings_are_not_sites(run):
-    sites = _sites('class A {\n'
-                   '  // Object a = Cipher.getInstance("AES/GCM/NoPadding");\n'
-                   '  /* Object b = Mac.getInstance("HmacSHA256"); */\n'
-                   '  String s = "Mac.getInstance(x)"; Object c = Mac.getInstance("HmacSHA256");\n'
-                   '}\n', run[1])
-    assert [(s.engineType, s.line) for s in sites] == [("Mac", 4)]
-
-
-def test_a_call_split_across_lines_keeps_its_exact_text(run):
-    [site] = _sites('val c = Cipher\n    .getInstance(\n  "AES/GCM/NoPadding",\n "Fast")\n', run[1], KOTLIN)
-    assert site.line == 1 and site.algorithm.literal == "AES/GCM/NoPadding" and site.provider.literal == "Fast"
-    assert site.call == 'Cipher\n    .getInstance(\n  "AES/GCM/NoPadding",\n "Fast")'
-
-
-@pytest.mark.parametrize("text, reason", [
-    ("import javax.crypto.Cipher;\n", None),
-    ("import javax.crypto.*;\n", None),
-    ("import com.other.Cipher;\n", "other_import"),
-    ("import javax.crypto.Cipher as C\n", "not_imported"),
-    ("class Cipher {}\nimport javax.crypto.*;\n", "local_declaration"),
-    ("", "not_imported"),
-])
-def test_import_decides_whether_the_type_is_the_platform_class(text, reason):
-    code = Code.of(text + "x = Cipher.getInstance(a)", KOTLIN)
-    assert import_reason(code, "Cipher", code.masked.index("Cipher.get")) == reason
-
-
-def test_fully_qualified_names_need_no_import():
-    code = Code.of("x = javax.crypto.Cipher.getInstance(a); y = other.Cipher.getInstance(a)", JAVA)
-    first, second = (i for i in range(len(code.text)) if code.text.startswith("Cipher.get", i))
-    assert import_reason(code, "Cipher", first) is None
-    assert import_reason(code, "Cipher", second) == "other_qualifier"
-
-
-def test_constants_fold_java_and_kotlin():
-    java = Constants(Code.of('class A { private static final String M = "GCM";\n'
-                             'static final String T = "AES/" + M + "/NoPadding"; String inst = "x"; }', JAVA))
-    assert java.fold("T") == "AES/GCM/NoPadding" and java.fold("inst") is None and java.fold("A.T") == java.fold("T")
-    kotlin = Constants(Code.of('const val A = "x"\nval B = A + "y"\nobject O { val C = "z" }\n'
-                               'class K { val D = "w"\n fun f() { val E = "v" } }\n'
-                               'val T = "$A/${B}"\n', KOTLIN))
-    assert (kotlin.fold("B"), kotlin.fold("O.C"), kotlin.fold("D"), kotlin.fold("E"), kotlin.fold("T")) == \
-        ("xy", "z", None, None, "x/xy")
-
-
-def test_a_name_two_types_declare_folds_under_the_type_named_or_the_sites_own():
-    text = ('object Sha { const val ALG = "H-512" }\nobject Aes { const val ALG = KeyProperties.KEY_ALGORITHM_AES }\n'
-            'class Use { fun f() = Get.getInstance(Aes.ALG) }\n')
-    c = Constants(Code.of(text, KOTLIN))
-    assert (c.fold("Sha.ALG"), c.fold("Aes.ALG"), c.fold("ALG")) == ("H-512", "AES", None)
-    assert c.fold("ALG", at=text.index("Sha {") + 6) == "H-512"
-
-
-def test_a_local_assigned_once_in_the_sites_function_folds_and_one_reassigned_does_not():
-    text = ('class A { void f() { String alg = "H1"; Get.getInstance(alg); }\n'
-            ' void g() { String t = KeyStore.getDefaultType(); t = x; Get.getInstance(t); }\n'
-            ' void h() { Get.getInstance(alg); } }')
-    c = Constants(Code.of(text, JAVA))
-    at = [i for i in range(len(text)) if text.startswith("Get.", i)]
-    assert [c.fold(e, at=a) for e, a in zip(("alg", "t", "alg"), at)] == ["H1", None, None]
-    assert c.fold("KeyStore.getDefaultType()") == "BKS"
-    assert c.fold('"A/ECB/" + android.security.keystore.KeyProperties.ENCRYPTION_PADDING_RSA_OAEP') == "A/ECB/OAEPPadding"
-
-
-def test_a_name_declared_twice_is_not_folded():
-    c = Constants(Code.of('class A { static final String X = "a"; void f() { String X = "b"; } }', JAVA))
-    assert c.fold("X") is None
-
-
 def test_bundled_libraries_come_from_the_data_list():
     found = bundled(build_files(APP), read_libraries())
     assert [(b.artifact, b.providerName, b.version) for b in found] == [
         ("com.google.crypto.tink:tink-android", None, "1.12.0"), ("org.bouncycastle:bcprov-jdk18on", "BC", "1.78")]
-
-
-@pytest.mark.parametrize("text, pins", [
-    ("implementation 'g:a:1.2'\nimplementation \"g:a:1.10\"", {"g:a": "1.10"}),
-    ("implementation \"g:a:$v\"\nimplementation 'g:b:' + v\nimplementation 'g:c:1.+'", {}),
-    ("'g:a:b8c3fec3a59aac1aa04ccf4dad7179351e54ef7672f53f508151b614c131398a'", {}),
-    ("implementation group: 'g', name: 'a', version: '2.0'", {"g:a": "2.0"}),
-])
-def test_a_pinned_version_is_a_literal_one(text, pins):
-    assert pinned_versions([(Path("build.gradle"), text)]) == pins
-
-
-def test_a_version_catalog_entry_takes_its_version_or_its_ref():
-    toml = ('[versions]\nc = "2.5.3"\n[libraries]\nc = { module = "g:a", version.ref = "c" }\n'
-            'd = { group = "g", name = "b", version = "1.0" }\ne = { module = "g:c", version.ref = "missing" }\n')
-    assert pinned_versions([(Path("libs.versions.toml"), toml)]) == {"g:a": "2.5.3", "g:b": "1.0"}
-
-
-def test_provider_registrations_need_the_platform_class():
-    code = Code.of("import java.security.Security\nfun f() { Security.addProvider(P())\n"
-                   "other.Security.addProvider(Q()) }", True)
-    assert [(r.line, r.expr) for r in registrations(code, "A.kt")] == [(2, "P()")]
 
 
 def test_sdk_levels_resolve_literals_and_named_properties(tmp_path):
@@ -312,68 +442,6 @@ def test_resolution_per_site(run):
         (31, "Bundled", "AES/GCM/NoPadding", "not_on_device")]
 
 
-def test_default_resolution_follows_manifest_precedence(run):
-    manifest, probe, names = run
-    cipher, mac = _sites('Object c = Cipher.getInstance("aes/gcm/nopadding"); Object m = Mac.getInstance("HmacSHA256");',
-                         probe)
-    flipped = [ProviderEntry("Slow", 1, 2), ProviderEntry("Fast", 2, 2)]
-    assert resolve(cipher, probe, names, manifest.providers)["resolvedProvider"] == "Fast"
-    assert resolve(cipher, probe, names, flipped)["resolvedProvider"] == "Slow"
-    assert resolve(mac, probe, names, manifest.providers)["resolvedProvider"] == "Slow"
-    assert resolve(cipher, probe, names, manifest.providers)["resolvedAlgorithm"] == "AES/GCM/NoPadding"
-
-
-def test_a_site_carries_its_canonical_name_and_key_size(run):
-    manifest, probe, names = run
-    [digest, cipher] = _sites('Object d = MessageDigest.getInstance("sha"); Object c = Cipher.getInstance("AES_256/GCM/PKCS7Padding");',
-                              probe)
-    assert {k: resolve(digest, probe, names, manifest.providers)[k] for k in ("resolvedAlgorithm", "resolution", "canonicalAlgorithm")} \
-        == {"resolvedAlgorithm": "SHA-1", "resolution": "not_on_device", "canonicalAlgorithm": "SHA-1"}
-    resolved = resolve(cipher, probe, names, manifest.providers)
-    assert (resolved["canonicalAlgorithm"], resolved["canonicalKeySize"]) == ("AES/GCM/PKCS5Padding", 256)
-
-
-def test_command_writes_the_app_folder(tmp_path):
-    assert main(["--app", str(APP), "--device-results", str(with_results(tmp_path))]) == 0
-    out = tmp_path / path_id(APP)
-    docs = {n: json.loads((out / f"{n}.json").read_text()) for n in ("sites", "app", "scopes")}
-    assert docs["app"]["pathId"] == out.name and docs["app"]["root"] == str(APP.resolve())
-    assert len(docs["sites"]["sites"]) == 13 and len(docs["scopes"]["scopes"]) == 12
-    assert docs["app"]["projectRoot"] == "." and docs["app"]["minSdk"] == 24 and docs["app"]["registers"][0]["expr"] == "new BundledProvider()"
-
-
-def test_an_engine_type_the_probe_lacks_is_still_found_and_says_what_to_do(tmp_path):
-    assert main(["--app", str(APP), "--device-results", str(with_results(tmp_path))]) == 0
-    sites = json.loads((tmp_path / path_id(APP) / "sites.json").read_text())["sites"]
-    [vault] = [s for s in sites if s["engineType"] == "KeyStore"]
-    assert (vault["resolution"], vault["missing"], vault["resolvedProvider"]) == ("not_on_device", "KeyStore AndroidKeyStore", None)
-
-
-def test_stops_not_on_device_stop_ends_the_command_after_the_app_folder_is_written(tmp_path, capsys):
-    settings = tmp_path / "perfrepair.yaml"
-    settings.write_text("stops: {not_on_device: stop}\n")
-    device = with_results(tmp_path / "d")
-    assert main(["--app", str(APP), "--device-results", str(device), "--perfrepair-config", str(settings)]) == 1
-    err = capsys.readouterr().err.splitlines()
-    assert [line.split(":")[1].strip() for line in err if line.startswith("error: ")] == ["not_on_device"]
-    assert (device / path_id(APP) / "scopes.json").is_file()
-
-
-def test_command_refuses_a_gate_failure(tmp_path, capsys):
-    assert main(["--app", str(tmp_path), "--device-results", str(with_results(tmp_path))]) == 2
-    assert "not_android_project" in capsys.readouterr().err
-
-
-def test_an_argument_next_to_a_comment_is_still_a_literal(run):
-    [site] = _sites('Object c = Cipher.getInstance(\n  "AES/GCM/NoPadding", // why\n  /* who */ "Fast");\n', run[1])
-    assert (site.algorithm.expr, site.provider.expr) == ('"AES/GCM/NoPadding"', '"Fast"')
-    assert (site.algorithm.literal, site.provider.literal) == ("AES/GCM/NoPadding", "Fast")
-
-
-def test_a_kotlin_constant_with_a_trailing_comment_folds():
-    assert Constants(Code.of('const val A = "x" // note\n', KOTLIN)).fold("A") == "x"
-
-
 def test_one_expression_end_with_the_continuations_as_a_parameter():
     code = Code.of('val a = "x" +\n  "y"\nval b = 1\n', KOTLIN)
     assert code.text[8:code.expression_end(8, ("+",), ("+",))] == '"x" +\n  "y"'
@@ -392,34 +460,3 @@ def test_a_name_providers_disagree_on_is_kept_as_name_conflict_not_a_stop(run):
     conflicted = with_fields(names, conflicts={("Cipher", "NOPE/CBC/PKCS5PADDING"): "P says one, Q another"})
     site = resolve(cipher, probe, conflicted, manifest.providers)
     assert site["resolution"] == "name_conflict" and site["resolvedProvider"] is None
-
-
-def test_a_registration_records_its_call_and_position():
-    code = Code.of("import java.security.Security;\nclass A { void f() { Security.insertProviderAt(Lib.make(), 1); "
-                   "Security.addProvider(new P()); } }", JAVA)
-    found = [(r.expr, r.call, r.position) for r in registrations(code, "A.java")]
-    assert found == [("Lib.make()", "insertProviderAt", "1"), ("new P()", "addProvider", None)]
-
-
-def test_a_name_no_provider_registers_in_an_app_shipping_none_is_absent_not_a_bundled_step(tmp_path, capsys):
-    root = tmp_path / "app"
-    shutil.copytree(APP, root)
-    build = root / "build.gradle"
-    build.write_text("\n".join(l for l in build.read_text().splitlines() if "bcprov" not in l) + "\n")
-    assert main(["--device-results", str(with_results(tmp_path)), "--app", str(root)]) == 0
-    [line] = [l for l in capsys.readouterr().err.splitlines() if l.startswith("warning: sites_not_on_device: KeyStore")]
-    assert "absent on this device" in line and "providers.bundled" not in line
-
-
-def test_a_legacy_ant_app_passes_the_gate_and_is_scanned(tmp_path):
-    root = tmp_path / "ant"
-    (root / "src" / "x").mkdir(parents=True)
-    (root / "AndroidManifest.xml").write_text('<manifest package="legacy.app" />')
-    (root / "project.properties").write_text("target=android-19\n")
-    (root / "src" / "x" / "A.java").write_text("import javax.crypto.Cipher;\nclass A { void f() throws Exception "
-                                              "{ Cipher.getInstance(\"AES/GCM/NoPadding\"); } }\n")
-    assert project_roots(tmp_path) == ["ant"] and [a.projectRoot for a in open_apps(root)] == ["."]
-    device = with_results(tmp_path / "d")
-    assert main(["--device-results", str(device), "--app", str(root)]) == 0
-    sites = json.loads((device / path_id(root) / "sites.json").read_text())["sites"]
-    assert [s["engineType"] for s in sites] == ["Cipher"]

@@ -62,77 +62,86 @@ def raised_codes() -> dict[str, list[str]]:
     return found
 
 
-def test_every_code_raised_anywhere_is_in_the_table():
-    missing = {p: sites for p, sites in raised_codes().items() if not any(re.fullmatch(p, c) for c in CODES)}
-    assert missing == {}
+def unlisted_codes():
+    return {p: sites for p, sites in raised_codes().items() if not any(re.fullmatch(p, c) for c in CODES)}
 
 
-def test_a_raised_code_is_carried_by_its_exception_type_never_only_by_its_words():
+def plain_coded_raises():
     # TypeError is a programming error: outside FAILURES, so a bug with a traceback, never read for a code
     plain = {"ValueError", "RuntimeError", "OSError", "FileNotFoundError"}
-    found = [f"{path.relative_to(SRC)}:{node.lineno}" for path in sorted(SRC.rglob("*.py"))
-             for node in ast.walk(ast.parse(path.read_text()))
-             if isinstance(node, ast.Raise) and isinstance(node.exc, ast.Call)
-             and getattr(node.exc.func, "id", "") in plain and _pattern(_first(node.exc))]
-    assert found == []
+    return [f"{path.relative_to(SRC)}:{node.lineno}" for path in sorted(SRC.rglob("*.py"))
+            for node in ast.walk(ast.parse(path.read_text()))
+            if isinstance(node, ast.Raise) and isinstance(node.exc, ast.Call)
+            and getattr(node.exc.func, "id", "") in plain and _pattern(_first(node.exc))]
 
 
-def test_the_failed_codes_with_the_guide_steps_next_are_exactly_the_guide_steps():
+def guide_codes():
     steps = [name for name, _ in DEVICE_LEVEL + APP_DRY + APP_DEVICE] + ["summary"]
-    guide = {c for c, v in CODES.items() if c.endswith("_failed") and v.next == CODES["app_failed"].next}
-    assert {f"{s}_failed" for s in steps} == guide
+    return {f"{s}_failed" for s in steps} == {c for c, v in CODES.items() if c.endswith("_failed") and v.next == CODES["app_failed"].next}
 
 
-def test_every_overridable_code_has_a_settings_row():
-    assert set(STOP_ROWS) == {c.code for c in OVERRIDABLE}
+# id, the read over the sources and tables, its value
+TABLE = [
+    ("raise-sites-found", lambda: len(raised_codes()) > 0, True),
+    ("every-code-raised-anywhere-is-in-the-table", unlisted_codes, {}),
+    ("a-raised-code-is-carried-by-its-exception-type", plain_coded_raises, []),
+    ("the-failed-codes-with-the-guide-steps-next-are-the-guide-steps", guide_codes, True),
+    ("every-overridable-code-has-a-settings-row", lambda: set(STOP_ROWS) == {c.code for c in OVERRIDABLE}, True),
+]
+
+
+@pytest.mark.parametrize("read, value", [pytest.param(*row[1:], id=row[0]) for row in TABLE])
+def test_code_table(read, value):
+    assert read() == value
 
 
 def fire(code, **kw):
     return terminate(code, "d", stage="device", step="s", **kw)
 
 
-def test_a_default_stop_is_one_event_then_a_halt_with_its_next_step():
+def fired(tmp_path, caplog, stops, code, times, **kw):
+    """terminate called times over, after perfrepair.yaml's stops (None: no file); each outcome is its return or the Halt."""
+    if stops is not None:
+        path = tmp_path / "perfrepair.yaml"
+        path.write_text(stops)
+        install_stops(load(path, {}, {}))
+    outcomes = []
     with log_records("events") as events:
-        with pytest.raises(Halt) as e:
-            fire("perf_mode_unmeasured")
-    [event] = events
-    assert e.value.code == "perf_mode_unmeasured" and e.value.next_step == CODES["perf_mode_unmeasured"].next
-    assert event.event == FINDING and event.outcome == STOP and event.data["code"] == "perf_mode_unmeasured"
-    assert status_line(event).startswith("perf_mode_unmeasured ")
+        for _ in range(times):
+            try:
+                outcomes.append(fire(code, **kw))
+            except Halt as e:
+                outcomes.append(e)
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    return outcomes, list(events), warnings
 
 
-def test_a_default_warning_returns_and_says_so_in_its_line():
-    with log_records("events") as events:
-        assert fire("not_on_device", item="P", app="a") == "warn"
-    assert status_line(events[0]).startswith("not_on_device ") and "warn" in status_line(events[0])
+def halted(outcomes, events, _warnings):
+    [halt], [event] = outcomes, events
+    return (halt.code, halt.next_step == CODES["perf_mode_unmeasured"].next, event.event == FINDING, event.outcome == STOP,
+            event.data["code"], status_line(event).startswith("perf_mode_unmeasured "))
 
 
-def settings(tmp_path, text):
-    path = tmp_path / "perfrepair.yaml"
-    path.write_text(text)
-    install_stops(load(path, {}, {}))
+def warned(outcomes, events, _warnings):
+    line = status_line(events[0])
+    return outcomes, line.startswith("not_on_device "), "warn" in line
 
 
-def test_stops_warn_turns_an_overridable_stop_into_a_warning(tmp_path):
-    settings(tmp_path, "stops: {perf_mode_unmeasured: warn}\n")
-    assert fire("perf_mode_unmeasured") == "warn"
+# id, stops in perfrepair.yaml, the code, calls, its keywords, the read of (outcomes, events, warnings), its value
+TERMINATE = [
+    ("a-default-stop-is-one-event-then-a-halt", None, "perf_mode_unmeasured", 1, {}, halted,
+     ("perf_mode_unmeasured", True, True, True, "perf_mode_unmeasured", True)),
+    ("a-default-warning-returns-and-says-so", None, "not_on_device", 1, {"item": "P", "app": "a"}, warned, (["warn"], True, True)),
+    ("stops-warn-turns-an-overridable-stop-into-a-warning", "stops: {perf_mode_unmeasured: warn}\n", "perf_mode_unmeasured", 1, {},
+     lambda o, _e, _w: o, ["warn"]),
+    ("a-fixed-code-ignores-the-setting-with-one-warning", "stops: {charter_mismatch: warn}\n", "charter_mismatch", 2, {},
+     lambda o, _e, w: ([type(x).__name__ for x in o], [m.split(",")[0] for m in w]), (["Halt", "Halt"], ["stop_fixed: stops.charter_mismatch warn"])),
+    ("a-malformed-value-warns-and-takes-the-default", "stops: {not_on_device: maybe}\n", "not_on_device", 1, {},
+     lambda o, _e, w: (o, any(m.startswith("invalid_ignored: stops.not_on_device") for m in w)), (["warn"], True)),
+    ("an-action-the-code-does-not-allow-is-malformed", "stops: {bundled_missing: skip}\n", "bundled_missing", 1, {}, lambda o, _e, _w: o, ["warn"]),
+]
 
 
-def test_a_fixed_code_ignores_the_setting_with_one_warning(tmp_path, caplog):
-    settings(tmp_path, "stops: {charter_mismatch: warn}\n")
-    for _ in range(2):
-        with pytest.raises(Halt):
-            fire("charter_mismatch")
-    assert [r.getMessage().split(",")[0] for r in caplog.records if r.levelno == logging.WARNING] == [
-        "stop_fixed: stops.charter_mismatch warn"]
-
-
-def test_a_malformed_value_warns_and_takes_the_default(tmp_path, caplog):
-    settings(tmp_path, "stops: {not_on_device: maybe}\n")
-    assert fire("not_on_device") == "warn"
-    assert any(r.getMessage().startswith("invalid_ignored: stops.not_on_device") for r in caplog.records)
-
-
-def test_an_action_the_code_does_not_allow_is_malformed(tmp_path):
-    settings(tmp_path, "stops: {bundled_missing: skip}\n")
-    assert fire("bundled_missing") == "warn"
+@pytest.mark.parametrize("stops, code, times, kw, read, value", [pytest.param(*row[1:], id=row[0]) for row in TERMINATE])
+def test_terminate(tmp_path, caplog, stops, code, times, kw, read, value):
+    assert read(*fired(tmp_path, caplog, stops, code, times, **kw)) == value

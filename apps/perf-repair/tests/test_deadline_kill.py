@@ -8,7 +8,7 @@ from cryptobench.shared.errors.halt import Halt
 from perfrepair.config.load import load
 from perfrepair.config.stops import install_stops
 from perfrepair.data_handler.outbound import benchmark_runner, run_pipeline
-from test_outbound import bench_root  # noqa: F401
+from testkit.compare import Band
 
 TRAPS_TERM = """import os, pathlib, signal, sys, time
 results = pathlib.Path(sys.argv[sys.argv.index("--results") + 1])
@@ -23,24 +23,19 @@ time.sleep(60)
 """
 
 
-def timed_out(bench_root, tmp_path, handler):  # noqa: F811
+# id, the child's SIGTERM handler, the grace before SIGKILL -> the stop's code, its pid file and partial manifest, the seconds it took
+@pytest.mark.parametrize("handler, grace, stopped", [
+    pytest.param("stopped", None, ("pipeline_timeout", True, True, Band(0, 20)), id="sigterm-stops-it-and-its-partial-manifest-is-written"),
+    pytest.param("signal.SIG_IGN", 1, ("pipeline_timeout", True, False, Band(2, 20)), id="one-deaf-to-sigterm-is-killed-once-the-grace-has-passed"),
+])
+def test_timeout(bench_root, tmp_path, monkeypatch, handler, grace, stopped):
+    if grace:
+        monkeypatch.setattr(benchmark_runner, "PIPELINE_GRACE_SECONDS", grace)
     (bench_root / "apps/benchmark-runner/pipeline.py").write_text(TRAPS_TERM % handler)
     (tmp_path / "perfrepair.yaml").write_text("timeouts: {pipeline: 1}\n")
     install_stops(load(tmp_path / "perfrepair.yaml", {}, {}))
     started = time.monotonic()
     with pytest.raises(Halt) as stop:
         run_pipeline(tmp_path / "c.yaml", tmp_path / "out", "device", benchmark=bench_root, echo=None, device=tmp_path)
-    assert stop.value.code == "pipeline_timeout" and "stopped with its children" in str(stop.value)
-    assert (tmp_path / "out/pid").is_file()
-    return time.monotonic() - started
-
-
-def test_a_pipeline_timeout_stops_it_with_sigterm_and_its_partial_manifest_is_written(bench_root, tmp_path):  # noqa: F811
-    assert timed_out(bench_root, tmp_path, "stopped") < 20
-    assert (tmp_path / "out/partial.yaml").is_file()
-
-
-def test_a_pipeline_deaf_to_sigterm_is_killed_once_the_grace_has_passed(bench_root, tmp_path, monkeypatch):  # noqa: F811
-    monkeypatch.setattr(benchmark_runner, "PIPELINE_GRACE_SECONDS", 1)
-    assert 2 <= timed_out(bench_root, tmp_path, "signal.SIG_IGN") < 20
-    assert not (tmp_path / "out/partial.yaml").exists()
+    assert (stop.value.code, (tmp_path / "out/pid").is_file(), (tmp_path / "out/partial.yaml").is_file(), time.monotonic() - started) == stopped
+    assert "stopped with its children" in str(stop.value)

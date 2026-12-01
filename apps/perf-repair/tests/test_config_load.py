@@ -36,29 +36,38 @@ def gateway_name(loaded, role, cli, default):
     return loaded.role_value(role, "gateway", AI_GATEWAY_USE, cli, (use, AI_GATEWAY_USE.key), default, check_text)
 
 
-def test_lookup_order_is_flag_then_env_then_the_package_file(tmp_path, monkeypatch):
-    flag, env, default = (write(tmp_path / n, "{}") for n in ("flag.yaml", "env.yaml", "perfrepair.yaml"))
-    monkeypatch.setattr(load_module, "DEFAULT_FILE", default)
-    assert config_file(flag, {"PERFREPAIR_CONFIG": str(env)}) == flag.resolve()
-    assert config_file(None, {"PERFREPAIR_CONFIG": str(env)}) == env.resolve()
-    assert config_file(None, {}) == default
-    default.unlink()
-    assert config_file(None, {}) is None
+def under(tmp, value):
+    return None if value is None else str(value).replace(str(tmp.resolve()), "{tmp}").replace(str(tmp), "{tmp}")
 
 
-def test_a_named_file_that_is_missing_is_an_error(tmp_path):
-    with pytest.raises(InputError, match=r"missing_file: .*nope.yaml \(--perfrepair-config\)"):
-        config_file(tmp_path / "nope.yaml", {})
-    with pytest.raises(InputError, match=r"\(PERFREPAIR_CONFIG\)"):
-        config_file(None, {"PERFREPAIR_CONFIG": str(tmp_path / "nope.yaml")})
-    with pytest.raises(ConfigError, match=r"^missing_file: .*nope.yaml \(--perfrepair-config\)$"):
-        load(tmp_path / "nope.yaml", {}, {})
-
-
-def test_a_named_file_expands_the_home_folder(tmp_path, monkeypatch):
+# id, the --perfrepair-config flag, PERFREPAIR_CONFIG (names under tmp; ~ is tmp), whether the package's perfrepair.yaml exists -> the
+# file read or the refusal, {tmp} for the folder
+@pytest.mark.parametrize("flag, env, packaged, read", [
+    pytest.param("flag.yaml", "env.yaml", True, "{tmp}/flag.yaml", id="the-flag-first"),
+    pytest.param(None, "env.yaml", True, "{tmp}/env.yaml", id="then-the-environment"),
+    pytest.param(None, None, True, "{tmp}/perfrepair.yaml", id="then-the-package-file"),
+    pytest.param(None, None, False, None, id="else-none"),
+    pytest.param(None, "~/env.yaml", False, "{tmp}/env.yaml", id="a-named-file-expands-the-home-folder"),
+    pytest.param("nope.yaml", None, True, "missing_file: {tmp}/nope.yaml (--perfrepair-config)", id="a-missing-flag-file-is-an-error"),
+    pytest.param(None, "nope.yaml", True, "missing_file: {tmp}/nope.yaml (PERFREPAIR_CONFIG)", id="a-missing-environment-file-is-an-error"),
+])
+def test_config_file(tmp_path, monkeypatch, flag, env, packaged, read):
     monkeypatch.setenv("HOME", str(tmp_path))
-    named = write(tmp_path / "named.yaml", "{}")
-    assert config_file(None, {"PERFREPAIR_CONFIG": "~/named.yaml"}) == named.resolve()
+    for name in ("flag.yaml", "env.yaml", *(("perfrepair.yaml",) if packaged else ())):
+        write(tmp_path / name, "{}")
+    monkeypatch.setattr(load_module, "DEFAULT_FILE", tmp_path / "perfrepair.yaml")
+    environ = {"PERFREPAIR_CONFIG": env if env.startswith("~") else str(tmp_path / env)} if env else {}
+    try:
+        found = config_file(flag and tmp_path / flag, environ)
+    except InputError as e:
+        found = e
+    assert under(tmp_path, found) == read
+
+
+def test_loading_a_missing_named_file_is_one_coded_line(tmp_path):
+    with pytest.raises(ConfigError) as e:
+        load(tmp_path / "nope.yaml", {}, {})
+    assert str(e.value) == f"missing_file: {tmp_path / 'nope.yaml'} (--perfrepair-config)"
 
 
 def test_file_errors_name_the_file(tmp_path):

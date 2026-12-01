@@ -49,16 +49,29 @@ def test_a_new_conversation_never_resumes_another(tmp_path):
     assert all("--resume" not in c[0] for c in cli.calls)
 
 
-def test_refusal_and_cli_errors_are_told_apart(tmp_path):
-    refused = {**ok("s", {}), "stop_reason": "refusal", "result": "declined"}
-    cli = FakeCli([refused, "not json", {**ok("s", {}), "is_error": True, "subtype": "error_max_budget_usd"}])
-    convos = ClaudeCliConversations(runner=cli, workdir=tmp_path)
-    with pytest.raises(AgentRefused):
-        convos.start(SystemPrompt("t", "S"), {}).ask(task("x"))
-    with pytest.raises(ClaudeCliError, match="exited"):
-        convos.start(SystemPrompt("t", "S"), {}).ask(task("x"))
-    with pytest.raises(ClaudeCliError, match="error_max_budget_usd"):
-        convos.start(SystemPrompt("t", "S"), {}).ask(task("x"))
+def failed_with(*outputs, code=0, stderr=""):
+    """A runner whose call n answers outputs[n] (json for a dict) with this exit and stderr."""
+    left = list(outputs)
+    return lambda c, *_: subprocess.CompletedProcess(c, code, (lambda o: o if isinstance(o, str) else json.dumps(o))(left.pop(0)), stderr)
+
+
+LIMIT = {**ok("s", {}), "structured_output": None, "result": "usage limit reached", "usage": {"input_tokens": 0, "output_tokens": 0}}
+
+
+# id, the runner -> the failure's type and its line
+@pytest.mark.parametrize("runner, failure", [
+    pytest.param(failed_with({**ok("s", {}), "stop_reason": "refusal", "result": "declined"}), (AgentRefused, "declined"), id="a-refusal"),
+    pytest.param(failed_with("not json"), (ClaudeCliError, "claude_cli_failed: claude -p exited 0: not json"), id="output-that-is-not-json"),
+    pytest.param(failed_with({**ok("s", {}), "is_error": True, "subtype": "error_max_budget_usd"}), (ClaudeCliError, "claude_cli_failed: claude -p: error_max_budget_usd: {}"), id="an-error-result"),
+    pytest.param(failed_with(LIMIT), (ClaudeCliError, "claude_cli_failed: claude -p: no model output: usage limit reached"), id="a-limit-notice-is-a-failure-never-an-answer-to-reject"),
+    pytest.param(failed_with(ok("s", {}), code=1), (ClaudeCliError, "claude_cli_failed: claude -p: success: {}"), id="a-nonzero-exit-with-json-on-stdout"),
+    pytest.param(failed_with("", code=1, stderr="line one\nline two\n"), (ClaudeCliError, "claude_cli_failed: claude -p exited 1: line one line two"), id="a-multi-line-failure-is-one-coded-line"),
+    pytest.param(failed_with("", code=1), (ClaudeCliError, "claude_cli_failed: claude -p exited 1: no output"), id="a-failure-with-no-output-says-so"),
+])
+def test_failure(tmp_path, runner, failure):
+    with pytest.raises(Exception) as e:
+        ClaudeCliConversations(runner=runner, workdir=tmp_path).start(SystemPrompt("t", "S"), {}).ask(task("x"))
+    assert (type(e.value), str(e.value)) == failure
 
 
 def test_system_text_is_a_flag_and_the_message_goes_on_stdin(tmp_path):
@@ -86,35 +99,6 @@ def test_the_child_never_sees_the_credentials_and_runs_the_configured_binary(tmp
     command, _, _, env = cli.calls[0]
     assert command[0] == "/opt/claude" and env["KEEP_ME"] == "1"
     assert "ANTHROPIC_API_KEY" not in env and "ANTHROPIC_AUTH_TOKEN" not in env
-
-
-def test_a_limit_notice_is_a_failure_never_an_answer_to_reject(tmp_path):
-    notice = {**ok("s", {}), "structured_output": None, "result": "usage limit reached",
-              "usage": {"input_tokens": 0, "output_tokens": 0}}
-    convos = ClaudeCliConversations(runner=FakeCli([notice]), workdir=tmp_path)
-    with pytest.raises(ClaudeCliError, match="no model output: usage limit reached"):
-        convos.start(SystemPrompt("t", "S"), {}).ask(task("x"))
-
-
-def test_a_nonzero_exit_with_json_on_stdout_is_a_failure(tmp_path):
-    runner = lambda c, *_: subprocess.CompletedProcess(c, 1, json.dumps(ok("s", {})), "")  # noqa: E731
-    convos = ClaudeCliConversations(runner=runner, workdir=tmp_path)
-    with pytest.raises(ClaudeCliError):
-        convos.start(SystemPrompt("t", "S"), {}).ask(task("x"))
-
-
-def test_a_multi_line_cli_failure_is_one_coded_line(tmp_path):
-    convos = ClaudeCliConversations(runner=lambda c, *_: subprocess.CompletedProcess(c, 1, "", "line one\nline two\n"),
-                                    workdir=tmp_path)
-    with pytest.raises(ClaudeCliError) as e:
-        convos.start(SystemPrompt("t", "S"), {}).ask(task("x"))
-    assert str(e.value).startswith("claude_cli_failed: ") and "\n" not in str(e.value)
-
-
-def test_a_cli_failing_with_no_output_says_so(tmp_path):
-    convos = ClaudeCliConversations(runner=lambda c, *_: subprocess.CompletedProcess(c, 1, "", ""), workdir=tmp_path)
-    with pytest.raises(ClaudeCliError, match="^claude_cli_failed: "):
-        convos.start(SystemPrompt("t", "S"), {}).ask(task("MSG"))
 
 
 def test_a_hung_cli_is_killed_at_its_timeout_as_one_coded_failure(tmp_path):

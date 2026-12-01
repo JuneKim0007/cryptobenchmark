@@ -1,31 +1,27 @@
 """Who is asked: a listed name never, an unlisted one once; catalog groups by key contract; candidates; gate C on the facts."""
 import json
-import re
 from pathlib import Path
 
 import pytest
 import yaml
-from helpers import LIBRARY, QUIET
-from helpers import CATALOG as SCREEN_CATALOG
+from testkit.files import yaml_file
+from helpers import CATALOG as SCREEN_CATALOG, QUIET
+from testkit.flows.perf_repair.model import LIBRARY
 
 from cryptobench.shared.paths import GroupingTree
 from perfrepair.ai.parse.grouping_assign.kind import GroupingKind, charter
-from perfrepair.ai.runtime.agent import ScriptedConversations
+from testkit.fakes.transport import transport
 from perfrepair.ai.runtime.engine.decide import decide
 from perfrepair.ai.runtime.engine.kind import project
 from perfrepair.ai.runtime.engine.outbox import active_outbox
-from cryptobench.shared.catalogue import groups as catalog_file
 from cryptobench.shared.catalogue.algorithms import Algorithms, algorithms
 from cryptobench.shared.catalogue.families import Families
 from cryptobench.shared.catalogue.names import fold
 from cryptobench.shared.catalogue.groups import (
     CATALOG,
     GroupsError,
-    _describe,
-    _row_id,
     group_catalog,
     load,
-    row_contracts,
 )
 from cryptobench.shared.catalogue.interchange import interchange
 from cryptobench.shared.catalogue.names import Names
@@ -37,7 +33,6 @@ from perfrepair.device.coverage import coverage
 from cryptobench.shared.catalogue.grouping import KEY_PROVIDER_HELD, items_document, profiles_document
 from perfrepair.dto.grouping_state import Group, code_made
 from perfrepair.dto.screen import screen_document
-from cryptobench.shared.catalogue.signature import UNKNOWN
 from perfrepair.files import read_document
 from cryptobench.shared.document.json_dump import write_json
 from perfrepair.grouping.build.items import build
@@ -91,7 +86,7 @@ def new_group(task, *_):
 
 def run(paths, answers=new_group):
     kind = GroupingKind(paths, FAMILIES)
-    agent = ScriptedConversations(answers)
+    agent = transport(answers)
     return decide(kind, charter(LIBRARY), agent, paths.root, **QUIET), agent, kind
 
 
@@ -187,7 +182,7 @@ def test_a_rebuild_keeps_each_decision_s_run_and_date(paths):
     for row in next(iter(document["families"].values())):
         row["provenance"]["decisions"][0].update(run="earlier", date="2026-01-01")
         row["description"] = "edited"
-    paths.group_candidates.write_text(yaml.safe_dump(document))
+    yaml_file(paths.group_candidates, document)
     report(paths, FAMILIES)
     again = next(iter(yaml.safe_load(paths.group_candidates.read_text())["families"].values()))
     assert {(r["provenance"]["decisions"][0]["run"], r["provenance"]["decisions"][0]["date"]) for r in again} == {("earlier", "2026-01-01")}
@@ -258,51 +253,9 @@ def test_the_committed_catalog_loads_and_each_row_agrees_with_the_signature():
         assert len(read) <= 1 and not any(c[1] is None for i in read for c in i)
 
 
-@pytest.mark.parametrize("group, code", [
-    ({"algorithms": ["Mac|HmacSHA256"], "exemplars": []}, "fields"),
-    ({}, "fields"),
-    ({"exemplars": "Mac|HmacSHA256"}, "fields"),
-    ({"exemplars": ["Mac|AES"]}, "exemplar Mac|AES has no entry in mac.secret's catalogue"),
-    ({"exemplars": ["Cipher|AES"]}, "exemplar Cipher|AES has no entry"),
-])
-def test_a_bad_group_is_refused(tmp_path, group, code):
-    path = tmp_path / "groups.yaml"
-    path.write_text(yaml.safe_dump({"schemaVersion": 4, "source": "t", "groups": {"mac.secret": group}}))
-    with pytest.raises(GroupsError, match=code):
-        load(path)
-
-
 def test_a_family_s_members_are_its_catalogue_entries_in_order():
     mac = next(g for g in load().families if g.family == "mac.secret")
     assert list(mac.algorithms) == [e.canonical for e in algorithms().entries if e.family == "mac.secret"]
-
-
-@pytest.mark.parametrize("dropped", ["Mac|HmacSHA512", "Cipher|AES/CBC/PKCS5Padding"])
-def test_a_dropped_catalogue_entry_is_refused(dropped):
-    entries = algorithms()
-    catalogue = Algorithms(tuple(e for e in entries.entries if e.id != dropped), entries.common)
-    with pytest.raises(GroupsError, match=f"{re.escape(dropped)}: names-file canonical with no catalogue entry, not in unidentified"):
-        load(catalogue=catalogue)
-
-
-def test_a_family_with_entries_and_no_section_is_refused(tmp_path):
-    doc = yaml.safe_load(CATALOG.read_text())
-    doc["groups"].pop("cipher.pair")
-    path = tmp_path / "groups.yaml"
-    path.write_text(yaml.safe_dump(doc))
-    with pytest.raises(GroupsError, match="groups_invalid: cipher.pair: entries and no section"):
-        load(path)
-
-
-def test_a_stray_family_and_an_old_schema_are_refused(tmp_path):
-    path = tmp_path / "groups.yaml"
-    path.write_text(yaml.safe_dump({"schemaVersion": 4, "source": "t", "groups": {"nope": {"exemplars": []}}}))
-    with pytest.raises(GroupsError, match="not a family"):
-        load(path)
-    path.write_text(yaml.safe_dump({"schemaVersion": 3, "source": "t", "groups": {}}))
-    with pytest.raises(GroupsError, match="^unsupported_schema_version: groups.yaml: 3, this build reads 4$"):
-        load(path)
-    assert catalog_file.CATALOG == CATALOG
 
 
 def test_the_catalog_is_one_group_per_family_and_lists_every_typed_name():
@@ -385,16 +338,65 @@ def test_a_listed_name_with_an_open_contract_has_no_row_so_the_model_decides():
     assert catalog.of("cipher.pair", "RSA/ECB/OAEPPadding") is None
 
 
-@pytest.mark.parametrize("held, code", [
-    ({"exemplars": [], "algorithms": [], "reason": "r"}, "fields"),
-    ({"algorithms": []}, "fields"),
-    ({"exemplars": ["Mac|X"], "algorithms": ["Mac|X"]}, "exemplars is not empty"),
-    ({"exemplars": [], "algorithms": "Mac|X"}, "not a list"),
-    ({"exemplars": [], "algorithms": ["X"]}, "no <type>|<name> id"),
-    ({"exemplars": [], "algorithms": ["Mac|X", "MAC|x"]}, "listed twice"),
-])
-def test_a_bad_unidentified_group_is_refused_at_load(tmp_path, held, code):
-    path = tmp_path / "groups.yaml"
-    path.write_text(yaml.safe_dump({"schemaVersion": 4, "source": "t", "groups": {"unidentified": held}}))
-    with pytest.raises(GroupsError, match=code):
-        load(path)
+def groups_file(groups, version=None):
+    """The packaged groups.yaml with these sections set (and its schemaVersion replaced), loaded."""
+    def make(tmp_path):
+        doc = yaml.safe_load(CATALOG.read_text())
+        doc["groups"].update(groups)
+        doc["schemaVersion"] = version or doc["schemaVersion"]
+        load(yaml_file(tmp_path / "groups.yaml", doc))
+    return make
+
+
+def without_entry(dropped):
+    def make(tmp_path):
+        entries = algorithms()
+        load(catalogue=Algorithms(tuple(e for e in entries.entries if e.id != dropped), entries.common))
+    return make
+
+
+def without_section(tmp_path):
+    doc = yaml.safe_load(CATALOG.read_text())
+    doc["groups"].pop("cipher.pair")
+    load(yaml_file(tmp_path / "groups.yaml", doc))
+
+
+G = "groups_invalid: "
+PROBLEMS = {
+    "R1": "mac.secret: fields ['algorithms', 'exemplars'] are not ['exemplars'], a list",
+    "R2": "mac.secret: fields [] are not ['exemplars'], a list",
+    "R3": "mac.secret: fields ['exemplars'] are not ['exemplars'], a list",
+    "R4": "mac.secret: exemplar Mac|AES has no entry in mac.secret's catalogue",
+    "R5": "mac.secret: exemplar Cipher|AES has no entry in mac.secret's catalogue",
+    "D1": "Mac|HmacSHA512: names-file canonical with no catalogue entry, not in unidentified",
+    "D2": "cipher.secret: exemplar Cipher|AES/CBC/PKCS5Padding has no entry in cipher.secret's catalogue; Cipher|AES/CBC/PKCS5Padding: names-file canonical with no catalogue entry, not in unidentified",
+    "S1": "cipher.pair: entries and no section",
+    "S2": "nope: not a family of families.yaml",
+    "U1": "unidentified: fields ['algorithms', 'exemplars', 'reason'] are not ['algorithms', 'exemplars']",
+    "U2": "unidentified: fields ['algorithms'] are not ['algorithms', 'exemplars']",
+    "U3": "unidentified: algorithms is not a list, or exemplars is not empty",
+    "U4": "unidentified: algorithms is not a list, or exemplars is not empty",
+    "U5": "unidentified: 'X' is no <type>|<name> id",
+    "U6": "unidentified: MAC|X listed twice",
+}
+
+# id, the catalog (given tmp_path) -> the refusal's line ({tmp} for the folder)
+REFUSED = [
+    *((f"a-bad-group-{n}", groups_file({"mac.secret": group}), G + PROBLEMS[f"R{n}"]) for n, group in enumerate((
+        {"algorithms": ["Mac|HmacSHA256"], "exemplars": []}, {}, {"exemplars": "Mac|HmacSHA256"}, {"exemplars": ["Mac|AES"]},
+        {"exemplars": ["Cipher|AES"]}), 1)),
+    *((f"a-dropped-catalogue-entry-{dropped}", without_entry(dropped), G + PROBLEMS[f"D{n}"]) for n, dropped in enumerate(("Mac|HmacSHA512", "Cipher|AES/CBC/PKCS5Padding"), 1)),
+    ("a-family-with-entries-and-no-section", without_section, G + PROBLEMS["S1"]),
+    ("a-stray-family", groups_file({"nope": {"exemplars": []}}), G + PROBLEMS["S2"]),
+    ("an-old-schema", groups_file({}, version=3), "unsupported_schema_version: groups.yaml: 3, this build reads 4"),
+    *((f"a-bad-unidentified-group-{n}", groups_file({"unidentified": held}), G + PROBLEMS[f"U{n}"]) for n, held in enumerate((
+        {"exemplars": [], "algorithms": [], "reason": "r"}, {"algorithms": []}, {"exemplars": ["Mac|X"], "algorithms": ["Mac|X"]},
+        {"exemplars": [], "algorithms": "Mac|X"}, {"exemplars": [], "algorithms": ["X"]}, {"exemplars": [], "algorithms": ["Mac|X", "MAC|x"]}), 1)),
+]
+
+
+@pytest.mark.parametrize("make, line", [pytest.param(*row[1:], id=row[0]) for row in REFUSED])
+def test_refused(tmp_path, make, line):
+    with pytest.raises(GroupsError) as e:
+        make(tmp_path)
+    assert str(e.value).replace(str(tmp_path), "{tmp}") == line

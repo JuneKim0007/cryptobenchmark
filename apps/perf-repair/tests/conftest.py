@@ -4,8 +4,14 @@ import pytest
 
 from cryptobench.shared.catalogue import groups as group_catalog_file
 from cryptobench.shared.catalogue.interchange import Interchange
-from helpers import Flow
+from testkit.flows.perf_repair.flow import Flow
 from perfrepair.config import current, device_results, dotenv, load
+from testkit.flows.perf_repair.gate import gate_device
+from testkit.flows.perf_repair.names import HMAC, SHA
+from testkit.fakes.pipeline import copied
+from testkit.flows.perf_repair.recorded import recorded_run
+from testkit.flows.perf_repair.stage import stage_setup
+from testkit.flows.perf_repair.targets import target, Targets
 from perfrepair.failure import last_failure
 from perfrepair.catalog import signature
 from cryptobench.shared.errors import policy
@@ -61,9 +67,48 @@ def detached_log(isolated_logging):
 
 
 @pytest.fixture
-def flow(tmp_path, capsys):
+def flow(tmp_path, capsys, monkeypatch):
     """The guide across runs on the fake pipeline; @pytest.mark.fake_pipeline(**knobs) sets the pipeline's knobs."""
-    return Flow(tmp_path, capsys)
+    return Flow(tmp_path, capsys, monkeypatch)
+
+
+@pytest.fixture
+def run(tmp_path):
+    """The recorded run, inbound, built and grouped: the device folder the app steps read."""
+    return recorded_run(tmp_path)
+
+
+@pytest.fixture
+def device(tmp_path, fake_pipeline):
+    """The recorded benchmark as a stored folder, its config beside it, the fake pipeline measuring its deltas."""
+    return gate_device(tmp_path, fake_pipeline)
+
+
+@pytest.fixture
+def base(run, tmp_path_factory):
+    """The guide over apps.targets on the recorded run."""
+    return Targets(run, tmp_path_factory.mktemp("targets"))
+
+
+@pytest.fixture
+def scoped(flow):
+    """The flow filtered by apps, with two targets: one calling SHA-256, one HmacSHA256."""
+    flow.filter = True
+    flow.sha, flow.hmac = target(flow, "sha", SHA), target(flow, "hmac", HMAC)
+    return flow
+
+
+@pytest.fixture
+def setup(tmp_path):
+    """A results root and its global.yaml for the device stage."""
+    return stage_setup(tmp_path)
+
+
+@pytest.fixture
+def bench_root(tmp_path, fake_pipeline):
+    """A copy of the fake runner root answering as an outbound run with no --identify, its device fake-device."""
+    fake_pipeline(bare=True, device_id="fake-device")
+    return copied(tmp_path / "bench")
 
 
 @pytest.fixture

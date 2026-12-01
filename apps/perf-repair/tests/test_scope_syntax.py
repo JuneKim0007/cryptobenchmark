@@ -35,19 +35,22 @@ def test_a_missing_parser_is_raised_never_read_another_way(no_parser):
         parser.parse("class A {}", JAVA)
 
 
-def test_a_missing_parser_makes_every_lifecycle_unsupported_and_keeps_the_scope(no_parser, tmp_path):
+# id, whether the parser is installed -> the Box site's lifecycle (status, reasons, step calls), its function span and the statuses
+@pytest.mark.parametrize("parser_present, scoped", [
+    pytest.param(False, (("unsupported", ("parser_missing",), []), ("f", 2, 6), {"unsupported": 1}),
+                 id="a-missing-parser-makes-the-lifecycle-unsupported-and-keeps-the-scope"),
+    pytest.param(True, (("bounded", (), ["init", "doFinal"]), ("f", 2, 6), {"bounded": 1}), id="with-the-parser-the-site-is-bounded"),
+])
+def test_build_scopes(request, tmp_path, parser_present, scoped):
+    if parser_present:
+        pytest.importorskip("tree_sitter_java")
+    else:
+        request.getfixturevalue("no_parser")
     (tmp_path / "Box.java").write_text(BOX)
     scoping = build_scopes("demo", tmp_path, [SITE])
     [scope] = scoping.scopes
-    assert (scope.lifecycle.status, scope.lifecycle.reasons) == ("unsupported", ("parser_missing",))
-    assert (scope.function, scope.start, scope.end) == ("f", 2, 6) and scoping.statuses() == {"unsupported": 1}
-
-
-def test_with_the_parser_the_same_site_is_bounded(tmp_path):
-    pytest.importorskip("tree_sitter_java")
-    (tmp_path / "Box.java").write_text(BOX)
-    [scope] = build_scopes("demo", tmp_path, [SITE]).scopes
-    assert scope.lifecycle.status == "bounded" and [t.call for t in scope.lifecycle.steps] == ["init", "doFinal"]
+    lc = scope.lifecycle
+    assert ((lc.status, lc.reasons, [t.call for t in lc.steps]), (scope.function, scope.start, scope.end), scoping.statuses()) == scoped
 
 
 def test_nodes_carry_neutral_kinds_lines_and_no_comments():

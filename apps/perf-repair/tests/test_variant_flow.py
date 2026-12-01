@@ -3,7 +3,8 @@ primitives.tsv and dossiers; a scope reads only its pattern's variant."""
 import shutil
 
 import pytest
-from test_device_flows import APP, run_targets
+from testkit.flows.perf_repair.names import APP
+from testkit.flows.perf_repair.targets import flow_targets
 
 from cryptobench.shared.paths import AppTree, RunTree
 from perfrepair.app.facts.path_id import path_id
@@ -64,7 +65,7 @@ def _ratio(device, variant: str) -> float:
 
 def test_both_variants_reach_every_stage_apart_and_a_scope_reads_its_own(flow):
     root = _app(flow)
-    run_targets(flow, root)
+    flow_targets(flow, root)
     rows = read_json(RunTree(flow.device).rows)["rows"]
     assert {(r["rowId"].rsplit("_", 1)[1], r["variant"], r["perCall"]) for r in rows} == {
         ("fixed", "fixed", "initAndOperation"), ("notFixed", "notFixed", "getInstanceInitAndOperation")}

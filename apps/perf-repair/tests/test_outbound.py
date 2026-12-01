@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from testkit.capture import log_records
-from testkit.fakes.pipeline import copied
+from testkit.compare import Matches
 
 from cryptobench.shared.paths import PIPELINE_LOGS
 from perfrepair.config.load import load
@@ -14,12 +14,6 @@ from cryptobench.shared.errors.halt import Halt
 from perfrepair.data_handler.outbound import benchmark_runner
 from cryptobench.shared.errors.failures import BenchmarkRunError
 from perfrepair.data_handler.outbound import benchmark_root, run_pipeline
-
-
-@pytest.fixture
-def bench_root(tmp_path, fake_pipeline):
-    fake_pipeline(bare=True, device_id="fake-device")
-    return copied(tmp_path / "bench")
 
 
 @pytest.mark.parametrize("stage,flag", [("configure", None), ("bench", "--bench"), ("device", "--device")])
@@ -55,35 +49,45 @@ def test_each_transcript_line_is_on_disk_when_the_child_prints_it(bench_root, tm
     assert on_disk and all(on_disk)
 
 
-def test_runner_failure_carries_the_tail(bench_root, tmp_path, monkeypatch):
+def tail_of_a_failure(bench_root, tmp_path, monkeypatch):
     monkeypatch.setenv("FAKE_EXIT", "3")
-    with pytest.raises(Halt) as e:
-        run_pipeline(tmp_path / "c.yaml", tmp_path / "out", benchmark=bench_root, echo=None, tail=5,
-                     device=tmp_path)
-    message = str(e.value)
-    assert "exited 3" in message and "error: fake failure" in message
-    assert "line 0" not in message
+    run_pipeline(tmp_path / "c.yaml", tmp_path / "out", benchmark=bench_root, echo=None, tail=5, device=tmp_path)
 
 
-def test_identify_without_an_identity_line_is_one_coded_error(bench_root, tmp_path):
-    from perfrepair.data_handler.outbound.benchmark_runner import identify
-    with pytest.raises(BenchmarkRunError, match=r"^identify_failed: pipeline --identify exited 2; last lines:"):
-        identify(tmp_path / "c.yaml", False, benchmark=bench_root)
-
-
-def test_runner_fails_when_no_manifest(bench_root, tmp_path, monkeypatch):
+def no_manifest(bench_root, tmp_path, monkeypatch):
     monkeypatch.setenv("FAKE_NO_MANIFEST", "1")
-    with pytest.raises(BenchmarkRunError, match="wrote no"):
-        run_pipeline(tmp_path / "c.yaml", tmp_path / "out", benchmark=bench_root, echo=None, device=tmp_path)
+    run_pipeline(tmp_path / "c.yaml", tmp_path / "out", benchmark=bench_root, echo=None, device=tmp_path)
 
 
-def test_benchmark_root_lookup(bench_root, tmp_path, fake_pipeline):
+def no_identity(bench_root, tmp_path, monkeypatch):
+    benchmark_runner.identify(tmp_path / "c.yaml", False, benchmark=bench_root)
+
+
+def no_root(bench_root, tmp_path, monkeypatch):
+    benchmark_root(tmp_path / "nowhere")
+
+
+def unknown_stage(bench_root, tmp_path, monkeypatch):
+    run_pipeline(tmp_path / "c.yaml", tmp_path / "out", "measure", bench_root, device=tmp_path)
+
+
+# id, the call -> its refusal's type and line ({tmp} for the test's folder)
+@pytest.mark.parametrize("call, refusal", [
+    pytest.param(tail_of_a_failure, (Halt, Matches(r"pipeline_failed: pipeline exited 3 \(configure\); error: fake failure; full log \{tmp\}/log/pipeline/[0-9TZ]+-[0-9a-f]+\.log:1; last lines:\nline 56\nline 57\nline 58\nline 59\nerror: fake failure")), id="a-failure-carries-the-tail-not-the-head"),
+    pytest.param(no_manifest, (BenchmarkRunError, Matches(r"pipeline exited 0 but wrote no manifest; full log \{tmp\}/log/pipeline/[0-9TZ]+-[0-9a-f]+\.log:1")), id="a-run-that-wrote-no-manifest"),
+    pytest.param(no_identity, (BenchmarkRunError, Matches(r"identify_failed: pipeline --identify exited 2; last lines:\nusage: pipeline\.py .*\npipeline\.py: error: unrecognized arguments: --identify")), id="identify-without-an-identity-line"),
+    pytest.param(no_root, (BenchmarkRunError, "no apps/benchmark-runner/pipeline.py under {tmp}/nowhere: pass the benchmark root or set CRYPTOBENCH_ROOT"), id="a-benchmark-root-that-is-not-one"),
+    pytest.param(unknown_stage, (ValueError, "stage 'measure' is not one of ('configure', 'bench', 'device')"), id="an-unknown-stage"),
+])
+def test_refused(bench_root, tmp_path, monkeypatch, call, refusal):
+    with pytest.raises(Exception) as e:
+        call(bench_root, tmp_path, monkeypatch)
+    assert (type(e.value), str(e.value).replace(str(tmp_path), "{tmp}")) == refusal
+
+
+def test_benchmark_root_lookup(bench_root, fake_pipeline):
     fake_pipeline(root=bench_root)
     assert benchmark_root() == bench_root.resolve()
-    with pytest.raises(BenchmarkRunError, match="CRYPTOBENCH_ROOT"):
-        benchmark_root(tmp_path / "nowhere")
-    with pytest.raises(ValueError):
-        run_pipeline(tmp_path / "c.yaml", tmp_path / "out", "measure", bench_root, device=tmp_path)
 
 
 def test_without_cryptobench_root_the_checkout_holding_perf_repair_is_the_benchmark(monkeypatch):

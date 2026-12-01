@@ -5,7 +5,7 @@ from cryptobench.shared.catalogue.grouping import Item
 from perfrepair.dto.decision import OutboxRecord
 from perfrepair.dto.grouping_state import Amendment, Answer, Knowledge
 from perfrepair.ai.parse.grouping_assign.state import apply, cursor
-from perfrepair.validation.parse.grouping_assign import parse_answer, validate_answer
+from perfrepair.validation.parse.grouping_assign import SLUG, parse_answer, validate_answer
 from perfrepair.validation.grouping.knowledge import validate_knowledge
 
 ITEMS = [Item(1, "TypeC", "A/M1", "P1", "cipher.secret"), Item(2, "TypeC", "A/M1", "P2", "cipher.secret"),
@@ -52,33 +52,39 @@ def test_knowledge_structure_is_checked():
     assert any("member 4 is in family digest.none" in p for p in validate_knowledge(k, BY_ID, FAMILIES))
 
 
-@pytest.mark.parametrize("answer, problem", [
-    (Answer(reason="r"), "exactly one of"),
-    (Answer(group="a-m1", newGroupId="x", newGroupDescription="d", reason="r"), "exactly one of"),
-    (join("nope"), "is not a group of family"),
-    (new("Bad Id"), "must match"),
-    (new("a-m1"), "already exists"),
-    (new("cipher.secret"), "is a family id"),
-    (new("ok-id", text=""), "description is empty"),
-    (new("ok-id", text="x" * 401), "more than 400"),
-    (join("a-m1", (Amendment("a-m1", "a"), Amendment("a-m1", "b"))), "names a group twice"),
-    (Answer(group="a-m1", reason=""), "reason is empty"),
+# id, the answer and the item it answers (index into ITEMS), with a-m1 holding item 1 -> the broken rules
+@pytest.mark.parametrize("answer, item, problems", [
+    pytest.param(Answer(reason="r"), 2, ["give exactly one of group (join) or newGroup.id (create)"], id="neither-group-nor-new"),
+    pytest.param(Answer(group="a-m1", newGroupId="x", newGroupDescription="d", reason="r"), 2,
+                 ["give exactly one of group (join) or newGroup.id (create)", f"newGroup.id 'x' must match {SLUG.pattern}"],
+                 id="both-group-and-new"),
+    pytest.param(join("nope"), 2, ["group 'nope' is not a group of family cipher.secret (its groups: ['a-m1'])"],
+                 id="not-a-group-of-the-family"),
+    pytest.param(new("Bad Id"), 2, [f"newGroup.id 'Bad Id' must match {SLUG.pattern}"], id="not-a-slug"),
+    pytest.param(new("a-m1"), 2, ["newGroup.id 'a-m1' already exists; join it or choose another id"], id="already-exists"),
+    pytest.param(new("cipher.secret"), 2, ["newGroup.id 'cipher.secret' is a family id"], id="a-family-id"),
+    pytest.param(new("ok-id", text=""), 2, ["newGroup: description is empty"], id="empty-description"),
+    pytest.param(new("ok-id", text="x" * 401), 2, ["newGroup: description is 401 characters, more than 400"], id="long-description"),
+    pytest.param(join("a-m1", (Amendment("a-m1", "a"), Amendment("a-m1", "b"))), 2, ["amend names a group twice"],
+                 id="amends-a-group-twice"),
+    pytest.param(Answer(group="a-m1", reason=""), 2, ["reason is empty"], id="empty-reason"),
+    pytest.param(join("a-m1"), 3,
+                 ["group 'a-m1' is not a group of family digest.none; it is of family cipher.secret, never compared with this item's "
+                  "(its groups: none yet)"], id="crosses-families"),
+    pytest.param(join("a-m1"), 0, ["item 1 is already decided"], id="redecides"),
+    pytest.param(join("a-m1"), 2, [], id="a-good-join"),
 ])
-def test_answer_gate_names_the_broken_rule(answer, problem):
-    k = project(RECORDS[:1], BY_ID)
-    problems = validate_answer(answer, ITEMS[2], k, FAMILIES)
-    assert any(problem in p for p in problems), problems
+def test_validate_answer(answer, item, problems):
+    assert validate_answer(answer, ITEMS[item], project(RECORDS[:1], BY_ID), FAMILIES) == problems
 
 
-def test_answer_cannot_cross_families_or_redecide():
-    k = project(RECORDS[:1], BY_ID)
-    assert any("not a group of family digest.none" in p for p in validate_answer(join("a-m1"), ITEMS[3], k, FAMILIES))
-    assert any("already decided" in p for p in validate_answer(join("a-m1"), ITEMS[0], k, FAMILIES))
-    assert validate_answer(join("a-m1"), ITEMS[2], k, FAMILIES) == []
-
-
-def test_parse_answer_refuses_wrong_shapes():
-    assert parse_answer("nope")[1][0].startswith("reply is not JSON")
-    assert "amend is not a list" in parse_answer('{"group": "x", "amend": [1], "reason": "r"}')[1][0]
-    answer, problems = parse_answer('{"group": " a-m1 ", "newGroup": {"id": "", "description": ""}, "amend": [], "reason": "r"}')
-    assert problems == [] and answer.group == "a-m1"
+# id, the reply -> the parsed group (None: refused) and the problems
+@pytest.mark.parametrize("reply, group, problems", [
+    pytest.param("nope", None, ["reply is not JSON: Expecting value: line 1 column 1 (char 0)"], id="not-json"),
+    pytest.param('{"group": "x", "amend": [1], "reason": "r"}', None, ["amend is not a list of {group, description}"],
+                 id="amend-not-a-list-of-objects"),
+    pytest.param('{"group": " a-m1 ", "newGroup": {"id": "", "description": ""}, "amend": [], "reason": "r"}', "a-m1", [], id="trimmed"),
+])
+def test_parse_answer(reply, group, problems):
+    answer, found = parse_answer(reply)
+    assert (answer and answer.group, found) == (group, problems)

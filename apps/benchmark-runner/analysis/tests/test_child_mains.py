@@ -10,6 +10,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 CASE = json.loads((HERE / "fixture_benchmark.json").read_text())["cases"][0]
 
 
+@pytest.mark.process
 @pytest.mark.parametrize("script, content, code", [
     ("analyze.py", "{not json", "invalid_json"),
     ("analyze.py", json.dumps({"cases": [dict(CASE, metrics={})]}), "missing_field"),

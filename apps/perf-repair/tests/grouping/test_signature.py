@@ -3,8 +3,8 @@ from pathlib import Path
 
 import pytest
 import yaml
-from helpers import LIBRARY, QUIET
-from helpers import CATALOG as SCREEN_CATALOG
+from helpers import CATALOG as SCREEN_CATALOG, QUIET
+from testkit.flows.perf_repair.model import LIBRARY
 
 from cryptobench.shared.paths import GroupingTree
 from perfrepair.ai.parse.grouping_assign.kind import GroupingKind, charter
@@ -13,7 +13,7 @@ from perfrepair.ai.runtime.engine.decide import decide
 from cryptobench.shared.catalogue.families import Families
 from cryptobench.shared.catalogue.interchange import CATALOG as INTERCHANGE
 from cryptobench.shared.catalogue.interchange import interchange, load
-from cryptobench.shared.catalogue.names import CATALOG, Names
+from cryptobench.shared.catalogue.names import Names
 from perfrepair.catalog.screening import Screening
 from perfrepair.catalog.signature import signature
 from perfrepair.data_handler.inbound.probe import Probe
@@ -64,94 +64,93 @@ def sig(engine_type, name, resolved=None, contract=KEY_APP_HELD):
     return signature(engine_type, name, resolved, contract, NAMES)
 
 
-def status(s, component):
-    return next(c.status for c in s.components if c.name == component)
+def facts(s, *keys):
+    """What a row reads of a signature: decided, assumed, known, components (their names), known.<c>, status.<c> or value.<c>."""
+    by_name = {c.name: c for c in s.components}
+    read = {"decided": lambda: s.decided, "assumed": lambda: s.assumed, "known": s.known, "components": lambda: sorted(by_name)}
+    out = {}
+    for key in keys:
+        kind, _, component = key.partition(".")
+        out[key] = (read[kind]() if not component else s.known().get(component) if kind == "known"
+                    else getattr(by_name[component], "status" if kind == "status" else "value"))
+    return out
 
 
-def test_key_size_iv_and_tag_do_not_split_and_mode_and_padding_do():
-    one = sig("Cipher", "AES_128/GCM/NoPadding", "ivBytes=12 tagBits=128")
-    assert one == sig("Cipher", "AES/GCM/NoPadding", "GCM iv=12B") == sig("Cipher", "aes_256/gcm/nopadding")
-    assert one.decided and one.known()["mode"] == "GCM"
-    assert one.differing(sig("Cipher", "AES/CBC/NoPadding")) == ["mode"]
-    assert sig("Cipher", "AES/CBC/PKCS7Padding") == sig("Cipher", "AES/CBC/PKCS5Padding")
+MADE = signature("KeyGenerator", "AES", None, KEY_UNKNOWN, NAMES, key_material=EXPORTABLE)
+UNRECORDED = signature("KeyGenerator", "AES", None, KEY_UNKNOWN, NAMES)
+HELD = signature("KeyGenerator", "AES", None, KEY_UNKNOWN, NAMES, key_material=NON_EXPORTABLE)
+CONFLICTED = Probe({"providers": [
+    {"name": "P", "services": [{"type": "Mac", "algorithm": "HmacSHA256", "aliases": ["FOOMAC", "PBEWITHHMACSHA256"]}]},
+    {"name": "Q", "services": [{"type": "Mac", "algorithm": "HmacSHA512", "aliases": ["FOOMAC"]}]}]}).names(NAMES)
+GCM_128 = sig("Cipher", "AES_128/GCM/NoPadding", "ivBytes=12 tagBits=128")
+
+# id, two signatures -> the components a's differs from b's in, and how many distinct (signatures, identities) they are
+SPLITS = [
+    ("key-size-iv-and-tag-do-not-split", GCM_128, sig("Cipher", "AES/GCM/NoPadding", "GCM iv=12B"), [], (1, 1)),
+    ("a-key-size-and-case-do-not-split", GCM_128, sig("Cipher", "aes_256/gcm/nopadding"), [], (1, 1)),
+    ("mode-splits", GCM_128, sig("Cipher", "AES/CBC/NoPadding"), ["mode"], (2, 2)),
+    ("pkcs7-is-pkcs5", sig("Cipher", "AES/CBC/PKCS7Padding"), sig("Cipher", "AES/CBC/PKCS5Padding"), [], (1, 1)),
+    ("oaep-resolved-decides-across-spellings", sig("Cipher", "RSA/ECB/OAEPPadding", "digest=SHA-1 mgf1=SHA-1 labelBytes=0"),
+     sig("Cipher", "RSA/ECB/OAEPWithSHA-1AndMGF1Padding", "OAEP digest=SHA1 mgf1=SHA-1"), [], (1, 1)),
+    ("oaep-resolved-splits-mgf1", sig("Cipher", "RSA/ECB/OAEPWithSHA-256AndMGF1Padding", "digest=SHA-256 mgf1=SHA-1"),
+     sig("Cipher", "RSA/ECB/OAEPWithSHA-256AndMGF1Padding", "digest=SHA-256 mgf1=SHA-256"), ["mgf1"], (2, 2)),
+    ("signature-encoding-splits", sig("Signature", "SHA256withECDSA"), sig("Signature", "SHA256withECDSAinP1363Format"), ["encoding"], (2, 2)),
+    ("signature-digest-splits", sig("Signature", "NONEwithECDSA"), sig("Signature", "SHA256withECDSA"), ["digest", "prehashed"], (2, 2)),
+    ("signature-curve-splits", sig("Signature", "Ed25519"), sig("Signature", "Ed448"), ["curve"], (2, 2)),
+    ("signature-scheme-splits", sig("Signature", "SHA256withRSA"), sig("Signature", "SHA256withRSA/PSS"), ["scheme"], (2, 2)),
+    ("password-based-splits-from-raw", sig("Mac", "PBEWithHmacSHA256"), sig("Mac", "HmacSHA256"), ["passwordBased"], (2, 2)),
+    ("one-pbe-mac-in-two-spellings", sig("Mac", "PBEWITHHMACSHA"), sig("Mac", "PBEWithHmacSHA1"), [], (1, 1)),
+    ("pkcs12-splits-from-the-other-kdf", sig("Mac", "HmacPBESHA256"), sig("Mac", "PBEWithHmacSHA256"), [], (2, 2)),
+    ("a-derived-key-length-the-pbe-name-fixes-splits", sig("Cipher", "PBEWITHMD5AND128BITAES-CBC-OPENSSL"),
+     sig("Cipher", "PBEWITHMD5AND256BITAES-CBC-OPENSSL"), ["derivedBits"], (2, 2)),
+    ("an-aes-key-length-the-pbe-name-fixes-splits", sig("Cipher", "PBEWithHmacSHA256AndAES_128"), sig("Cipher", "PBEWithHmacSHA256AndAES_256"),
+     ["derivedBits"], (2, 2)),
+    ("a-call-key-size-does-not-split", sig("Cipher", "AES_128/GCM/NoPadding"), sig("Cipher", "AES_256/GCM/NoPadding"), [], (1, 1)),
+    ("an-assumed-key-has-the-app-held-identity", sig("Mac", "HmacSHA256", contract=KEY_UNKNOWN), sig("Mac", "HmacSHA256"), [], (2, 1)),
+    ("an-unrecorded-key-material-never-joins-a-recorded-one", UNRECORDED, MADE, [KEY_MATERIAL], (2, 2)),
+    ("a-recorded-key-material-never-joins-an-unrecorded-one", MADE, UNRECORDED, [KEY_MATERIAL], (2, 2)),
+    ("two-unrecorded-key-materials-may-join", UNRECORDED, UNRECORDED, [], (1, 1)),
+    ("an-exportable-key-never-joins-a-held-one", MADE, HELD, [KEY_MATERIAL], (2, 2)),
+    ("the-catalog-s-name-wins-over-an-alias", signature("Mac", "PBEWITHHMACSHA256", None, KEY_APP_HELD, CONFLICTED),
+     sig("Mac", "PBEWithHmacSHA256"), [], (1, 1)),
+]
 
 
-def test_oaep_is_known_only_from_resolved_never_the_names_default():
-    name_only = sig("Cipher", "RSA/ECB/OAEPWithSHA-256AndMGF1Padding", contract=KEY_PROVIDER_HELD)
-    assert not name_only.decided and status(name_only, "mgf1") == UNKNOWN and name_only.known()["digest"] == "SHA-256"
-    bare = sig("Cipher", "RSA/ECB/OAEPPadding")
-    assert status(bare, "digest") == status(bare, "mgf1") == UNKNOWN
+@pytest.mark.parametrize("a, b, differing, distinct", [pytest.param(*row[1:], id=row[0]) for row in SPLITS])
+def test_split(a, b, differing, distinct):
+    assert (a.differing(b), (1 if a == b else 2, len({a.identity, b.identity}))) == (differing, distinct)
 
 
-def test_oaep_resolved_decides_across_spellings_and_splits_mgf1():
-    same = sig("Cipher", "RSA/ECB/OAEPPadding", "digest=SHA-1 mgf1=SHA-1 labelBytes=0")
-    assert same.decided and same == sig("Cipher", "RSA/ECB/OAEPWithSHA-1AndMGF1Padding", "OAEP digest=SHA1 mgf1=SHA-1")
-    apart = sig("Cipher", "RSA/ECB/OAEPWithSHA-256AndMGF1Padding", "digest=SHA-256 mgf1=SHA-1")
-    assert apart.differing(sig("Cipher", "RSA/ECB/OAEPWithSHA-256AndMGF1Padding", "digest=SHA-256 mgf1=SHA-256")) == ["mgf1"]
+# id, a signature -> what the row reads of it
+FACTS = [
+    ("gcm-is-decided-and-knows-its-mode", GCM_128, {"decided": True, "known.mode": "GCM"}),
+    ("oaep-is-known-only-from-resolved-never-the-name-s-default", sig("Cipher", "RSA/ECB/OAEPWithSHA-256AndMGF1Padding", contract=KEY_PROVIDER_HELD),
+     {"decided": False, "status.mgf1": UNKNOWN, "known.digest": "SHA-256"}),
+    ("a-bare-oaep-knows-no-digest-or-mgf1", sig("Cipher", "RSA/ECB/OAEPPadding"), {"status.digest": UNKNOWN, "status.mgf1": UNKNOWN}),
+    ("a-bare-name-has-no-mode-or-padding-it-could-default-to", sig("Cipher", "AES"),
+     {"status.mode": UNKNOWN, "status.padding": UNKNOWN, "known.base": "AES"}),
+    ("a-pbe-name-s-kdf-is-convention", sig("Cipher", "PBEWithHmacSHA256AndAES_128"), {"status.kdf": CONVENTION}),
+    ("a-missing-key-contract-is-assumed-where-the-comparison-supports-it", sig("Mac", "HmacSHA256", contract=KEY_UNKNOWN),
+     {"decided": True, "assumed": ("key",), "identity": sig("Mac", "HmacSHA256").identity}),
+    ("a-generator-s-missing-key-contract-is-asked-for", sig("KeyGenerator", "AES", contract=KEY_UNKNOWN), {"decided": False}),
+    ("a-generator-assumes-its-consumer", sig("KeyGenerator", "AES"), {"decided": True, "assumed": ("consumer",)}),
+    ("a-digest-has-no-key-or-key-material", sig("MessageDigest", "SHA-256"), {"components": ["function"]}),
+    ("a-mac-has-no-key-material", sig("Mac", "HmacSHA256"), {"components": ["construction", "digest", "key", "passwordBased"]}),
+    ("key-material-comes-from-the-trial", MADE, {f"value.{KEY_MATERIAL}": EXPORTABLE}),
+    ("else-from-a-provider-held-contract", sig("KeyGenerator", "AES", contract=KEY_PROVIDER_HELD), {f"value.{KEY_MATERIAL}": NON_EXPORTABLE}),
+    ("else-from-an-app-held-contract", sig("KeyGenerator", "AES"), {f"value.{KEY_MATERIAL}": EXPORTABLE}),
+    ("else-it-is-unknown", sig("KeyGenerator", "AES", contract=KEY_UNKNOWN), {f"status.{KEY_MATERIAL}": UNKNOWN}),
+    ("an-unknown-name-is-unknown", sig("Mac", "NOT-CATALOGUED"), {"known": {"key": KEY_APP_HELD}, "decided": False}),
+    ("an-uncatalogued-conflict-is-unknown", signature("Mac", "FOOMAC", None, KEY_APP_HELD, CONFLICTED), {"decided": False}),
+]
 
 
-def test_a_bare_name_has_no_mode_or_padding_it_could_default_to():
-    bare = sig("Cipher", "AES")
-    assert status(bare, "mode") == status(bare, "padding") == UNKNOWN and bare.known()["base"] == "AES"
-
-
-@pytest.mark.parametrize("a, b, differs", [
-    ("SHA256withECDSA", "SHA256withECDSAinP1363Format", "encoding"),
-    ("NONEwithECDSA", "SHA256withECDSA", "digest"),
-    ("Ed25519", "Ed448", "curve"),
-    ("SHA256withRSA", "SHA256withRSA/PSS", "scheme"),
-])
-def test_signature_components_split(a, b, differs):
-    assert differs in sig("Signature", a).differing(sig("Signature", b))
-
-
-def test_password_based_splits_from_raw_and_pkcs12_from_the_other_kdf():
-    assert "passwordBased" in sig("Mac", "PBEWithHmacSHA256").differing(sig("Mac", "HmacSHA256"))
-    assert sig("Mac", "PBEWITHHMACSHA").identity == sig("Mac", "PBEWithHmacSHA1").identity
-    assert sig("Mac", "HmacPBESHA256").identity != sig("Mac", "PBEWithHmacSHA256").identity
-
-
-def test_a_derived_key_length_the_pbe_name_fixes_splits_but_a_call_key_size_does_not():
-    assert sig("Cipher", "PBEWITHMD5AND128BITAES-CBC-OPENSSL") != sig("Cipher", "PBEWITHMD5AND256BITAES-CBC-OPENSSL")
-    assert sig("Cipher", "PBEWithHmacSHA256AndAES_128") != sig("Cipher", "PBEWithHmacSHA256AndAES_256")
-    assert sig("Cipher", "AES_128/GCM/NoPadding") == sig("Cipher", "AES_256/GCM/NoPadding")
-    assert status(sig("Cipher", "PBEWithHmacSHA256AndAES_128"), "kdf") == CONVENTION
-
-
-def test_a_missing_key_contract_is_assumed_where_the_comparison_supports_it_and_asked_for_generators():
-    assumed = sig("Mac", "HmacSHA256", contract=KEY_UNKNOWN)
-    assert assumed.decided and assumed.assumed == ("key",) and assumed.identity == sig("Mac", "HmacSHA256").identity
-    assert not sig("KeyGenerator", "AES", contract=KEY_UNKNOWN).decided
-    assert sig("KeyGenerator", "AES").decided and sig("KeyGenerator", "AES").assumed == ("consumer",)
-    assert "key" not in {c.name for c in sig("MessageDigest", "SHA-256").components}
-
-
-def test_key_material_comes_from_the_trial_else_the_key_contract_else_is_unknown():
-    material = lambda s: next(c for c in s.components if c.name == KEY_MATERIAL)
-    assert material(signature("KeyGenerator", "AES", None, KEY_UNKNOWN, NAMES, key_material=EXPORTABLE)).value == EXPORTABLE
-    assert material(sig("KeyGenerator", "AES", contract=KEY_PROVIDER_HELD)).value == NON_EXPORTABLE
-    assert material(sig("KeyGenerator", "AES")).value == EXPORTABLE
-    assert material(sig("KeyGenerator", "AES", contract=KEY_UNKNOWN)).status == UNKNOWN
-    assert KEY_MATERIAL not in {c.name for c in sig("Mac", "HmacSHA256").components}
-
-
-def test_an_unrecorded_key_material_never_joins_a_recorded_one_and_two_unrecorded_may_join():
-    made, unrecorded = (signature("KeyGenerator", "AES", None, KEY_UNKNOWN, NAMES, key_material=EXPORTABLE),
-                        signature("KeyGenerator", "AES", None, KEY_UNKNOWN, NAMES))
-    assert made.differing(unrecorded) == [KEY_MATERIAL] and unrecorded.differing(made) == [KEY_MATERIAL]
-    assert unrecorded.differing(unrecorded) == []
-    held = signature("KeyGenerator", "AES", None, KEY_UNKNOWN, NAMES, key_material=NON_EXPORTABLE)
-    assert made.differing(held) == [KEY_MATERIAL]
-
-
-def test_an_unknown_name_and_an_uncatalogued_conflict_are_unknown():
-    assert sig("Mac", "NOT-CATALOGUED").known() == {"key": KEY_APP_HELD} and not sig("Mac", "NOT-CATALOGUED").decided
-    conflicted = Probe({"providers": [
-        {"name": "P", "services": [{"type": "Mac", "algorithm": "HmacSHA256", "aliases": ["FOOMAC", "PBEWITHHMACSHA256"]}]},
-        {"name": "Q", "services": [{"type": "Mac", "algorithm": "HmacSHA512", "aliases": ["FOOMAC"]}]}]}).names(NAMES)
-    assert not signature("Mac", "FOOMAC", None, KEY_APP_HELD, conflicted).decided
-    # the catalog's name wins over the alias
-    assert signature("Mac", "PBEWITHHMACSHA256", None, KEY_APP_HELD, conflicted) == sig("Mac", "PBEWithHmacSHA256")
+@pytest.mark.parametrize("s, wanted", [pytest.param(*row[1:], id=row[0]) for row in FACTS])
+def test_facts(s, wanted):
+    got = facts(s, *(k for k in wanted if k != "identity"))
+    if "identity" in wanted:
+        got["identity"] = s.identity
+    assert got == wanted
 
 
 def test_every_catalogued_name_of_a_family_engine_has_a_rule_or_is_listed_as_having_none():
@@ -195,10 +194,9 @@ def test_each_runtimes_code_groups_place_each_coded_item_once_and_stay_within_a_
     items, profiles, verdicts = runtime(name)
     groups = code_groups(items, verdicts, profiles)
     placed = [m for g in groups.values() for m in g.members]
-    assert sorted(placed) == [i.id for i in items if identified(i, verdicts)]
-    assert all(len(g.description) <= MAX_DESCRIPTION for g in groups.values())
-    for g in groups.values():
-        assert len({profiles[m].signature.identity for m in g.members if not screened_out(verdicts[m])}) <= 1
+    assert (sorted(placed), [gid for gid, g in groups.items() if len(g.description) > MAX_DESCRIPTION],
+            [gid for gid, g in groups.items() if len({profiles[m].signature.identity for m in g.members if not screened_out(verdicts[m])}) > 1]) == (
+        [i.id for i in items if identified(i, verdicts)], [], [])
 
 
 def service(engine_type, name, attributes=None):
@@ -255,9 +253,9 @@ def test_report_accepts_signature_groups_and_marks_what_convention_assumed(chain
     kind = GroupingKind(chain, FAMILIES)
     assert validate_output(document, kind.by_id, kind.screen, kind.profiles) == []
     findings = [f for f in read_document(chain.checks)["findings"] if f["kind"] == "convention_assumed"]
-    named = {kind.by_id[f["items"][0]].type: f for f in findings}
-    assert set(named) == {"Mac", "Signature"} and all(f["severity"] == "warning" for f in findings)
-    assert "key" in named["Mac"]["detail"] and "mgf1, salt" in named["Signature"]["detail"]
+    assert {kind.by_id[f["items"][0]].type: (f["severity"], f["detail"]) for f in findings} == {
+        "Mac": ("warning", "grouped by provider convention, not recorded data: key"),
+        "Signature": ("warning", "grouped by provider convention, not recorded data: mgf1, salt")}
 
 
 def test_a_join_across_a_known_component_is_refused_and_an_unknown_generator_joins_nothing(chain):

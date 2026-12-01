@@ -1,11 +1,8 @@
-from pathlib import Path
-
 import pytest
 
 from perfrepair.dto.lifecycle import Lifecycle, Step
 from perfrepair.scope.pattern import pattern_of
-
-F = Path(__file__).parent / "fixtures" / "lifecycle"
+from testkit.parser_reader import read, site_line
 
 
 def lc(status, reasons, binding, *steps) -> Lifecycle:
@@ -49,7 +46,4 @@ def test_each_rule_gives_its_category_reason_and_evidence_lines(lifecycle, patte
 def test_the_rule_over_read_sources(file, marker, pattern, reason):
     pytest.importorskip("tree_sitter_java")
     pytest.importorskip("tree_sitter_kotlin")
-    from test_lifecycle import read
-    text = (F / file).read_text()
-    line = next(n for n, t in enumerate(text.splitlines(), 1) if t.rstrip().endswith(f"// site: {marker}"))
-    assert pattern_of(read(file, marker), line)[:2] == (pattern, reason)
+    assert pattern_of(read(file, marker), site_line(file, marker))[:2] == (pattern, reason)

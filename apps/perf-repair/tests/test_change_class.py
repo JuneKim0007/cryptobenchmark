@@ -39,171 +39,126 @@ def classify(types, s, current, c, min_sdk):
 WEAK, STRONG = row("HASH-A", out=16, strength=Strength(bits=0)), row("HASH-B", out=32, strength=Strength(bits=128))
 
 
-def test_a_longer_stronger_digest_returned_is_a_local_edit():
-    c = classify(TYPES, scope(), WEAK, cand(STRONG), 21)
-    assert (c.change, c.diff.output, c.diff.input, c.diff.key, c.diff.reach) == ("local-edit", "bytes", "same", "same", "return")
+def cipher(name, kind="ciphertext", **kw):
+    return row(name, kind, det=kw.pop("det", False), **kw)
 
 
-@pytest.mark.parametrize("sinks, reached", [(("persist",), "persist"), (("network",), "persist"), (("unknown",), "unknown"),
-                                            (("local", "persist"), "persist")])
-def test_an_output_that_leaves_the_function_is_a_migration(sinks, reached):
-    c = classify(TYPES, scope(sinks), WEAK, cand(STRONG), 21)
-    assert (c.change, c.diff.reach) == ("migration", reached)
+def changed(a, name, **properties):
+    return replace(a, canonical=name, properties=replace(a.properties, **properties))
 
 
-def test_an_object_a_field_holds_reads_unknown_reach_even_with_local_sinks():
-    bound = replace(scope(("local",)), lifecycle=Lifecycle("partially_bounded", ("field",), "field"))
-    assert reach(bound) == "unknown"
-    assert classify(TYPES, bound, WEAK, cand(STRONG), 21).change == "migration"
-
-
-def test_reach_local_return_persist():
-    assert [reach(scope(s)) for s in (("local",), ("local", "return"), ("network",))] == ["local", "return", "persist"]
-
-
-def test_a_key_type_change_is_a_migration():
-    a, b = row("MAC-A", "tag", auth=True, key="K1"), row("MAC-B", "tag", auth=True, key="K2")
-    c = classify(TYPES, scope(("local",)), a, cand(b), 21)
-    assert (c.change, c.diff.key) == ("migration", "type")
-
-
-def test_two_spellings_of_one_key_type_are_no_key_change():
-    a, b = row("MAC-A", "tag", auth=True, key="HmacSHA256"), row("MAC-B", "tag", auth=True, key="HMAC")
-    assert classify(TYPES, scope(("local",)), a, cand(b), 21).diff.key == "same"
-
-
-def test_a_key_size_change_is_local_only_for_a_key_made_in_the_function():
-    a = row("C-A", "ciphertext", det=False, nonce="unpredictable", params="iv", key="K", strength=Strength(key="blockKey"))
-    b = replace(a, canonical="C-B", strength=Strength(bits=256))
-    assert classify(TYPES, scope(("local",), key_size=128), a, cand(b), 21).change == "migration"
-    generated = classify(TYPES, scope(("local",), key_source="generated", key_size=128), a, cand(b), 21)
-    assert (generated.change, generated.diff.key) == ("local-edit", "size")
-
-
-def test_a_different_output_kind_is_a_migration():
-    a = row("C-A", "ciphertext", det=False, nonce="unique", params="iv", key="K")
-    b = replace(a, canonical="C-B", outputKind="aead_ciphertext", properties=replace(a.properties, authenticated=True))
-    c = classify(TYPES, scope(("local",), params_origin="generated"), a, cand(b), 21)
-    assert (c.change, c.diff.output) == ("migration", "kind")
-
-
-@pytest.mark.parametrize("origin,want", [("generated", "reshaped"), ("literal", "reshaped"), ("derived", "reshaped"),
-                                         ("parameter", "new_parameter"), (None, "new_parameter")])
-def test_a_changed_parameter_shape_is_reshaped_only_when_built_in_the_function(origin, want):
-    a = row("C-A", "ciphertext", det=False, nonce="unique", params="iv", key="K")
-    b = replace(a, canonical="C-B", properties=replace(a.properties, parameters="other"))
-    c = classify(TYPES, scope(("local",), params_origin=origin), a, cand(b), 21)
-    assert c.diff.input == want and c.change == ("local-edit" if want == "reshaped" else "migration")
-
-
-def test_a_parameter_the_current_call_never_passes_is_new():
-    a = row("C-A", "ciphertext", det=False, key="K")
-    b = replace(a, canonical="C-B", properties=replace(a.properties, parameters="iv"))
-    assert classify(TYPES, scope(("local",)), a, cand(b), 21).diff.input == "new_parameter"
-
-
-def test_a_settled_origin_counts_for_the_parameter():
+def settled_scope():
     s = scope(("local",))
     req = Requirement("parameters", "field", 3, 4, (), Settled("generated", 2))
-    s = replace(s, lifecycle=replace(s.lifecycle, requirements=(req,)))
-    a = row("C-A", "ciphertext", det=False, nonce="unpredictable", params="iv", key="K")
-    b = replace(a, canonical="C-B", properties=replace(a.properties, nonceRequired="unique"))
-    assert classify(TYPES, s, a, cand(b), 21).change == "local-edit"
+    return replace(s, lifecycle=replace(s.lifecycle, requirements=(req,)))
 
 
-def _rejected(current, candidate, s=None, min_sdk=21):
-    c = classify(TYPES, s or scope(), current, candidate, min_sdk)
-    assert c.change == "rejected"
-    return set(c.reasons)
+FIELD_HELD = replace(scope(("local",)), lifecycle=Lifecycle("partially_bounded", ("field",), "field"))
+IV = cipher("C-A", nonce="unique", params="iv", key="K")
+NONCE = cipher("C-A", nonce="unpredictable", params="iv", key="K")
+BLOCK = cipher("C-A", nonce="unpredictable", params="iv", key="K", strength=Strength(key="blockKey"))
+AEAD = cipher("C-A", "aead_ciphertext", auth=True, nonce="unique", params="gcm", key="K")
+DET = row("C-A", "ciphertext", key="K")
+SIG = row("S-A", "signature", auth=True, key="K")
+AES = frozenset({"AES"})
 
 
-def test_reject_strength_below():
-    assert _rejected(STRONG, cand(WEAK)) == {"strength_below"}
+# id, the scope, the current row, the candidate, the app's minSdk, both sides' key types (None: each row's own),
+# what classify gives: {change, reasons (a set), and any diff field}
+CLASSES = [
+    ("a-longer-stronger-digest-returned-is-a-local-edit", scope(), WEAK, cand(STRONG), 21, None,
+     {"change": "local-edit", "output": "bytes", "input": "same", "key": "same", "reach": "return"}),
+    *((f"an-output-that-leaves-the-function-is-a-migration-{'-'.join(sinks)}", scope(sinks), WEAK, cand(STRONG), 21, None,
+       {"change": "migration", "reach": reached})
+      for sinks, reached in ((("persist",), "persist"), (("network",), "persist"), (("unknown",), "unknown"), (("local", "persist"), "persist"))),
+    ("an-object-a-field-holds-reads-unknown-reach-even-with-local-sinks", FIELD_HELD, WEAK, cand(STRONG), 21, None,
+     {"change": "migration", "reach": "unknown"}),
+    ("a-key-type-change-is-a-migration", scope(("local",)), row("MAC-A", "tag", auth=True, key="K1"), cand(row("MAC-B", "tag", auth=True, key="K2")),
+     21, None, {"change": "migration", "key": "type"}),
+    ("two-spellings-of-one-key-type-are-no-key-change", scope(("local",)), row("MAC-A", "tag", auth=True, key="HmacSHA256"),
+     cand(row("MAC-B", "tag", auth=True, key="HMAC")), 21, None, {"key": "same"}),
+    ("a-key-size-change-of-a-key-made-elsewhere-is-a-migration", scope(("local",), key_size=128), BLOCK,
+     cand(replace(BLOCK, canonical="C-B", strength=Strength(bits=256))), 21, None, {"change": "migration"}),
+    ("a-key-size-change-of-a-key-made-in-the-function-is-local", scope(("local",), key_source="generated", key_size=128), BLOCK,
+     cand(replace(BLOCK, canonical="C-B", strength=Strength(bits=256))), 21, None, {"change": "local-edit", "key": "size"}),
+    ("a-different-output-kind-is-a-migration", scope(("local",), params_origin="generated"), IV,
+     cand(replace(changed(IV, "C-B", authenticated=True), outputKind="aead_ciphertext")), 21, None, {"change": "migration", "output": "kind"}),
+    *((f"a-changed-parameter-shape-{origin}", scope(("local",), params_origin=origin), IV, cand(changed(IV, "C-B", parameters="other")), 21, None,
+       {"change": "local-edit" if want == "reshaped" else "migration", "input": want})
+      for origin, want in (("generated", "reshaped"), ("literal", "reshaped"), ("derived", "reshaped"), ("parameter", "new_parameter"),
+                           (None, "new_parameter"))),
+    ("a-parameter-the-current-call-never-passes-is-new", scope(("local",)), cipher("C-A", key="K"),
+     cand(changed(cipher("C-A", key="K"), "C-B", parameters="iv")), 21, None, {"input": "new_parameter"}),
+    ("a-settled-origin-counts-for-the-parameter", settled_scope(), NONCE, cand(changed(NONCE, "C-B", nonceRequired="unique")), 21, None,
+     {"change": "local-edit"}),
+    ("deterministic-lost-on-an-output-not-compared-is-allowed", scope(), SIG, cand(changed(SIG, "S-B", deterministic=False)), 21, None,
+     {"change": "local-edit"}),
+    ("a-late-name-the-app-bundles", scope(), WEAK, cand(replace(STRONG, minSdk=28), bundled=True), 21, None, {"change": "local-edit"}),
+    ("a-name-in-every-release-needs-no-app-min-sdk", scope(), WEAK, cand(replace(STRONG, minSdk=1)), None, None, {"change": "local-edit"}),
+    ("a-family-candidate-only-the-harness-has-is-a-migration-that-adds-a-dependency", scope(("local",)), WEAK,
+     Candidate("TypeA|HASH-B|P9", STRONG, True, False, False, True), 21, None, {"change": "migration", "addsDependency": True}),
+    ("a-key-type-its-builds-give-alike-is-compared-not-the-row-s", scope(("local",)), row("ALG-A", "ciphertext", key="PBE"),
+     cand(row("ALG-B", "ciphertext", key="AES")), 21, (AES, AES), {"key": "same"}),
+    *((f"a-key-type-no-one-value-states-{reason}", scope(("local",)), row("ALG-A", "ciphertext", key="AES"),
+       cand(row("ALG-B", "ciphertext", key="AES", out=48)), 21, (AES, theirs), {"change": "migration", "key": "type"})
+      for theirs, reason in ((frozenset({"AES", "DES"}), "key_type_per_build"), (frozenset(), "key_type_unknown"))),
+    ("reject-strength-below", scope(), STRONG, cand(WEAK), 21, None, {"change": "rejected", "reasons": {"strength_below"}}),
+    ("reject-strength-unknown", scope(), WEAK, cand(replace(STRONG, strength=Strength())), 21, None, {"change": "rejected", "reasons": {"strength_unknown"}}),
+    ("reject-strength-unknown-without-the-key-size", scope(("local",)), cipher("C-A", key="K", strength=Strength(key="blockKey")),
+     cand(replace(cipher("C-A", key="K", strength=Strength(key="blockKey")), canonical="C-B", strength=Strength(bits=256))), 21, None,
+     {"change": "rejected", "reasons": {"strength_unknown"}}),
+    ("reject-authenticated-lost", scope(("local",), params_origin="generated"), AEAD,
+     cand(cipher("C-B", nonce="unique", params="gcm", key="K")), 21, None, {"change": "rejected", "reasons": {"authenticated_lost"}}),
+    ("reject-deterministic-lost-where-relied-on", scope(), DET, cand(changed(DET, "C-B", deterministic=False)), 21, None,
+     {"change": "rejected", "reasons": {"deterministic_lost"}}),
+    *((f"reject-a-stricter-nonce-unless-the-iv-is-generated-{origin}", scope(("local",), params_origin=origin), NONCE,
+       cand(changed(NONCE, "C-B", nonceRequired="unique")), 21, None, {"change": "rejected", "reasons": {"nonce_not_generated"}})
+      for origin in ("literal", "parameter", None)),
+    ("reject-unavailable-at-the-app-min-sdk", scope(), WEAK, cand(replace(STRONG, minSdk=28)), 21, None, {"change": "rejected", "reasons": {"unavailable"}}),
+    ("reject-availability-unknown-of-the-name", scope(), WEAK, cand(replace(STRONG, minSdk=None)), 21, None,
+     {"change": "rejected", "reasons": {"availability_unknown"}}),
+    ("reject-availability-unknown-of-the-app", scope(), WEAK, cand(replace(STRONG, minSdk=2)), None, None,
+     {"change": "rejected", "reasons": {"availability_unknown"}}),
+    ("reject-not-measured", scope(), WEAK, cand(STRONG, measured=False), 21, None, {"change": "rejected", "reasons": {"not_measured"}}),
+    ("reject-deprecated", scope(), WEAK, cand(STRONG, lowers=True), 21, None, {"change": "rejected", "reasons": {"deprecated"}}),
+    ("reject-a-current-of-unknown-type", scope(), None, cand(STRONG), 21, None, {"change": "rejected", "reasons": {"type_unknown"}}),
+    ("reject-a-candidate-of-unknown-type", scope(), WEAK, Candidate("TypeA|X|P1", None, True, False, False), 21, None,
+     {"change": "rejected", "reasons": {"type_unknown"}}),
+    ("reasons-accumulate", scope(), STRONG, cand(replace(WEAK, minSdk=None), measured=False, lowers=True), 21, None,
+     {"change": "rejected", "reasons": {"strength_below", "availability_unknown", "not_measured", "deprecated"}}),
+]
 
 
-def test_reject_strength_unknown():
-    assert _rejected(WEAK, cand(replace(STRONG, strength=Strength()))) == {"strength_unknown"}
+@pytest.mark.parametrize("s, current, candidate, min_sdk, keys, want", [pytest.param(*row_[1:], id=row_[0]) for row_ in CLASSES])
+def test_classify(s, current, candidate, min_sdk, keys, want):
+    c = change.classify(TYPES, s, current, candidate, min_sdk, keys) if keys else classify(TYPES, s, current, candidate, min_sdk)
+    found = {"change": c.change, "reasons": set(c.reasons)}
+    if c.diff:
+        found.update({f: getattr(c.diff, f) for f in want if f not in found})
+    assert {k: found.get(k) for k in want} == want
+    assert set(c.reasons) <= set(REJECT_REASONS)
 
 
-def test_reject_strength_unknown_without_the_key_size():
-    a = row("C-A", "ciphertext", det=False, key="K", strength=Strength(key="blockKey"))
-    assert _rejected(a, cand(replace(a, canonical="C-B", strength=Strength(bits=256))), scope(("local",))) == {"strength_unknown"}
+@pytest.mark.parametrize("sinks, reached", [(("local",), "local"), (("local", "return"), "return"), (("network",), "persist")])
+def test_reach(sinks, reached):
+    assert reach(scope(sinks)) == reached
 
 
-def test_reject_authenticated_lost():
-    a = row("C-A", "aead_ciphertext", auth=True, det=False, nonce="unique", params="gcm", key="K")
-    b = row("C-B", "ciphertext", det=False, nonce="unique", params="gcm", key="K")
-    assert _rejected(a, cand(b), scope(("local",), params_origin="generated")) == {"authenticated_lost"}
+def test_an_object_a_field_holds_reads_unknown_reach():
+    assert reach(FIELD_HELD) == "unknown"
 
 
-def test_reject_deterministic_lost_where_relied_on():
-    a = row("C-A", "ciphertext", key="K")
-    assert _rejected(a, cand(replace(a, canonical="C-B", properties=replace(a.properties, deterministic=False)))) \
-        == {"deterministic_lost"}
+@pytest.mark.parametrize("top, admitted", [("local-edit", [True, True, False]), ("migration", [True, True, True])])
+def test_max_change_admits_its_class_and_those_before_it(top, admitted):
+    assert [admits(top, c) for c in CHANGES] == admitted and not admits(top, "rejected")
 
 
-def test_deterministic_lost_on_an_output_not_compared_is_allowed():
-    a = row("S-A", "signature", auth=True, key="K")
-    b = replace(a, canonical="S-B", properties=replace(a.properties, deterministic=False))
-    assert classify(TYPES, scope(), a, cand(b), 21).change == "local-edit"
-
-
-@pytest.mark.parametrize("origin", ["literal", "parameter", None])
-def test_reject_a_stricter_nonce_unless_the_iv_is_generated(origin):
-    a = row("C-A", "ciphertext", det=False, nonce="unpredictable", params="iv", key="K")
-    b = replace(a, canonical="C-B", properties=replace(a.properties, nonceRequired="unique"))
-    assert "nonce_not_generated" in _rejected(a, cand(b), scope(("local",), params_origin=origin))
-
-
-def test_reject_unavailable_at_the_app_min_sdk_unless_bundled():
-    late = replace(STRONG, minSdk=28)
-    assert _rejected(WEAK, cand(late), min_sdk=21) == {"unavailable"}
-    assert classify(TYPES, scope(), WEAK, cand(late, bundled=True), 21).change == "local-edit"
-
-
-@pytest.mark.parametrize("candidate_sdk,app_sdk", [(None, 21), (2, None)])
-def test_reject_availability_unknown(candidate_sdk, app_sdk):
-    assert _rejected(WEAK, cand(replace(STRONG, minSdk=candidate_sdk)), min_sdk=app_sdk) == {"availability_unknown"}
-
-
-def test_a_name_in_every_release_needs_no_app_min_sdk():
-    assert classify(TYPES, scope(), WEAK, cand(replace(STRONG, minSdk=1)), None).change == "local-edit"
-
-
-def test_reject_not_measured_deprecated_and_type_unknown():
-    assert _rejected(WEAK, cand(STRONG, measured=False)) == {"not_measured"}
-    assert _rejected(WEAK, cand(STRONG, lowers=True)) == {"deprecated"}
-    assert _rejected(None, cand(STRONG)) == {"type_unknown"}
-    assert _rejected(WEAK, Candidate("TypeA|X|P1", None, True, False, False)) == {"type_unknown"}
-
-
-def test_every_reason_is_listed_and_reasons_accumulate():
-    found = _rejected(STRONG, cand(replace(WEAK, minSdk=None), measured=False, lowers=True))
-    assert found == {"strength_below", "availability_unknown", "not_measured", "deprecated"} <= set(REJECT_REASONS)
-
-
-def test_max_change_admits_its_class_and_those_before_it():
-    assert [admits("local-edit", c) for c in CHANGES] == [True, True, False]
-    assert not admits("migration", "rejected")
-
-
-def test_a_family_candidate_only_the_harness_has_is_a_migration_that_adds_a_dependency():
-    c = classify(TYPES, scope(("local",)), WEAK, Candidate("TypeA|HASH-B|P9", STRONG, True, False, False, True), 21)
-    assert (c.change, c.diff.addsDependency) == ("migration", True)
-
-
-def test_a_key_type_its_builds_give_alike_is_compared_not_the_row_s():
-    a, b, aes = row("ALG-A", "ciphertext", key="PBE"), row("ALG-B", "ciphertext", key="AES"), frozenset({"AES"})
-    assert change.classify(TYPES, scope(("local",)), a, cand(b), 21, (aes, aes)).diff.key == "same"
-
-
-@pytest.mark.parametrize("theirs, reason", [(frozenset({"AES", "DES"}), "key_type_per_build"), (frozenset(), "key_type_unknown")])
-def test_a_key_type_no_one_value_states_is_a_key_change_a_person_reviews(theirs, reason):
-    a, b, aes = row("ALG-A", "ciphertext", key="AES"), row("ALG-B", "ciphertext", key="AES", out=48), frozenset({"AES"})
-    c = change.classify(TYPES, scope(("local",)), a, cand(b), 21, (aes, theirs))
-    assert (c.change, c.diff.key) == ("migration", "type")
-    assert {"key_type_per_build", "key_type_unknown"} & set(needs_review(scope(("local",)), c.diff, a, b, (aes, theirs))) == {reason}
-    assert not {"key_type_per_build", "key_type_unknown"} & set(needs_review(scope(("local",)), c.diff, a, b, (aes, aes)))
+@pytest.mark.parametrize("theirs, review", [(frozenset({"AES", "DES"}), {"key_type_per_build"}), (frozenset(), {"key_type_unknown"}), (AES, set())],
+                         ids=["builds-disagree", "no-build-states-it", "builds-agree"])
+def test_a_key_type_no_one_value_states_is_a_key_change_a_person_reviews(theirs, review):
+    a, b = row("ALG-A", "ciphertext", key="AES"), row("ALG-B", "ciphertext", key="AES", out=48)
+    c = change.classify(TYPES, scope(("local",)), a, cand(b), 21, (AES, theirs))
+    assert {"key_type_per_build", "key_type_unknown"} & set(needs_review(scope(("local",)), c.diff, a, b, (AES, theirs))) == review
 
 
 def test_a_family_reads_each_item_s_key_types_once_on_its_provider_s_builds(monkeypatch):
@@ -225,4 +180,3 @@ def test_a_family_s_key_types_keep_no_row_no_entry_and_disagreeing_builds_apart(
     monkeypatch.setattr(candidates, "build_key_types", lambda entry, provider: frozenset({"AES", "DES"}) if provider == "Split" else real(entry, provider))
     f = candidates.Family({q: "cipher.secret" for q in items}, {q: q.split("|")[1] for q in items}, types(), 21)
     assert [f.key_types(q) for q in items] == [None, frozenset(), {"AES", "DES"}, {"AES"}]
-

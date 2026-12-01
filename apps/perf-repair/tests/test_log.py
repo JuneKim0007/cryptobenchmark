@@ -1,6 +1,7 @@
 """log/: perf-repair's views derived from the events they were written from, coded errors and bug.log."""
 import json
 
+import pytest
 
 from cryptobench.shared.paths import RunTree
 from cryptobench.shared.paths import AI_LOGS
@@ -39,31 +40,38 @@ def test_each_view_is_the_render_of_the_events_it_was_written_from(tmp_path, log
     assert not (tmp_path / AI_LOGS).exists() and not (tmp_path / "log/grouping").exists()
 
 
-def test_a_coded_error_is_no_bug(tmp_path, logger, capsys):
-    def body():
-        raise ValueError("missing_file: x")
-
-    assert _run(tmp_path, body) == 66
-    assert capsys.readouterr().err.startswith("error: missing_file: ")
-    assert not (RunTree(tmp_path).log.bug).exists()
-    lines = _lines(RunTree(tmp_path).log.events)
-    assert [e["event"] for e in lines] == ["run_start", "error", "run_end"] and lines[-1]["outcome"] == "failed"
+def coded():
+    raise ValueError("missing_file: x")
 
 
-def test_an_uncoded_exception_is_one_line_and_its_traceback_in_bug_log(tmp_path, logger, capsys):
-    def body():
-        raise KeyError("oops")
-
-    assert _run(tmp_path, body) == 70
-    err = capsys.readouterr().err
-    assert err.startswith("error: bug: ") and "Traceback" not in err
-    bug = (RunTree(tmp_path).log.bug).read_text()
-    assert "KeyError: 'oops'" in bug and "Traceback (most recent call last)" in bug
-    assert _lines(RunTree(tmp_path).log.events)[-1]["outcome"] == "bug"
+def uncoded():
+    raise KeyError("oops")
 
 
-def test_a_bug_before_the_folder_is_known_prints_its_traceback(logger, capsys):
-    attach()
-    assert failure.reported(lambda: {}["x"]) == 70
-    err = capsys.readouterr().err
-    assert err.startswith("error: bug: KeyError: 'x'\nTraceback")
+def failed(tmp_path, body, folder, capsys):
+    """The exit, stderr's first two lines ({tmp} for the folder), the events (event, outcome) and bug.log's traceback head and tail."""
+    if folder:
+        code = _run(tmp_path, body)
+    else:
+        attach()
+        code = failure.reported(body)
+    err = capsys.readouterr().err.replace(str(tmp_path), "{tmp}").splitlines()[:2]
+    log = RunTree(tmp_path).log
+    events = [(e["event"], e.get("outcome")) for e in _lines(log.events)] if log.events.exists() else None
+    bug = log.bug.read_text().splitlines() if log.bug.exists() else None
+    return code, err, events, bug and (bug[1], bug[-1])
+
+
+# id, the command's body, whether it names its folder -> exit, stderr, events, bug.log
+@pytest.mark.parametrize("body, folder, outcome", [
+    pytest.param(coded, True, (66, ["error: missing_file: x"], [("run_start", None), ("error", "error"), ("run_end", "failed")], None),
+                 id="a-coded-error-is-no-bug"),
+    pytest.param(uncoded, True, (70, ["error: bug: KeyError: 'oops'; traceback in {tmp}/log/bug.log"],
+                                 [("run_start", None), ("bug", "error"), ("run_end", "bug")],
+                                 ("Traceback (most recent call last):", "KeyError: 'oops'")),
+                 id="an-uncoded-exception-is-one-line-and-its-traceback-in-bug-log"),
+    pytest.param(lambda: {}["x"], False, (70, ["error: bug: KeyError: 'x'", "Traceback (most recent call last):"], None, None),
+                 id="a-bug-before-the-folder-is-known-prints-its-traceback"),
+])
+def test_failure(tmp_path, logger, capsys, body, folder, outcome):
+    assert failed(tmp_path, body, folder, capsys) == outcome

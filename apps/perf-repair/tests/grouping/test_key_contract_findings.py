@@ -5,9 +5,9 @@ from dataclasses import replace
 import pytest
 from cryptobench.shared.catalogue.signature import Component, Signature
 import yaml
-from grouping_data import CHARTER, by_name
-from helpers import LIBRARY, QUIET
-from grouping_data import FAMILIES
+from grouping_data import by_name, CHARTER, FAMILIES
+from helpers import QUIET
+from testkit.flows.perf_repair.model import LIBRARY
 
 from perfrepair.ai.parse.grouping_assign.kind import GroupingKind
 from perfrepair.ai.parse.grouping_assign.render import render
@@ -39,15 +39,16 @@ def kinds(contracts):
     return [f for f in check(knowledge, ITEMS, profiles) if f.kind == "key_contract_differs"]
 
 
-def test_a_group_holding_both_known_contracts_is_an_error():
-    finding, = kinds({1: KEY_APP_HELD, 2: KEY_PROVIDER_HELD})
-    assert (finding.severity, finding.group, finding.items) == ("error", "g", (1, 2))
-
-
-@pytest.mark.parametrize("contracts", [{1: KEY_APP_HELD, 2: KEY_APP_HELD}, {1: KEY_PROVIDER_HELD, 2: KEY_PROVIDER_HELD},
-                                       {1: KEY_APP_HELD, 2: KEY_UNKNOWN}, {1: KEY_PROVIDER_HELD, 2: KEY_UNKNOWN}])
-def test_unknown_or_one_contract_is_no_finding(contracts):
-    assert kinds(contracts) == []
+# id, the members' key contracts -> each key_contract_differs finding (severity, group, items)
+@pytest.mark.parametrize("contracts, findings", [
+    pytest.param({1: KEY_APP_HELD, 2: KEY_PROVIDER_HELD}, [("error", "g", (1, 2))], id="both-known-contracts-is-an-error"),
+    pytest.param({1: KEY_APP_HELD, 2: KEY_APP_HELD}, [], id="one-app-held"),
+    pytest.param({1: KEY_PROVIDER_HELD, 2: KEY_PROVIDER_HELD}, [], id="one-provider-held"),
+    pytest.param({1: KEY_APP_HELD, 2: KEY_UNKNOWN}, [], id="app-held-beside-unknown"),
+    pytest.param({1: KEY_PROVIDER_HELD, 2: KEY_UNKNOWN}, [], id="provider-held-beside-unknown"),
+])
+def test_key_contract_differs(contracts, findings):
+    assert [(f.severity, f.group, f.items) for f in kinds(contracts)] == findings
 
 
 def rendered(item_contract, member_contract):
@@ -57,18 +58,21 @@ def rendered(item_contract, member_contract):
     return render(ITEMS[3], FAMILIES.by_id["cipher.secret"], knowledge, ITEMS, profiles)
 
 
-def test_assign_shows_the_key_line_for_the_item_and_the_group():
-    text = rendered(KEY_PROVIDER_HELD, KEY_APP_HELD)
-    assert text.index("key: application-held") < text.index("\nitem:") < text.index("key: inside the provider")
-
-
-def test_assign_shows_no_key_line_for_unknown():
-    assert "key:" not in rendered(KEY_UNKNOWN, KEY_UNKNOWN)
+# id, the asked item's key contract and the group member's -> the item and key lines assign shows, in order
+# (no key line: no 'key:' anywhere)
+@pytest.mark.parametrize("item, member_, lines", [
+    pytest.param(KEY_PROVIDER_HELD, KEY_APP_HELD, ["key: application-held", "item:", "key: inside the provider"], id="both-known"),
+    pytest.param(KEY_UNKNOWN, KEY_UNKNOWN, ["item:"], id="unknown-shows-no-key-line"),
+])
+def test_assign_key_lines(item, member_, lines):
+    text = rendered(item, member_)
+    assert [t.strip() for t in text.splitlines() if t.strip().startswith(("key: ", "item:"))] == lines
+    assert ("key:" in text) is (len(lines) > 1)
 
 
 def test_a_contract_outside_the_set_is_refused():
-    assert any("key contract" in p for p in validate_items(
-        [ITEMS[1]], {1: Profile("secret", "measured", True, True, keyContract="elsewhere")}, FAMILIES))
+    assert validate_items([ITEMS[1]], {1: Profile("secret", "measured", True, True, keyContract="elsewhere")}, FAMILIES) == [
+        "1: key contract 'elsewhere' is not one of ('app_held', 'provider_held', 'unknown')"]
 
 
 def test_profiles_of_the_old_schema_are_refused():

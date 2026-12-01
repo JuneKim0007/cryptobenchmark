@@ -1,6 +1,4 @@
-import re
 import shutil
-from pathlib import Path
 
 import pytest
 
@@ -11,20 +9,10 @@ from perfrepair.scope.build import build_scopes
 from perfrepair.scope.units.build import build_units, unit_counts, units_document
 from perfrepair.scope.units.relations import read_relations
 from perfrepair.validation.units import validate_units
+from testkit.flows.perf_repair.names import TESTS
+from testkit.parser_reader import sites
 
-F = Path(__file__).parent / "fixtures" / "units"
-CALL = re.compile(r"(\w+)\.getInstance\(\"([^\"]*)\"\)")
-
-
-def sites(file: str) -> dict[str, dict]:
-    out = {}
-    for n, text in enumerate((F / file).read_text().splitlines(), 1):
-        marker = re.search(r"// site: (\w+)", text)
-        if marker:
-            m = CALL.search(text)
-            out[marker.group(1)] = {"file": file, "line": n, "call": m.group(0), "engineType": m.group(1),
-                                    "resolvedAlgorithm": m.group(2), "resolvedProvider": "P1", "resolution": "explicit"}
-    return out
+F = TESTS / "fixtures" / "units"
 
 
 @pytest.fixture
@@ -41,7 +29,7 @@ def kotlin(tmp_path):
 
 def read_file(tmp_path, file):
     shutil.copy(F / file, tmp_path / file)
-    found = sites(file)
+    found = sites(F, file, provider="P1", resolution="explicit", algorithm=True)
     scopes = build_scopes("demo", tmp_path, list(found.values())).scopes
     by_marker = {m: next(s for s in scopes if s.line == site["line"]) for m, site in found.items()}
     return by_marker, build_units("demo", scopes, tmp_path), scopes
@@ -55,64 +43,59 @@ def kinds(unit):
     return sorted((k.kind, k.via) for k in unit.links)
 
 
-def test_a_key_made_once_ties_the_two_held_objects_and_their_producer(java):
+def unit_view(by_marker, units, marker):
+    """The unit holding marker's scope: its members, its links (kind, via) and the units it shares a function with, by marker."""
+    name = {s.id: k for k, s in by_marker.items()}
+    first = {}
+    for k, s in by_marker.items():
+        first.setdefault(unit_of(units, s).id, k)
+    u = unit_of(units, by_marker[marker])
+    return sorted(name[x] for x in u.members), kinds(u), [first[x] for x in u.sharedFunction]
+
+
+SEALED = (["factory", "open", "seal"], [("inverse", "key"), ("producer_consumer", "line"), ("producer_consumer", "line"),
+                                        ("shared_key", "derived")], [])
+HELD = (["kt_field_generator", "kt_held", "kt_wrap"], [("producer_consumer", "field"), ("producer_consumer", "field"),
+                                                       ("shared_key", "field")], [])
+
+
+# id, a source and a marked site -> its unit (members, links, shared-function units)
+@pytest.mark.parametrize("file, marker, unit", [
+    pytest.param("Sealer.java", "seal", SEALED, id="a-key-made-once-ties-the-two-held-objects-and-their-producer"),
+    pytest.param("Sealer.java", "fed_enc", (["fed_dec", "fed_enc", "generator"], [("inverse", "producer"),
+                 ("producer_consumer", "parameter"), ("producer_consumer", "parameter")], []),
+                 id="a-generator-returning-the-type-a-parameter-takes-feeds-the-inverse-pair"),
+    pytest.param("Sealer.java", "raw_enc", (["raw_dec", "raw_enc"], [("inverse", "parameter")], []),
+                 id="an-inverse-pair-taking-keys-from-callers-links-without-a-producer"),
+    pytest.param("Sealer.java", "mac_first", (["mac_first"], [], ["mac_second"]), id="independent-objects-in-one-function-first"),
+    pytest.param("Sealer.java", "mac_second", (["mac_second"], [], ["mac_first"]), id="independent-objects-in-one-function-second"),
+    pytest.param("Sealer.java", "signer", (["signer"], [], []), id="a-parameter-the-step-does-not-name-is-not-the-key"),
+    pytest.param("Sealer.java", "pair", (["pair"], [], []), id="a-pair-parameter-the-step-does-not-name"),
+    pytest.param("Sealer.java", "left", (["left"], [], ["right"]), id="two-parameters-on-one-line-are-two-keys"),
+    pytest.param("Sealer.java", "never", (["never"], [], []), id="an-object-never-used-links-to-nothing"),
+    pytest.param("Held.kt", "kt_helper", (["kt_generator", "kt_helper"], [("producer_consumer", "call")], []), id="kotlin-helper-call"),
+    pytest.param("Held.kt", "kt_held", HELD, id="kotlin-field-write-and-wrap"),
+])
+def test_unit(tmp_path, file, marker, unit):
+    pytest.importorskip("tree_sitter_java" if file.endswith(".java") else "tree_sitter_kotlin")
+    by_marker, units, _ = read_file(tmp_path, file)
+    assert unit_view(by_marker, units, marker) == unit
+
+
+def test_the_inverse_link_cites_the_key_line_and_each_side_s_use(java):
     m, units, _ = java
-    u = unit_of(units, m["seal"])
-    assert set(u.members) == {m["factory"].id, m["seal"].id, m["open"].id}
-    assert kinds(u) == [("inverse", "key"), ("producer_consumer", "line"), ("producer_consumer", "line"),
-                        ("shared_key", "derived")]
-    inverse = next(k for k in u.links if k.kind == "inverse")
+    inverse = next(k for k in unit_of(units, m["seal"]).links if k.kind == "inverse")
     made = m["factory"].line + 1
-    assert (inverse.a, inverse.b) == (m["seal"].id, m["open"].id)
-    assert inverse.aLines == (made, m["seal"].line + 1) and inverse.bLines == (made, m["open"].line + 1)
+    assert (inverse.a, inverse.b, inverse.aLines, inverse.bLines) == (m["seal"].id, m["open"].id, (made, m["seal"].line + 1),
+                                                                      (made, m["open"].line + 1))
 
 
-def test_a_generator_returning_the_type_a_parameter_takes_feeds_the_inverse_pair(java):
-    m, units, _ = java
-    u = unit_of(units, m["fed_enc"])
-    assert set(u.members) == {m["generator"].id, m["fed_enc"].id, m["fed_dec"].id}
-    assert kinds(u) == [("inverse", "producer"), ("producer_consumer", "parameter"), ("producer_consumer", "parameter")]
+def test_an_object_never_used_has_no_real_use(java):
+    assert java[0]["never"].lifecycle.status == "no_real_use"
 
 
-def test_inverse_pair_taking_keys_from_callers_in_one_class_links_without_a_producer(java):
-    m, units, _ = java
-    u = unit_of(units, m["raw_enc"])
-    assert set(u.members) == {m["raw_enc"].id, m["raw_dec"].id} and kinds(u) == [("inverse", "parameter")]
-
-
-def test_two_independent_objects_in_one_function_stay_two_units_that_know_each_other(java):
-    m, units, _ = java
-    first, second = unit_of(units, m["mac_first"]), unit_of(units, m["mac_second"])
-    assert first.id != second.id and first.links == () and second.links == ()
-    assert first.sharedFunction == (second.id,) and second.sharedFunction == (first.id,)
-
-
-def test_a_parameter_the_step_does_not_name_is_not_the_key(java):
-    m, units, _ = java
-    assert unit_of(units, m["signer"]).members == (m["signer"].id,)
-    assert unit_of(units, m["pair"]).members == (m["pair"].id,)
-
-
-def test_two_parameters_on_one_line_are_two_keys(java):
-    m, units, _ = java
-    assert unit_of(units, m["left"]).id != unit_of(units, m["right"]).id
-
-
-def test_an_object_never_used_links_to_nothing(java):
-    m, units, _ = java
-    assert m["never"].lifecycle.status == "no_real_use"
-    assert unit_of(units, m["never"]).members == (m["never"].id,)
-
-
-def test_kotlin_helper_call_field_write_and_wrap_steps(kotlin):
-    m, units, _ = kotlin
-    helper = unit_of(units, m["kt_helper"])
-    assert m["kt_generator"].id in helper.members
-    assert ("producer_consumer", "call") in kinds(helper)
-    held = unit_of(units, m["kt_held"])
-    assert m["kt_field_generator"].id in held.members and ("producer_consumer", "field") in kinds(held)
-    assert m["kt_wrap"].id in held.members
-    assert read_relations().operations(m["kt_wrap"]) >= {"WRAP"}
+def test_a_kotlin_wrap_is_a_wrap_operation(kotlin):
+    assert read_relations().operations(kotlin[0]["kt_wrap"]) >= {"WRAP"}
 
 
 def test_units_cover_every_scope_validate_and_round_trip(java):
@@ -149,32 +132,34 @@ def pair(*links, members=(A.id, B.id)):
     return Unit(unit_id("demo", list(members)), tuple(members), tuple(links))
 
 
-def test_validator_accepts_a_connected_unit():
-    assert validate_units(doc_of(pair(GOOD)), SCOPES) == []
-
-
-@pytest.mark.parametrize("doc, problem", [
-    (doc_of(pair()), "not connected"),
-    (doc_of(pair(Link("shared_key", A.id, B.id, (99,), (3,), "field"))), "line 99 is not in the lifecycle"),
-    (doc_of(pair(Link("shared_key", A.id, B.id, (), (3,), "field"))), "cites no line"),
-    (doc_of(pair(Link("other", A.id, B.id, (3,), (3,), "field"))), "is not in"),
-    (doc_of(pair(Link("inverse", A.id, B.id, (3,), (3,), "field"))), "is not in"),
-    (doc_of(pair(Link("shared_key", A.id, A.id, (3,), (3,), "field"))), "to itself"),
-    (doc_of(Unit("0" * 12, (A.id, B.id), (GOOD,))), "id is not unit_id"),
-    (doc_of(pair(GOOD, members=(A.id, B.id, "nope"))), "not in scopes.json"),
-    (doc_of(pair(members=(A.id,))), "in no unit"),
-    (doc_of(pair(GOOD), pair(members=(A.id,))), "in several units"),
-    ({"schemaVersion": 9, "app": "demo", "units": []}, "schemaVersion 9"),
-    ({"schemaVersion": 1, "app": "demo"}, "units is not a list"),
-])
-def test_validator_refuses(doc, problem):
-    assert any(problem in p for p in validate_units(doc, SCOPES))
-
-
-def test_validator_refuses_a_shared_function_of_no_unit():
+def shared_function_of_no_unit():
     u = pair(GOOD)
-    bad = Unit(u.id, u.members, u.links, ("gone",))
-    assert any("sharedFunction" in p for p in validate_units(doc_of(bad), SCOPES))
+    return doc_of(Unit(u.id, u.members, u.links, ("gone",)))
+
+
+AB = unit_id("demo", [A.id, B.id])
+VIAS = "{'shared_key': ('field', 'parameter', 'same_class_call', 'other_call', 'generated', 'derived', 'keystore', 'decoded', 'storage'), 'inverse': ('key', 'input', 'producer', 'parameter'), 'producer_consumer': ('line', 'call', 'field', 'parameter')}"
+
+
+# id, units.json -> the validator's problems
+@pytest.mark.parametrize("doc, problems", [
+    pytest.param(doc_of(pair(GOOD)), [], id="a-connected-unit"),
+    pytest.param(doc_of(pair()), [f"unit {AB}: its members are not connected by its links"], id="not-connected"),
+    pytest.param(doc_of(pair(Link("shared_key", A.id, B.id, (99,), (3,), "field"))), [f"unit {AB}: line 99 is not in the lifecycle of {A.id}"], id="a-line-outside-the-lifecycle"),
+    pytest.param(doc_of(pair(Link("shared_key", A.id, B.id, (), (3,), "field"))), [f"unit {AB}: link side {A.id} cites no line"], id="a-link-citing-no-line"),
+    pytest.param(doc_of(pair(Link("other", A.id, B.id, (3,), (3,), "field"))), [f"unit {AB}: kind 'other' via 'field' is not in {VIAS}"], id="an-unknown-kind"),
+    pytest.param(doc_of(pair(Link("inverse", A.id, B.id, (3,), (3,), "field"))), [f"unit {AB}: kind 'inverse' via 'field' is not in {VIAS}"], id="a-via-the-kind-does-not-take"),
+    pytest.param(doc_of(pair(Link("shared_key", A.id, A.id, (3,), (3,), "field"))), [f"unit {AB}: a link of {A.id} to itself"], id="a-link-to-itself"),
+    pytest.param(doc_of(Unit("0" * 12, (A.id, B.id), (GOOD,))), ["unit 000000000000: id is not unit_id of its members"], id="an-id-that-is-not-unit-id"),
+    pytest.param(doc_of(pair(GOOD, members=(A.id, B.id, "nope"))), [f"unit {unit_id('demo', [A.id, B.id, 'nope'])}: member nope is not in scopes.json"], id="a-member-not-in-scopes-json"),
+    pytest.param(doc_of(pair(members=(A.id,))), [f"scope {B.id}: in no unit"], id="a-scope-in-no-unit"),
+    pytest.param(doc_of(pair(GOOD), pair(members=(A.id,))), [f"scope {A.id}: in several units"], id="a-scope-in-several-units"),
+    pytest.param({"schemaVersion": 9, "app": "demo", "units": []}, ["schemaVersion 9"], id="another-schema-version"),
+    pytest.param({"schemaVersion": 1, "app": "demo"}, ["app is not a string or units is not a list"], id="units-not-a-list"),
+    pytest.param(shared_function_of_no_unit(), [f"unit {AB}: sharedFunction names gone, not a unit"], id="a-shared-function-of-no-unit"),
+])
+def test_validator(doc, problems):
+    assert validate_units(doc, SCOPES) == problems
 
 
 def test_without_the_parser_every_scope_is_a_unit_of_one(tmp_path):

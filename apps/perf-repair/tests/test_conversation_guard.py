@@ -11,16 +11,29 @@ def scripted():
     return ScriptedConversations(lambda t, session, turn: {"item": t.item, "turn": turn})
 
 
-@pytest.mark.parametrize("system", ["SYS", task("SYS"), FIX])
-def test_a_conversation_starts_only_with_a_system_prompt(system):
-    with pytest.raises(TypeError, match="lifetime_mismatch"):
-        scripted().start(system, {})
+def refusal(system, *turns):
+    """The TypeError a conversation started with system raises on the last of turns (none: on its start)."""
+    with pytest.raises(TypeError) as e:
+        convo = scripted().start(system, {})
+        for turn in turns:
+            convo.ask(turn)
+    return str(e.value)
 
 
-@pytest.mark.parametrize("first", ["raw text", FIX])
-def test_the_first_turn_takes_only_a_task_prompt(first):
-    with pytest.raises(TypeError, match="lifetime_mismatch"):
-        scripted().start(SYSTEM, {}).ask(first)
+# id, the system prompt and the turns asked -> the refusal of the prompt in the wrong place
+@pytest.mark.parametrize("system, turns, refused", [
+    pytest.param("SYS", (), "lifetime_mismatch: a conversation starts with a SystemPrompt, not str", id="start-with-text"),
+    pytest.param(task("SYS"), (), "lifetime_mismatch: a conversation starts with a SystemPrompt, not TaskPrompt", id="start-with-a-task"),
+    pytest.param(FIX, (), "lifetime_mismatch: a conversation starts with a SystemPrompt, not CorrectionPrompt",
+                 id="start-with-a-correction"),
+    pytest.param(SYSTEM, ("raw text",), "lifetime_mismatch: the first turn takes a TaskPrompt, not str", id="first-turn-text"),
+    pytest.param(SYSTEM, (FIX,), "lifetime_mismatch: the first turn takes a TaskPrompt, not CorrectionPrompt",
+                 id="first-turn-a-correction"),
+    pytest.param(SYSTEM, (task("first"), task("again")),
+                 "lifetime_mismatch: after the task takes a CorrectionPrompt or ToolResultPrompt, not TaskPrompt", id="a-second-task"),
+])
+def test_refused(system, turns, refused):
+    assert refusal(system, *turns) == refused
 
 
 def test_a_rejected_turn_is_not_recorded_and_the_session_continues():

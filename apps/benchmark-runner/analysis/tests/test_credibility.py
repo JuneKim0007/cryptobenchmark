@@ -1,7 +1,10 @@
 import json
 import random
 
+import pytest
+
 import credibility
+from testkit.compare import Band
 from cryptobench.shared.stats import inference
 from cryptobench.shared.stats.equations import median_ranks
 
@@ -33,59 +36,78 @@ def rows_by(rows, cid, metric):
     return next(r for r in rows if r["case"] == cid and r["metric"] == metric)
 
 
-def test_each_process_is_one_value_and_the_interval_reads_its_binomial_ranks(tmp_path):
-    _, rows, _ = credibility.build(processes(tmp_path))
-    row = rows_by(rows, "a_fixed", "timeNs")
-    low, high, coverage = median_ranks(PROCESSES)
-    assert row["n"] == PROCESSES and row["ranks"] == [low, high] and row["coverage"] == coverage
-    assert abs(row["median"] - (100 + (PROCESSES - 1) / 2)) < 0.5
-    assert abs(row["ciLow"] - (100 + low - 1)) < 0.5 and abs(row["ciHigh"] - (100 + high - 1)) < 0.5
-    assert rows_by(rows, "a_fixed", "energyJ")["withinCov"] is None
+def built(tmp_path, **options):
+    return credibility.build(processes(tmp_path, **options))
 
 
-def test_a_known_ratio_comes_back_with_an_interval_around_it_and_a_large_effect(tmp_path):
-    _, _, pairs = credibility.build(processes(tmp_path))
-    assert {(p["pair"], p["metric"]) for p in pairs} == {("a", "timeNs"), ("a", "energyJ")}
-    for pair in pairs:
-        assert abs(pair["ratio"] - 1.5) < 1e-9 and pair["ratioLow"] <= 1.5 <= pair["ratioHigh"]
-        assert pair["cliffsDelta"] == 1.0 and pair["magnitude"] == "large" and pair["mannWhitneyP"] < 1e-6
-
-
-def test_a_case_whose_processes_drift_is_flagged_and_a_steady_one_is_not(tmp_path):
-    _, rows, _ = credibility.build(processes(tmp_path))
-    drifting, steady = rows_by(rows, "b_fixed", "timeNs"), rows_by(rows, "a_fixed", "timeNs")
-    assert drifting["driftFlag"] and drifting["drifting"] == PROCESSES and drifting["driftRatio"] > 1.15
-    assert not steady["driftFlag"] and steady["drifting"] == 0
-
-
-def test_a_small_ramp_below_the_ratio_limit_is_not_drift(tmp_path):
-    _, rows, _ = credibility.build(processes(tmp_path, ramp=0.03))
-    assert rows_by(rows, "b_fixed", "timeNs")["drifting"] == 0
-
-
-def test_the_report_records_the_seed_and_draws_a_qq_plot_per_case(tmp_path):
+def written(tmp_path, count):
     out = tmp_path / "out"
-    credibility.write(out, processes(tmp_path))
-    data = json.loads((out / "credibility.json").read_text())
-    assert data["bootstrap"] == {"seed": inference.BOOTSTRAP_SEED, "resamples": inference.BOOTSTRAP_RESAMPLES}
-    assert f"seed {inference.BOOTSTRAP_SEED}" in (out / "credibility.md").read_text()
-    assert sorted(p.name for p in (out / "qq").iterdir()) == ["a_fixed.png", "a_notFixed.png", "b_fixed.png"]
+    credibility.write(out, processes(tmp_path)[:count])
+    return out
 
 
-def test_one_process_still_writes_a_row_without_tests(tmp_path):
-    _, rows, _ = credibility.build(processes(tmp_path)[:1])
+def said(out, words):
+    return [line for line in (out / "credibility.md").read_text().splitlines() if words in line]
+
+
+LOW, HIGH, COVERAGE = median_ranks(PROCESSES)
+ROW = ("n", "ranks", "coverage", "median", "ciLow", "ciHigh", "shapiroP", "qq")
+
+# id, how many process files, the a_fixed timeNs row's fields (ROW order) and its energyJ row's withinCov
+CASE_ROWS = [
+    ("each-process-one-value-interval-reads-binomial-ranks", PROCESSES,
+     (PROCESSES, [LOW, HIGH], COVERAGE, pytest.approx(100 + (PROCESSES - 1) / 2, abs=0.5), pytest.approx(100 + LOW - 1, abs=0.5),
+      pytest.approx(100 + HIGH - 1, abs=0.5), Band(0, 1), Band(0, 1)), None),
+    ("one-process-still-a-row-without-tests", 1, (1, [1, 1], 0.0, *[pytest.approx(100, abs=0.5)] * 3, None, None), None),
+]
+
+
+@pytest.mark.parametrize("count, fields, within", [pytest.param(*row[1:], id=row[0]) for row in CASE_ROWS])
+def test_case_row(tmp_path, count, fields, within):
+    rows = credibility.build(processes(tmp_path)[:count])[1]
     row = rows_by(rows, "a_fixed", "timeNs")
-    assert row["n"] == 1 and row["shapiroP"] is None and row["qq"] is None
-
-
-def test_too_few_processes_say_the_qq_score_is_not_meaningful(tmp_path):
-    out = tmp_path / "out"
-    credibility.write(out, processes(tmp_path)[:5])
-    assert "n < 8: not meaningful" in (out / "credibility.md").read_text()
-    assert not (out / "qq").exists()
+    assert tuple(row[k] for k in ROW) == fields
+    assert rows_by(rows, "a_fixed", "energyJ")["withinCov"] == within
 
 
 def test_each_row_carries_r_its_critical_value_and_a_verdict(tmp_path):
-    _, rows, _ = credibility.build(processes(tmp_path))
-    row = rows_by(rows, "a_fixed", "timeNs")
-    assert row["qqCritical"] == inference.qq_critical(PROCESSES) and row["qqPass"] == (row["qq"] >= row["qqCritical"])
+    row = rows_by(built(tmp_path)[1], "a_fixed", "timeNs")
+    assert (row["qqCritical"], row["qqPass"]) == (inference.qq_critical(PROCESSES), row["qq"] >= row["qqCritical"])
+
+
+def test_a_known_ratio_comes_back_with_a_large_effect(tmp_path):
+    pairs = built(tmp_path)[2]
+    assert [(p["pair"], p["metric"], p["ratio"], p["ratioLow"], p["ratioHigh"], p["cliffsDelta"], p["magnitude"], p["mannWhitneyP"])
+            for p in sorted(pairs, key=lambda p: p["metric"])] == [
+        (name, metric, pytest.approx(1.5, abs=1e-9), Band(hi=1.5), Band(lo=1.5), 1.0, "large", Band(hi=1e-6))
+        for name, metric in (("a", "energyJ"), ("a", "timeNs"))]
+
+
+# id, the ramp of item b, its timeNs row's (driftFlag, drifting, driftRatio)
+DRIFT = [
+    ("drifting-processes-flagged", 0.3, (True, PROCESSES, Band(lo=1.15))),
+    ("a-small-ramp-below-the-limit-is-not-drift", 0.03, (False, 0, Band(hi=1.15))),
+]
+
+
+@pytest.mark.parametrize("ramp, drift", [pytest.param(*row[1:], id=row[0]) for row in DRIFT])
+def test_drift(tmp_path, ramp, drift):
+    rows = built(tmp_path, ramp=ramp)[1]
+    found = rows_by(rows, "b_fixed", "timeNs")
+    steady = rows_by(rows, "a_fixed", "timeNs")
+    assert (found["driftFlag"], found["drifting"], found["driftRatio"]) == drift and (steady["driftFlag"], steady["drifting"]) == (False, 0)
+
+
+# id, how many process files, the read of the written folder, its value
+REPORT = [
+    ("the-report-records-the-seed-and-a-qq-plot-per-case", PROCESSES,
+     lambda out: (json.loads((out / "credibility.json").read_text())["bootstrap"], len(said(out, f"seed {inference.BOOTSTRAP_SEED}")),
+                  sorted(p.name for p in (out / "qq").iterdir())),
+     ({"seed": inference.BOOTSTRAP_SEED, "resamples": inference.BOOTSTRAP_RESAMPLES}, Band(lo=1), ["a_fixed.png", "a_notFixed.png", "b_fixed.png"])),
+    ("too-few-processes-qq-not-meaningful", 5, lambda out: (len(said(out, "n < 8: not meaningful")), (out / "qq").exists()), (Band(lo=1), False)),
+]
+
+
+@pytest.mark.parametrize("count, read, value", [pytest.param(*row[1:], id=row[0]) for row in REPORT])
+def test_report(tmp_path, count, read, value):
+    assert read(written(tmp_path, count)) == value

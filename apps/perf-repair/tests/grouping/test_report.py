@@ -2,8 +2,7 @@ import json
 from dataclasses import replace
 
 import pytest
-from grouping_data import FAMILIES
-from grouping_data import CHARTER, by_name
+from grouping_data import by_name, CHARTER, FAMILIES
 from helpers import QUIET
 
 from cryptobench.shared.catalogue.grouping import Item, Profile
@@ -33,26 +32,32 @@ KNOWLEDGE = Knowledge(5, {"oaep": Group("cipher.pair", "rsa oaep", [1, 2]), "sym
                           "h": Group("digest.none", "h", [5])}, [])
 
 
-def test_rules_report_what_static_data_proves():
-    kinds = {(f.kind, f.group) for f in check(KNOWLEDGE, ITEMS, PROFILES)}
-    assert kinds == {("resolved_parameters_differ", "oaep"), ("no_common_key_size", "sym"),
-                     ("no_runnable_member", "h"), ("singleton", "h")}
+SPELLED = {1: Item(1, "TypeC", "R/OAEP", "P1", "cipher.pair", "digest=SHA1 mgf1=SHA-1 labelBytes=0"),
+           2: Item(2, "TypeC", "R/OAEP", "P2", "cipher.pair", "digest=sha-1 mgf1=SHA1 iv=16B")}
+
+
+# id, the knowledge and its items -> each finding (kind, group, severity, items) the static data proves
+@pytest.mark.parametrize("knowledge, items, findings", [
+    pytest.param(KNOWLEDGE, ITEMS, [("resolved_parameters_differ", "oaep", "error", (1, 2)),
+                                    ("no_common_key_size", "sym", "warning", (3, 4)), ("no_runnable_member", "h", "warning", (5,)),
+                                    ("singleton", "h", "info", (5,))], id="what-static-data-proves"),
+    pytest.param(Knowledge(5, {"oaep": Group("cipher.pair", "x", [1, 2])}, [3]), ITEMS,
+                 [("resolved_parameters_differ", "oaep", "error", (1, 2)), ("dropped", None, "error", (3,))],
+                 id="a-dropped-item-is-an-error"),
+    pytest.param(Knowledge(2, {"oaep": Group("cipher.pair", "x", [1, 2])}, []), SPELLED, [],
+                 id="two-spellings-of-one-digest-are-not-parameters-differing"),
+])
+def test_check(knowledge, items, findings):
+    assert [(f.kind, f.group, f.severity, f.items) for f in check(knowledge, items, PROFILES)] == findings
+
+
+def test_common_key_sizes():
     assert common_key_sizes([1, 2], PROFILES) == [2048]
 
 
-def test_two_spellings_of_one_digest_are_not_resolved_parameters_differing():
-    items = {1: Item(1, "TypeC", "R/OAEP", "P1", "cipher.pair", "digest=SHA1 mgf1=SHA-1 labelBytes=0"),
-             2: Item(2, "TypeC", "R/OAEP", "P2", "cipher.pair", "digest=sha-1 mgf1=SHA1 iv=16B")}
-    assert function_parameters(items[1].resolved) == function_parameters(items[2].resolved) == (
-        ("digest", "SHA-1"), ("mgf1", "SHA-1"))
-    k = Knowledge(2, {"oaep": Group("cipher.pair", "x", [1, 2])}, [])
-    assert "resolved_parameters_differ" not in {f.kind for f in check(k, items, PROFILES)}
+def test_spelled_parameters_resolve_to_one():
+    assert function_parameters(SPELLED[1].resolved) == function_parameters(SPELLED[2].resolved) == (("digest", "SHA-1"), ("mgf1", "SHA-1"))
     assert function_parameters("digest=NOT-CATALOGUED") == (("digest", "NOT-CATALOGUED"),)
-
-
-def test_a_dropped_item_is_an_error_finding():
-    k = Knowledge(5, {"oaep": Group("cipher.pair", "x", [1, 2])}, [3])
-    assert [f.kind for f in check(k, ITEMS, PROFILES) if f.severity == "error"] == ["resolved_parameters_differ", "dropped"]
 
 
 def test_report_writes_validated_checks_and_groups(paths):
@@ -78,10 +83,10 @@ def test_output_validator_names_inconsistencies():
     doc = {"schemaVersion": 1, "families": {"cipher.pair": "x"},
            "groups": [{"id": "a", "family": "cipher.pair", "members": [1, 2]}, {"id": "b", "family": "cipher.secret", "members": [2]}],
            "items": {"1": {"qualified": ITEMS[1].qualified, "group": "a"}}, "dropped": [{"item": 1, "problems": []}]}
-    problems = validate_output(doc, ITEMS)
-    for expected in ("item 2: in 2 groups", "item 1: grouped and dropped", "item 5: neither grouped nor dropped",
-                     "items index differs", "family cipher.secret is not listed"):
-        assert any(expected in p for p in problems), expected
+    assert validate_output(doc, ITEMS) == ["schemaVersion 1 is not 3", "item 2: in 2 groups", "item 1: grouped and dropped",
+                                           "item 3: neither grouped nor dropped", "item 4: neither grouped nor dropped",
+                                           "item 5: neither grouped nor dropped", "no interop section; rerun grouping report",
+                                           "items index differs from items.json", "group b: family cipher.secret is not listed"]
 
 
 def test_report_reads_the_active_outbox_only(paths):

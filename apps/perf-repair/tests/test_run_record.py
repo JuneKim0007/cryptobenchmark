@@ -10,6 +10,7 @@ from cryptobench.shared.document.document import read_json
 from perfrepair.run_dir.run_record import (
     DONE,
     FAILED,
+    OVERWRITE,
     RESUME,
     RUNNING,
     SKIP,
@@ -45,22 +46,24 @@ def test_an_empty_id_is_a_new_timestamp_never_an_existing_run(tmp_path):
     assert RunRecord.open(folder).is_done("a", INPUTS)
 
 
-def test_overwrite_clears_every_done_mark_and_the_device_record(tmp_path):
+# id, onExisting (None: not given) for a run id that has a record -> (done, device record kept, the record's apps), or the refusal
+@pytest.mark.parametrize("on_existing, outcome", [
+    pytest.param(None, (False, False, {}), id="the-default-overwrites"),
+    pytest.param(OVERWRITE, (False, False, {}), id="overwrite-clears-every-done-mark-and-the-device-record"),
+    pytest.param(RESUME, (True, True, {"a": {"status": DONE, "step": "app", "outcome": "ok"}}), id="resume-keeps-them"),
+    pytest.param(SKIP, "run_exists: run r1 has a record ({tmp}/dev/runs/run_r1.json); onExisting skip runs nothing",
+                 id="skip-runs-nothing"),
+])
+def test_on_existing(tmp_path, on_existing, outcome):
     folder = device(tmp_path)
     done(folder, "r1")
-    r = RunRecord.open(folder, "r1")
-    assert not r.is_done("a", INPUTS) and not (RunTree(folder).device).exists()
-    assert read_json(RunTree(folder).runs / "run_r1.json")["apps"] == {}
-
-
-def test_resume_keeps_them_and_skip_runs_nothing(tmp_path):
-    folder = device(tmp_path)
-    done(folder, "r1")
-    r = RunRecord.open(folder, "r1", on_existing=RESUME)
-    assert r.is_done("a", INPUTS) and (RunTree(folder).device).exists() and r.doc["apps"]["a"]["status"] == DONE
+    try:
+        r = RunRecord.open(folder, "r1", **({} if on_existing is None else {"on_existing": on_existing}))
+    except InputError as e:
+        assert str(e).replace(str(tmp_path), "{tmp}") == outcome
+        return
     r.close()
-    with pytest.raises(InputError, match=r"^run_exists: run r1 has a record"):
-        RunRecord.open(folder, "r1", on_existing=SKIP)
+    assert (r.is_done("a", INPUTS), RunTree(folder).device.exists(), read_json(RunTree(folder).runs / "run_r1.json")["apps"]) == outcome
 
 
 def test_each_step_and_outcome_is_on_disk_at_once(tmp_path):

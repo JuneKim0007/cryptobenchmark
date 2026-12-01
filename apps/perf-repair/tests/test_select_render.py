@@ -2,6 +2,8 @@
 run warnings, unknown input size."""
 import dataclasses
 
+import pytest
+
 from select_data import dossier, item, linked
 
 from perfrepair.ai.select.render import render
@@ -18,33 +20,6 @@ C = dossier(file="src/Pair.kt", options=(Option("R1", "TypeA|ALG-A/MODE-X|P3", {
             sinks=("local",), key_source="derived")
 
 
-def test_the_message_lists_the_members_that_stay_and_each_inverse_pairs_interop():
-    lone = dossier(file="src/Lone.kt", options=())
-    pair = PairInterop("TypeA|ALG-A/MODE-X|P1", "TypeA|ALG-A/MODE-X|P2", "pass")
-    u = UnitDossiers(linked(A, lone), (A,), (Stay(lone.key, lone.current, "no_alternative"),), (pair,))
-    text = render(u)
-    for part in ("UNIT of 2 members: S1, S2", "STAYS (no option; these members keep what they use)",
-                 "  S2: current TypeA|ALG-A/MODE-X|P1 | reason no_alternative", "    S1 R1 with S2 current: interop pass",
-                 "    every other choice: interop not_planned"):
-        assert part in text, part
-    assert "MEMBER S2" not in text and "MEMBER S1" in text
-
-
-def test_a_unit_is_one_message_showing_every_member_and_its_links():
-    u = UnitDossiers(linked(A, C), (A, C))
-    text = render(u, candidates=unit_candidates(u, GENERIC_MODE, "drop-in"))
-    for part in ("UNIT of 2 members: S1, S2", "S1 inverse S2 (key): lines 3, 20 | lines 3, 21", "MEMBER S1", "MEMBER S2",
-                 "src/Box.kt", "src/Pair.kt"):
-        assert part in text, part
-    assert text.count("CANDIDATES") == 1
-
-
-def test_same_function_source_is_shown_once_in_a_unit():
-    same = dossier(line=12, call="Engine.other")
-    text = render(UnitDossiers(linked(A, same), (A, same)))
-    assert "FUNCTION SOURCE: as S1" in text and text.count(" BEGIN") == 1
-
-
 def _table():
     def line(provider, ns, op="OP1", key=128):
         return PrimitiveLine("TypeA", "ALG-A/MODE-X", provider, op, key, "WARM", "notFixed", "accepted",
@@ -54,38 +29,74 @@ def _table():
     return PrimitivesTable(("timeNs@64", "timeNs@-", "energyJ@64"), ("timeNs", "energyJ"), lines)
 
 
-def test_the_message_shows_the_current_and_option_lines_in_the_display_units_of_the_selected_metrics_only():
-    perf = PerfMode(("latency", "throughput"))
-    text = render(item(A), perf, _table(), DisplayUnits())
-    measured = text.split("MEASURED", 1)[1].split("FUNCTION SOURCE", 1)[0]
-    assert "latency ms/op, throughput MB/s" in measured and "latency@64 | throughput@64 | timeNs n | timeNs cv" in measured
-    assert "  current | OP1 | 128 | WARM | accepted | 0.000662 | 96.68 | 40 | 0.010" in measured
-    assert "  R1 | OP1 | 128 | WARM | accepted | 0.0004 | 160 | 40 | 0.010" in measured
-    assert "OP2" not in measured and "P9" not in measured and "R2" not in measured and "energyJ" not in measured
+def read(text, has=(), lacks=(), count=None, head=None, within=None):
+    """What a row reads of a message (narrowed to the text between within's two markers): the has parts it holds, the lacks parts it
+    holds, how often each count key occurs, its first len(head) characters."""
+    if within:
+        text = text.split(within[0], 1)[1].split(within[1], 1)[0]
+    got = {"has": [p for p in has if p in text], "lacks": [p for p in lacks if p in text]}
+    if count:
+        got["count"] = {k: text.count(k) for k in count}
+    if head is not None:
+        got["head"] = text[:len(head)]
+    return got
 
 
-def test_a_changed_primitives_line_is_new_evidence_but_a_display_unit_is_not():
-    table = _table()
-    moved = PrimitivesTable(table.columns, table.metrics, (dataclasses.replace(table.lines[0], medians={"timeNs@64": 1.0}),) + table.lines[1:])
-    u = item(A)
-    assert evidence(u, GENERIC_MODE, table) != evidence(u, GENERIC_MODE, moved)
-    shown = [render(u, GENERIC_MODE, table, units) for units in (DisplayUnits(), DisplayUnits("ns"))]
-    assert shown[0] != shown[1]
+LONE = dossier(file="src/Lone.kt", options=())
+STAYING = UnitDossiers(linked(A, LONE), (A,), (Stay(LONE.key, LONE.current, "no_alternative"),),
+                       (PairInterop("TypeA|ALG-A/MODE-X|P1", "TypeA|ALG-A/MODE-X|P2", "pass"),))
+PAIRED = UnitDossiers(linked(A, C), (A, C))
+SAME = dossier(line=12, call="Engine.other")
+UNKNOWN_SIZE = dataclasses.replace(A, scope=dataclasses.replace(A.scope, inputSize=None))
+WARNED = ("cpu_not_locked: clocks float",)
+
+# id, the message, what the row reads of it (as read takes it)
+MESSAGES = [
+    ("the-members-that-stay-and-each-inverse-pair-s-interop", lambda: render(STAYING),
+     {"has": ["UNIT of 2 members: S1, S2", "STAYS (no option; these members keep what they use)",
+              "  S2: current TypeA|ALG-A/MODE-X|P1 | reason no_alternative", "    S1 R1 with S2 current: interop pass",
+              "    every other choice: interop not_planned", "MEMBER S1"], "lacks": ["MEMBER S2"]}),
+    ("a-unit-is-one-message-showing-every-member-and-its-links", lambda: render(PAIRED, candidates=unit_candidates(PAIRED, GENERIC_MODE, "drop-in")),
+     {"has": ["UNIT of 2 members: S1, S2", "S1 inverse S2 (key): lines 3, 20 | lines 3, 21", "MEMBER S1", "MEMBER S2", "src/Box.kt", "src/Pair.kt"],
+      "count": {"CANDIDATES": 1}}),
+    ("same-function-source-is-shown-once-in-a-unit", lambda: render(UnitDossiers(linked(A, SAME), (A, SAME))),
+     {"has": ["FUNCTION SOURCE: as S1"], "count": {" BEGIN": 1}}),
+    ("the-current-and-option-lines-in-the-display-units-of-the-selected-metrics-only",
+     lambda: render(item(A), PerfMode(("latency", "throughput")), _table(), DisplayUnits()),
+     {"within": ("MEASURED", "FUNCTION SOURCE"), "has": ["latency ms/op, throughput MB/s", "latency@64 | throughput@64 | timeNs n | timeNs cv",
+                                                         "  current | OP1 | 128 | WARM | accepted | 0.000662 | 96.68 | 40 | 0.010",
+                                                         "  R1 | OP1 | 128 | WARM | accepted | 0.0004 | 160 | 40 | 0.010"],
+      "lacks": ["OP2", "P9", "R2", "energyJ"]}),
+    ("the-run-warnings-reach-the-message", lambda: render(item(A), warnings=WARNED),
+     {"head": "RUN WARNINGS:\n  - cpu_not_locked: clocks float\n\nPERFMODE generic | rule overall"}),
+    ("a-site-of-unknown-input-size-has-no-nearest-configuration", lambda: render(item(UNKNOWN_SIZE)),
+     {"has": ["every measured input size (this site's is unknown)"], "lacks": ["nearest"]}),
+]
 
 
-def test_a_changed_link_is_new_evidence():
-    u = UnitDossiers(linked(A, C), (A, C))
-    moved = dataclasses.replace(u.unit, links=(dataclasses.replace(u.unit.links[0], kind="shared_key", via="field"),))
-    assert evidence(u, GENERIC_MODE) != evidence(dataclasses.replace(u, unit=moved), GENERIC_MODE)
+@pytest.mark.parametrize("message, reads", [pytest.param(*row[1:], id=row[0]) for row in MESSAGES])
+def test_message(message, reads):
+    want = {"has": reads.get("has", []), "lacks": [], **{k: reads[k] for k in ("count", "head") if k in reads}}
+    assert read(message(), **reads) == want
 
 
-def test_the_run_warnings_reach_the_message_and_its_evidence():
-    text = render(item(A), warnings=("cpu_not_locked: clocks float",))
-    assert text.startswith("RUN WARNINGS:\n  - cpu_not_locked: clocks float\n\nPERFMODE generic | rule overall")
-    assert evidence(item(A), GENERIC_MODE, warnings=("cpu_not_locked: clocks float",)) != evidence(item(A), GENERIC_MODE)
+def moved_line(table):
+    return PrimitivesTable(table.columns, table.metrics, (dataclasses.replace(table.lines[0], medians={"timeNs@64": 1.0}),) + table.lines[1:])
 
 
-def test_a_site_of_unknown_input_size_is_not_said_to_have_a_nearest_configuration():
-    unknown = dataclasses.replace(A, scope=dataclasses.replace(A.scope, inputSize=None))
-    text = render(item(unknown))
-    assert "nearest" not in text and "every measured input size (this site's is unknown)" in text
+def moved_link(u):
+    return dataclasses.replace(u, unit=dataclasses.replace(u.unit, links=(dataclasses.replace(u.unit.links[0], kind="shared_key", via="field"),)))
+
+
+# id, two things a decision is made on -> how many distinct ones they are
+@pytest.mark.parametrize("pair, distinct", [
+    pytest.param(lambda: (evidence(item(A), GENERIC_MODE, _table()), evidence(item(A), GENERIC_MODE, moved_line(_table()))), 2,
+                 id="a-changed-primitives-line-is-new-evidence"),
+    pytest.param(lambda: tuple(render(item(A), GENERIC_MODE, _table(), units) for units in (DisplayUnits(), DisplayUnits("ns"))), 2,
+                 id="a-display-unit-changes-the-message"),
+    pytest.param(lambda: (evidence(PAIRED, GENERIC_MODE), evidence(moved_link(PAIRED), GENERIC_MODE)), 2, id="a-changed-link-is-new-evidence"),
+    pytest.param(lambda: (evidence(item(A), GENERIC_MODE, warnings=WARNED), evidence(item(A), GENERIC_MODE)), 2,
+                 id="the-run-warnings-are-evidence"),
+])
+def test_evidence(pair, distinct):
+    assert len(set(pair())) == distinct

@@ -1,3 +1,5 @@
+import re
+from functools import cache
 from pathlib import Path
 
 import pytest
@@ -20,6 +22,7 @@ EXPECTED = {
 }
 
 
+@cache
 def contracts(runtime):
     probe = Probe(read_document(ROOT / runtime / "probe.yaml"))
     items, profiles = build(probe, probe.names(Names.load()), read_document(ROOT / runtime / "trial.yaml"),
@@ -41,36 +44,31 @@ def test_the_rule(formats, classes, want):
     assert key_contract(formats, classes) == want
 
 
+# no jdk item is provider-held: their KEY_PROVIDER_HELD count is 0
 @pytest.mark.parametrize("runtime", sorted(EXPECTED))
 def test_the_counts_per_runtime_are_pinned(runtime):
     seen = list(contracts(runtime).values())
     assert {c: seen.count(c) for c in EXPECTED[runtime]} == EXPECTED[runtime]
 
 
-@pytest.mark.parametrize("engine,name", [
-    ("Cipher", "AES/GCM/NoPadding"),
-    ("Cipher", "AES/CBC/NoPadding"),
-    ("Mac", "HmacSHA256"),
-    ("Cipher", "RSA/ECB/OAEPWithSHA-256AndMGF1Padding"),
-    ("Signature", "SHA256withRSA"),
+def readable(text):
+    return re.sub(r"[|/ ]+", "-", text)
+
+
+TWINS = [("Cipher", "AES/GCM/NoPadding"), ("Cipher", "AES/CBC/NoPadding"), ("Mac", "HmacSHA256"),
+         ("Cipher", "RSA/ECB/OAEPWithSHA-256AndMGF1Padding"), ("Signature", "SHA256withRSA")]
+
+
+# id, a runtime and an item's qualified name -> its key contract
+@pytest.mark.parametrize("runtime, qualified, contract", [
+    *(pytest.param("android36", f"{e}|{n}|{p}", c, id=readable(f"twin {e} {n} {p}")) for e, n in TWINS
+      for p, c in (("AndroidOpenSSL", KEY_APP_HELD), ("AndroidKeyStoreBCWorkaround", KEY_PROVIDER_HELD))),
+    pytest.param("android36", "Cipher|AES|BC", KEY_APP_HELD, id="a-registered-key-store-is-not-evidence"),
+    pytest.param("android36", "Cipher|DES|BC", KEY_UNKNOWN, id="no-attribute-is-unknown"),
+    pytest.param("android36", "KeyAgreement|ECDH|AndroidKeyStore", KEY_UNKNOWN, id="a-key-store-agreement-is-unknown"),
+    *(pytest.param(r, q, c, id=readable(f"{r} {q}")) for r in ("jdk17", "jdk21", "jdk25") for q, c in (
+        ("Cipher|AES/GCM/NoPadding|SunJCE", KEY_APP_HELD), ("Signature|SHA256withRSA|SunRsaSign", KEY_APP_HELD),
+        ("MessageDigest|SHA-256|SUN", KEY_UNKNOWN))),
 ])
-def test_the_twins_on_the_device_differ(engine, name):
-    seen = contracts("android36")
-    assert seen[f"{engine}|{name}|AndroidOpenSSL"] == KEY_APP_HELD
-    assert seen[f"{engine}|{name}|AndroidKeyStoreBCWorkaround"] == KEY_PROVIDER_HELD
-
-
-def test_a_registered_key_store_is_not_evidence_and_no_attribute_is_unknown():
-    seen = contracts("android36")
-    assert seen["Cipher|AES|BC"] == KEY_APP_HELD
-    assert seen["Cipher|DES|BC"] == KEY_UNKNOWN
-    assert seen["KeyAgreement|ECDH|AndroidKeyStore"] == KEY_UNKNOWN
-
-
-@pytest.mark.parametrize("runtime", ["jdk17", "jdk21", "jdk25"])
-def test_no_jdk_item_is_provider_held(runtime):
-    seen = contracts(runtime)
-    assert KEY_PROVIDER_HELD not in seen.values()
-    assert seen["Cipher|AES/GCM/NoPadding|SunJCE"] == KEY_APP_HELD
-    assert seen["Signature|SHA256withRSA|SunRsaSign"] == KEY_APP_HELD
-    assert seen["MessageDigest|SHA-256|SUN"] == KEY_UNKNOWN
+def test_item_contract(runtime, qualified, contract):
+    assert contracts(runtime)[qualified] == contract

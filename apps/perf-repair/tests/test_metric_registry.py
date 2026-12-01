@@ -36,17 +36,23 @@ def test_a_registry_metric_reaches_every_stage(chain, metric):
     assert validate_measurements(document, rows) == []
 
 
-def test_a_metric_outside_the_registry_is_refused(chain):
-    rows, document = chain
+def outside_metric(document):
     document.byRow["to"]["allocations"] = document.byRow["to"]["allocationCount"]
-    assert validate_measurements(document, rows)
 
 
-def test_a_kind_outside_the_registry_is_refused(chain):
-    rows, document = chain
+def guessed_kind(document):
     kinded = next(m for m in METRICS if m.kinds)
     document.byRow["to"][kinded.name] = replace(document.byRow["to"][kinded.name], kind="guessed")
-    assert validate_measurements(document, rows)
+
+
+@pytest.mark.parametrize("edit, problems", [
+    pytest.param(outside_metric, ["to.allocations: not a registry metric"], id="a-metric-outside-the-registry-is-refused"),
+    pytest.param(guessed_kind, ["to.energyJ: kind 'guessed' is not measured or estimated"], id="a-kind-outside-the-registry-is-refused"),
+])
+def test_refused(chain, edit, problems):
+    rows, document = chain
+    edit(document)
+    assert validate_measurements(document, rows) == problems
 
 
 def test_every_kept_metric_list_is_the_registry():

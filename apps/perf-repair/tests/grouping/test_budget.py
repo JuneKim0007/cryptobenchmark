@@ -5,10 +5,9 @@ from dataclasses import replace
 
 import pytest
 import yaml
-from grouping_data import CHARTER, by_name
+from grouping_data import by_name, CHARTER, FAMILIES
 from helpers import QUIET
-from helpers import logged
-from grouping_data import FAMILIES
+from testkit.flows.perf_repair.model import logged
 
 from perfrepair.ai.parse.grouping_assign.kind import GroupingKind
 from perfrepair.ai.runtime.agent import ScriptedConversations
@@ -23,8 +22,8 @@ from cryptobench.shared.catalogue.signature import CONVENTION, KNOWN, UNKNOWN, C
 from perfrepair.failure import reported
 from perfrepair.inputs.table import GROUPING_ASSIGN
 from perfrepair.log import attach
-from perfrepair.log.read import read_events
 from cryptobench.shared.stop.codes import CODES
+from testkit.compare import Matches
 
 KEY = "device.grouping.assign.budget"
 MANY = 200
@@ -104,32 +103,53 @@ def test_a_narrowed_decision_records_the_size_it_came_from(paths, tmp_path):
     assert attempt["narrowedFrom"] > attempt["turns"][0]["promptTokens"]
 
 
-def test_the_prefilter_never_hides_a_group_whose_fact_is_unknown_or_assumed(scene):
-    assert scene.shown(scene.kind.narrowed(scene.item, scene.knowledge)) == {"same", "unknown", "assumed", "none"}
-    assert scene.shown(scene.kind.render(scene.item, scene.knowledge)) == {"same", "other", "unknown", "assumed", "none"}
+def no_signature(scene):
+    scene.kind.profiles[scene.item.id] = replace(scene.kind.profiles[scene.item.id], signature=None)
+
+
+# id, the scene's change, the message -> the groups it shows
+@pytest.mark.parametrize("change, message, shown", [
+    pytest.param(None, "narrowed", {"same", "unknown", "assumed", "none"}, id="the-prefilter-never-hides-a-group-whose-fact-is-unknown-or-assumed"),
+    pytest.param(None, "render", {"same", "other", "unknown", "assumed", "none"}, id="the-whole-message-shows-every-group"),
+    pytest.param(no_signature, "narrowed", {"same", "other", "unknown", "assumed", "none"}, id="an-item-with-no-signature-hides-nothing"),
+])
+def test_shown(scene, change, message, shown):
+    if change:
+        change(scene)
+    assert scene.shown(getattr(scene.kind, message)(scene.item, scene.knowledge)) == shown
 
 
 def test_every_group_the_prefilter_hides_is_a_join_gate_c_refuses(scene):
     k = scene.kind
     hidden = scene.shown(k.render(scene.item, scene.knowledge)) - scene.shown(k.narrowed(scene.item, scene.knowledge))
-    assert hidden == {"other"}
-    for gid in hidden:
-        decision, problems = k.check(scene.item, json.dumps(join(gid)), scene.knowledge)
-        assert decision is None and problems
+    assert {gid: k.check(scene.item, json.dumps(join(gid)), scene.knowledge) for gid in hidden} == {
+        "other": (None, ["group 'other': member 3 has mode=M2, this item has mode=M1; create another group"])}
 
 
-def test_an_item_with_no_signature_hides_nothing(scene):
-    scene.kind.profiles[scene.item.id] = replace(scene.kind.profiles[scene.item.id], signature=None)
-    assert len(scene.shown(scene.kind.narrowed(scene.item, scene.knowledge))) == 5
-
-
-def test_still_over_after_the_prefilter_is_a_coded_stop_naming_size_and_role_with_nothing_asked(paths):
+def stopped_decide(paths):
     conversations = scripted(by_name, 10)
     with pytest.raises(OverBudget) as e:
         decide(GroupingKind(paths, FAMILIES), CHARTER, conversations, paths.root, **QUIET)
-    assert e.value.code == "over_budget" and "over_budget" in CODES
-    assert KEY in str(e.value) and "is 10," in str(e.value) and "before the exact-fact prefilter" in str(e.value)
-    assert conversations.started == 0 and not list((paths.root / "outbox").glob("*/0*.json"))
+    return e.value, conversations.started, len(list((paths.root / "outbox").glob("*/0*.json")))
+
+
+def stopped_ask(paths):
+    conversations = scripted(by_name, 1)
+    with pytest.raises(OverBudget) as e:
+        ask(conversations, CHARTER, TaskPrompt("n", "x" * 100, "i"), lambda t: (None, []), Limits())
+    return e.value, conversations.started, 0
+
+
+# id, the run over a small budget -> the stop's code and line, the conversations started, the records written
+@pytest.mark.parametrize("run, stop", [
+    pytest.param(stopped_decide, ("over_budget", Matches(
+        r"over_budget: device\.grouping\.assign\.budget is 10, item cipher\.pair\|TypeC\|ALG-P/X\|P1 measures \d+ tokens by chars/4 "
+        r"\(\d+ before the exact-fact prefilter\)"), 0, 0), id="still-over-after-the-prefilter-names-size-and-role-with-nothing-asked"),
+    pytest.param(stopped_ask, ("over_budget", Matches(r"over_budget: device\.grouping\.assign\.budget is 1, item i measures \d+ tokens by chars/4"), 0, 0), id="a-direct-ask-is-checked-too"),
+])
+def test_over_budget(paths, run, stop):
+    e, started, written = run(paths)
+    assert (e.code, str(e), started, written) == stop and e.code in CODES
 
 
 def test_a_raised_budget_resumes_where_the_stop_left_off(paths):
@@ -137,12 +157,6 @@ def test_a_raised_budget_resumes_where_the_stop_left_off(paths):
         decide(GroupingKind(paths, FAMILIES), CHARTER, scripted(by_name, 10), paths.root, **QUIET)
     knowledge = decide(GroupingKind(paths, FAMILIES), CHARTER, scripted(by_name, 100000), paths.root, **QUIET)
     assert knowledge.version == len(GroupingKind(paths, FAMILIES).pending())
-
-
-def test_a_direct_ask_is_checked_too():
-    with pytest.raises(OverBudget) as e:
-        ask(scripted(by_name, 1), CHARTER, TaskPrompt("n", "x" * 100, "i"), lambda t: (None, []), Limits())
-    assert "prefilter" not in str(e.value)
 
 
 def spawned(settings):

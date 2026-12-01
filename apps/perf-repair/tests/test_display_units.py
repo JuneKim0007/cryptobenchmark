@@ -3,11 +3,15 @@ import pytest
 from cryptobench.shared.stats.units import DisplayUnits, number
 
 
-def test_a_manifest_without_units_reads_the_defaults_and_a_bad_unit_is_refused():
+def test_a_manifest_without_units_reads_the_defaults():
     assert DisplayUnits.parse(None) == DisplayUnits("ms", "MB/s")
-    for bad in ({"latency": "s"}, {"throughput": "GB/s"}, {"time": "ms"}, "ms"):
-        with pytest.raises(ValueError, match="invalid: manifest units"):
-            DisplayUnits.parse(bad)
+
+
+@pytest.mark.parametrize("bad", [{"latency": "s"}, {"throughput": "GB/s"}, {"time": "ms"}, "ms"])
+def test_a_bad_unit_is_refused(bad):
+    with pytest.raises(ValueError) as e:
+        DisplayUnits.parse(bad)
+    assert str(e.value) == f"invalid: manifest units {bad!r}, latency one of ['ms', 'us', 'ns'], throughput one of ['MB/s', 'MiB/s', 'ops/s']"
 
 
 def test_a_sub_millisecond_time_keeps_its_significant_figures_and_mb_needs_an_input_size():

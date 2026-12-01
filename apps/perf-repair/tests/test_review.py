@@ -13,6 +13,7 @@ from cryptobench.shared.catalogue.grouping import Item, Profile, items_document,
 from cryptobench.shared.catalogue.signature import Component, Signature
 from perfrepair.dto.site import DOSSIERS_SCHEMA_VERSION, Scope, scope_id
 from perfrepair.dto.dossier import Dossier, Option
+from cryptobench.shared.errors.input_error import InputError
 from perfrepair.review.__main__ import main
 from perfrepair.review.score import score
 from perfrepair.review.sheet import COLUMNS, read_sheet, write_sheet
@@ -102,37 +103,38 @@ def test_a_rebuild_keeps_what_a_person_filled_and_clears_a_changed_pick(device):
     assert {r["item"]: r["verdict"] for r in write_sheet(device)}[ITEM.key] == ""
 
 
-def test_score_counts_only_judged_rows(device):
+def scored(device, fill):
+    """The score's decisions, precision, accuracy and gate rejections after a person filled verdicts; or the refusal."""
     write_sheet(device)
-    assert score(device)["groupingPrecision"] == {"value": None, "right": 0, "judged": 0}
-    _fill(device, {"grouping": ("ok", ""), "replace": ("wrong", "")})
-    doc = score(device)
-    assert doc["decisions"] == 3
-    assert doc["groupingPrecision"]["value"] == 1.0 and doc["groupingPrecision"]["judged"] == 2
-    assert doc["pickAccuracy"] == {"value": 0.0, "right": 0, "judged": 1}
+    _fill(device, fill)
+    try:
+        doc = score(device)
+    except InputError as e:
+        return str(e)
     assert json.loads(RunTree(device).review.score.read_text()) == doc
+    gate = doc["gateRejections"]
+    return (doc["decisions"], doc["groupingPrecision"], doc["pickAccuracy"],
+            (gate["calls"], gate["rejected"], gate["per100"], gate["byKind"]["replace"]["per100"]))
 
 
-
-def test_gate_rejections_per_100_calls(device):
-    write_sheet(device)
-    gate = score(device)["gateRejections"]
-    assert (gate["calls"], gate["rejected"]) == (7, 2) and gate["per100"] == pytest.approx(200 / 7)
-    assert gate["byKind"]["replace"]["per100"] == 50
+GATE = (7, 2, pytest.approx(200 / 7), 50)
 
 
-
-def test_a_verdict_outside_the_vocabulary_is_refused(device):
-    write_sheet(device)
-    _fill(device, {"grouping": ("maybe", "")})
-    with pytest.raises(ValueError, match="review_verdict"):
-        score(device)
+# id, the verdicts a person filled per kind -> the score, or the refusal
+@pytest.mark.parametrize("fill, outcome", [
+    pytest.param({}, (3, {"value": None, "right": 0, "judged": 0}, {"value": None, "right": 0, "judged": 0}, GATE), id="nothing-judged"),
+    pytest.param({"grouping": ("ok", ""), "replace": ("wrong", "")},
+                 (3, {"value": 1.0, "right": 2, "judged": 2}, {"value": 0.0, "right": 0, "judged": 1}, GATE), id="only-judged-rows-count"),
+    pytest.param({"grouping": ("maybe", "")}, "review_verdict: ['maybe'] in the sheet; a verdict is ok, wrong or empty",
+                 id="a-verdict-outside-the-vocabulary"),
+])
+def test_score(device, fill, outcome):
+    assert scored(device, fill) == outcome
 
 
 def test_the_command_writes_the_sheet_and_prints_the_score(device, capsys):
     assert main(["score", str(device)]) == 0
     assert json.loads(capsys.readouterr().out)["decisions"] == 3 and RunTree(device).review.decisions.is_file()
-
 
 
 def test_the_sheet_puts_the_riskiest_decisions_first():

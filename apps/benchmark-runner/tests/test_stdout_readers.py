@@ -9,7 +9,6 @@ import pipeline
 from cryptobench.pipeline.orchestrator.worker import Outcome, Worker
 from cryptobench.shared.errors.halt import Halt
 from cryptobench.shared.errors.failures import EnergyError
-from testkit.fakes.device import Energy
 from perfrepair.data_handler.outbound import benchmark_runner
 from perfrepair.device.delta_estimate import _whole_run_took
 from test_publish_routes import routed
@@ -55,10 +54,9 @@ def failed_line(lines, code):
     return str(halted.value).split("; full log ")[0]
 
 
-def energy_refused(monkeypatch):
-    def refused(_self, _session, _folder, _captures):
-        raise EnergyError("manafa_cannot_start: no session")
-    monkeypatch.setattr(Energy, "window", refused)
+def energy_refused(rerun):
+    rerun.phone.energy_fails = {"window": EnergyError("manafa_cannot_start: no session")}
+    return rerun
 
 
 def test_a_finished_measured_run(tmp_path, monkeypatch):
@@ -88,8 +86,7 @@ def test_a_check_with_failures_reads_its_coded_line(tmp_path, monkeypatch):
 
 
 def test_an_energy_step_the_run_survived_prints_a_warning_and_finishes(tmp_path, monkeypatch):
-    energy_refused(monkeypatch)
-    rerun = routed(tmp_path, monkeypatch)
+    rerun = energy_refused(routed(tmp_path, monkeypatch))
     lines, code = transcript(rerun, monkeypatch, run=MEASURED)
     assert code == 0 and "notice: energy_failed: manafa_cannot_start: no session" in lines
     assert not [line for line in lines if line.startswith("error")]
@@ -97,8 +94,7 @@ def test_an_energy_step_the_run_survived_prints_a_warning_and_finishes(tmp_path,
 
 
 def test_a_run_killed_after_a_survived_energy_step_is_not_blamed_on_it(tmp_path, monkeypatch):
-    energy_refused(monkeypatch)
-    rerun = routed(tmp_path, monkeypatch)
+    rerun = energy_refused(routed(tmp_path, monkeypatch))
     lines, _code = transcript(rerun, monkeypatch, run=MEASURED)
     found = outcome(tmp_path, lines[:-3], -signal.SIGKILL)
     assert found.state == "failed" and found.line == "subprocess_failed: pipeline.py ended by SIGKILL"

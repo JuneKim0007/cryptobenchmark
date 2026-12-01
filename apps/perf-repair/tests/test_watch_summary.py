@@ -1,10 +1,13 @@
 """watch on a growing events.jsonl, and the summary's numbers on a scripted run."""
 import io
 import json
+import re
+
+import pytest
 
 from helpers import QUIET
-from test_engine import CHARTER, LabelKind
-from test_engine_events import Billed
+from testkit.flows.perf_repair.model import label_charter
+from testkit.flows.label_engine import LabelKind, billed
 
 from cryptobench.shared.paths import RunTree
 from perfrepair import failure
@@ -16,6 +19,7 @@ from cryptobench.shared.log.emit import step
 from perfrepair.log.__main__ import main as log_main
 from perfrepair.log.read import read_events
 from perfrepair.log.summary import summarize
+from perfrepair.log.progress import Progress
 from perfrepair.log.watch import watch
 from perfrepair.watch.__main__ import main as watch_main
 
@@ -27,7 +31,7 @@ def _scripted(tmp_path, limit=None):
         attach(tmp_path)
         with step("grouping", "build") as s:
             s.count(items=3)
-        decide(LabelKind(), CHARTER, Billed(), tmp_path / "grouping", where=Where("grouping", "assign"), limit=limit,
+        decide(LabelKind(), label_charter({"type": "object"}), billed(), tmp_path / "grouping", where=Where("grouping", "assign"), limit=limit,
                **QUIET)
 
     attach()
@@ -72,41 +76,111 @@ def test_on_a_terminal_a_counter_rewrites_its_line(tmp_path):
     assert "\rgrouping assign 1/3" in text
 
 
-def test_the_summary_counts_calls_rejections_tokens_cost_and_problems(tmp_path):
-    _scripted(tmp_path)
-    doc = summarize(read_events(RunTree(tmp_path).log.events))
+def scripted_runs(tmp_path, limits):
+    for limit in limits:
+        _scripted(tmp_path, limit=limit)
+    return RunTree(tmp_path).log.events
+
+
+def without(path, dropped):
+    path.write_text("".join(line + "\n" for line in path.read_text().splitlines() if not dropped(line)))
+
+
+def named(doc, events):
+    """The summary's run ids as run1, run2.. in the order the runs started."""
+    names = {run: f"run{n}" for n, run in enumerate(dict.fromkeys(e.run for e in events), 1)}
+    return names, [names[r["run"]] for r in doc.get("runs", [])]
+
+
+def fields(doc, events):
     grouping = doc["stages"]["grouping"]
-    assert doc["outcome"] == "ok" and doc["total"]["modelCalls"] == 4
-    assert (grouping["items"], grouping["decisions"], grouping["modelCalls"], grouping["rejections"]) == (
-        3, {"decided": 3}, 4, 1)
-    assert grouping["tokens"] == {"input": 400, "output": 40, "cacheRead": 200, "cacheWrite": 0}
-    assert grouping["costUsd"] == 0.04 and grouping["topProblems"] == [{"problem": "label is empty", "count": 1}]
-    assert sorted((s["item"], s["turns"]) for s in grouping["slowest"]) == [("a", 2), ("b", 1), ("c", 1)]
-    assert grouping["steps"]["build"]["runs"] == 1
+    names, runs = named(doc, events)
+    return {"run": names.get(doc["run"], doc["run"]), "outcome": doc["outcome"], "total": doc["total"]["modelCalls"],
+            "totalCost": doc["total"]["costUsd"], "items": grouping["items"], "decisions": grouping["decisions"],
+            "calls": grouping["modelCalls"], "rejections": grouping["rejections"], "tokens": grouping["tokens"],
+            "cost": grouping["costUsd"], "problems": grouping["topProblems"], "buildRuns": grouping["steps"]["build"]["runs"],
+            "slowest": sorted((s["item"], s["turns"]) for s in grouping["slowest"]), "runs": runs,
+            "runOutcomes": [r["outcome"] for r in doc.get("runs", [])],
+            "unsummed": doc["durationMs"] - sum(r["durationMs"] for r in doc.get("runs", [doc]))}
 
 
-def test_the_summary_is_of_every_run_unless_narrowed(tmp_path, capsys):
-    _scripted(tmp_path, limit=1)
-    _scripted(tmp_path)
-    events = read_events(RunTree(tmp_path).log.events)
-    first, last = dict.fromkeys(e.run for e in events)
-    every = summarize(events)
-    assert every["run"] == "all" and every["total"]["modelCalls"] == 4 and every["total"]["costUsd"] == 0.04
-    assert every["stages"]["grouping"]["items"] == 3 and [r["run"] for r in every["runs"]] == [first, last]
-    assert every["durationMs"] == sum(r["durationMs"] for r in every["runs"]) and every["outcome"] == "ok 2"
-    assert summarize(events, first)["stages"]["grouping"]["modelCalls"] == 2
-    assert summarize(events, last=True)["stages"]["grouping"]["items"] == 2
-    assert log_main(["summary", str(tmp_path), "--json", "--last"]) == 0
-    assert json.loads(capsys.readouterr().out)["run"] == last
-    assert log_main(["summary", str(tmp_path)]) == 0
-    text = capsys.readouterr().out
-    assert first in text and last in text
+def no_end(line):
+    return '"run_end"' in line
+
+
+# id, the scripted runs' limits, a line filter dropped from events.jsonl, the narrowing -> the summary's fields
+@pytest.mark.parametrize("limits, dropped, narrow, expected", [
+    pytest.param((None,), None, {}, {
+        "outcome": "ok", "total": 4, "items": 3, "decisions": {"decided": 3}, "calls": 4, "rejections": 1,
+        "tokens": {"input": 400, "output": 40, "cacheRead": 200, "cacheWrite": 0}, "cost": 0.04,
+        "problems": [{"problem": "label is empty", "count": 1}], "slowest": [("a", 2), ("b", 1), ("c", 1)], "buildRuns": 1},
+        id="one-run-counts-calls-rejections-tokens-cost-problems"),
+    pytest.param((1, None), None, {}, {
+        "run": "all", "total": 4, "totalCost": 0.04, "items": 3, "runs": ["run1", "run2"], "unsummed": 0, "outcome": "ok 2"},
+        id="every-run-unless-narrowed"),
+    pytest.param((1, None), None, {"run": "run1"}, {"calls": 2}, id="narrowed-to-a-run"),
+    pytest.param((1, None), None, {"last": True}, {"items": 2}, id="narrowed-to-the-last"),
+    pytest.param((1, None), no_end, {}, {"runOutcomes": ["unfinished", "running"], "outcome": "running 1, unfinished 1"},
+                 id="no-end-is-running-if-newest-else-unfinished"),
+])
+def test_summary(tmp_path, limits, dropped, narrow, expected):
+    path = scripted_runs(tmp_path, limits)
+    if dropped:
+        without(path, dropped)
+    events = read_events(path)
+    if "run" in narrow:
+        narrow = {"run": [r for r, n in named({}, events)[0].items() if n == narrow["run"]][0]}
+    got = fields(summarize(events, **narrow), events)
+    assert {k: got[k] for k in expected} == expected
+
+
+def test_a_killed_model_step_still_counts_its_turns_as_time(tmp_path):
+    path = scripted_runs(tmp_path, (None,))
+    without(path, lambda line: '"end"' in line and '"assign"' in line)
+    events = read_events(path)
+    turns = sum(e.durationMs or 0 for e in events if e.event == "turn")
+    built = sum(e.durationMs or 0 for e in events if e.event == "end" and e.step == "build")
+    assert summarize(events)["stages"]["grouping"]["durationMs"] == turns + built
+
+
+def report_only(tmp_path):
+    def body():
+        attach(tmp_path)
+        with step("report", "summary"):
+            pass
+
+    attach()
+    assert failure.reported(body) == 0
+
+
+def shown(out, err, events):
+    names = named({}, events)[0] if events else {}
+    doc = json.loads(out) if out.startswith("{") else None
+    return {"json": names[doc["run"]] if doc else None, "named": sorted(n for r, n in names.items() if r in out),
+            "costs": re.findall(r"\$\d+\.\d{4}", out)[:1], "err": err}
+
+
+# id, the scripted runs' limits, a report-only run after them, the summary's flags -> exit and what it printed
+@pytest.mark.parametrize("limits, report, flags, code, printed", [
+    pytest.param((1, None), False, ["--json", "--last"], 0, {"json": "run2"}, id="json-of-the-last"),
+    pytest.param((1, None), False, [], 0, {"named": ["run1", "run2"]}, id="text-names-every-run"),
+    pytest.param((None,), True, [], 0, {"costs": ["$0.0400"]}, id="a-report-after-paid-runs-does-not-hide-them"),
+    pytest.param((), False, [], 66, {"err": "error: missing_file: {tmp}/log/events.jsonl; no command has run on this device folder\n"},
+                 id="no-events-is-one-error-line"),
+])
+def test_summary_command(tmp_path, capsys, limits, report, flags, code, printed):
+    path = scripted_runs(tmp_path, limits)
+    if report:
+        report_only(tmp_path)
+    capsys.readouterr()
+    assert log_main(["summary", str(tmp_path), *flags]) == code
+    out, err = capsys.readouterr()
+    got = shown(out, err.replace(str(tmp_path), "{tmp}"), read_events(path) if limits else [])
+    assert {k: got[k] for k in printed} == printed
 
 
 def test_the_summary_ends_with_the_status_lines_of_the_runs_it_shows(tmp_path, capsys):
-    _scripted(tmp_path, limit=1)
-    _scripted(tmp_path)
-    events = read_events(RunTree(tmp_path).log.events)
+    events = read_events(scripted_runs(tmp_path, (1, None)))
     first, last = dict.fromkeys(e.run for e in events)
     assert summarize(events, last=True)["status"] == (RunTree(tmp_path).log.status).read_text().splitlines()[2:]
     assert log_main(["summary", str(tmp_path), "--last"]) == 0
@@ -115,60 +189,19 @@ def test_the_summary_ends_with_the_status_lines_of_the_runs_it_shows(tmp_path, c
     assert last in status[0] and last in status[-1] and not any(first in line for line in status)
 
 
-def test_a_run_with_no_end_is_running_if_newest_and_else_unfinished(tmp_path):
-    _scripted(tmp_path, limit=1)
-    _scripted(tmp_path)
-    path = RunTree(tmp_path).log.events
-    path.write_text("".join(line + "\n" for line in path.read_text().splitlines() if '"run_end"' not in line))
-    every = summarize(read_events(path))
-    assert [r["outcome"] for r in every["runs"]] == ["unfinished", "running"]
-    assert every["outcome"] == "running 1, unfinished 1"
+def ev(event, kind="model", **kw):
+    return Event("2026-11-03T00:00:00.000Z", "r", "grouping", "review", event, kind, **kw)
 
 
-def test_a_killed_model_step_still_counts_its_turns_as_time(tmp_path):
-    _scripted(tmp_path)
-    path = RunTree(tmp_path).log.events
-    lines = [line for line in path.read_text().splitlines() if not ('"end"' in line and '"assign"' in line)]
-    path.write_text("".join(line + "\n" for line in lines))
-    events = read_events(path)
-    turns = sum(e.durationMs or 0 for e in events if e.event == "turn")
-    built = sum(e.durationMs or 0 for e in events if e.event == "end" and e.step == "build")
-    assert summarize(events)["stages"]["grouping"]["durationMs"] == turns + built
-
-
-def test_a_report_after_paid_runs_does_not_hide_them(tmp_path, capsys):
-    _scripted(tmp_path)
-
-    def report_only():
-        attach(tmp_path)
-        with step("report", "summary"):
-            pass
-
-    attach()
-    assert failure.reported(report_only) == 0
-    assert log_main(["summary", str(tmp_path)]) == 0
-    assert "$0.0400" in capsys.readouterr().out
-
-
-def test_a_summary_without_events_is_one_error_line(tmp_path, capsys):
-    assert log_main(["summary", str(tmp_path)]) == 66
-    assert capsys.readouterr().err.startswith("error: missing_file: ")
-
-
-def test_a_run_start_drops_a_counter_a_killed_run_left_open():
-    from perfrepair.log.progress import Progress
+# id, the events fed in turn -> the lines the last one prints
+@pytest.mark.parametrize("events, lines", [
+    pytest.param([ev("start", data={"pending": 2}), ev("decision", outcome="reviewed"), ev("run_start", kind="static"),
+                  ev("decision", outcome="reviewed")], ["grouping review 1/1 · 0 rejected · 0s"], id="a-run-start-drops-a-killed-counter"),
+    pytest.param([Event("2026-11-03T00:00:00.000Z", "r", "run", "error", "error", "static", outcome="error", detail="missing_file: x")],
+                 ["error: missing_file: x"], id="an-error-event-is-the-error-line"),
+])
+def test_progress(events, lines):
     progress = Progress()
-
-    def ev(event, kind="model", **kw):
-        return Event("2026-11-03T00:00:00.000Z", "r", "grouping", "review", event, kind, **kw)
-
-    progress.feed(ev("start", data={"pending": 2}))
-    progress.feed(ev("decision", outcome="reviewed"))
-    progress.feed(ev("run_start", kind="static"))
-    assert progress.feed(ev("decision", outcome="reviewed"))[0].text.startswith("grouping review 1/1 ")
-
-
-def test_an_error_event_is_the_error_line_the_command_printed():
-    from perfrepair.log.progress import Progress
-    error = Event("2026-11-03T00:00:00.000Z", "r", "run", "error", "error", "static", outcome="error", detail="missing_file: x")
-    assert [line.text for line in Progress().feed(error)] == ["error: missing_file: x"]
+    for e in events[:-1]:
+        progress.feed(e)
+    assert [line.text for line in progress.feed(events[-1])] == lines

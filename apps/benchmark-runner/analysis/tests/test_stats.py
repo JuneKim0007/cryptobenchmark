@@ -1,67 +1,62 @@
 import json
 import pathlib
-import unittest
+
+import pytest
+from testkit.compare import Band
 
 from cryptobench.shared.stats import descriptive
 
 FIXTURE = json.load(open(pathlib.Path(__file__).with_name("fixture_device_runs.json")))
+CALM = descriptive.summarize([100.0, 101.0, 99.0, 100.0, 100.0])
+NOISY = descriptive.summarize([100.0] * 47 + [160.0, 170.0, 180.0])
+QUARTILES = descriptive.summarize([1, 2, 3, 4])
 
 
-class JetpackAgreement(unittest.TestCase):
-    """Two real device cases, with the statistics Jetpack itself wrote: ours must not disagree."""
-
-    def test_cov_median_min_max_match_jetpack(self):
-        for case in FIXTURE:
-            summary = descriptive.summarize(case["runs"])
-            jetpack = case["jetpack"]
-            self.assertAlmostEqual(summary["cov"], jetpack["coefficientOfVariation"], places=12, msg=case["case"])
-            self.assertAlmostEqual(summary["median"], jetpack["median"], places=9, msg=case["case"])
-            self.assertEqual(50, summary["n"])
+def jetpack(case):
+    """Ours against what Jetpack wrote for a real device case: cov to 12 places, median to 9, and 50 runs."""
+    ours, theirs = descriptive.summarize(case["runs"]), case["jetpack"]
+    return (round(ours["cov"] - theirs["coefficientOfVariation"], 12), round(ours["median"] - theirs["median"], 9), ours["n"])
 
 
-class Definitions(unittest.TestCase):
-
-    def test_quantile_interpolates_between_ranks(self):
-        self.assertEqual(2.5, descriptive.quantile([1, 2, 3, 4], 50))
-        self.assertEqual(1.75, descriptive.quantile([1, 2, 3, 4], 25))
-        self.assertEqual(3.25, descriptive.quantile([1, 2, 3, 4], 75))
-
-    def test_one_run_has_no_spread(self):
-        summary = descriptive.summarize([7.0])
-        self.assertEqual((0.0, 0.0, 0.0), (summary["sd"], summary["cov"], summary["iqr"]))
-
-    def test_qcd_is_the_iqr_over_the_quartile_sum(self):
-        summary = descriptive.summarize([1, 2, 3, 4])
-        self.assertAlmostEqual((3.25 - 1.75) / (3.25 + 1.75), summary["qcd"])
+# id, the read of a summary, its value
+SUMMARY = [
+    *((f"jetpack-agrees-{case['case']}", lambda case=case: jetpack(case), (0, 0, 50)) for case in FIXTURE),
+    ("jetpack-cases-floor", lambda: len(FIXTURE), 2),
+    ("quantile-50", lambda: descriptive.quantile([1, 2, 3, 4], 50), 2.5),
+    ("quantile-25", lambda: descriptive.quantile([1, 2, 3, 4], 25), 1.75),
+    ("quantile-75", lambda: descriptive.quantile([1, 2, 3, 4], 75), 3.25),
+    ("one-run-no-spread", lambda: (lambda s: (s["sd"], s["cov"], s["iqr"]))(descriptive.summarize([7.0])), (0.0, 0.0, 0.0)),
+    ("qcd-iqr-over-quartile-sum", lambda: QUARTILES["qcd"], pytest.approx((3.25 - 1.75) / (3.25 + 1.75), abs=1e-7)),
+    ("calm-cov-within-5", lambda: CALM["cov"], Band(hi=0.05)),
+    ("noisy-cov-past-5", lambda: NOISY["cov"], Band(lo=0.05 + 1e-12)),
+]
 
 
-class Headline(unittest.TestCase):
-
-    def test_auto_leads_with_the_mean_while_cov_is_within_the_limit(self):
-        calm = descriptive.summarize([100.0, 101.0, 99.0, 100.0, 100.0])
-        self.assertLessEqual(calm["cov"], 0.05)
-        self.assertEqual("mean", descriptive.headline(calm, "auto", 5.0))
-        self.assertEqual("median", descriptive.headline(calm, "auto", 0.001))
-
-    def test_a_few_outliers_push_auto_to_the_median(self):
-        noisy = descriptive.summarize([100.0] * 47 + [160.0, 170.0, 180.0])
-        self.assertGreater(noisy["cov"], 0.05)
-        self.assertEqual("median", descriptive.headline(noisy, "auto", 5.0))
-
-    def test_a_fixed_mode_ignores_the_cov(self):
-        noisy = descriptive.summarize([1.0, 50.0, 1.0, 60.0])
-        self.assertEqual("mean", descriptive.headline(noisy, "mean"))
-        self.assertEqual("median", descriptive.headline(descriptive.summarize([1.0, 1.0, 1.0]), "median"))
-
-    def test_the_spread_follows_the_statistic(self):
-        summary = descriptive.summarize([1, 2, 3, 4])
-        self.assertEqual(summary["sd"], descriptive.spread(summary, "mean"))
-        self.assertEqual(summary["iqr"], descriptive.spread(summary, "median"))
-
-    def test_an_unknown_mode_is_refused(self):
-        with self.assertRaises(ValueError):
-            descriptive.headline(descriptive.summarize([1, 2]), "average")
+@pytest.mark.parametrize("read, value", [pytest.param(*row[1:], id=row[0]) for row in SUMMARY])
+def test_summary(read, value):
+    assert read() == value
 
 
-if __name__ == "__main__":
-    unittest.main()
+# id, the summary, the mode, the cov limit (percent), the headline it picks
+HEADLINE = [
+    ("auto-mean-within-limit", CALM, "auto", 5.0, "mean"),
+    ("auto-median-past-limit", CALM, "auto", 0.001, "median"),
+    ("auto-outliers-median", NOISY, "auto", 5.0, "median"),
+    ("fixed-mean-ignores-cov", descriptive.summarize([1.0, 50.0, 1.0, 60.0]), "mean", None, "mean"),
+    ("fixed-median", descriptive.summarize([1.0, 1.0, 1.0]), "median", None, "median"),
+]
+
+
+@pytest.mark.parametrize("summary, mode, limit, headline", [pytest.param(*row[1:], id=row[0]) for row in HEADLINE])
+def test_headline(summary, mode, limit, headline):
+    assert descriptive.headline(summary, mode, *([limit] if limit is not None else [])) == headline
+
+
+def test_an_unknown_headline_mode_is_refused():
+    with pytest.raises(ValueError):
+        descriptive.headline(descriptive.summarize([1, 2]), "average")
+
+
+@pytest.mark.parametrize("mode, field", [("mean", "sd"), ("median", "iqr")], ids=["of-mean-is-sd", "of-median-is-iqr"])
+def test_spread(mode, field):
+    assert descriptive.spread(QUARTILES, mode) == QUARTILES[field]

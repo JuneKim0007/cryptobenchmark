@@ -9,7 +9,10 @@ from perfrepair import run_dir as rd
 from cryptobench.shared.document.document import read_json
 from cryptobench.shared.document.document import read_yaml
 from perfrepair.guide.command import main as guide
-from test_device_flows import CALLS, GCM_FAST, HMAC, SHA, target
+from testkit.compare import Band
+from testkit.flows.perf_repair.names import CALLS, GCM, HMAC, SHA
+from testkit.flows.perf_repair.steps import Keep
+from testkit.flows.perf_repair.targets import target
 
 pytestmark = [pytest.mark.usefixtures("asked_by_model"), pytest.mark.fake_pipeline(select=True)]
 GCM_CALL = 'javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")'
@@ -17,11 +20,11 @@ GCM_CALL = 'javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")'
 
 @pytest.fixture
 def flow(flow, tmp_path, monkeypatch):
-    monkeypatch.setitem(CALLS, GCM_FAST, GCM_CALL)
+    monkeypatch.setitem(CALLS, GCM, GCM_CALL)
     f = flow
     f.filter = True
     (tmp_path / "x.yaml").write_text("schemaVersion: 1\ninclude: [{type: Mac}]\n")
-    f.sha, f.gcm, f.hmac = target(f, "sha", SHA), target(f, "gcm", GCM_FAST), target(f, "hmac", HMAC)
+    f.sha, f.gcm, f.hmac = target(f, "sha", SHA), target(f, "gcm", GCM), target(f, "hmac", HMAC)
     return f
 
 
@@ -49,99 +52,98 @@ def deltas(flow):
     return read_yaml(RunTree(flow.device).manifest).get("deltas", [])
 
 
-def stopped_naming(flow, item):
-    """The last run stopped not_benchmarked, the finding naming item."""
-    found = [e for e in flow.events() if e["event"] == "finding" and e["data"].get("code") == "not_benchmarked"]
-    return [e["outcome"] for e in found] == ["stop"] and item in json.dumps(found)
+def stopped_naming(flow):
+    """The last run's not_benchmarked findings: (outcome, the items they name)."""
+    return [(e["outcome"], sorted(i for i in (SHA, GCM, HMAC) if i in json.dumps(e)))
+            for e in flow.events() if e["event"] == "finding" and e["data"].get("code") == "not_benchmarked"]
 
 
-def test_a_used_item_outside_the_test_set_is_planned_and_measured(flow):
-    run(flow, flow.sha)
-    assert SHA in measured(flow) and coverage(flow)["items"] == {SHA: "measured"}
-    planned = read_yaml(RunTree(flow.device).used_test_set)
-    assert {"provider": "Fast", "type": "MessageDigest", "name": "SHA-256"} in planned["include"]
-    assert "SHA-256" not in (flow.tmp / "x.yaml").read_text()
+class Guided:
+    """One guide run over the named targets (the flow's sha, gcm, hmac, or a root a callable makes); its (exit, out, err) kept under name."""
+
+    def __init__(self, *names, name="last", benchmark=None, extra=None):
+        self.names, self.name, self.benchmark, self.extra = names, name, benchmark, extra
 
 
-def test_a_grown_used_set_runs_a_delta_not_a_rerun_and_keeps_the_record(flow):
-    run(flow, flow.sha)
-    runs, kept = flow.device_runs(), read_json(RunTree(flow.device).rows)["rows"]
-    run(flow, flow.sha, flow.gcm)
-    assert flow.device_runs() == runs and flow.ended("benchmark")[0] == "reused"
-    assert len(deltas(flow)) == 1 and GCM_FAST in measured(flow)
-    now = {r["rowId"]: r for r in read_json(RunTree(flow.device).rows)["rows"]}
-    assert all(now[r["rowId"]]["session"] is None for r in kept)
-    record, _ = rd.load_device_record(flow.device)
-    assert {SHA, GCM_FAST} <= set(record.benchmark["items"]) and coverage(flow)["attempts"]["used"] == 1
-    assert flow.problems() == {}
+def rows_now(flow):
+    return read_json(RunTree(flow.device).rows)["rows"]
 
 
-def test_the_run_after_a_delta_changes_nothing(flow):
-    run(flow, flow.sha)
-    run(flow, flow.sha, flow.gcm)
-    before = read_yaml(RunTree(flow.device).manifest)
-    run(flow, flow.sha, flow.gcm)
-    assert read_yaml(RunTree(flow.device).manifest) == before and flow.ended("inbound")[0] == "reused"
-
-
-def test_the_gate_stopping_makes_no_model_call(flow):
-    run(flow, flow.sha)
-    asked = flow.calls()
-    code, _, _ = run(flow, flow.sha, flow.gcm, benchmark={"onGap": "stop"})
-    assert code == 1 and flow.calls() == asked and stopped_naming(flow, GCM_FAST)
-    assert flow.ended("grouping", stage="guide") == (None, {})
-
-
-def test_device_results_stops_with_the_full_list_and_the_command(flow):
-    run(flow, flow.sha)
-    asked, runs = flow.calls(), flow.device_runs()
-    code, _, _ = run(flow, flow.sha, flow.gcm, extra=("--device-results", str(flow.device)))
-    assert code == 1 and flow.calls() == asked and flow.device_runs() == runs
-    assert not (flow.device / "delta").exists()
-    assert stopped_naming(flow, GCM_FAST)
-    events = (RunTree(flow.device).log.events).read_text()
-    assert "python3 -m perfrepair guide --config" in events and str(flow.device.parent) in events
-
-
-def test_a_coded_gap_does_not_stop_the_guide_and_is_listed_as_missing(flow):
-    run(flow, flow.sha)
-    run(flow, flow.sha, flow.hmac)
-    assert coverage(flow)["items"][HMAC] == "refused"
-    missing = read_yaml(RunTree(flow.device).log.primitives_missing)["missing"]
-    assert any(m["reason"] == "not_benchmarked" and m["provider"] == "Slow" and m["action"] == "skipped" for m in missing)
-    assert flow.ended("grouping", stage="guide")[0] == "ok"
-
-
-def test_filter_by_apps_off_still_runs_the_gate_on_the_measured_plan(flow, monkeypatch):
-    flow.filter = False
-    monkeypatch.delenv("FAKE_SELECT")
-    run(flow, flow.sha)
-    doc = coverage(flow)
-    assert doc["point"] in ("used", "grouped") and doc["totals"]["usedItems"] > 1
-    assert doc["items"]["MessageDigest|SHA-256|Slow"] == "repeats"
-    assert not (RunTree(flow.device).used).exists()
-
-
-def test_stops_not_benchmarked_warn_cannot_fall_through_into_a_delta(flow):
-    run(flow, flow.sha)
+def warn_not_benchmarked(flow, patch):
     path = flow.settings()
-    runs = flow.device_runs()
     document = yaml.safe_load(path.read_text())
     document["stops"] = {"not_benchmarked": "warn"}
     flow.settings = lambda: path.write_text(yaml.safe_dump(document)) and path
-    code, _, _ = run(flow, flow.sha, flow.gcm, benchmark={"onGap": "stop"})
-    assert code == 1 and flow.device_runs() == runs and not (flow.device / "delta").exists()
-    assert stopped_naming(flow, GCM_FAST)
 
 
-def test_a_broken_use_grows_the_used_set_by_its_upgrade_targets_and_that_runs_a_delta(flow, monkeypatch):
-    md5 = "MessageDigest|MD5|Aaa"
-    monkeypatch.setitem(CALLS, md5, 'java.security.MessageDigest.getInstance("MD5", "Aaa")')
+def unfiltered(flow, patch):
+    flow.filter = False
+    patch.delenv("FAKE_SELECT")
+
+
+MD5 = "MessageDigest|MD5|Aaa"
+
+
+def md5_provider(flow, patch):
+    patch.setitem(CALLS, MD5, 'java.security.MessageDigest.getInstance("MD5", "Aaa")')
     flow.add_provider()
-    run(flow, flow.hmac)
-    runs = flow.device_runs()
-    assert SHA not in measured(flow)
-    run(flow, flow.hmac, target(flow, "md5", md5, ships="g:a:1"))
-    used = read_json(RunTree(flow.device).used)["items"]
-    assert {u["item"]: u["via"] for u in used if u["item"] == SHA} == {SHA: "upgrade"}
-    assert flow.device_runs() == runs and len(deltas(flow)) == 1 and SHA in measured(flow)
+
+
+def md5_target(flow):
+    return target(flow, "md5", MD5, ships="g:a:1")
+
+
+RUNS = Keep("runs", lambda f: f.device_runs())
+CALLED = Keep("calls", lambda f: f.calls())
+
+# id, the steps (a Guided run, a change given flow and monkeypatch, or a Keep given flow), the read of (flow, kept), its value
+FLOWS = [
+    ("a-used-item-outside-the-test-set-is-planned-and-measured", [Guided("sha")],
+     lambda f, k: (SHA in measured(f), coverage(f)["items"], {"provider": "Fast", "type": "MessageDigest", "name": "SHA-256"} in read_yaml(
+         RunTree(f.device).used_test_set)["include"], "SHA-256" in (f.tmp / "x.yaml").read_text()),
+     (True, {SHA: "measured"}, True, False)),
+    ("a-grown-used-set-runs-a-delta-not-a-rerun-and-keeps-the-record", [Guided("sha"), RUNS, Keep("rows", rows_now), Guided("sha", "gcm")],
+     lambda f, k: (f.device_runs() - k["runs"], f.ended("benchmark")[0], len(deltas(f)), GCM in measured(f),
+                   [{r["rowId"]: r for r in rows_now(f)}[r["rowId"]]["session"] for r in k["rows"]],
+                   sorted({SHA, GCM} - set(rd.load_device_record(f.device)[0].benchmark["items"])), coverage(f)["attempts"]["used"], f.problems()),
+     lambda k: (0, "reused", 1, True, [None] * len(k["rows"]), [], 1, {})),
+    ("the-run-after-a-delta-changes-nothing", [Guided("sha"), Guided("sha", "gcm"), Keep("manifest", lambda f: read_yaml(RunTree(f.device).manifest)),
+                                               Guided("sha", "gcm")],
+     lambda f, k: (read_yaml(RunTree(f.device).manifest), f.ended("inbound")[0]), lambda k: (k["manifest"], "reused")),
+    ("the-gate-stopping-makes-no-model-call", [Guided("sha"), CALLED, Guided("sha", "gcm", benchmark={"onGap": "stop"})],
+     lambda f, k: (k["last"][0], f.calls() - k["calls"], stopped_naming(f), f.ended("grouping", stage="guide")),
+     (1, 0, [("stop", [GCM])], (None, {}))),
+    ("device-results-stops-with-the-full-list-and-the-command", [Guided("sha"), CALLED, RUNS, Guided("sha", "gcm", extra="device")],
+     lambda f, k: (k["last"][0], f.calls() - k["calls"], f.device_runs() - k["runs"], (f.device / "delta").exists(), stopped_naming(f),
+                   "python3 -m perfrepair guide --config" in RunTree(f.device).log.events.read_text(), str(f.device.parent) in RunTree(f.device).log.events.read_text()),
+     (1, 0, 0, False, [("stop", [GCM])], True, True)),
+    ("a-coded-gap-does-not-stop-the-guide-and-is-listed-as-missing", [Guided("sha"), Guided("sha", "hmac")],
+     lambda f, k: (coverage(f)["items"][HMAC], [(m["reason"], m["action"]) for m in read_yaml(RunTree(f.device).log.primitives_missing)["missing"]
+                                                if m["provider"] == "Slow" and m["reason"] == "not_benchmarked"], f.ended("grouping", stage="guide")[0]),
+     ("refused", [("not_benchmarked", "skipped")], "ok")),
+    ("filter-by-apps-off-still-runs-the-gate-on-the-measured-plan", [unfiltered, Guided("sha")],
+     lambda f, k: (coverage(f)["point"], coverage(f)["totals"]["usedItems"], coverage(f)["items"]["MessageDigest|SHA-256|Slow"], RunTree(f.device).used.exists()),
+     ("grouped", Band(lo=2), "repeats", False)),
+    ("stops-not-benchmarked-warn-cannot-fall-through-into-a-delta", [Guided("sha"), RUNS, warn_not_benchmarked,
+                                                                     Guided("sha", "gcm", benchmark={"onGap": "stop"})],
+     lambda f, k: (k["last"][0], f.device_runs() - k["runs"], (f.device / "delta").exists(), stopped_naming(f)), (1, 0, False, [("stop", [GCM])])),
+    ("a-broken-use-grows-the-used-set-by-its-upgrade-targets-and-that-runs-a-delta",
+     [md5_provider, Guided("hmac"), RUNS, Keep("sha", lambda f: SHA in measured(f)), Guided("hmac", md5_target)],
+     lambda f, k: (k["sha"], {u["item"]: u["via"] for u in read_json(RunTree(f.device).used)["items"] if u["item"] == SHA}, f.device_runs() - k["runs"],
+                   len(deltas(f)), SHA in measured(f)), (False, {SHA: "upgrade"}, 0, 1, True)),
+]
+
+
+@pytest.mark.parametrize("steps, read, value", [pytest.param(*row[1:], id=row[0]) for row in FLOWS])
+def test_gate_flow(flow, monkeypatch, steps, read, value):
+    kept = {}
+    for step in steps:
+        if isinstance(step, Keep):
+            kept[step.name] = step.read(flow)
+        elif isinstance(step, Guided):
+            roots = [n(flow) if callable(n) else getattr(flow, n) for n in step.names]
+            extra = ("--device-results", str(flow.device)) if step.extra == "device" else ()
+            kept[step.name] = run(flow, *roots, benchmark=step.benchmark, extra=extra)
+        else:
+            step(flow, monkeypatch)
+    assert read(flow, kept) == (value(kept) if callable(value) else value)

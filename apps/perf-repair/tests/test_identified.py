@@ -1,4 +1,5 @@
 """The one identified test's alias policy: a device alias the catalog names otherwise is reported; the catalog's name wins."""
+import pytest
 
 from cryptobench.shared.catalogue.names import Names
 from perfrepair.data_handler.inbound.probe import Probe
@@ -9,12 +10,14 @@ PROBE = Probe({"providers": [{"name": "P1", "services": [
     {"type": "Cipher", "algorithm": "AES/CBC/PKCS5Padding", "aliases": [PBE, "AESCBCNEW"], "attributes": {}}]}]})
 
 
-def test_a_device_alias_the_catalog_names_otherwise_is_reported_and_takes_the_catalog_name():
+def probed():
     names = PROBE.names(Names.load())
-    assert alias_conflicts(names) == [(f"Cipher|{PBE.upper()}", f"catalog says {PBE}; P1 says AES/CBC/PKCS5Padding")]
-    assert names.canonical("Cipher", PBE.upper()).name == PBE
-    assert names.canonical("Cipher", "AESCBCNEW").name == "AES/CBC/PKCS5Padding"
+    return (alias_conflicts(names), names.canonical("Cipher", PBE.upper()).name, names.canonical("Cipher", "AESCBCNEW").name)
 
 
-def test_no_probe_no_conflict():
-    assert alias_conflicts(Names.load()) == []
+@pytest.mark.parametrize("read, value", [
+    (probed, ([(f"Cipher|{PBE.upper()}", f"catalog says {PBE}; P1 says AES/CBC/PKCS5Padding")], PBE, "AES/CBC/PKCS5Padding")),
+    (lambda: alias_conflicts(Names.load()), []),
+], ids=["a-device-alias-named-otherwise-reported-catalog-name-wins", "no-probe-no-conflict"])
+def test_alias(read, value):
+    assert read() == value

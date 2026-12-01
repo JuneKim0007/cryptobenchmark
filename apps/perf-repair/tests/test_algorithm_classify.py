@@ -4,7 +4,9 @@ from pathlib import Path
 
 import pytest
 import yaml
-from helpers import with_results, LIBRARY, QUIET
+from helpers import QUIET
+from testkit.flows.perf_repair.model import LIBRARY
+from testkit.flows.perf_repair.recorded import with_results
 
 from cryptobench.shared.paths import GroupingTree
 from perfrepair.ai.parse.algorithm_classify.command import Reviewer, dry_run
@@ -39,56 +41,68 @@ def answers(*rows):
     return json.dumps({"answers": [{"id": i, "answer": a, "reason": r} for i, a, r in rows]})
 
 
-def test_the_gate_accepts_one_answer_per_listed_id_sorted_and_trimmed():
-    decision, problems = check_reply(answers((4, "accepted", " listed "), (3, "unsure", "r")), BATCH)
-    assert problems == [] and decision == {"answers": [{"id": 3, "answer": "unsure", "reason": "r"},
-                                                       {"id": 4, "answer": "accepted", "reason": "listed"}]}
-
-
-@pytest.mark.parametrize("reply, problem", [
-    (answers((3, "unsure", "r"), (9, "unsure", "r")), "answers[1]: id 9 is not one of the listed ids [3, 4]"),
-    (answers((3, "unsure", "r"), (3, "unsure", "r"), (4, "unsure", "r")), "answers[1]: id 3 is answered twice"),
-    (answers((3, "unsure", "r")), "id 4 has no answer"),
-    (answers((3, "weak", "r"), (4, "unsure", "r")), "answers[0]: answer 'weak' is not one of"),
-    (answers((3, "unsure", " "), (4, "unsure", "r")), "answers[0]: reason is empty"),
-    ('{"answers": {}}', "answers is not a list"),
-    ("not json", "reply is not JSON"),
+# id, the model's reply to the batch of ids 3 and 4 -> the decision (None: refused) and the problems
+@pytest.mark.parametrize("reply, decision, problems", [
+    pytest.param(answers((4, "accepted", " listed "), (3, "unsure", "r")),
+                 {"answers": [{"id": 3, "answer": "unsure", "reason": "r"}, {"id": 4, "answer": "accepted", "reason": "listed"}]}, [],
+                 id="one-answer-per-listed-id-sorted-and-trimmed"),
+    pytest.param(answers((3, "unsure", "r"), (9, "unsure", "r")), None,
+                 ["answers[1]: id 9 is not one of the listed ids [3, 4]", "id 4 has no answer"], id="an-unlisted-id"),
+    pytest.param(answers((3, "unsure", "r"), (3, "unsure", "r"), (4, "unsure", "r")), None, ["answers[1]: id 3 is answered twice"],
+                 id="a-repeated-id"),
+    pytest.param(answers((3, "unsure", "r")), None, ["id 4 has no answer"], id="a-missing-id"),
+    pytest.param(answers((3, "weak", "r"), (4, "unsure", "r")), None,
+                 ["answers[0]: answer 'weak' is not one of ['deprecated', 'accepted', 'unsure']"], id="another-answer"),
+    pytest.param(answers((3, "unsure", " "), (4, "unsure", "r")), None, ["answers[0]: reason is empty"], id="an-empty-reason"),
+    pytest.param('{"answers": {}}', None, ["answers is not a list"], id="answers-not-a-list"),
+    pytest.param("not json", None, ["reply is not JSON: Expecting value: line 1 column 1 (char 0)"], id="not-json"),
 ])
-def test_the_gate_refuses_unlisted_repeated_missing_ids_other_values_and_empty_reasons(reply, problem):
-    decision, problems = check_reply(reply, BATCH)
-    assert decision is None and any(p.startswith(problem) for p in problems), problems
+def test_check_reply(reply, decision, problems):
+    assert check_reply(reply, BATCH) == (decision, problems)
 
 
-def test_trust_is_asymmetric_deprecated_is_broken_accepted_only_unverified_unsure_unchanged():
-    unknown = Verdict(UNKNOWN, "no screening row", None, "X", None)
-    assert with_answer(unknown, "deprecated", "withdrawn", "f" * 12) == Verdict(
-        "broken", "withdrawn", "model:" + "f" * 12, "X", None)
-    assert with_answer(unknown, "accepted", "listed", "f" * 12).status == "unverified"
-    assert with_answer(unknown, "unsure", "?", "f" * 12) is unknown
+UNKNOWN_X = Verdict(UNKNOWN, "no screening row", None, "X", None)
 
 
-def test_an_unverified_target_is_allowed_only_as_the_same_algorithm():
-    current = Verdict("accepted", "r", "s", "Y")
-    same, other = Verdict("unverified", "r", "model:x", "X"), Verdict("unverified", "r", "model:x", "Z")
-    assert refused_target(current, other)
-    assert not refused_target(same, replace(same, reason="from another provider"))
-    assert refused_target(current, Verdict("unverified", "r", "model:x", "Y"))
+# id, the model's answer and reason on an unknown verdict -> the verdict (deprecated is broken, accepted only unverified)
+@pytest.mark.parametrize("answer, reason, verdict", [
+    pytest.param("deprecated", "withdrawn", Verdict("broken", "withdrawn", "model:" + "f" * 12, "X", None), id="deprecated-is-broken"),
+    pytest.param("accepted", "listed", Verdict("unverified", "listed", "model:" + "f" * 12, "X", None), id="accepted-only-unverified"),
+    pytest.param("unsure", "?", UNKNOWN_X, id="unsure-unchanged"),
+])
+def test_with_answer(answer, reason, verdict):
+    assert with_answer(UNKNOWN_X, answer, reason, "f" * 12) == verdict
 
 
-def test_unverified_and_unknown_rank_equal_under_accepted_for_the_same_algorithm():
-    unknown, unverified = Verdict("unknown", "r", None, "X"), Verdict("unverified", "r", "model:x", "X")
-    assert not refused_target(unknown, unverified) and not refused_target(unverified, unknown)
-    assert refused_target(Verdict("accepted", "r", "s", "X"), unknown)
-    assert refused_target(Verdict("accepted", "r", "s", "X"), unverified)
-    assert refused_target(unknown, Verdict("broken", "r", "s", "X"))
+def verdict(status, canonical="X", reason="r"):
+    return Verdict(status, reason, {"unknown": None, "unverified": "model:x"}.get(status, "s"), canonical)
 
 
-def test_the_app_gate_raises_an_unverified_verdict_to_platform_deprecated():
+# id, the current verdict and the target's -> whether the target is refused
+@pytest.mark.parametrize("current, target, refused", [
+    pytest.param(verdict("accepted", "Y"), verdict("unverified", "Z"), True, id="an-unverified-other-algorithm"),
+    pytest.param(verdict("unverified"), verdict("unverified", reason="from another provider"), False,
+                 id="an-unverified-same-algorithm"),
+    pytest.param(verdict("accepted", "Y"), verdict("unverified", "Y"), True, id="accepted-to-unverified"),
+    pytest.param(verdict("unknown"), verdict("unverified"), False, id="unknown-to-unverified-ranks-equal"),
+    pytest.param(verdict("unverified"), verdict("unknown"), False, id="unverified-to-unknown-ranks-equal"),
+    pytest.param(verdict("accepted"), verdict("unknown"), True, id="accepted-to-unknown"),
+    pytest.param(verdict("accepted"), verdict("unverified"), True, id="accepted-to-unverified-same-algorithm"),
+    pytest.param(verdict("unknown"), verdict("broken"), True, id="unknown-to-broken"),
+])
+def test_refused_target(current, target, refused):
+    assert refused_target(current, target) is refused
+
+
+# id, the app's api level under a platform rule deprecating X from 28 -> the verdict of an unverified X
+@pytest.mark.parametrize("api, verdict_", [
+    pytest.param(28, Verdict("platform_deprecated", "gone", "S", "X", None, False), id="raised-to-platform-deprecated"),
+    pytest.param(27, Verdict("unverified", "r", "model:x", "X"), id="below-the-rule-unchanged"),
+])
+def test_the_app_gate(api, verdict_):
     rule = PlatformRule(28, None, "gone", "S")
     handler = replace(PACKAGED, screening=replace(PACKAGED.screening, platform={("P", "MessageDigest", "X"): rule})).handler()
-    unverified = Verdict("unverified", "r", "model:x", "X")
-    assert handler.for_app(unverified, "MessageDigest", "P", 28).status == "platform_deprecated"
-    assert handler.for_app(unverified, "MessageDigest", "P", 27) == unverified
+    assert handler.for_app(Verdict("unverified", "r", "model:x", "X"), "MessageDigest", "P", api) == verdict_
 
 
 def test_batches_have_a_fixed_size_and_ids_as_their_key():

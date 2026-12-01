@@ -2,7 +2,6 @@
 from pathlib import Path
 
 import pytest
-import yaml
 from cryptobench.shared.paths import GroupingTree, RunTree
 from cryptobench.shared.catalogue.groups import group_catalog
 from perfrepair.catalog.identity import UNSAFE, case_id_pattern, resolve
@@ -32,54 +31,64 @@ def device(tmp_path):
     return tmp_path
 
 
-def invariants(found, severity):
-    return {v.invariant for v in found if v.severity == severity}
+def written(path_of, key, *docs):
+    """An edit writing docs as the folder's file path_of names, under key."""
+    def edit(device):
+        write_json(path_of(device), {key: list(docs) if key != "measurements" else docs[0]})
+    return edit
 
 
-def test_a_consistent_run_has_no_finding(device):
-    assert boundary_violations(device, NAMES) == []
+def rows(*docs):
+    return written(lambda d: RunTree(d).rows, "rows", *docs)
 
 
-def test_a_folder_with_nothing_yet_has_no_finding(tmp_path):
-    assert boundary_violations(tmp_path, NAMES) == []
+def items(*docs):
+    return written(lambda d: GroupingTree(d).items, "items", *docs)
 
 
-@pytest.mark.parametrize("change", [{"keySize": 256}, {"provider": "BC"}, {"algorithm": "AES/GCM/NoPadding"}, {"variant": "notFixed"}])
-def test_an_id_that_differs_from_its_row_is_blocking(device, change):
-    write_json(RunTree(device).rows, {"rows": [{**ROW, **change}]})
-    assert "case_id_reads_back" in invariants(boundary_violations(device, NAMES), BLOCKING)
-
-
-def test_rows_and_measurements_holding_other_ids_are_blocking(device):
-    write_json(RunTree(device).measurements, {"measurements": {"other": {}}})
-    assert "ids_agree" in invariants(boundary_violations(device, NAMES), BLOCKING)
-
-
-def test_two_rows_in_one_table_cell_are_blocking(device):
+def two_rows_in_one_cell(device):
     other = {**ROW, "rowId": CASE_ID.replace("p16e64aab", "p00000000")}
-    write_json(RunTree(device).rows, {"rows": [ROW, other]})
+    rows(ROW, other)(device)
     write_json(RunTree(device).measurements, {"measurements": {CASE_ID: {}, other["rowId"]: {}}})
-    assert "primitives_cell_is_one_row" in invariants(boundary_violations(device, NAMES), BLOCKING)
 
 
-def test_a_measured_case_with_no_item_is_blocking(device):
-    write_json(GroupingTree(device).items, {"items": [{**ITEM, "provider": "BC"}]})
-    assert {"measured_case_is_an_item", "used_is_an_item"} <= invariants(boundary_violations(device, NAMES), BLOCKING)
-
-
-def test_a_registered_name_holding_the_separator_is_blocking(device):
-    write_json(GroupingTree(device).items, {"items": [ITEM, {**ITEM, "id": 2, "name": "my cipher|v2"}]})
-    assert "item_id_parses" in invariants(boundary_violations(device, NAMES), BLOCKING)
-
-
-def test_catalog_gaps_are_advisory_and_a_used_item_with_no_measurement_is_reported(device):
-    write_json(GroupingTree(device).items, {"items": [ITEM, {**ITEM, "id": 2, "name": "FUTURE-KEM", "type": "KeyPairGenerator", "family": "keypairgen.none"},
-                                                       {**ITEM, "id": 3, "name": "AES/GCM/NoPadding"}]})
+def catalog_gaps(device):
+    items(ITEM, {**ITEM, "id": 2, "name": "FUTURE-KEM", "type": "KeyPairGenerator", "family": "keypairgen.none"},
+          {**ITEM, "id": 3, "name": "AES/GCM/NoPadding"})(device)
     write_json(GroupingTree(device).screen, {"verdicts": {"1": VERDICT, "2": {"canonical": "FUTURE-KEM"}, "3": {"canonical": "AES/GCM/NoPadding"}}})
     write_json(RunTree(device).used, {"items": [{"item": "Cipher|AES/CBC/PKCS5Padding|AndroidOpenSSL"}, {"item": "Cipher|AES/GCM/NoPadding|AndroidOpenSSL"}]})
-    found = boundary_violations(device, NAMES)
-    assert {"names_agree", "name_is_in_its_group", "used_is_measured"} <= invariants(found, ADVISORY)
-    assert not invariants(found, BLOCKING)
+
+
+def nothing_yet(device):
+    empty = device / "nothing-yet"
+    empty.mkdir()
+    return empty
+
+
+# a row naming another provider or algorithm also names a case no item or measurement holds
+ITEMLESS = {BLOCKING: ["case_id_reads_back", "measured_case_is_an_item"], ADVISORY: ["used_is_measured"]}
+
+
+# id, the edit of the consistent device folder (it may return another folder) -> the invariants found, by severity
+@pytest.mark.parametrize("edit, found", [
+    pytest.param(lambda d: None, {}, id="a-consistent-run-has-no-finding"),
+    pytest.param(nothing_yet, {}, id="a-folder-with-nothing-yet-has-no-finding"),
+    *(pytest.param(rows({**ROW, **change}), found, id=f"an-id-that-differs-from-its-row-{next(iter(change))}-is-blocking")
+      for change, found in (({"keySize": 256}, {BLOCKING: ["case_id_reads_back"]}), ({"provider": "BC"}, ITEMLESS),
+                            ({"algorithm": "AES/GCM/NoPadding"}, ITEMLESS), ({"variant": "notFixed"}, {BLOCKING: ["case_id_reads_back"]}))),
+    pytest.param(written(lambda d: RunTree(d).measurements, "measurements", {"other": {}}), {BLOCKING: ["ids_agree"]},
+                 id="rows-and-measurements-holding-other-ids-are-blocking"),
+    pytest.param(two_rows_in_one_cell, {BLOCKING: ["primitives_cell_is_one_row"]}, id="two-rows-in-one-table-cell-are-blocking"),
+    pytest.param(items({**ITEM, "provider": "BC"}), {BLOCKING: ["measured_case_is_an_item", "used_is_an_item"]}, id="a-measured-case-with-no-item-is-blocking"),
+    pytest.param(items(ITEM, {**ITEM, "id": 2, "name": "my cipher|v2"}), {BLOCKING: ["item_id_parses"]}, id="a-registered-name-holding-the-separator-is-blocking"),
+    pytest.param(catalog_gaps, {ADVISORY: ["name_is_in_its_group", "names_agree", "used_is_measured"]}, id="catalog-gaps-are-advisory-and-a-used-item-with-no-measurement-is-reported"),
+])
+def test_boundary(device, edit, found):
+    folder = edit(device) or device
+    by = {}
+    for v in boundary_violations(folder, NAMES):
+        by.setdefault(v.severity, set()).add(v.invariant)
+    assert {k: sorted(v) for k, v in by.items()} == found
 
 
 def test_resolve_keeps_what_was_registered_and_joins_the_catalog():

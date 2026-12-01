@@ -16,23 +16,26 @@ def test_a_change_is_beyond_both_noise_and_the_improving_ratio(ratio, p, want):
     assert change_of(ratio, p) == want
 
 
-def test_noise_says_whether_the_bootstrap_tells_the_sides_apart():
-    assert [noise_of(p) for p in (0.99, 0.01, 0.5, None)] == ["beyond", "beyond", "within", "unknown"]
+@pytest.mark.parametrize("p, noise", [(0.99, "beyond"), (0.01, "beyond"), (0.5, "within"), (None, "unknown")])
+def test_noise_says_whether_the_bootstrap_tells_the_sides_apart(p, noise):
+    assert noise_of(p) == noise
 
 
-def test_one_metric_up_and_one_down_is_a_trade_off():
-    both = (e("timeNs", 0.7, 0.99), e("allocationCount", 1.5, 0.01))
-    assert option_label(both) == "trade_off"
-    assert by_change(both, IMPROVED) == ["timeNs"] and by_change(both, WORSE) == ["allocationCount"]
-    assert not strict_passes(both)
+TRADE_OFF = (e("timeNs", 0.7, 0.99), e("allocationCount", 1.5, 0.01))
 
 
-def test_the_other_labels():
-    assert option_label((e("timeNs", 0.7, 0.99), e("energyJ", 1.0, None, 1))) == "improves"
-    assert option_label((e("timeNs", 1.3, 0.01),)) == "worse"
-    assert option_label((e("timeNs", 1.0, 0.5),)) == "unchanged"
-    assert option_label(()) == label_of([]) == "not_measured"
+# id, an option's estimates -> its label, the metrics improved and worse, whether the strict rule passes
+@pytest.mark.parametrize("estimates, read", [
+    pytest.param(TRADE_OFF, ("trade_off", ["timeNs"], ["allocationCount"], False), id="one-metric-up-and-one-down-is-a-trade-off"),
+    pytest.param((e("timeNs", 0.7, 0.99), e("energyJ", 1.0, None, 1)), ("improves", ["timeNs"], [], True), id="improves"),
+    pytest.param((e("timeNs", 1.3, 0.01),), ("worse", [], ["timeNs"], False), id="worse"),
+    pytest.param((e("timeNs", 1.0, 0.5),), ("unchanged", [], [], False), id="unchanged"),
+    pytest.param((), ("not_measured", [], [], False), id="not-measured"),
+    pytest.param((e("energyJ", 0.8, None, 1),), ("unchanged", [], [], True), id="the-strict-rule-reads-the-ratio-only-as-the-verdict-does"),
+])
+def test_label(estimates, read):
+    assert (option_label(estimates), by_change(estimates, IMPROVED), by_change(estimates, WORSE), strict_passes(estimates)) == read
 
 
-def test_the_strict_rule_reads_the_ratio_only_as_the_verdict_does():
-    assert strict_passes((e("energyJ", 0.8, None, 1),)) and not strict_passes((e("timeNs", 1.0, 0.5),))
+def test_no_estimate_labels_as_an_empty_list():
+    assert label_of([]) == option_label(()) == "not_measured"
