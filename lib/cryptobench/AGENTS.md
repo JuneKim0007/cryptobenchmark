@@ -58,7 +58,7 @@ cryptobench/shared/document/document.py : parse_yaml, a YAML text as its one sha
 cryptobench/shared/document/tests/ : pytest tests of the coded file reads: missing, unreadable, bad YAML and JSON, missing=
 cryptobench/shared/document/dump.py : dump_yaml, a value as YAML text through one named profile (BLOCK, FLOW_LEAVES, WIDE, UNICODE, WIDE_UNICODE), each the option set its writers have always written
 cryptobench/shared/document/json_dump.py : json_text, a document as JSON text (indent 1); write_json, that text through write_text
-cryptobench/shared/document/optional.py : optional(path, read, absent): read(path) when the file exists, else absent; the one optional read outside read_yaml/read_json's missing= (both fold into it at c4)
+cryptobench/shared/document/optional.py : optional(path, read, absent): read(path) when path is a file, else absent; read_yaml/read_json's missing= and the runner-closure sites join it at c4
 cryptobench/shared/document/versioned.py : read_document (JSON or YAML by suffix), read_versioned (a document refused unless its DocumentKind accepts its schemaVersion); missing as read_yaml's
 cryptobench/shared/document/write.py : write_text, a file replaced whole through a temporary of its writer's own (mode as a plain open gives, fsync and folder fsync when durable, exclusive refuses an existing file); Staging, the temporary's name, mode and fsync per writer (STAGED, MANIFEST); write_texts, several files staged then renamed in order
 cryptobench/shared/device/__init__.py : package of the host's device steps, importing no app
