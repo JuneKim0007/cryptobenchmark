@@ -11,7 +11,7 @@ from perfrepair.device.bundled_config import bundled_config, configured, harness
 from perfrepair.device.bundled_missing import missing_set
 from perfrepair.device.bundled_suggest import suggest
 from perfrepair.dto.bundled import OFF, BundledPolicy, Coordinate, MissingProvider, entries_digest
-from cryptobench.shared.versions.order import newest
+from perfrepair.catalog.version_order import newest
 from cryptobench.shared.settings.bundled import BundledError
 from perfrepair.inputs.check import check_from_apps
 from perfrepair.validation.bundled import validate_suggestions

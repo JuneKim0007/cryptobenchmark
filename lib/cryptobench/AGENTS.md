@@ -150,8 +150,6 @@ cryptobench/shared/stop/exit_line.py : exit_line(), the one failure line a comma
 cryptobench/shared/stop/interrupt.py : stop_like_ctrl_c(): SIGINT, SIGTERM and SIGHUP raise Interrupted, a KeyboardInterrupt with its signal's number; STOP_SIGNALS
 cryptobench/shared/stop/terminate.py : terminate(): the action resolved, one finding event with data.code, action and next (the code's, or next_step), then Halt, warn or skip; halt_of(): a fixed stop's Halt handed back
 cryptobench/shared/stop/tests/ : pytest tests of exit_line (every coded class generated from the sources), terminate and halt_of
-cryptobench/shared/versions/__init__.py : package of dependency versions
-cryptobench/shared/versions/order.py : a Gradle version: pinned or not; newest of several
 cryptobench/shared/wait/__init__.py : package of the one bounded wait
 cryptobench/shared/wait/tests/ : pytest tests of until
 cryptobench/shared/wait/until.py : until(check, done, every, within, clock): check first, then sleep min(every, left) until done or within seconds pass; Waited(value, seconds, met); Clock and SYSTEM, the time it reads
