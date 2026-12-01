@@ -1,6 +1,4 @@
-import re
 import shutil
-from pathlib import Path
 
 import pytest
 
@@ -11,20 +9,10 @@ from perfrepair.scope.build import build_scopes
 from perfrepair.scope.units.build import build_units, unit_counts, units_document
 from perfrepair.scope.units.relations import read_relations
 from perfrepair.validation.units import validate_units
+from testkit.flows.perf_repair.names import TESTS
+from testkit.parser_reader import sites
 
-F = Path(__file__).parent / "fixtures" / "units"
-CALL = re.compile(r"(\w+)\.getInstance\(\"([^\"]*)\"\)")
-
-
-def sites(file: str) -> dict[str, dict]:
-    out = {}
-    for n, text in enumerate((F / file).read_text().splitlines(), 1):
-        marker = re.search(r"// site: (\w+)", text)
-        if marker:
-            m = CALL.search(text)
-            out[marker.group(1)] = {"file": file, "line": n, "call": m.group(0), "engineType": m.group(1),
-                                    "resolvedAlgorithm": m.group(2), "resolvedProvider": "P1", "resolution": "explicit"}
-    return out
+F = TESTS / "fixtures" / "units"
 
 
 @pytest.fixture
@@ -41,7 +29,7 @@ def kotlin(tmp_path):
 
 def read_file(tmp_path, file):
     shutil.copy(F / file, tmp_path / file)
-    found = sites(file)
+    found = sites(F, file, provider="P1", resolution="explicit", algorithm=True)
     scopes = build_scopes("demo", tmp_path, list(found.values())).scopes
     by_marker = {m: next(s for s in scopes if s.line == site["line"]) for m, site in found.items()}
     return by_marker, build_units("demo", scopes, tmp_path), scopes

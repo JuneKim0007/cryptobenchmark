@@ -1,4 +1,3 @@
-import re
 from dataclasses import replace
 
 import pytest
@@ -11,7 +10,7 @@ from perfrepair.scope.engines import read_engines
 from perfrepair.scope.facts import settled_key_source
 from perfrepair.source.language import of_file
 from perfrepair.validation.app import validate_scopes
-from testkit.parser_reader import LIFECYCLE, site_line
+from testkit.parser_reader import LIFECYCLE, read, sites
 
 pytest.importorskip("tree_sitter")
 pytest.importorskip("tree_sitter_java")
@@ -19,27 +18,19 @@ pytest.importorskip("tree_sitter_kotlin")
 
 from perfrepair.scope.build import build_scopes  # noqa: E402
 from perfrepair.scope.lifecycle.read import read_site  # noqa: E402
-from perfrepair.scope.lifecycle.settle import settle  # noqa: E402
 from perfrepair.scope.syntax.parser import parse  # noqa: E402
 
-F = LIFECYCLE
-CALL = re.compile(r"(\w+)\.getInstance\(\"[^\"]*\"\)")
 APP, FILE = "app-1", "src/Box.java"
 OPEN_KEY = Requirement("key", "field", 2, 11)
 SID = scope_id(APP, FILE, "f", 10, "X.getInstance()")
 
 
 def site(file: str, marker: str) -> dict:
-    n = site_line(file, marker)
-    m = CALL.search((F / file).read_text().splitlines()[n - 1])
-    return {"file": file, "line": n, "call": m.group(0), "engineType": m.group(1), "resolvedAlgorithm": None,
-            "resolvedProvider": None, "resolution": "resolved"}
+    return sites(LIFECYCLE, file)[marker]
 
 
 def settled(file: str, marker: str, name: str = "key") -> Settled | None:
-    text, s = (F / file).read_text(), site(file, marker)
-    lc = settle(read_site(parse(text, of_file(file)), s, read_engines()), read_engines())
-    return lc.origin_of(name).settled
+    return read(file, marker, settled=True).origin_of(name).settled
 
 
 def scope(lifecycle: Lifecycle, key_source: str = "unknown") -> Scope:
@@ -53,7 +44,7 @@ def lifecycle(*requirements) -> Lifecycle:
 def settled_at(file, marker, name="key"):
     """The settled origin, line and that line's source; None when settlement leaves the requirement alone."""
     done = settled(file, marker, name)
-    return done and (done.origin, done.line, (F / file).read_text().splitlines()[done.line - 1].strip())
+    return done and (done.origin, done.line, (LIFECYCLE / file).read_text().splitlines()[done.line - 1].strip())
 
 
 # id, a marked site and the requirement -> what settlement made of it (None: left alone)
@@ -76,7 +67,7 @@ def test_settle(file, marker, name, outcome):
 
 def test_a_settled_key_reaches_the_scope_document_and_its_risks():
     s = site("Vault.java", "call_key")
-    scoping = build_scopes(APP, F, [s])
+    scoping = build_scopes(APP, LIFECYCLE, [s])
     found = scoping.scopes[0]
     assert found.keySource == "keystore" and "key_compatibility" in required_risks(found)
     assert validate_scopes(scoping.document(APP), scoping.lines) == []

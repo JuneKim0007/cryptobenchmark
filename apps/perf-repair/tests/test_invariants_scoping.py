@@ -1,6 +1,5 @@
 import dataclasses
 from dataclasses import dataclass, field
-import re
 import shutil
 from pathlib import Path
 
@@ -17,6 +16,7 @@ from perfrepair.validation.finding import BLOCKING, UNDECIDED
 from perfrepair.validation.invariants import app_gate, run_invariants
 from perfrepair.validation.scoping import invariants as inv
 from perfrepair.validation.scoping.source import Sources
+from testkit.parser_reader import sites
 
 F = Path(__file__).parent / "fixtures" / "scoping"
 
@@ -67,19 +67,7 @@ def link_accuracy(expected: list[dict], read: dict[str, Scope | None], units: li
         else:
             t.wrong.append(f"extra {names}")
     return out
-CALL = re.compile(r"(\w+)\.getInstance\(\"([^\"]*)\"\)")
 EXPECTED = yaml.safe_load((F / "expected.yaml").read_text())
-
-
-def sites(file: str) -> dict[str, dict]:
-    out = {}
-    for n, text in enumerate((F / file).read_text().splitlines(), 1):
-        marker = re.search(r"// site: (\w+)", text)
-        if marker:
-            m = CALL.search(text)
-            out[marker.group(1)] = {"file": file, "line": n, "call": m.group(0), "engineType": m.group(1),
-                                    "resolvedAlgorithm": m.group(2), "resolvedProvider": "P1", "resolution": "explicit"}
-    return out
 
 
 @pytest.fixture(scope="module")
@@ -90,7 +78,7 @@ def read(tmp_path_factory):
     found = {}
     for file in ("Ledger.java", "Notary.kt"):
         shutil.copy(F / file, root / file)
-        found |= sites(file)
+        found |= sites(F, file, provider="P1", resolution="explicit", algorithm=True)
     scopes = build_scopes("demo", root, list(found.values())).scopes
     at = {(s.file, s.line): s for s in scopes}
     by_marker = {m: at.get((site["file"], site["line"])) for m, site in found.items()}
