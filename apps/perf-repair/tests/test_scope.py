@@ -37,44 +37,35 @@ def scopes(tmp_path):
     return tmp_path, json.loads((tmp_path / DEMO / "scopes.json").read_text())
 
 
-def test_java_method_span_includes_annotations_and_skips_control_blocks():
-    code, fn = _fn("class A {\n  int x;\n  @Override\n  public byte[] f(byte[] in, int n) throws Exception {\n"
-                   "    if (n > 0) { return C.getInstance(\"x\"); }\n    return null;\n  }\n}\n", JAVA)
-    assert _span(code, fn) == ("f", 3, 7) and fn.params == ("in", "n")
+def found(text, language):
+    """The function around the first getInstance: its (name, first line, last line), params and expression flag; and every function's
+    name."""
+    code = Code.of(text, language)
+    fn = enclosing(functions(code), code.text.index("getInstance"))
+    return (fn and (_span(code, fn), fn.params, fn.expression)), [f.name for f in functions(code)]
 
 
-def test_java_anonymous_class_method_is_the_enclosing_function():
-    code, fn = _fn("class A {\n void outer() {\n  Runnable r = new Runnable() {\n   public void run() {\n"
-                   "    C.getInstance(\"x\");\n   }\n  };\n }\n}\n", JAVA)
-    assert _span(code, fn) == ("run", 4, 6)
-
-
-def test_java_initializer_has_no_function():
-    code, fn = _fn("class A {\n static { C.getInstance(\"x\"); }\n Object f = C.getInstance(\"y\");\n}\n", JAVA)
-    assert fn is None
-
-
-def test_kotlin_expression_bodied_fun_spans_its_continuation_lines():
-    code, fn = _fn("class A {\n  fun f(b: ByteArray) =\n    C.getInstance(\"x\")\n      .digest(b)\n"
-                   "  fun g() = 1\n}\n", KOTLIN)
-    assert _span(code, fn) == ("f", 2, 4) and fn.expression
-
-
-def test_kotlin_lambda_belongs_to_its_function_and_modifiers_start_it():
-    code, fn = _fn("class A {\n  @Throws(E::class)\n  private suspend fun <T> List<T>.f(): () -> Any {\n"
-                   "    val m = { C.getInstance(\"x\") }\n    return m\n  }\n}\n", KOTLIN)
-    assert _span(code, fn) == ("f", 2, 6)
-
-
-def test_kotlin_property_and_abstract_fun_are_not_functions():
-    code, fn = _fn("interface I {\n  fun a(x: Int): Int\n}\nclass A {\n  val c = C.getInstance(\"x\")\n}\n", KOTLIN)
-    assert fn is None and [f.name for f in functions(code)] == []
-
-
-def test_kotlin_secondary_constructor_but_not_primary():
-    code = Code.of("class A constructor(x: Int) {\n  constructor() : this(1) {\n    C.getInstance(\"x\")\n  }\n}\n", KOTLIN)
-    assert [f.name for f in functions(code)] == ["constructor"]
-    assert _span(code, enclosing(functions(code), code.text.index("C.get"))) == ("constructor", 2, 4)
+# id, a source and its language -> the enclosing function (None: none) and every function's name
+@pytest.mark.parametrize("text, language, function", [
+    pytest.param("class A {\n  int x;\n  @Override\n  public byte[] f(byte[] in, int n) throws Exception {\n"
+                 "    if (n > 0) { return C.getInstance(\"x\"); }\n    return null;\n  }\n}\n", JAVA, ((('f', 3, 7), ('in', 'n'), False), ['f']),
+                 id="java-span-includes-annotations-and-skips-control-blocks"),
+    pytest.param("class A {\n void outer() {\n  Runnable r = new Runnable() {\n   public void run() {\n"
+                 "    C.getInstance(\"x\");\n   }\n  };\n }\n}\n", JAVA, ((('run', 4, 6), (), False), ['outer', 'run']), id="java-anonymous-class-method-encloses"),
+    pytest.param("class A {\n static { C.getInstance(\"x\"); }\n Object f = C.getInstance(\"y\");\n}\n", JAVA, (None, []),
+                 id="java-initializer-has-no-function"),
+    pytest.param("class A {\n  fun f(b: ByteArray) =\n    C.getInstance(\"x\")\n      .digest(b)\n  fun g() = 1\n}\n", KOTLIN, ((('f', 2, 4), ('b',), True), ['f', 'g']),
+                 id="kotlin-expression-body-spans-its-continuation-lines"),
+    pytest.param("class A {\n  @Throws(E::class)\n  private suspend fun <T> List<T>.f(): () -> Any {\n"
+                 "    val m = { C.getInstance(\"x\") }\n    return m\n  }\n}\n", KOTLIN, ((('f', 2, 6), (), False), ['f']),
+                 id="kotlin-lambda-belongs-to-its-function-and-modifiers-start-it"),
+    pytest.param("interface I {\n  fun a(x: Int): Int\n}\nclass A {\n  val c = C.getInstance(\"x\")\n}\n", KOTLIN, (None, []),
+                 id="kotlin-property-and-abstract-fun-are-not-functions"),
+    pytest.param("class A constructor(x: Int) {\n  constructor() : this(1) {\n    C.getInstance(\"x\")\n  }\n}\n", KOTLIN, ((('constructor', 2, 4), (), False), ['constructor']),
+                 id="kotlin-secondary-constructor-but-not-primary"),
+])
+def test_enclosing(text, language, function):
+    assert found(text, language) == function
 
 
 @pytest.mark.parametrize("body, language, expected_sinks, expected_key", [
@@ -149,22 +140,26 @@ GOOD_LIFECYCLE = {"status": "partially_bounded", "reasons": ["field"], "binding"
                   "operations": ["OP1"], "outputCompared": False}
 
 
-@pytest.mark.parametrize("change, problem", [
-    ({"status": "done"}, "status 'done'"),
-    ({"status": "bounded"}, "reason 'field' is not one of () for bounded"),
-    ({"reasons": []}, "partially_bounded without a reason"),
-    ({"binding": "somewhere"}, "binding 'somewhere'"),
-    ({"steps": [{"role": "read", "call": "f", "line": 4, "where": "same"}]}, "role 'read'"),
-    ({"requirements": [{"name": "key", "origin": "guess", "line": 2, "at": 4, "depth1": []}]}, "origin 'guess'"),
-    ({"steps": [{"role": "use", "call": "f", "line": 99, "where": "same"}]}, "cites line 99"),
+# id, a change to a good lifecycle of the first scope in a 40-line file -> the problems validate_scopes finds
+@pytest.mark.parametrize("change, problems", [
+    pytest.param({"status": "done"}, ["scopes[0]: lifecycle status 'done' is not one of ('bounded', 'partially_bounded', 'no_real_use', 'unsupported')",
+                                         "scopes[0]: lifecycle reason 'field' is not one of () for done"], id="status"),
+    pytest.param({"status": "bounded"}, ["scopes[0]: lifecycle reason 'field' is not one of () for bounded"], id="reason-for-bounded"),
+    pytest.param({"reasons": []}, ["scopes[0]: lifecycle partially_bounded without a reason"], id="partially-bounded-without-a-reason"),
+    pytest.param({"binding": "somewhere"}, ["scopes[0]: lifecycle binding 'somewhere' is not one of ('chain', 'local', 'field', 'returned', 'argument', 'discarded', "
+                  "'other')"], id="binding"),
+    pytest.param({"steps": [{"role": "read", "call": "f", "line": 4, "where": "same"}]}, ["scopes[0] step: role 'read' is not one of ('configure', 'use', 'consume', 'other')"], id="role"),
+    pytest.param({"requirements": [{"name": "key", "origin": "guess", "line": 2, "at": 4, "depth1": []}]}, [
+        "scopes[0] requirement: origin 'guess' is not one of ('parameter', 'field', 'same_class_call', 'other_call', 'generated', 'derived', "
+        "'keystore', 'decoded', 'storage', 'literal', 'unknown')"], id="origin"),
+    pytest.param({"steps": [{"role": "use", "call": "f", "line": 99, "where": "same"}]}, ["scopes[0]: lifecycle cites line 99, not a line of the file"], id="a-line-outside-the-file"),
+    pytest.param({}, [], id="good"),
 ])
-def test_a_lifecycle_outside_its_closed_lists_or_its_file_is_refused(scopes, change, problem):
+def test_lifecycle_refused(scopes, change, problems):
     _, doc = scopes
     s = doc["scopes"][0]
-    s["lifecycle"] = {**GOOD_LIFECYCLE, **change}
-    assert any(problem in p for p in validate_scopes(doc, {s["file"]: 40}))
-    s.update(lifecycle=GOOD_LIFECYCLE, pattern="fixed", patternReason="held_in_field", patternLines=[4])
-    assert validate_scopes(doc, {s["file"]: 40}) == []
+    s.update(lifecycle={**GOOD_LIFECYCLE, **change}, pattern="fixed", patternReason="held_in_field", patternLines=[4])
+    assert validate_scopes(doc, {s["file"]: 40}) == problems
 
 
 def test_scopes_without_a_lifecycle_or_of_the_old_schema_are_refused(scopes):
@@ -185,11 +180,17 @@ def test_the_engine_table_loads_and_a_bad_one_is_refused(tmp_path):
     assert all(p in str(e.value) for p in ("requirement call stop", "outside its lifecycle", "origin guessed"))
 
 
-def test_the_key_source_view_prefers_the_key_origin_and_falls_back_to_the_patterns():
-    def lc(origin, depth1=()):
-        return Lifecycle("bounded", binding="local", requirements=(Requirement("key", origin, 1, 2, depth1),))
-    assert key_source_view(lc("keystore"), "unknown") == "keystore"
-    assert key_source_view(lc("field", ("generated",)), "unknown") == "generated"
-    assert key_source_view(lc("parameter", ("keystore",)), "parameter") == "keystore"
-    assert key_source_view(lc("other_call"), "derived") == "derived"
-    assert key_source_view(None, "literal") == "literal"
+def lc(origin, depth1=()):
+    return Lifecycle("bounded", binding="local", requirements=(Requirement("key", origin, 1, 2, depth1),))
+
+
+# id, the lifecycle's key requirement and the patterns' key source -> the key source shown
+@pytest.mark.parametrize("lifecycle, patterns, shown", [
+    pytest.param(lc("keystore"), "unknown", "keystore", id="the-key-origin"),
+    pytest.param(lc("field", ("generated",)), "unknown", "generated", id="a-field-shows-its-depth1-origin"),
+    pytest.param(lc("parameter", ("keystore",)), "parameter", "keystore", id="a-parameter-shows-its-depth1-origin"),
+    pytest.param(lc("other_call"), "derived", "derived", id="another-call-falls-back-to-the-patterns"),
+    pytest.param(None, "literal", "literal", id="no-lifecycle-falls-back-to-the-patterns"),
+])
+def test_key_source_view(lifecycle, patterns, shown):
+    assert key_source_view(lifecycle, patterns) == shown
