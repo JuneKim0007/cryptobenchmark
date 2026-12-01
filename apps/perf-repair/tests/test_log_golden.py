@@ -5,22 +5,18 @@ import re
 import sys
 from pathlib import Path
 
+from testkit.flows.perf_repair.command import reported_run
+
 from cryptobench.shared.log.emit import emit, step
 from cryptobench.shared.log.event import DECISION
 from cryptobench.shared.paths import KEPT_CRYPTO_LOG, RunTree
 from cryptobench.shared.stop.terminate import terminate
-from perfrepair import failure
-from perfrepair.log import attach
 
 TIMED = ("end", "run_end")
 
 
 def fake_run(folder: Path) -> int:
-    attach()
-    logging.getLogger("perfrepair.config.load").debug("setting a: 1 (default)")
-
-    def body():
-        attach(folder)
+    def body(_bind):
         logging.getLogger("perfrepair.inputs").info("an input line", extra={"code": "missing_input", "input": "a"})
         with step("grouping", "build", item="i1") as s:
             out = folder / "out.json"
@@ -31,7 +27,7 @@ def fake_run(folder: Path) -> int:
              tokens={"input": 10, "output": 2}, costUsd=0.001, ref="log/ai/grouping.yaml#1", data={"calls": 1})
         terminate("not_on_device", "P is not on the device", stage="device", step="s", item="P", app="a")
         raise ValueError("missing_file: x")
-    return failure.reported(body)
+    return reported_run(folder, body, before=lambda: logging.getLogger("perfrepair.config.load").debug("setting a: 1 (default)"))
 
 
 def snapshot(folder: Path, err: str) -> dict:

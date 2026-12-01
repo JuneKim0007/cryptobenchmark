@@ -2,15 +2,14 @@
 import csv
 import shutil
 
+from testkit.flows.perf_repair.command import reported_run
 from testkit.flows.perf_repair.names import APP
 
 from cryptobench.shared.paths import AppTree, RunTree
-from perfrepair import failure
 from perfrepair.ai.select.command import dry_run
 from perfrepair.app.facts.path_id import path_id
 from perfrepair.guide import app_steps as guide_steps
 from perfrepair.guide.index import main as index_main
-from perfrepair.log import attach
 
 
 def _rows(device):
@@ -20,11 +19,7 @@ def _rows(device):
 
 def _go(base, roots, **kw):
     """As the guide command runs: its events reach the device folder's events.jsonl."""
-    def body():
-        attach(base.run_dir)
-        return base.go(roots, **kw)[0]
-    attach()
-    return failure.reported(body)
+    return reported_run(base.run_dir, lambda _bind: base.go(roots, **kw)[0])
 
 
 def _android(base, parent, settings=None):

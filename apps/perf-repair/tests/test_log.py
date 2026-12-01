@@ -2,19 +2,13 @@
 import json
 
 import pytest
+from testkit.flows.perf_repair.command import reported_run
 
 from cryptobench.shared.paths import RunTree
 from cryptobench.shared.paths import AI_LOGS
-from perfrepair import failure
-from perfrepair.log import attach
 from cryptobench.shared.log.emit import emit
 from perfrepair.log.read import read_events
 from perfrepair.log.views import render
-
-
-def _run(folder, body):
-    attach()
-    return failure.reported(lambda: (attach(folder), body())[1])
 
 
 def _lines(path):
@@ -27,7 +21,7 @@ def _model_turns(tmp_path):
              tokens={"input": 10, "output": 2}, costUsd=0.001, ref="log/ai/grouping.yaml#1",
              data={"calls": 1, "rejected": 1, "problems": ["gate: no such group"]})
         emit("grouping", "build", "end", outcome="ok")
-    _run(tmp_path, body)
+    reported_run(tmp_path, lambda _bind: body())
 
 
 def test_each_view_is_the_render_of_the_events_it_was_written_from(tmp_path, logger):
@@ -50,11 +44,7 @@ def uncoded():
 
 def failed(tmp_path, body, folder, capsys):
     """The exit, stderr's first two lines ({tmp} for the folder), the events (event, outcome) and bug.log's traceback head and tail."""
-    if folder:
-        code = _run(tmp_path, body)
-    else:
-        attach()
-        code = failure.reported(body)
+    code = reported_run(tmp_path, lambda _bind: body(), bound="first" if folder else "never")
     err = capsys.readouterr().err.replace(str(tmp_path), "{tmp}").splitlines()[:2]
     log = RunTree(tmp_path).log
     events = [(e["event"], e.get("outcome")) for e in _lines(log.events)] if log.events.exists() else None

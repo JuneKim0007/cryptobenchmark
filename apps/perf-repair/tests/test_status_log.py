@@ -1,14 +1,13 @@
 """log/status.py: the status view, a line per outcome keyed by its code word; one fake guide run end to end."""
 
 import pytest
+from testkit.flows.perf_repair.command import reported_run
 from testkit.flows.perf_repair.guide import guide_from_root
 
 from cryptobench.shared.paths import RunTree
 from cryptobench.shared.paths import PIPELINE_LOGS, STATUS_LOG
-from perfrepair import failure
 from perfrepair.app.facts.path_id import path_id
 from cryptobench.shared.log.event import BUG, END, ERROR, FINDING, RUN_END, RUN_START, Event
-from perfrepair.log import attach
 from perfrepair.log.read import read_events
 from perfrepair.log.status import code_in_line, status_line
 from perfrepair.log.views import render
@@ -61,8 +60,7 @@ def test_status_line(event, line):
 def test_a_guide_run_renders_exactly_its_outcomes(base, logger, monkeypatch):
     a, b = base.app("a"), base.app("b")
     monkeypatch.setenv("FAKE_FAIL_APP", path_id(b))
-    attach()
-    assert failure.reported(lambda: (attach(base.run_dir), base.go([a, b], device=True)[0])[1]) == 1
+    assert reported_run(base.run_dir, lambda _bind: base.go([a, b], device=True)[0]) == 1
     status = (RunTree(base.run_dir).log.status).read_text().splitlines()
     assert status == render(read_events(RunTree(base.run_dir).log.events))[STATUS_LOG]
     last = status[max(n for n, line in enumerate(status) if line.startswith("run ")):]

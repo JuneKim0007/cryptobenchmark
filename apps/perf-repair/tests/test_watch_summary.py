@@ -6,15 +6,14 @@ import re
 import pytest
 
 from helpers import QUIET
+from testkit.flows.perf_repair.command import reported_run
 from testkit.flows.perf_repair.model import label_charter
 from testkit.flows.label_engine import LabelKind, billed
 
 from cryptobench.shared.paths import RunTree
-from perfrepair import failure
 from perfrepair.ai.runtime.engine.decide import decide
 from perfrepair.ai.log.where import Where
 from cryptobench.shared.log.event import Event
-from perfrepair.log import attach
 from cryptobench.shared.log.emit import step
 from perfrepair.log.__main__ import main as log_main
 from perfrepair.log.read import read_events
@@ -27,15 +26,13 @@ from perfrepair.watch.__main__ import main as watch_main
 def _scripted(tmp_path, limit=None):
     (tmp_path / "grouping").mkdir(parents=True, exist_ok=True)
 
-    def body():
-        attach(tmp_path)
+    def body(_bind):
         with step("grouping", "build") as s:
             s.count(items=3)
         decide(LabelKind(), label_charter({"type": "object"}), billed(), tmp_path / "grouping", where=Where("grouping", "assign"), limit=limit,
                **QUIET)
 
-    attach()
-    assert failure.reported(body) == 0
+    assert reported_run(tmp_path, body) == 0
     return [json.dumps(e.to_json()) for e in read_events(RunTree(tmp_path).log.events)]
 
 
@@ -144,13 +141,11 @@ def test_a_killed_model_step_still_counts_its_turns_as_time(tmp_path):
 
 
 def report_only(tmp_path):
-    def body():
-        attach(tmp_path)
+    def body(_bind):
         with step("report", "summary"):
             pass
 
-    attach()
-    assert failure.reported(body) == 0
+    assert reported_run(tmp_path, body) == 0
 
 
 def shown(out, err, events):

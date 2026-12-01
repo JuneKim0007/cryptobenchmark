@@ -1,11 +1,10 @@
 """files.read_jsonl for its three readers, and the sink's repair of a cut events line through the perf-repair views."""
 import pytest
+from testkit.flows.perf_repair.command import reported_run
 
 from cryptobench.shared.paths import RunTree
 from cryptobench.shared.paths import EVENTS
-from perfrepair import failure
 from perfrepair.files import read_jsonl
-from perfrepair.log import attach
 from cryptobench.shared.log.emit import emit
 from perfrepair.log.read import Follower, read_events
 from perfrepair.validation.events import validate_events
@@ -26,12 +25,10 @@ def test_read_jsonl(tmp_path, text, read):
 
 
 def test_the_sink_repairs_a_cut_events_line_and_says_so(tmp_path, logger):
-    attach()
-    failure.reported(lambda: (attach(tmp_path), emit("x", "y", "end"))[1])
+    reported_run(tmp_path, lambda _bind: emit("x", "y", "end"))
     events = RunTree(tmp_path).log.events
     events.write_text(events.read_text() + CUT_LINE)
-    attach()
-    failure.reported(lambda: (attach(tmp_path), emit("x", "z", "end"))[1])
+    reported_run(tmp_path, lambda _bind: emit("x", "z", "end"))
     read = read_events(events)
     repaired = [e for e in read if e.data.get("code") == "append_repaired"]
     assert [e.data["file"] for e in repaired] == [EVENTS] and [e.step for e in read if e.event == "end"] == ["y", "z"]
