@@ -6,6 +6,7 @@ import pytest
 import yaml
 
 from cryptobench.shared.document.document import read_yaml
+from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared.results.manifest import manifest
 from perfrepair.device.delta_merge import merge_delta
 from perfrepair.dto import BenchmarkManifest
@@ -44,11 +45,15 @@ def test_the_reader_keeps_what_the_delta_merge_adds(tmp_path):
     assert BenchmarkManifest.from_json(doc).to_json() == doc
 
 
-def test_an_unknown_mode_or_schema_is_refused(tmp_path):
-    doc = runner_manifest(tmp_path)
-    for bad in ({"mode": "phone"}, {"schemaVersion": 0}):
-        with pytest.raises(Exception):
-            BenchmarkManifest.from_json(doc | bad)
+# id, a field of the written manifest changed -> the reader's refusal
+@pytest.mark.parametrize("bad, refusal", [
+    pytest.param({"mode": "phone"}, "invalid: manifest mode 'phone', one of ('host', 'device')", id="unknown-mode"),
+    pytest.param({"schemaVersion": 0}, "unsupported_schema_version: manifest: 0, this build reads 1", id="another-schema"),
+])
+def test_refused(tmp_path, bad, refusal):
+    with pytest.raises(InputError) as e:
+        BenchmarkManifest.from_json(runner_manifest(tmp_path) | bad)
+    assert str(e.value) == refusal
 
 
 def test_a_delta_merge_keeps_every_field_and_writes_through_the_runner(tmp_path):

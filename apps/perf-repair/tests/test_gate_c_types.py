@@ -48,10 +48,11 @@ def test_a_wrong_type_anywhere_in_a_reply_is_a_result_never_a_raise(gate):
             assert (decision is None) == bool(problems), (path, wrong)
 
 
-@pytest.mark.parametrize("check, reply", [
-    (GATES["select"][0], {"option": ["C1"], "reason": "r"}),
-    (parse_answer, {"newGroup": {"id": 7, "description": "d"}, "reason": "r"}),
+# id, the gate and a reply of a type the schema should forbid -> no decision and the problems for the retry
+@pytest.mark.parametrize("check, reply, problems", [
+    pytest.param(GATES["select"][0], {"option": ["C1"], "reason": "r"}, ["option is not a string"], id="select-option-a-list"),
+    pytest.param(parse_answer, {"newGroup": {"id": 7, "description": "d"}, "reason": "r"},
+                 ["newGroup is not an object of {id, description}"], id="assign-new-group-id-a-number"),
 ])
-def test_the_types_a_schema_should_forbid_are_problems_for_the_retry(check, reply):
-    decision, problems = check(json.dumps(reply))
-    assert decision is None and problems
+def test_the_types_a_schema_should_forbid_are_problems_for_the_retry(check, reply, problems):
+    assert check(json.dumps(reply)) == (None, problems)

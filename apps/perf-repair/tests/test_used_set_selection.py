@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import pytest
 import yaml
 
 from cryptobench.shared.paths import RunTree
@@ -23,19 +24,23 @@ def test_an_excluded_spelling_of_a_kept_canonical_name_stays_and_other_providers
     assert rules == [{"provider": "P1", "type": "TypeD", "name": "H2"}, {"provider": "P2", "type": "TypeD", "name": "H1"}]
 
 
-def test_a_bundled_item_counts_as_named_only_when_a_site_names_its_algorithm():
-    named = bundled_named(ITEMS, VERDICTS, frozenset({"P2", "P1"}), [ITEMS[0]])
-    assert named == {"TypeD|H-1|P1", "TypeD|H1|P1", "TypeD|H1|P2"}
-    assert bundled_named(ITEMS, VERDICTS, frozenset({"P2"}), [ITEMS[2]]) == frozenset()
+# id, the providers the app bundles and the items its sites name -> the bundled items counted as named
+@pytest.mark.parametrize("providers, named, counted", [
+    pytest.param({"P2", "P1"}, [ITEMS[0]], {"TypeD|H-1|P1", "TypeD|H1|P1", "TypeD|H1|P2"}, id="every-spelling-of-a-named-algorithm"),
+    pytest.param({"P2"}, [ITEMS[2]], frozenset(), id="a-site-naming-another-algorithm"),
+])
+def test_bundled_named(providers, named, counted):
+    assert bundled_named(ITEMS, VERDICTS, frozenset(providers), named) == counted
 
 
-def test_a_used_set_that_grew_reruns_nothing_the_gate_measures_the_gap():
-    assert lacking(record({"a", "b"}), "gen", "base") is None
-
-
-def test_without_a_section_the_base_run_measured_everything_unless_the_manifest_is_another_config():
-    assert lacking(record(), "base", "base") is None
-    assert lacking(None, "gen", "base") == UNKNOWN
+# id, the device record (None: none), the manifest's config and the base's -> the items the base run lacks (None: nothing)
+@pytest.mark.parametrize("device, config, base, lacks", [
+    pytest.param(record({"a", "b"}), "gen", "base", None, id="a-used-set-that-grew-reruns-nothing"),
+    pytest.param(record(), "base", "base", None, id="no-section-measured-everything"),
+    pytest.param(None, "gen", "base", UNKNOWN, id="no-record-of-another-config-is-unknown"),
+])
+def test_lacking(device, config, base, lacks):
+    assert lacking(device, config, base) == lacks
 
 
 def test_the_used_set_adds_an_include_per_item_the_test_set_lacks_in_the_declared_spelling(tmp_path):
