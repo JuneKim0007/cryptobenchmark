@@ -21,7 +21,6 @@ from perfrepair.log.read import read_events
 from perfrepair.log.summary import summarize
 from perfrepair.log.progress import Progress
 from perfrepair.log.watch import watch
-from testkit.compare import Matches
 from perfrepair.watch.__main__ import main as watch_main
 
 
@@ -166,7 +165,8 @@ def shown(out, err, events):
     pytest.param((1, None), False, ["--json", "--last"], 0, {"json": "run2"}, id="json-of-the-last"),
     pytest.param((1, None), False, [], 0, {"named": ["run1", "run2"]}, id="text-names-every-run"),
     pytest.param((None,), True, [], 0, {"costs": ["$0.0400"]}, id="a-report-after-paid-runs-does-not-hide-them"),
-    pytest.param((), False, [], 66, {"err": Matches(r"error: missing_file: .*\n")}, id="no-events-is-one-error-line"),
+    pytest.param((), False, [], 66, {"err": "error: missing_file: {tmp}/log/events.jsonl; no command has run on this device folder\n"},
+                 id="no-events-is-one-error-line"),
 ])
 def test_summary_command(tmp_path, capsys, limits, report, flags, code, printed):
     path = scripted_runs(tmp_path, limits)
@@ -175,7 +175,7 @@ def test_summary_command(tmp_path, capsys, limits, report, flags, code, printed)
     capsys.readouterr()
     assert log_main(["summary", str(tmp_path), *flags]) == code
     out, err = capsys.readouterr()
-    got = shown(out, err, read_events(path) if limits else [])
+    got = shown(out, err.replace(str(tmp_path), "{tmp}"), read_events(path) if limits else [])
     assert {k: got[k] for k in printed} == printed
 
 
@@ -196,7 +196,7 @@ def ev(event, kind="model", **kw):
 # id, the events fed in turn -> the lines the last one prints
 @pytest.mark.parametrize("events, lines", [
     pytest.param([ev("start", data={"pending": 2}), ev("decision", outcome="reviewed"), ev("run_start", kind="static"),
-                  ev("decision", outcome="reviewed")], [Matches(r"grouping review 1/1 .*")], id="a-run-start-drops-a-killed-counter"),
+                  ev("decision", outcome="reviewed")], ["grouping review 1/1 · 0 rejected · 0s"], id="a-run-start-drops-a-killed-counter"),
     pytest.param([Event("2026-11-03T00:00:00.000Z", "r", "run", "error", "error", "static", outcome="error", detail="missing_file: x")],
                  ["error: missing_file: x"], id="an-error-event-is-the-error-line"),
 ])

@@ -35,6 +35,7 @@ SAME = process(100)
     pytest.param((process(100),), (process(50),), Band(0.99 + 1e-9, 1), id="a-clear-win-is-near-certain"),
     pytest.param((SAME,), (SAME,), Band(0.45, 0.55), id="identical-data-is-a-coin-flip"),
     pytest.param(((100.0,),), (process(50),), None, id="fewer-than-two-runs-give-none"),
+    pytest.param(((100.0, 100.0),), ((100.0, 100.0),), 0.5, id="equal-runs-are-a-tie-each-resample"),
 ])
 def test_p_improve(before, after, p):
     assert p_improve(before, after) == p
