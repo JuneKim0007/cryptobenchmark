@@ -18,7 +18,7 @@ from perfrepair.guide import app_steps
 from perfrepair.guide.state import Guide
 from perfrepair.guide.targets import run_targets
 from perfrepair.result.modes import mode_of
-from perfrepair.run_dir.run_record import STOPPED
+from perfrepair.run_dir.done_record import STOPPED
 
 THROUGHPUT = mode_of(PerfMode.parse(["throughput"]))
 OTHER = '''package demo;

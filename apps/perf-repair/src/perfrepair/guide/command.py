@@ -33,7 +33,7 @@ from ..inputs.table import (
 )
 from ..log import attach
 from ..result.modes import Mode, mode_of
-from ..run_dir.run_record import ON_EXISTING, OVERWRITE
+from ..run_dir.done_record import ON_EXISTING, OVERWRITE
 from cryptobench.shared import paths
 from cryptobench.shared.log.crypto_log import INFO_LINE, process_log
 from cryptobench.shared.log.flags import LogParser

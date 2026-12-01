@@ -18,7 +18,7 @@ from ..dto.bundled import BundledPolicy
 from ..dto.change import DROP_IN
 from ..failure import last_failure
 from ..result.modes import Mode
-from ..run_dir.run_record import OVERWRITE, RunRecord
+from ..run_dir.done_record import OVERWRITE, RunRecord
 from ..screen.catalog import Catalog
 from cryptobench.shared.stop.terminate import terminate
 from cryptobench.shared.log.crypto_log import INFO_LINE

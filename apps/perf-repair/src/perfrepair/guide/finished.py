@@ -1,4 +1,4 @@
-"""The inputs an app ran with: the same inputs on a later run of the targets need no step (run_dir/run_record.py)."""
+"""The inputs an app ran with: the same inputs on a later run of the targets need no step (run_dir/done_record.py)."""
 from __future__ import annotations
 
 from pathlib import Path

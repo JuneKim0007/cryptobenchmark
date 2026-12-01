@@ -25,7 +25,7 @@ from cryptobench.shared.log.emit import emit, step
 from cryptobench.shared.stop.terminate import terminate
 from ..report.command import device_summary
 from ..review.sheet import write_sheet
-from ..run_dir.run_record import RunRecord
+from ..run_dir.done_record import RunRecord
 from ..screen.catalog import screening_catalog
 from .app_steps import app
 from .gate_steps import GROUPED, USED, gate

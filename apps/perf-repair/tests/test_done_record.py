@@ -7,7 +7,7 @@ import pytest
 from cryptobench.shared.paths import AppTree, RunTree
 from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared.document.document import read_json
-from perfrepair.run_dir.run_record import (
+from perfrepair.run_dir.done_record import (
     DONE,
     FAILED,
     OVERWRITE,
@@ -105,7 +105,7 @@ def test_an_unreadable_or_old_done_mark_is_not_done(tmp_path, content):
 def test_only_the_record_writes_the_run_record_and_the_done_marks():
     src = Path(__file__).parents[1] / "src" / "perfrepair"
     for pattern in (r"\.finished\b", r"\.run_record\(", r"\.device\.unlink|\.device, dump_yaml"):
-        assert [str(p.relative_to(src)) for p in src.rglob("*.py") if re.search(pattern, p.read_text())] == ["run_dir/run_record.py"]
+        assert [str(p.relative_to(src)) for p in src.rglob("*.py") if re.search(pattern, p.read_text())] == ["run_dir/done_record.py"]
 
 
 def test_the_settings_tree_is_stored_and_a_resume_without_one_keeps_it(tmp_path):

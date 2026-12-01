@@ -8,7 +8,7 @@ from ..device.missing_rows import measured_rows, site_rows
 from cryptobench.shared.log.event import END
 from cryptobench.shared.stop.exit_line import bug_line
 from cryptobench.shared.log.emit import emit
-from ..run_dir.run_record import FAILED, STOPPED
+from ..run_dir.done_record import FAILED, STOPPED
 from cryptobench.shared.stop.terminate import halt_of
 from . import finished
 from .device_steps import DEVICE_LEVEL, DEVICE_STAGE, summary
