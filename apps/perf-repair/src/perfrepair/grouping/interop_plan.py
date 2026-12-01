@@ -10,7 +10,7 @@ from ..dto.interop import NOT_CHECKABLE, PairResult, PlannedPair, plan_document
 from ..dto.screen import Verdict
 from cryptobench.shared.document.document import read_json
 from cryptobench.shared.document.write import write_text
-from cryptobench.shared.errors.validation import require
+from ..validation.failed import require
 from ..validation.grouping.interop import validate_plan
 from ..validation.grouping.output import read_groups
 from .report.rules import common_key_sizes

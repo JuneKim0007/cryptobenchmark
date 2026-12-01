@@ -13,7 +13,7 @@ from cryptobench.shared.digest.tree import file_digest
 from cryptobench.shared.document.write import write_text
 from cryptobench.shared.log.emit import step
 from ..result.primitives import NotScreened, build_table, statuses
-from cryptobench.shared.errors.validation import require
+from ..validation.failed import require
 from ..validation import validate_measurements, validate_primitives
 from cryptobench.shared.errors.input_error import InputError
 

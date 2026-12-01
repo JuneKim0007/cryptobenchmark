@@ -17,7 +17,7 @@ from perfrepair.validation.__main__ import main as validation
 from perfrepair.failure import reported
 from cryptobench.shared.errors.coded import code_of
 from cryptobench.shared.settings.bundled import BundledError
-from cryptobench.shared.errors.validation import ValidationFailed, require
+from perfrepair.validation.failed import ValidationFailed, require
 from testkit.flows.perf_repair.recorded import with_results
 from testkit.capture import log_records
 from testkit.compare import Matches

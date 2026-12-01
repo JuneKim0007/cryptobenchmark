@@ -77,6 +77,7 @@
 | `of_file(name)` | `src/perfrepair/source/language.py` | - | app.find.sources, repair.edit.plan, scope.build, scope.units.shapes +1 |
 | `mask(text, language, strings)` | `src/perfrepair/source/lexer.py` | Comments always, and string contents when `strings`, become spaces; newlines and quotes stay. | app.facts.dependencies, app.facts.kind, app.facts.sdk, repair.dependencies +2 |
 | `perf_of(doc)` | `src/perfrepair/validation/dossiers/document.py` | - | ai.select.units, ai.select.upgrades, validation.dossiers.against_run, validation.dossiers.parse |
+| `require(what, problems)` | `src/perfrepair/validation/failed.py` | - | ai.job, ai.runtime.engine.decide, ai.select.job, ai.select.units +14 |
 | `read_groups(paths)` | `src/perfrepair/validation/grouping/output.py` | - | check.run, grouping.interop_plan, repair.dossier |
 | `validate_manifest(manifest, base)` | `src/perfrepair/validation/manifest.py` | - | app.__main__, check.device, device.inbound |
 | `validate_measurements(m, rows)` | `src/perfrepair/validation/measurements.py` | - | check.device, device.inbound, device.primitives, repair.dossier |

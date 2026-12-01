@@ -24,7 +24,7 @@ from ..scope.build import Scoping, build_scopes
 from cryptobench.shared.stop.terminate import terminate
 from ..scope.units.build import build_units, unit_counts, units_document
 from cryptobench.shared.errors.failures import GateError
-from cryptobench.shared.errors.validation import require
+from ..validation.failed import require
 from ..validation import validate_manifest
 from ..validation.app import validate_app_facts, validate_scopes
 from ..validation.units import validate_units

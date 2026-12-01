@@ -13,7 +13,7 @@ from testkit.flows.perf_repair.steps import Keep
 from select_data import APP, doc, dossier, linked, solo
 
 from cryptobench.shared.errors.failures import AgentFailed
-from cryptobench.shared.errors.validation import ValidationFailed
+from perfrepair.validation.failed import ValidationFailed
 from cryptobench.shared.log.event import END
 from cryptobench.shared.paths import GroupingTree, RunTree
 from perfrepair.ai.attempt.escalate import next_tier

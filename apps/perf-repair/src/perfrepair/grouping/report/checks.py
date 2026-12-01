@@ -9,7 +9,7 @@ from cryptobench.shared.document.write import write_text
 from cryptobench.shared.log.emit import step
 from ...ai.runtime.engine.kind import project
 from ...ai.runtime.engine.outbox import active_outbox
-from cryptobench.shared.errors.validation import require
+from ...validation.failed import require
 from ...validation.grouping.output import validate_output
 from cryptobench.shared.catalogue.families import Families
 from ...ai.parse.grouping_assign.kind import GroupingKind

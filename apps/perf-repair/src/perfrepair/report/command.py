@@ -11,7 +11,7 @@ from cryptobench.shared.document.json_dump import write_json
 from cryptobench.shared.document.write import write_text
 from cryptobench.shared.log.emit import step
 from ..result.modes import Mode
-from cryptobench.shared.errors.validation import require
+from ..validation.failed import require
 from ..validation.report import validate_report
 from ..validation.summary import validate_summary
 from .app_report import build_report

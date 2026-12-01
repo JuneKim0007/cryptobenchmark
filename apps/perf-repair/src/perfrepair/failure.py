@@ -7,7 +7,7 @@ from typing import Callable
 from cryptobench.shared.errors.coded import code_of
 from cryptobench.shared.errors.failures import AgentFailed, BenchmarkRunError, GateError
 from cryptobench.shared.errors.halt import Halt
-from cryptobench.shared.errors.validation import ValidationFailed
+from .validation.failed import ValidationFailed
 from cryptobench.shared.log.event import ERROR, LOG
 from cryptobench.shared.log.attach import command_run, nested
 from cryptobench.shared.stop.exit_line import coded, exit_line

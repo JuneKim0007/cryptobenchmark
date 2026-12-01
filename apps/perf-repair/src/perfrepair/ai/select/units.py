@@ -17,7 +17,7 @@ from cryptobench.shared.document.json_dump import json_text
 from cryptobench.shared.digest.tree import byte_digest
 from ...result.gain import IMPROVED, WORSE, by_change
 from ...result.upgrades import edits_of
-from cryptobench.shared.errors.validation import require
+from ...validation.failed import require
 from ...validation.dossiers.document import perf_of
 from ...validation.dossiers.parse import parse_dossiers
 from ...validation.replacements import consistent_units, validate_replacements

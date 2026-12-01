@@ -19,7 +19,7 @@ from ...screen.catalog import Catalog
 from ...screen.evidence import batches, unknown_evidence
 from ...screen.stage import screen_items
 from cryptobench.shared.stop.terminate import terminate
-from cryptobench.shared.errors.validation import require
+from ...validation.failed import require
 from ...validation import validate_screen
 from ...validation.grouping.items import validate_items
 from .items import build

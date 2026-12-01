@@ -28,7 +28,7 @@ from ..result.candidates import Family
 from ..result.dossier import available_providers, build_dossiers
 from ..result.provider_path import SiteProviders, site_providers
 from ..result.unit_dossiers import by_unit
-from cryptobench.shared.errors.validation import require
+from ..validation.failed import require
 from ..validation import validate_measurements
 from ..validation.dossiers.units import validate_dossier_units
 from ..validation.dossiers.against_run import validate_dossiers

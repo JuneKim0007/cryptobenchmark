@@ -14,7 +14,7 @@ from cryptobench.shared.log.event import END
 from cryptobench.shared.document.write import write_text
 from cryptobench.shared.log.emit import emit, step
 from cryptobench.shared.stop.terminate import terminate
-from cryptobench.shared.errors.validation import require
+from ..validation.failed import require
 from ..validation.bundled import validate_suggestions
 from .bundled_config import configured
 from .bundled_missing import missing_set

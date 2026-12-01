@@ -87,7 +87,6 @@ cryptobench/shared/errors/halt.py : Halt, the exception terminate raises after i
 cryptobench/shared/errors/input_error.py : InputError, the one coded error a refused input raises (`.code`, `.path`, `.detail`)
 cryptobench/shared/errors/line.py : one_line, a failure as one line of at most limit characters (500 unless given)
 cryptobench/shared/errors/policy.py : the stops reader the settings layer installs; a code's action, its default without one; resolve, an alias setting's value to its code's action
-cryptobench/shared/errors/validation.py : ValidationFailed, code artifact_invalid, and require: the stage gate
 cryptobench/shared/errors/tests/ : pytest tests of codes.yaml, one row per code: level and tier from its kind, exit class, stops entry
 cryptobench/shared/log/__init__.py : package of the one log: crypto_log, levels, the tty, crypto.log and events.jsonl targets a command attaches
 cryptobench/shared/log/attach.py : attach(root, views): the tty and the event sink a command installs on its root logger (the sink on cryptobench.event too), then the folder it binds (bind()); a joined run appends to its parent's text log, kept= writes log/crypto.log, else the bound folder's crypto.log; a run named by RUN_ENV joined only when its pid is the live parent (joining_env() builds it); command_run(): run_start and run_end of the outermost command that opened its run; run_id(): the attached run's id; bug_log(), nested(), current_run()

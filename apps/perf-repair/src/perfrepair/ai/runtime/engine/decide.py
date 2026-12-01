@@ -10,7 +10,7 @@ from cryptobench.shared.log.event import END, START
 from ....dto.prompt import Charter
 from cryptobench.shared.document.json_dump import write_json
 from cryptobench.shared.log.emit import elapsed_ms, emit
-from cryptobench.shared.errors.validation import require
+from ....validation.failed import require
 from ...log.attempt_log import AttemptLog
 from ...log.where import Where
 from ...model.tier import Tier

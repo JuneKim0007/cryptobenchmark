@@ -6,7 +6,7 @@ from cryptobench.shared.paths import GroupingTree
 from ..dto.interop import PairResult, not_checkable_results
 from cryptobench.shared.document.document import read_yaml
 from cryptobench.shared.document.write import write_text
-from cryptobench.shared.errors.validation import require
+from ..validation.failed import require
 from ..validation.grouping.interop import validate_results
 from cryptobench.shared.document.dump import dump_yaml
 

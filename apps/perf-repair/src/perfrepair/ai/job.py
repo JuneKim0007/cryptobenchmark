@@ -12,7 +12,7 @@ from ..dto.decision import OutboxRecord
 from cryptobench.shared.log.event import END, START
 from ..dto.prompt import Charter, SystemPrompt, TaskPrompt
 from cryptobench.shared.log.emit import elapsed_ms, emit
-from cryptobench.shared.errors.validation import require
+from ..validation.failed import require
 from ..validation.json_reply import check_reply
 from .attempt.escalate import MAX_ESCALATIONS, next_tier
 from .attempt.repass import CHECKS, NO_SUBMIT, REVIEW, Reason, Repass

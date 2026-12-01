@@ -15,7 +15,7 @@ from cryptobench.shared.catalogue.grouping import read_items
 from ..dto.grouping_state import Knowledge
 from cryptobench.shared.document.document import read_json
 from ..screen.catalog import Catalog
-from cryptobench.shared.errors.validation import ValidationFailed
+from ..validation.failed import ValidationFailed
 from ..validation.screen import validate_model_verdicts, validate_screen_document
 from cryptobench.shared.document.dump import dump_yaml
 
