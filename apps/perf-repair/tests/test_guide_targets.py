@@ -24,6 +24,7 @@ from perfrepair.guide.targets import run_targets
 from perfrepair.inputs.check import target_path, target_perf
 from perfrepair.result.modes import mode_of
 from testkit.capture import log_records
+from testkit.flows.perf_repair.stage import pipeline_runs
 from testkit.flows.perf_repair.steps import Keep
 from testkit.flows.perf_repair.targets import step_names, target_ends
 
@@ -280,7 +281,7 @@ def test_targets_take_a_bare_string_or_a_path_and_app_narrows_to_one(tmp_path, c
     assert guide_main(args) == 1
     assert sorted(last_apps(results)) == sorted([path_id(tmp_path / "rel"), path_id(absolute)])
     # a probe, then the benchmark: neither folder is a project, so the base selection
-    assert len((results / "runs.log").read_text().splitlines()) == 2
+    assert len(pipeline_runs(results)) == 2
     assert guide_main(["--app", str(absolute), *args]) == 1
     assert last_apps(results) == [path_id(absolute)]
 

@@ -21,6 +21,8 @@ def library_with(texts):
 
 def label_charter(schema):
     return library_with({"parse/algorithm-classify": "SYS"}).charter("parse/algorithm-classify", schema)
+
+
 FIRST_CANDIDATE = re.compile(r"^  (C\d+) = ", re.M)
 FIRST_OPTION = re.compile(r"^  (R\d+) = ", re.M)
 

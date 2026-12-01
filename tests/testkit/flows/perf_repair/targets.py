@@ -13,6 +13,7 @@ from testkit.flows.perf_repair.flow import stage_lines
 from testkit.flows.perf_repair.model import LIBRARY, first_candidate, guide_ends, model_calls
 from testkit.flows.perf_repair.names import APP, CALLS, LATENCY
 
+
 class Targets:
     """The guide over apps.targets on one device folder: copies of the fixture app, the first candidate as the model."""
 

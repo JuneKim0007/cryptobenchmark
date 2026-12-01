@@ -25,6 +25,7 @@ from testkit.flows.perf_repair.guide import first_option, guide, guide_from_root
 from testkit.flows.perf_repair.model import LIBRARY
 from testkit.flows.perf_repair.names import APP, RECORDED
 from testkit.flows.perf_repair.recorded import with_results
+from testkit.flows.perf_repair.stage import pipeline_runs
 
 STEPS = ("prerequisites", "targets", "grouping", "interop", "app", "dossier", "upgrade", "replace", "edit", "harness")
 
@@ -226,7 +227,7 @@ def test_without_a_named_device_the_guide_makes_the_device_stage_then_reuses_it(
     assert code == 1 and {("device", s, "reused", None) for s in ("probe", "benchmark", "inbound", "screen", "grouping")} <= again
     assert {e for e in again if e[2] == "stop"} == stops
     # device.filterByApps: a probe, then the benchmark of the used set
-    assert len((tmp_path / "results" / "runs.log").read_text().splitlines()) == 2
+    assert len(pipeline_runs(tmp_path / "results")) == 2
     assert sorted((device / "grouping" / "outbox").rglob("*.json")) == decided
 
 
