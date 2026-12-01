@@ -61,7 +61,7 @@ def crypto_child(index, _settings):
     outcome, settings = index.results.parent / "o.json", index.results.parent / "t.json"
     settings.write_text("{}")
     flags = [*phases.common_flags(index, settings, outcome), *phases.crypto_flags(index)]
-    done = subprocess.run([sys.executable, "-m", "perfrepair", "guide", *flags], env=phases.child_env(index, FAKE_ROOT), check=False,
+    done = subprocess.run([sys.executable, "-m", "perfrepair", "guide", *flags], env=phases.phase_env(index, FAKE_ROOT), check=False,
                           capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
     return SimpleNamespace(code=done.returncode, stderr=done.stderr, stdout=done.stdout, outcome=json.loads(outcome.read_text()))
@@ -117,7 +117,7 @@ def test_facade_flow(index, monkeypatch, fake_pipeline, tmp_path, route, setting
 def test_the_child_cannot_be_decided_by_a_lookup(index, monkeypatch):
     monkeypatch.setenv("CRYPTOBENCH_CONFIG", "/no/such/global.yaml")
     monkeypatch.setenv("PERFREPAIR_CONFIG", "/no/such/perfrepair.yaml")
-    env = phases.child_env(index, ROOT)
+    env = phases.phase_env(index, ROOT)
     assert "CRYPTOBENCH_CONFIG" not in env and env["PERFREPAIR_CONFIG"] == str(index.llm_config)
     assert env["CRYPTOBENCH_ROOT"] == str(ROOT)
     flags = phases.common_flags(index, "s.json", "o.json")

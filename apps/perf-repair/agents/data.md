@@ -29,8 +29,6 @@ src/perfrepair/catalog/screening.py : the screening reader: crypto, component an
 src/perfrepair/catalog/screening.yaml : data: per (engine type, canonical name) a deprecated or accepted status with reason and source; Cipher base and mode rules; per-provider platform deprecation by targetSdk
 src/perfrepair/catalog/upgrades.py : reader of upgrades.yaml, checked whole: per family a broken canonical name, its accepted targets, each target's source; every name canonical with a type row, screened as said
 src/perfrepair/catalog/upgrades.yaml : the upgrade list, hand-curated and never seeded: broken name → accepted upgrade targets per family, source keys from screening.yaml
-src/perfrepair/child/__init__.py : docstring only
-src/perfrepair/child/env.py : child_env: the environment of every child process, ANTHROPIC_API_KEY and ANTHROPIC_AUTH_TOKEN withheld
 src/perfrepair/data_handler/inbound/__main__.py : command: manifest → rows.json, measurements.json, run_log.json, through device/inbound.py
 src/perfrepair/data_handler/inbound/bootstrap.py : median bootstrap that resamples processes, then blocks of runs; seeded
 src/perfrepair/data_handler/inbound/energy.py : the invalid energy cases of each energy.json a manifest's files.energy lists (a path or one per process)

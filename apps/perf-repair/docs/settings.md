@@ -142,6 +142,6 @@ device:
 
 - `--agent claude` without `auth` runs the logged-in CLI, never the API key; only `auth: api` or `--auth api` reaches the Messages API.
 - `aiGateway.use: nope` is `unknown_gateway`, one error line at spawn; `claude-code` is no gateway name: `--agent claude-code` is a usage error and `PERFREPAIR_AGENT=claude-code` is `unknown_gateway`.
-- A CLI that cannot be started or answers with an error is `claude_cli_failed`, one error line from the command; `auth: subscription` runs it, and every `pipeline.py` call runs, without `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` in the child environment (`child/env.py`).
+- A CLI that cannot be started or answers with an error is `claude_cli_failed`, one error line from the command; `auth: subscription` runs it, and every `pipeline.py` call runs, without `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` in the child environment (`../../lib/cryptobench/cryptobench/shared/process/env.py`).
 - `auth: api` without the `anthropic` package is `claude_api_missing`.
 - A secret in `perfrepair.yaml` is `secret_key`, in any block, a block no gateway owns included.

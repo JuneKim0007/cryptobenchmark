@@ -12,10 +12,10 @@ from cryptobench.shared.device.probe import EMULATOR
 from cryptobench.shared.document.document import read_yaml
 from cryptobench.shared.errors.coded import code_in
 from cryptobench.shared.errors.failures import ALL_CASES_SKIPPED
-from cryptobench.shared.log.flags import captured
 from cryptobench.shared.log.stdout import ERROR, RESULTS, last
 from cryptobench.shared.results.identity import error_names
 from cryptobench.pipeline.orchestrator.session_file import HOST
+from cryptobench.shared.process.env import child_env
 from cryptobench.shared.process.stop import stop as stop_group
 from cryptobench.shared.stop.interrupt import STOP_SIGNALS
 from cryptobench.shared.stop.exit_line import signal_name
@@ -67,7 +67,7 @@ def suppression_notice(name: str, kind: str) -> str | None:
 def environment(serial: str | None, kind: str) -> dict[str, str]:
     """The orchestrator's environment with ANDROID_SERIAL set to the target's serial and suppressErrors by its kind; on the host without the
     device-only variables; every level logged, since the target log keeps the worker's output."""
-    kept = captured({k: v for k, v in os.environ.items() if k not in DEVICE_ONLY})
+    kept = child_env(withheld=DEVICE_ONLY, captured=True)
     return kept if kind == HOST else {**kept, SERIAL: serial, SUPPRESS: suppressed(os.environ.get(SUPPRESS, ""), kind)}
 
 

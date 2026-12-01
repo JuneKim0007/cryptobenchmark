@@ -1,7 +1,6 @@
 """The two phases of a facade run, each a guide child with every path named: crypto stops after the device stage, guided
 works on the folder it wrote. Each prints one coded line; the first that fails stops the next."""
 import json
-import os
 import pathlib
 import subprocess
 import sys
@@ -16,6 +15,7 @@ from cryptobench.pipeline.took import elapsed
 from cryptobench.shared.log.attach import bind
 from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.shared.process.deadline import Deadline
+from cryptobench.shared.process.env import child_env
 from cryptobench.shared.process.stop import PIPELINE_GRACE_SECONDS
 from perfrepair.run_dir.run_record import RESUME
 
@@ -31,11 +31,9 @@ class Outcome:
     stop: str | None = None
 
 
-def child_env(index, root):
+def phase_env(index, root):
     """Pins what a child's own lookups could find: an in-process step takes no --perfrepair-config, so the variable says it."""
-    env = {k: v for k, v in os.environ.items() if k != "CRYPTOBENCH_CONFIG"}
-    env["PERFREPAIR_CONFIG"] = str(index.llm_config)
-    env[paths.BENCHMARK_ROOT_ENV] = str(root)
+    env = child_env(withheld=("CRYPTOBENCH_CONFIG",), PERFREPAIR_CONFIG=str(index.llm_config), **{paths.BENCHMARK_ROOT_ENV: str(root)})
     return paths.with_app_imports(env)
 
 
@@ -57,7 +55,7 @@ def guided_flags(crypto):
 
 def _guide(index, flags, settings_file, outcome_file, root):
     command = [sys.executable, "-m", "perfrepair", "guide", *common_flags(index, settings_file, outcome_file), *flags]
-    with subprocess.Popen(command, cwd=paths.code_root(), env=child_env(index, root), start_new_session=True) as process, \
+    with subprocess.Popen(command, cwd=paths.code_root(), env=phase_env(index, root), start_new_session=True) as process, \
             Deadline(process, None, GUIDE_GRACE_SECONDS):
         code = process.wait()
     # a child a signal killed has -n; the facade ends as that signal would end it

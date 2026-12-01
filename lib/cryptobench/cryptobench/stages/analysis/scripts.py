@@ -1,5 +1,5 @@
 """The analysis scripts over a measured benchmark.json, each a subprocess by path and each on its own; a failed one is its own charts_failed line."""
-import os, sys, time
+import sys, time
 
 from cryptobench.pipeline.took import elapsed
 from cryptobench.shared.log.crypto_log import process_log
@@ -8,7 +8,7 @@ from cryptobench.shared import paths
 from cryptobench.shared.device import timeouts
 from cryptobench.shared.document.document import read_json
 from cryptobench.shared.errors.line import one_line
-from cryptobench.shared.log.flags import captured
+from cryptobench.shared.process.env import child_env
 
 
 def analyse(results, files, effective, preparation, benchmark, written, repetitions):
@@ -37,7 +37,7 @@ def drawing_failed(script, *arguments):
     """The reason this analysis script failed, else None; each line it printed joins the log."""
     try:
         done = timeouts.run("analysis", [sys.executable, str(paths.repo().runner / script), *arguments], capture_output=True, text=True, check=False,
-                            env=captured(dict(os.environ)))
+                            env=child_env(withheld=(), captured=True))
     except timeouts.StepTimeout as error:
         return one_line(error)
     process_log.adopt(done.stdout + done.stderr)
