@@ -15,7 +15,8 @@ from cryptobench.stages.verification.scope import wrapper
 from cryptobench.stages.verification import check
 from cryptobench.stages.discovery import facts
 from cryptobench.shared.device import capture, identity
-from cryptobench.shared.catalogue import guide_items, names, vectors
+from cryptobench.shared.catalogue import guide_items, names
+from cryptobench.stages.verification import vectors
 from cryptobench.shared import paths
 from cryptobench.shared.paths import device_dirs
 from cryptobench.shared.results import skipped

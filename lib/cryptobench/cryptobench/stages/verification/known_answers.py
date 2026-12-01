@@ -2,7 +2,7 @@
 
 from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.shared import paths
-from cryptobench.shared.catalogue import vectors
+from cryptobench.stages.verification import vectors
 from cryptobench.shared.settings import authored
 from cryptobench.shared.document.document import read_yaml
 from cryptobench.shared.device.capture import platform, read_runtime

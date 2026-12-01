@@ -4,7 +4,7 @@ import pathlib
 import pytest
 import yaml
 
-from cryptobench.shared.catalogue import vectors
+from cryptobench.stages.verification import vectors
 from cryptobench.shared.errors.input_error import InputError
 from testkit.files import yaml_file
 

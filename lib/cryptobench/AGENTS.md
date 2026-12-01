@@ -48,7 +48,6 @@ cryptobench/shared/catalogue/reinit.py : whether init runs before every use of a
 cryptobench/shared/catalogue/signature.py : Signature and its components, known, convention or unknown; decided, assumed, identity, differing
 cryptobench/shared/catalogue/tests/ : pytest tests of the name layers over tests/contracts/catalogue/name-layers-cases.yaml
 cryptobench/shared/catalogue/types.py : TypeRow: an algorithm's output kind, Properties, Strength, minSdk and their sources
-cryptobench/shared/catalogue/vectors.py : known answers: read and checked whole, user vectors matched to cases by name, filled per provider for one run, --check's coverage lines
 cryptobench/shared/catalogue/views.py : what an agent is shown: one entry with only its provider build's overrides (view_for), the groups' ids, descriptions and exemplars (list_groups), one group's members a page at a time (get_group)
 cryptobench/shared/document/__init__.py : package of the YAML document reader and writer and the JSON document writer
 cryptobench/shared/document/append.py : append_line, one whole line appended, a newline first after a line a crash cut
@@ -226,5 +225,6 @@ cryptobench/stages/verification/scope/results.py : device interop verdicts into 
 cryptobench/stages/verification/scope/signature.py : Java method and Kotlin function header parser; header as a public static member
 cryptobench/stages/verification/scope/wrapper.py : renders the per-variant wrappers and the GeneratedScopes catalog
 cryptobench/stages/verification/tests/ : pytest tests of the verification stage
+cryptobench/stages/verification/vectors.py : known answers: read and checked whole, user vectors matched to cases by name, filled per provider for one run, --check's coverage lines
 pyproject.toml : the shared library's package metadata
 ```

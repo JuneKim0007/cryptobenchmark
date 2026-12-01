@@ -242,8 +242,8 @@ algorithm:
       consumer: {means: The primitive a generated key is for., format: text}
   knownVectors:
     means: The known answers --check runs this algorithm against, by id of algorithms/vectors. Absent is not listed; {} is none, on purpose.
-    unused: Read by catalogue/vectors.py, not by the entry facts this glossary walks.
-    ids: {means: Vector ids., format: text, unused: Read by catalogue/vectors.py, with knownVectors.}
+    unused: Read by stages/verification/vectors.py, not by the entry facts this glossary walks.
+    ids: {means: Vector ids., format: text, unused: Read by stages/verification/vectors.py, with knownVectors.}
   keystore:
     means: 'The authorizations a key born inside a keystore provider (AndroidKeyStore) is made with, so the key is usable: KeyGenParameterSpec.Builder''s purposes, then set<Name>(String...) per other list. Read by catalogue/guide_items.py into guide.yaml for the secure path.'
     unused: A section; its fields are the terms an entry uses.

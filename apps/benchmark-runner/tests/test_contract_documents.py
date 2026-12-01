@@ -10,7 +10,8 @@ import yaml
 from cryptobench.stages.discovery import facts
 from cryptobench.stages.configuration import guide
 from cryptobench.stages.verification import known_answers
-from cryptobench.shared.catalogue import guide_items, vectors
+from cryptobench.shared.catalogue import guide_items
+from cryptobench.stages.verification import vectors
 from cryptobench.shared.catalogue.names import NAMES_DOC, Canonical, Names
 from cryptobench.shared import paths
 from cryptobench.shared.device.capture import CaptureError

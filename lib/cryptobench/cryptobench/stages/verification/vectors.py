@@ -4,19 +4,19 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from ..errors.input_error import InputError
-from .engine_operations import operations as engine_operations
-from ..document.document import DocumentKind
-from .algorithms import algorithms, algorithm_id
-from .families import Families
-from . import identified
-from .guide_items import carried_recipes, parameter_tree
-from .names import Names, fold
-from .. import paths
-from ..settings import bundled, effective_view
-from .provider_builds import provider_builds
-from .recipes import load as load_recipes
-from .views import view_for
+from cryptobench.shared.errors.input_error import InputError
+from cryptobench.shared.catalogue.engine_operations import operations as engine_operations
+from cryptobench.shared.document.document import DocumentKind
+from cryptobench.shared.catalogue.algorithms import algorithms, algorithm_id
+from cryptobench.shared.catalogue.families import Families
+from cryptobench.shared.catalogue import identified
+from cryptobench.shared.catalogue.guide_items import carried_recipes, parameter_tree
+from cryptobench.shared.catalogue.names import Names, fold
+from cryptobench.shared import paths
+from cryptobench.shared.settings import bundled, effective_view
+from cryptobench.shared.catalogue.provider_builds import provider_builds
+from cryptobench.shared.catalogue.recipes import load as load_recipes
+from cryptobench.shared.catalogue.views import view_for
 
 SCHEMA_VERSION = 1
 PACKAGED, USER = "packaged", "user"

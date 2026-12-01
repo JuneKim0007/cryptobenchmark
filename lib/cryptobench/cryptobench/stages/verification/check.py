@@ -10,7 +10,7 @@ from cryptobench.shared.results import layout as results_layout
 from cryptobench.shared.results.publish_unit import Route, publish_unit
 from cryptobench.stages.verification import known_answers as answers
 from cryptobench.shared import paths
-from cryptobench.shared.catalogue import vectors
+from cryptobench.stages.verification import vectors
 from cryptobench.pipeline.took import elapsed
 from cryptobench.shared.settings import bundled
 from cryptobench.shared.document.document import read_yaml
