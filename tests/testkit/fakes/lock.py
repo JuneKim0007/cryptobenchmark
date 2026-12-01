@@ -8,7 +8,7 @@ from contextlib import contextmanager
 
 from cryptobench.shared import paths
 
-HOLD = ("import sys; from cryptobench.shared import paths; from cryptobench.shared.results.lock import DeviceLock; kind, key = sys.argv[1:]; "
+HOLD = ("import sys; from cryptobench.shared import paths; from cryptobench.shared.process.lock import DeviceLock; kind, key = sys.argv[1:]; "
         "DeviceLock.take(key) if kind == 'folder' else DeviceLock.take_key(paths.host_lock() if kind == 'host' else paths.phone_lock(key), key); "
         "print('held', flush=True); sys.stdin.read()")
 

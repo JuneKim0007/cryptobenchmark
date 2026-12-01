@@ -22,7 +22,7 @@ from cryptobench.shared.settings.global_file import global_config
 from cryptobench.shared import paths
 from cryptobench.shared.results import layout as results_layout
 from cryptobench.shared.results import identity as run_identity, run_inputs
-from cryptobench.shared.results.lock import DeviceLock
+from cryptobench.shared.process.lock import DeviceLock
 from cryptobench.shared.device import state as device_state
 from cryptobench.shared.document.document import read_yaml
 from cryptobench.shared.settings import authored, config_check, effective_view

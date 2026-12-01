@@ -11,7 +11,7 @@ from cryptobench.shared import paths
 
 from cryptobench.shared.device.adb import DeviceError, call_error
 from cryptobench.shared.device.timeouts import StepTimeout
-from cryptobench.shared.results.lock import DeviceLock
+from cryptobench.shared.process.lock import DeviceLock
 from cryptobench.shared.log import stdout
 from cryptobench.shared.log.crypto_log import process_log
 

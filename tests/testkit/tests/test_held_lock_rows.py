@@ -6,7 +6,7 @@ import re
 import pytest
 
 from cryptobench.shared import paths
-from cryptobench.shared.results.lock import DeviceLock
+from cryptobench.shared.process.lock import DeviceLock
 from testkit.fakes import device_rows
 from testkit.fakes.lock import held_lock, refused_by
 

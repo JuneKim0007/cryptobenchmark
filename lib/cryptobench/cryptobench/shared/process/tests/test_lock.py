@@ -10,7 +10,7 @@ import pytest
 from cryptobench.shared import paths
 from cryptobench.shared.errors.glossary import exit_of
 from cryptobench.shared.errors.input_error import InputError
-from cryptobench.shared.results.lock import DeviceLock
+from cryptobench.shared.process.lock import DeviceLock
 from testkit.fakes.lock import held_lock
 
 PHONE = "56301AAAA00001"

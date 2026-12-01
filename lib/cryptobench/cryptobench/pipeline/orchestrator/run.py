@@ -25,7 +25,7 @@ from cryptobench.shared.log.levels import CRYPTO_INFO
 from cryptobench.shared.log.sink import timestamp
 from cryptobench.shared.log.stdout import label
 from cryptobench.shared.log.tty import answer
-from cryptobench.shared.results.lock import DeviceLock
+from cryptobench.shared.process.lock import DeviceLock
 from cryptobench.pipeline.orchestrator import targets as session_targets
 from cryptobench.pipeline.orchestrator.session_file import HOST
 from cryptobench.pipeline.orchestrator.targets import TargetSpec

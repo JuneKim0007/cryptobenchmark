@@ -9,7 +9,7 @@ from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared.document.document import read_json
 from cryptobench.shared.document.json_dump import write_json
 from cryptobench.shared.document.write import TEMP_SUFFIX
-from cryptobench.shared.results.lock import DeviceLock
+from cryptobench.shared.process.lock import DeviceLock
 from testkit.fakes.lock import held_lock, refused_by
 
 
