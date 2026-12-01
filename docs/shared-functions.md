@@ -115,9 +115,9 @@
 | `ran(main)` | `lib/cryptobench/cryptobench/shared/stop/exit_line.py` | A child script's main: bad input or any other failure is its one exit_line and exit, never a bare traceback. | analyze, charts, credibility, run_counts |
 | `stop_like_ctrl_c()` | `lib/cryptobench/cryptobench/shared/stop/interrupt.py` | Ctrl-C, kill and a closed terminal raise Interrupted, so the process stops its children and records a partial run. | facade.py, pipeline |
 | `until(check, done, every, within, clock)` | `lib/cryptobench/cryptobench/shared/wait/until.py` | The first value done accepts, or the last one once within seconds have passed; checks before it first sleeps. | cryptobench.shared.device.reconnect, cryptobench.shared.process.stop, cryptobench.stages.measurement.session.dynamic_temperature |
-| `load(benchmark_file, prepared_file, effective_file)` | `lib/cryptobench/cryptobench/stages/analysis/charts/input.py` | - | analyze, charts |
+| `chart_settings(effective)` | `lib/cryptobench/cryptobench/stages/analysis/charts/input.py` | - | analyze, charts |
 | `process_cases(process_files)` | `lib/cryptobench/cryptobench/stages/analysis/charts/input.py` | Each case id with its case from every process file, in file order; a merged file loses which process ran what. | credibility, run_counts |
-| `settings(effective)` | `lib/cryptobench/cryptobench/stages/analysis/charts/input.py` | - | analyze, charts |
+| `read_inputs(benchmark_file, prepared_file, effective_file)` | `lib/cryptobench/cryptobench/stages/analysis/charts/input.py` | - | analyze, charts |
 | `count_metrics(raw_cases)` | `lib/cryptobench/cryptobench/stages/analysis/charts/model.py` | The metrics a run carries besides timeNs, in the order first seen; only those with at least one run. | analyze, charts |
 | `short(algorithm)` | `lib/cryptobench/cryptobench/stages/analysis/charts/model.py` | `re.sub('(PKCS5Padding\|NoPadding\|AndMGF1Padding\|/ECB)', '', algorithm).strip('-/')` | chart_draw, cryptobench.stages.analysis.charts.report |
 | `size_label(size)` | `lib/cryptobench/cryptobench/stages/analysis/charts/model.py` | `'n-a' if size is None else f'{size}B' if size < 1024 else f'{size // 1024}KiB'` | chart_draw, cryptobench.stages.analysis.charts.report |

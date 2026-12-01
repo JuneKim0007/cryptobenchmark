@@ -195,7 +195,7 @@ def cov_limit(go):
 
 
 def estimated(o):
-    from cryptobench.stages.analysis.charts.model import summarize_count
+    from cryptobench.stages.analysis import summarize_count
     first = json.loads(o.bench.read_text())["cases"][0]
     return ([line for line in o.printed.splitlines() if "energy_estimated" in line], o.text("summary.md").splitlines()[-1],
             summarize_count(first, {}, "energyJ")["label"])

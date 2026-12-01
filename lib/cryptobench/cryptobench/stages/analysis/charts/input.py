@@ -13,7 +13,7 @@ def _yaml(path):
     return read_yaml(path, missing={})
 
 
-def load(benchmark_file, prepared_file, effective_file):
+def read_inputs(benchmark_file, prepared_file, effective_file):
     cases = read_json(benchmark_file)["cases"]
     groups = {c["id"]: (c.get("chartGroupId", UNIDENTIFIED[0]), c.get("chartGroup", UNIDENTIFIED[1])) for c in _yaml(prepared_file).get("cases", [])}
     return cases, groups, _yaml(effective_file)
@@ -28,7 +28,7 @@ def process_cases(process_files):
     return cases
 
 
-def settings(effective):
+def chart_settings(effective):
     view = AnalysisView(effective)
     return {
         "charts": view.charts,

@@ -46,7 +46,7 @@ def manifest(cases, cfg, written, root, counts=None):
     }
 
 
-def write(root, cases, cfg, written, counts=None):
+def write_report(root, cases, cfg, written, counts=None):
     """With no count metric the three files are exactly what they were; each count metric adds a table and a data file."""
     text = summary_table(cases)
     for metric, rows in (counts or {}).items():

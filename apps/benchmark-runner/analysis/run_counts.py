@@ -5,8 +5,7 @@
 import pathlib
 import sys
 
-from cryptobench.stages.analysis.charts.input import process_cases
-from cryptobench.stages.analysis.charts.model import TIME
+from cryptobench.stages.analysis import TIME, process_cases
 from cryptobench.shared import paths
 from cryptobench.shared.document.write import write_text
 from cryptobench.shared.stop.exit_line import ran
