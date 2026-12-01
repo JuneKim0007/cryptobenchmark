@@ -90,8 +90,11 @@ def test_the_inverse_link_cites_the_key_line_and_each_side_s_use(java):
                                                                       (made, m["open"].line + 1))
 
 
-def test_a_never_used_object_and_a_wrap(java, kotlin):
+def test_an_object_never_used_has_no_real_use(java):
     assert java[0]["never"].lifecycle.status == "no_real_use"
+
+
+def test_a_kotlin_wrap_is_a_wrap_operation(kotlin):
     assert read_relations().operations(kotlin[0]["kt_wrap"]) >= {"WRAP"}
 
 
@@ -136,6 +139,7 @@ def shared_function_of_no_unit():
 
 AB = unit_id("demo", [A.id, B.id])
 VIAS = "{'shared_key': ('field', 'parameter', 'same_class_call', 'other_call', 'generated', 'derived', 'keystore', 'decoded', 'storage'), 'inverse': ('key', 'input', 'producer', 'parameter'), 'producer_consumer': ('line', 'call', 'field', 'parameter')}"
+
 
 # id, units.json -> the validator's problems
 @pytest.mark.parametrize("doc, problems", [

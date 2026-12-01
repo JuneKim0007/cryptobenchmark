@@ -8,7 +8,7 @@ from perfrepair.ai.parse.grouping_assign.schema import SCHEMA as ASSIGN
 from perfrepair.ai.runtime.gateway.claude_api import API_UNSUPPORTED, api_schema
 from perfrepair.ai.review.job import ReviewJob
 from perfrepair.ai.select.job import SelectJob
-from perfrepair.validation.answer_text import NOT_BLANK
+from perfrepair.validation.answer_text import NOT_BLANK, or_empty
 from perfrepair.validation.parse.grouping_assign import MAX_DESCRIPTION, SLUG
 
 # What the role schemas may send the Messages API; a new keyword is checked against the API before it joins this.
@@ -51,8 +51,7 @@ GROUP_FIELDS = {"group": ASSIGN["properties"]["group"], "newGroup.id": NEW["id"]
 
 def test_assign_limits_come_from_the_gate():
     assert NEW["description"]["maxLength"] == AMEND["description"]["maxLength"] == MAX_DESCRIPTION
-    assert [SLUG.pattern in GROUP_FIELDS[f]["pattern"] for f in ("group", "newGroup.id")] == [True, True]
-    assert AMEND["group"]["pattern"] == SLUG.pattern
+    assert [GROUP_FIELDS[f]["pattern"] for f in GROUP_FIELDS] == [or_empty(SLUG.pattern), or_empty(SLUG.pattern), SLUG.pattern]
 
 
 # id, an assign group field and a text -> whether its pattern takes the text

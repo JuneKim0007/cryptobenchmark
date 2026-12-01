@@ -2,8 +2,7 @@ import json
 from dataclasses import replace
 
 import pytest
-from grouping_data import FAMILIES
-from grouping_data import CHARTER, by_name
+from grouping_data import by_name, CHARTER, FAMILIES
 from helpers import QUIET
 
 from cryptobench.shared.catalogue.grouping import Item, Profile
@@ -39,11 +38,12 @@ SPELLED = {1: Item(1, "TypeC", "R/OAEP", "P1", "cipher.pair", "digest=SHA1 mgf1=
 
 # id, the knowledge and its items -> each finding (kind, group, severity, items) the static data proves
 @pytest.mark.parametrize("knowledge, items, findings", [
-    pytest.param(KNOWLEDGE, ITEMS, [("resolved_parameters_differ", "oaep", "error", (1, 2)), ("no_common_key_size", "sym", "warning", (3, 4)),
-                                    ("no_runnable_member", "h", "warning", (5,)), ("singleton", "h", "info", (5,))],
-                 id="what-static-data-proves"),
+    pytest.param(KNOWLEDGE, ITEMS, [("resolved_parameters_differ", "oaep", "error", (1, 2)),
+                                    ("no_common_key_size", "sym", "warning", (3, 4)), ("no_runnable_member", "h", "warning", (5,)),
+                                    ("singleton", "h", "info", (5,))], id="what-static-data-proves"),
     pytest.param(Knowledge(5, {"oaep": Group("cipher.pair", "x", [1, 2])}, [3]), ITEMS,
-                 [("resolved_parameters_differ", "oaep", "error", (1, 2)), ("dropped", None, "error", (3,))], id="a-dropped-item-is-an-error"),
+                 [("resolved_parameters_differ", "oaep", "error", (1, 2)), ("dropped", None, "error", (3,))],
+                 id="a-dropped-item-is-an-error"),
     pytest.param(Knowledge(2, {"oaep": Group("cipher.pair", "x", [1, 2])}, []), SPELLED, [],
                  id="two-spellings-of-one-digest-are-not-parameters-differing"),
 ])
@@ -51,8 +51,11 @@ def test_check(knowledge, items, findings):
     assert [(f.kind, f.group, f.severity, f.items) for f in check(knowledge, items, PROFILES)] == findings
 
 
-def test_common_key_sizes_and_spelled_parameters():
+def test_common_key_sizes():
     assert common_key_sizes([1, 2], PROFILES) == [2048]
+
+
+def test_spelled_parameters_resolve_to_one():
     assert function_parameters(SPELLED[1].resolved) == function_parameters(SPELLED[2].resolved) == (("digest", "SHA-1"), ("mgf1", "SHA-1"))
     assert function_parameters("digest=NOT-CATALOGUED") == (("digest", "NOT-CATALOGUED"),)
 

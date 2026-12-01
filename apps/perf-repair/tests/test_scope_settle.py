@@ -107,11 +107,14 @@ def scopes_doc(requirement):
 
 # id, a requirement's settled part -> the scopes validator's problems
 @pytest.mark.parametrize("requirement, problems", [
-    pytest.param(replace(OPEN_KEY, settled=Settled("guess", 3)), ["scopes[0] requirement key: settled origin 'guess' is not a closed origin"],
+    pytest.param(replace(OPEN_KEY, settled=Settled("guess", 3)),
+                 ["scopes[0] requirement key: settled origin 'guess' is not a closed origin"],
                  id="an-unknown-origin"),
-    pytest.param(replace(OPEN_KEY, settled=Settled("field", 3)), ["scopes[0] requirement key: settled origin 'field' is not a closed origin"],
+    pytest.param(replace(OPEN_KEY, settled=Settled("field", 3)),
+                 ["scopes[0] requirement key: settled origin 'field' is not a closed origin"],
                  id="an-open-origin"),
-    pytest.param(replace(OPEN_KEY, settled=Settled("keystore", 99)), ["scopes[0] requirement key: settled cites line 99, not a line of the file"],
+    pytest.param(replace(OPEN_KEY, settled=Settled("keystore", 99)),
+                 ["scopes[0] requirement key: settled cites line 99, not a line of the file"],
                  id="a-line-outside-the-file"),
     pytest.param(Requirement("input", "literal", 9, 12, (), Settled("literal", 3)),
                  ["scopes[0] requirement input: settled over the closed origin 'literal'"], id="over-a-closed-origin"),

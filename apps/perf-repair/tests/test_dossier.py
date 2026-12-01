@@ -8,8 +8,7 @@ from pathlib import Path
 import pytest
 from dossier_data import GROUPS, M, PARAMS, ROWS, build, failing, scope
 from helpers import measured_alike, QUIET, row, summary
-from testkit.flows.perf_repair.names import ANY_EVIDENCE
-from testkit.flows.perf_repair.names import TIMING
+from testkit.flows.perf_repair.names import ANY_EVIDENCE, TIMING
 
 from perfrepair.catalog.bundled_providers import BundledCatalog, BundledRow
 from perfrepair.catalog.screening import SCREENING, PlatformRule

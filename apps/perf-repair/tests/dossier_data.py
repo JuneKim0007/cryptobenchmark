@@ -2,8 +2,7 @@
 from dataclasses import replace
 
 from helpers import row, summary
-from testkit.flows.perf_repair.names import ANY_EVIDENCE
-from testkit.flows.perf_repair.names import TIMING
+from testkit.flows.perf_repair.names import ANY_EVIDENCE, TIMING
 
 from perfrepair.dto.site import Scope, scope_id
 from perfrepair.result.dossier import build_dossiers

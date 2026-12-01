@@ -32,7 +32,8 @@ def secret(where):
                  ["unknown_key_ignored: agnt, known ['aiGateway', 'paths', 'device', 'apps', 'timeouts', 'stops'] (c.yaml)"],
                  id="unknown-top-key"),
     pytest.param({"device": {"name": "x"}}, None,
-                 ["unknown_key_ignored: device.name, known ['screening', 'grouping', 'benchmark', 'filterByApps', 'bundled', 'id'] (c.yaml)"],
+                 ["unknown_key_ignored: device.name, known ['screening', 'grouping', 'benchmark', 'filterByApps', 'bundled', 'id'] "
+                  "(c.yaml)"],
                  id="unknown-section-key"),
     pytest.param({"device": {"grouping": {"assign": {"efort": "low"}}}}, None,
                  ["unknown_key_ignored: device.grouping.assign.efort, known ['gateway', 'model', 'effort', 'webSearch', 'budget', "
@@ -67,6 +68,9 @@ def test_parse(document, refusal, warned, caplog):
 def test_empty_file_and_null_values_are_unset():
     assert parse(None, "c.yaml") == Settings()
     assert parse({"aiGateway": None, "device": {"grouping": None}}, "c.yaml").get("device.grouping.limit") is None
+
+
+def test_a_safe_section_not_a_mapping_sets_nothing():
     assert parse({"paths": 3}, "c.yaml").get("paths.prompts") is None
 
 

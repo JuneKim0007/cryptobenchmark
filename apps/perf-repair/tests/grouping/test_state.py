@@ -55,16 +55,21 @@ def test_knowledge_structure_is_checked():
 # id, the answer and the item it answers (index into ITEMS), with a-m1 holding item 1 -> the broken rules
 @pytest.mark.parametrize("answer, item, problems", [
     pytest.param(Answer(reason="r"), 2, ["give exactly one of group (join) or newGroup.id (create)"], id="neither-group-nor-new"),
-    pytest.param(Answer(group="a-m1", newGroupId="x", newGroupDescription="d", reason="r"), 2, ["give exactly one of group (join) or newGroup.id (create)", f"newGroup.id 'x' must match {SLUG.pattern}"], id="both-group-and-new"),
-    pytest.param(join("nope"), 2, ["group 'nope' is not a group of family cipher.secret (its groups: ['a-m1'])"], id="not-a-group-of-the-family"),
+    pytest.param(Answer(group="a-m1", newGroupId="x", newGroupDescription="d", reason="r"), 2,
+                 ["give exactly one of group (join) or newGroup.id (create)", f"newGroup.id 'x' must match {SLUG.pattern}"],
+                 id="both-group-and-new"),
+    pytest.param(join("nope"), 2, ["group 'nope' is not a group of family cipher.secret (its groups: ['a-m1'])"],
+                 id="not-a-group-of-the-family"),
     pytest.param(new("Bad Id"), 2, [f"newGroup.id 'Bad Id' must match {SLUG.pattern}"], id="not-a-slug"),
     pytest.param(new("a-m1"), 2, ["newGroup.id 'a-m1' already exists; join it or choose another id"], id="already-exists"),
     pytest.param(new("cipher.secret"), 2, ["newGroup.id 'cipher.secret' is a family id"], id="a-family-id"),
     pytest.param(new("ok-id", text=""), 2, ["newGroup: description is empty"], id="empty-description"),
     pytest.param(new("ok-id", text="x" * 401), 2, ["newGroup: description is 401 characters, more than 400"], id="long-description"),
-    pytest.param(join("a-m1", (Amendment("a-m1", "a"), Amendment("a-m1", "b"))), 2, ["amend names a group twice"], id="amends-a-group-twice"),
+    pytest.param(join("a-m1", (Amendment("a-m1", "a"), Amendment("a-m1", "b"))), 2, ["amend names a group twice"],
+                 id="amends-a-group-twice"),
     pytest.param(Answer(group="a-m1", reason=""), 2, ["reason is empty"], id="empty-reason"),
-    pytest.param(join("a-m1"), 3, ["group 'a-m1' is not a group of family digest.none; it is of family cipher.secret, never compared with this item's "
+    pytest.param(join("a-m1"), 3,
+                 ["group 'a-m1' is not a group of family digest.none; it is of family cipher.secret, never compared with this item's "
                   "(its groups: none yet)"], id="crosses-families"),
     pytest.param(join("a-m1"), 0, ["item 1 is already decided"], id="redecides"),
     pytest.param(join("a-m1"), 2, [], id="a-good-join"),
@@ -76,7 +81,8 @@ def test_validate_answer(answer, item, problems):
 # id, the reply -> the parsed group (None: refused) and the problems
 @pytest.mark.parametrize("reply, group, problems", [
     pytest.param("nope", None, ["reply is not JSON: Expecting value: line 1 column 1 (char 0)"], id="not-json"),
-    pytest.param('{"group": "x", "amend": [1], "reason": "r"}', None, ["amend is not a list of {group, description}"], id="amend-not-a-list-of-objects"),
+    pytest.param('{"group": "x", "amend": [1], "reason": "r"}', None, ["amend is not a list of {group, description}"],
+                 id="amend-not-a-list-of-objects"),
     pytest.param('{"group": " a-m1 ", "newGroup": {"id": "", "description": ""}, "amend": [], "reason": "r"}', "a-m1", [], id="trimmed"),
 ])
 def test_parse_answer(reply, group, problems):

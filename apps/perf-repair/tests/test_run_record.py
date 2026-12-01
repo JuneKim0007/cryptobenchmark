@@ -46,17 +46,19 @@ def test_an_empty_id_is_a_new_timestamp_never_an_existing_run(tmp_path):
     assert RunRecord.open(folder).is_done("a", INPUTS)
 
 
-# id, onExisting for a run id that has a record -> (done, device record kept, the record's apps), or the refusal
+# id, onExisting (None: not given) for a run id that has a record -> (done, device record kept, the record's apps), or the refusal
 @pytest.mark.parametrize("on_existing, outcome", [
+    pytest.param(None, (False, False, {}), id="the-default-overwrites"),
     pytest.param(OVERWRITE, (False, False, {}), id="overwrite-clears-every-done-mark-and-the-device-record"),
     pytest.param(RESUME, (True, True, {"a": {"status": DONE, "step": "app", "outcome": "ok"}}), id="resume-keeps-them"),
-    pytest.param(SKIP, "run_exists: run r1 has a record ({tmp}/dev/runs/run_r1.json); onExisting skip runs nothing", id="skip-runs-nothing"),
+    pytest.param(SKIP, "run_exists: run r1 has a record ({tmp}/dev/runs/run_r1.json); onExisting skip runs nothing",
+                 id="skip-runs-nothing"),
 ])
 def test_on_existing(tmp_path, on_existing, outcome):
     folder = device(tmp_path)
     done(folder, "r1")
     try:
-        r = RunRecord.open(folder, "r1", on_existing=on_existing)
+        r = RunRecord.open(folder, "r1", **({} if on_existing is None else {"on_existing": on_existing}))
     except InputError as e:
         assert str(e).replace(str(tmp_path), "{tmp}") == outcome
         return

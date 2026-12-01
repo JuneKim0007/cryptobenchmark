@@ -67,6 +67,8 @@ def link_accuracy(expected: list[dict], read: dict[str, Scope | None], units: li
         else:
             t.wrong.append(f"extra {names}")
     return out
+
+
 EXPECTED = yaml.safe_load((F / "expected.yaml").read_text())
 
 
@@ -154,19 +156,28 @@ MAC_HELD = scope(13, "held_in_field", ("configure", "init", 14, "same"), ("use",
 # (invariant, severity, evidence)
 @pytest.mark.parametrize("check, scoped, per_call, found", [
     pytest.param(inv.site_line_holds_call, LOCAL, None, [], id="the-cited-line-starts-the-call"),
-    pytest.param(inv.site_line_holds_call, dataclasses.replace(LOCAL, line=60), None, [("site_line_holds_call", BLOCKING, ("Ledger.java:60", "line reads 'c.init(Cipher.ENCRYPT_MODE, key);'"))], id="a-cited-line-not-starting-the-call"),
+    pytest.param(inv.site_line_holds_call, dataclasses.replace(LOCAL, line=60), None,
+                 [("site_line_holds_call", BLOCKING, ("Ledger.java:60", "line reads 'c.init(Cipher.ENCRYPT_MODE, key);'"))],
+                 id="a-cited-line-not-starting-the-call"),
     pytest.param(inv.created_per_call_one_function, LOCAL, None, [], id="created-per-call-used-in-its-function"),
-    pytest.param(inv.created_per_call_one_function, scope(59, "created_per_call", ("use", "doFinal", 114, "depth1")), None, [("created_per_call_one_function", BLOCKING, ("Ledger.java:59", "no use inside once; uses at [114]"))],
+    pytest.param(inv.created_per_call_one_function, scope(59, "created_per_call", ("use", "doFinal", 114, "depth1")), None,
+                 [("created_per_call_one_function", BLOCKING, ("Ledger.java:59", "no use inside once; uses at [114]"))],
                  id="created-per-call-used-elsewhere"),
-    pytest.param(inv.created_per_call_one_function, scope(59, "created_per_call", ("use", "doFinal", 60, "same")), None, [("created_per_call_one_function", BLOCKING, ("Ledger.java:60", "line holds no doFinal call"))],
+    pytest.param(inv.created_per_call_one_function, scope(59, "created_per_call", ("use", "doFinal", 60, "same")), None,
+                 [("created_per_call_one_function", BLOCKING, ("Ledger.java:60", "line holds no doFinal call"))],
                  id="created-per-call-a-use-line-not-holding-it"),
     pytest.param(inv.held_in_field_setup_once, MAC_HELD, None, [], id="held-in-field-set-up-once"),
     pytest.param(inv.held_in_field_setup_once, held(59, ("configure", "init", 60, "same"), ("use", "doFinal", 61, "same")), None, [],
                  id="held-in-field-set-up-in-its-creating-function"),
-    pytest.param(inv.held_in_field_setup_once, held(28, ("configure", "init", 32, "depth1"), ("use", "doFinal", 33, "depth1")), None, [("held_in_field_setup_once", BLOCKING, ("Ledger.java:33", "function again also calls held.init"))],
+    pytest.param(inv.held_in_field_setup_once, held(28, ("configure", "init", 32, "depth1"), ("use", "doFinal", 33, "depth1")), None,
+                 [("held_in_field_setup_once", BLOCKING, ("Ledger.java:33", "function again also calls held.init"))],
                  id="held-in-field-set-up-in-the-using-method"),
-    pytest.param(inv.held_in_field_setup_once, held(28, ("use", "doFinal", 31, "depth1")), None, [("held_in_field_setup_once", UNDECIDED, ("Ledger.java:28", "Ledger.java:31: no single receiver of doFinal in a function"))], id="held-in-field-cannot-tell"),
-    pytest.param(inv.held_in_field_setup_once, dataclasses.replace(fresh(class_name="Rebuilt"), algorithm="ALG-C/Z"), INIT_PER_CALL, [("held_in_field_setup_once", BLOCKING, ("Ledger.java:153", "function next also calls Cipher.getInstance"))],
+    pytest.param(inv.held_in_field_setup_once, held(28, ("use", "doFinal", 31, "depth1")), None,
+                 [("held_in_field_setup_once", UNDECIDED,
+                   ("Ledger.java:28", "Ledger.java:31: no single receiver of doFinal in a function"))],
+                 id="held-in-field-cannot-tell"),
+    pytest.param(inv.held_in_field_setup_once, dataclasses.replace(fresh(class_name="Rebuilt"), algorithm="ALG-C/Z"), INIT_PER_CALL,
+                 [("held_in_field_setup_once", BLOCKING, ("Ledger.java:153", "function next also calls Cipher.getInstance"))],
                  id="a-factory-call-in-the-using-method-blocks-even-when-the-fixed-variant-inits-per-call"),
 ])
 def test_source_invariant(check, scoped, per_call, found):

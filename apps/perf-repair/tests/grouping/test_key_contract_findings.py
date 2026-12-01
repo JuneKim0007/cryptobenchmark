@@ -5,10 +5,9 @@ from dataclasses import replace
 import pytest
 from cryptobench.shared.catalogue.signature import Component, Signature
 import yaml
-from grouping_data import CHARTER, by_name
+from grouping_data import by_name, CHARTER, FAMILIES
 from helpers import QUIET
 from testkit.flows.perf_repair.model import LIBRARY
-from grouping_data import FAMILIES
 
 from perfrepair.ai.parse.grouping_assign.kind import GroupingKind
 from perfrepair.ai.parse.grouping_assign.render import render
@@ -60,12 +59,15 @@ def rendered(item_contract, member_contract):
 
 
 # id, the asked item's key contract and the group member's -> the item and key lines assign shows, in order
+# (no key line: no 'key:' anywhere)
 @pytest.mark.parametrize("item, member_, lines", [
     pytest.param(KEY_PROVIDER_HELD, KEY_APP_HELD, ["key: application-held", "item:", "key: inside the provider"], id="both-known"),
     pytest.param(KEY_UNKNOWN, KEY_UNKNOWN, ["item:"], id="unknown-shows-no-key-line"),
 ])
 def test_assign_key_lines(item, member_, lines):
-    assert [t.strip() for t in rendered(item, member_).splitlines() if t.strip().startswith(("key: ", "item:"))] == lines
+    text = rendered(item, member_)
+    assert [t.strip() for t in text.splitlines() if t.strip().startswith(("key: ", "item:"))] == lines
+    assert ("key:" in text) is (len(lines) > 1)
 
 
 def test_a_contract_outside_the_set_is_refused():

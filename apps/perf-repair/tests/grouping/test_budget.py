@@ -5,10 +5,9 @@ from dataclasses import replace
 
 import pytest
 import yaml
-from grouping_data import CHARTER, by_name
+from grouping_data import by_name, CHARTER, FAMILIES
 from helpers import QUIET
 from testkit.flows.perf_repair.model import logged
-from grouping_data import FAMILIES
 
 from perfrepair.ai.parse.grouping_assign.kind import GroupingKind
 from perfrepair.ai.runtime.agent import ScriptedConversations

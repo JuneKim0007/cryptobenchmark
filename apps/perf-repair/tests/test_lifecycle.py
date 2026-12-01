@@ -97,19 +97,25 @@ KOTLIN_HEAD = 'class A {\n  fun f(a: ByteArray, b: ByteArray, kept: ByteArray): 
 
 # id, a function digesting with m -> whether m's output is compared only with its own outputs in the function
 @pytest.mark.parametrize("text, file, compared", [
-    (_java("    byte[] x = m.digest(a);\n    byte[] y = m.digest(b);\n    return Arrays.equals(x, y);"), "A.java", True),
-    (_java("    return MessageDigest.isEqual(m.digest(a), m.digest(b));"), "A.java", True),
-    (_java("    byte[] x = m.digest(a);\n    return x.equals(m.digest(b));"), "A.java", True),
+    pytest.param(_java("    byte[] x = m.digest(a);\n    byte[] y = m.digest(b);\n    return Arrays.equals(x, y);"), "A.java", True,
+                 id="two-digests-compared"),
+    pytest.param(_java("    return MessageDigest.isEqual(m.digest(a), m.digest(b));"), "A.java", True, id="is-equal"),
+    pytest.param(_java("    byte[] x = m.digest(a);\n    return x.equals(m.digest(b));"), "A.java", True, id="equals-on-one-digest"),
     # a reference from elsewhere was made by the current algorithm: the swap breaks it
-    (_java("    return Arrays.equals(m.digest(a), kept);"), "A.java", False),
-    (_java("    byte[] x = m.digest(a);\n    return Arrays.equals(x, this.kept);"), "A.java", False),
-    (_java("    byte[] x = m.digest(a);\n    byte[] y = m.digest(b);\n    this.kept = y;\n    return Arrays.equals(x, y);"), "A.java", False),
-    (_java("    byte[] x = m.digest(a);\n    byte[] y = m.digest(b);\n    log(y[0]);\n    return Arrays.equals(x, y);"), "A.java", False),
-    (_java("    byte[] x = m.digest(a);\n    byte[] y = m.digest(b);\n    return Arrays.equals(x, y) || y.length > 0;"), "A.java", False),
-    (_java("    return m.digest(a);"), "A.java", False),
-    (_java("    pass(m);\n    return Arrays.equals(m.digest(a), m.digest(b));"), "A.java", False),
-    (KOTLIN_HEAD + "    val x = m.digest(a)\n    val y = m.digest(b)\n    return x.contentEquals(y)\n  }\n}\n", "A.kt", True),
-    (KOTLIN_HEAD + "    val x = m.digest(a)\n    return x.contentEquals(kept)\n  }\n}\n", "A.kt", False),
+    pytest.param(_java("    return Arrays.equals(m.digest(a), kept);"), "A.java", False, id="a-kept-reference"),
+    pytest.param(_java("    byte[] x = m.digest(a);\n    return Arrays.equals(x, this.kept);"), "A.java", False, id="a-field-reference"),
+    pytest.param(_java("    byte[] x = m.digest(a);\n    byte[] y = m.digest(b);\n    this.kept = y;\n    return Arrays.equals(x, y);"),
+                 "A.java", False, id="an-output-kept-in-a-field"),
+    pytest.param(_java("    byte[] x = m.digest(a);\n    byte[] y = m.digest(b);\n    log(y[0]);\n    return Arrays.equals(x, y);"),
+                 "A.java", False, id="an-output-used-elsewhere"),
+    pytest.param(_java("    byte[] x = m.digest(a);\n    byte[] y = m.digest(b);\n    return Arrays.equals(x, y) || y.length > 0;"),
+                 "A.java", False, id="a-comparison-not-alone"),
+    pytest.param(_java("    return m.digest(a);"), "A.java", False, id="no-comparison"),
+    pytest.param(_java("    pass(m);\n    return Arrays.equals(m.digest(a), m.digest(b));"), "A.java", False, id="handed-to-a-call"),
+    pytest.param(KOTLIN_HEAD + "    val x = m.digest(a)\n    val y = m.digest(b)\n    return x.contentEquals(y)\n  }\n}\n", "A.kt",
+                 True, id="kotlin-content-equals"),
+    pytest.param(KOTLIN_HEAD + "    val x = m.digest(a)\n    return x.contentEquals(kept)\n  }\n}\n", "A.kt", False,
+                 id="kotlin-a-kept-reference"),
 ])
 def test_output_compared(text, file, compared):
     assert _compared(text, file) is compared

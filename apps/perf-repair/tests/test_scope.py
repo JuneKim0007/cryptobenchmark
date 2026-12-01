@@ -48,21 +48,22 @@ def found(text, language):
 # id, a source and its language -> the enclosing function (None: none) and every function's name
 @pytest.mark.parametrize("text, language, function", [
     pytest.param("class A {\n  int x;\n  @Override\n  public byte[] f(byte[] in, int n) throws Exception {\n"
-                 "    if (n > 0) { return C.getInstance(\"x\"); }\n    return null;\n  }\n}\n", JAVA, ((('f', 3, 7), ('in', 'n'), False), ['f']),
-                 id="java-span-includes-annotations-and-skips-control-blocks"),
+                 "    if (n > 0) { return C.getInstance(\"x\"); }\n    return null;\n  }\n}\n", JAVA,
+                 ((("f", 3, 7), ("in", "n"), False), ["f"]), id="java-span-includes-annotations-and-skips-control-blocks"),
     pytest.param("class A {\n void outer() {\n  Runnable r = new Runnable() {\n   public void run() {\n"
-                 "    C.getInstance(\"x\");\n   }\n  };\n }\n}\n", JAVA, ((('run', 4, 6), (), False), ['outer', 'run']), id="java-anonymous-class-method-encloses"),
+                 "    C.getInstance(\"x\");\n   }\n  };\n }\n}\n", JAVA, ((("run", 4, 6), (), False), ["outer", "run"]),
+                 id="java-anonymous-class-method-encloses"),
     pytest.param("class A {\n static { C.getInstance(\"x\"); }\n Object f = C.getInstance(\"y\");\n}\n", JAVA, (None, []),
                  id="java-initializer-has-no-function"),
-    pytest.param("class A {\n  fun f(b: ByteArray) =\n    C.getInstance(\"x\")\n      .digest(b)\n  fun g() = 1\n}\n", KOTLIN, ((('f', 2, 4), ('b',), True), ['f', 'g']),
-                 id="kotlin-expression-body-spans-its-continuation-lines"),
+    pytest.param("class A {\n  fun f(b: ByteArray) =\n    C.getInstance(\"x\")\n      .digest(b)\n  fun g() = 1\n}\n", KOTLIN,
+                 ((("f", 2, 4), ("b",), True), ["f", "g"]), id="kotlin-expression-body-spans-its-continuation-lines"),
     pytest.param("class A {\n  @Throws(E::class)\n  private suspend fun <T> List<T>.f(): () -> Any {\n"
-                 "    val m = { C.getInstance(\"x\") }\n    return m\n  }\n}\n", KOTLIN, ((('f', 2, 6), (), False), ['f']),
+                 "    val m = { C.getInstance(\"x\") }\n    return m\n  }\n}\n", KOTLIN, ((("f", 2, 6), (), False), ["f"]),
                  id="kotlin-lambda-belongs-to-its-function-and-modifiers-start-it"),
     pytest.param("interface I {\n  fun a(x: Int): Int\n}\nclass A {\n  val c = C.getInstance(\"x\")\n}\n", KOTLIN, (None, []),
                  id="kotlin-property-and-abstract-fun-are-not-functions"),
-    pytest.param("class A constructor(x: Int) {\n  constructor() : this(1) {\n    C.getInstance(\"x\")\n  }\n}\n", KOTLIN, ((('constructor', 2, 4), (), False), ['constructor']),
-                 id="kotlin-secondary-constructor-but-not-primary"),
+    pytest.param("class A constructor(x: Int) {\n  constructor() : this(1) {\n    C.getInstance(\"x\")\n  }\n}\n", KOTLIN,
+                 ((("constructor", 2, 4), (), False), ["constructor"]), id="kotlin-secondary-constructor-but-not-primary"),
 ])
 def test_enclosing(text, language, function):
     assert found(text, language) == function
@@ -142,17 +143,21 @@ GOOD_LIFECYCLE = {"status": "partially_bounded", "reasons": ["field"], "binding"
 
 # id, a change to a good lifecycle of the first scope in a 40-line file -> the problems validate_scopes finds
 @pytest.mark.parametrize("change, problems", [
-    pytest.param({"status": "done"}, ["scopes[0]: lifecycle status 'done' is not one of ('bounded', 'partially_bounded', 'no_real_use', 'unsupported')",
-                                         "scopes[0]: lifecycle reason 'field' is not one of () for done"], id="status"),
+    pytest.param({"status": "done"},
+                 ["scopes[0]: lifecycle status 'done' is not one of ('bounded', 'partially_bounded', 'no_real_use', 'unsupported')",
+                  "scopes[0]: lifecycle reason 'field' is not one of () for done"], id="status"),
     pytest.param({"status": "bounded"}, ["scopes[0]: lifecycle reason 'field' is not one of () for bounded"], id="reason-for-bounded"),
     pytest.param({"reasons": []}, ["scopes[0]: lifecycle partially_bounded without a reason"], id="partially-bounded-without-a-reason"),
-    pytest.param({"binding": "somewhere"}, ["scopes[0]: lifecycle binding 'somewhere' is not one of ('chain', 'local', 'field', 'returned', 'argument', 'discarded', "
+    pytest.param({"binding": "somewhere"},
+                 ["scopes[0]: lifecycle binding 'somewhere' is not one of ('chain', 'local', 'field', 'returned', 'argument', 'discarded', "
                   "'other')"], id="binding"),
-    pytest.param({"steps": [{"role": "read", "call": "f", "line": 4, "where": "same"}]}, ["scopes[0] step: role 'read' is not one of ('configure', 'use', 'consume', 'other')"], id="role"),
-    pytest.param({"requirements": [{"name": "key", "origin": "guess", "line": 2, "at": 4, "depth1": []}]}, [
-        "scopes[0] requirement: origin 'guess' is not one of ('parameter', 'field', 'same_class_call', 'other_call', 'generated', 'derived', "
-        "'keystore', 'decoded', 'storage', 'literal', 'unknown')"], id="origin"),
-    pytest.param({"steps": [{"role": "use", "call": "f", "line": 99, "where": "same"}]}, ["scopes[0]: lifecycle cites line 99, not a line of the file"], id="a-line-outside-the-file"),
+    pytest.param({"steps": [{"role": "read", "call": "f", "line": 4, "where": "same"}]},
+                 ["scopes[0] step: role 'read' is not one of ('configure', 'use', 'consume', 'other')"], id="role"),
+    pytest.param({"requirements": [{"name": "key", "origin": "guess", "line": 2, "at": 4, "depth1": []}]},
+                 ["scopes[0] requirement: origin 'guess' is not one of ('parameter', 'field', 'same_class_call', 'other_call', "
+                  "'generated', 'derived', 'keystore', 'decoded', 'storage', 'literal', 'unknown')"], id="origin"),
+    pytest.param({"steps": [{"role": "use", "call": "f", "line": 99, "where": "same"}]},
+                 ["scopes[0]: lifecycle cites line 99, not a line of the file"], id="a-line-outside-the-file"),
     pytest.param({}, [], id="good"),
 ])
 def test_lifecycle_refused(scopes, change, problems):

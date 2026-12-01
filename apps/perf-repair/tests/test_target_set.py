@@ -69,7 +69,8 @@ ROOT = {"root": "{tmp}/corpus"}
 LIB_SKIP, MANIFEST_SKIP = ("lib-common", "library", "library", False), ("manifest", "unknown_layout", "manifest_only", False)
 
 
-# id, more folders beside the corpus, the targets (entries, {tmp} an absolute path, or a targets file) -> (apps, skips, warnings) or the refusal
+# id, more folders beside the corpus, the targets (entries, {tmp} an absolute path, or a targets file)
+# -> (apps, skips, warnings) or the refusal
 @pytest.mark.parametrize("more, entries, outcome", [
     pytest.param(None, [{"root": "corpus", "perfMode": ["latency"]}],
                  ([("one", "app", "latency", ROOT), ("client", "app", "latency", ROOT)], [MANIFEST_SKIP, LIB_SKIP], []),
@@ -78,7 +79,8 @@ LIB_SKIP, MANIFEST_SKIP = ("lib-common", "library", "library", False), ("manifes
                  ([], [("a", "library", "library", False)], ["apps.targets root {tmp}/libs holds no app (1 candidates, none an app)"]),
                  id="a-root-without-an-app-is-a-warning"),
     pytest.param(elsewhere, ["{tmp}/elsewhere", {"path": "corpus/proj/lib-common"}, "corpus/readme", "nope"],
-                 ([("elsewhere", "app", None, {"path": "{tmp}/elsewhere"}), ("lib-common", "library", None, {"path": "{tmp}/corpus/proj/lib-common"})],
+                 ([("elsewhere", "app", None, {"path": "{tmp}/elsewhere"}),
+                   ("lib-common", "library", None, {"path": "{tmp}/corpus/proj/lib-common"})],
                   [("readme", "not_android", "not_android", True), ("nope", "missing", "not a folder", True)], []),
                  id="a-path-is-that-folder-a-library-allowed-a-non-app-a-stop"),
     pytest.param(copy_of_one, [{"path": "corpus/one", "perfMode": "all"}, {"root": "corpus"}, "copy"],
@@ -87,10 +89,12 @@ LIB_SKIP, MANIFEST_SKIP = ("lib-common", "library", "library", False), ("manifes
                    ("copy", "app", "duplicate_of: {tmp}/corpus/one", False)], []),
                  id="duplicates-merge-by-path-then-by-application-id"),
     pytest.param(targets_file, "lists/targets.yaml",
-                 ([("client", "app", None, {"root": "{tmp}/corpus/proj"}), ("one", "app", None, {"path": "{tmp}/corpus/one"})], [LIB_SKIP], []),
+                 ([("client", "app", None, {"root": "{tmp}/corpus/proj"}), ("one", "app", None, {"path": "{tmp}/corpus/one"})],
+                  [LIB_SKIP], []),
                  id="a-targets-file-resolves-against-its-own-folder"),
     pytest.param(None, "absent.yaml", "missing_file: apps.targets file {tmp}/absent.yaml", id="a-missing-targets-file"),
-    pytest.param(bad_file, "bad.yaml", "invalid: apps.targets file {tmp}/bad.yaml, a list of paths, {path: ...} or {root: ...} each with an "
+    pytest.param(bad_file, "bad.yaml",
+                 "invalid: apps.targets file {tmp}/bad.yaml, a list of paths, {path: ...} or {root: ...} each with an "
                  "optional perfMode, or a targets file", id="a-bad-targets-file"),
 ])
 def test_resolve_targets(tmp_path, corpus, more, entries, outcome):

@@ -1,3 +1,4 @@
+import re
 from functools import cache
 from pathlib import Path
 
@@ -50,18 +51,22 @@ def test_the_counts_per_runtime_are_pinned(runtime):
     assert {c: seen.count(c) for c in EXPECTED[runtime]} == EXPECTED[runtime]
 
 
+def readable(text):
+    return re.sub(r"[|/ ]+", "-", text)
+
+
 TWINS = [("Cipher", "AES/GCM/NoPadding"), ("Cipher", "AES/CBC/NoPadding"), ("Mac", "HmacSHA256"),
          ("Cipher", "RSA/ECB/OAEPWithSHA-256AndMGF1Padding"), ("Signature", "SHA256withRSA")]
 
 
 # id, a runtime and an item's qualified name -> its key contract
 @pytest.mark.parametrize("runtime, qualified, contract", [
-    *(pytest.param("android36", f"{e}|{n}|{p}", c, id=f"twin-{e}-{n}-{p}") for e, n in TWINS
+    *(pytest.param("android36", f"{e}|{n}|{p}", c, id=readable(f"twin {e} {n} {p}")) for e, n in TWINS
       for p, c in (("AndroidOpenSSL", KEY_APP_HELD), ("AndroidKeyStoreBCWorkaround", KEY_PROVIDER_HELD))),
     pytest.param("android36", "Cipher|AES|BC", KEY_APP_HELD, id="a-registered-key-store-is-not-evidence"),
     pytest.param("android36", "Cipher|DES|BC", KEY_UNKNOWN, id="no-attribute-is-unknown"),
     pytest.param("android36", "KeyAgreement|ECDH|AndroidKeyStore", KEY_UNKNOWN, id="a-key-store-agreement-is-unknown"),
-    *(pytest.param(r, q, c, id=f"{r}-{q}") for r in ("jdk17", "jdk21", "jdk25") for q, c in (
+    *(pytest.param(r, q, c, id=readable(f"{r} {q}")) for r in ("jdk17", "jdk21", "jdk25") for q, c in (
         ("Cipher|AES/GCM/NoPadding|SunJCE", KEY_APP_HELD), ("Signature|SHA256withRSA|SunRsaSign", KEY_APP_HELD),
         ("MessageDigest|SHA-256|SUN", KEY_UNKNOWN))),
 ])

@@ -24,9 +24,11 @@ def refusal(system, *turns):
 @pytest.mark.parametrize("system, turns, refused", [
     pytest.param("SYS", (), "lifetime_mismatch: a conversation starts with a SystemPrompt, not str", id="start-with-text"),
     pytest.param(task("SYS"), (), "lifetime_mismatch: a conversation starts with a SystemPrompt, not TaskPrompt", id="start-with-a-task"),
-    pytest.param(FIX, (), "lifetime_mismatch: a conversation starts with a SystemPrompt, not CorrectionPrompt", id="start-with-a-correction"),
+    pytest.param(FIX, (), "lifetime_mismatch: a conversation starts with a SystemPrompt, not CorrectionPrompt",
+                 id="start-with-a-correction"),
     pytest.param(SYSTEM, ("raw text",), "lifetime_mismatch: the first turn takes a TaskPrompt, not str", id="first-turn-text"),
-    pytest.param(SYSTEM, (FIX,), "lifetime_mismatch: the first turn takes a TaskPrompt, not CorrectionPrompt", id="first-turn-a-correction"),
+    pytest.param(SYSTEM, (FIX,), "lifetime_mismatch: the first turn takes a TaskPrompt, not CorrectionPrompt",
+                 id="first-turn-a-correction"),
     pytest.param(SYSTEM, (task("first"), task("again")),
                  "lifetime_mismatch: after the task takes a CorrectionPrompt or ToolResultPrompt, not TaskPrompt", id="a-second-task"),
 ])

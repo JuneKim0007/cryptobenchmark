@@ -64,7 +64,8 @@ def app_files(device, sites, facts=None, app="a"):
 
 ADD_PROVIDERS = "add the providers to providers.bundled in global.yaml, or set device.bundled.fromApps"
 BC_ROW = ("bundled_missing", ["org.bouncycastle:bcprov-jdk18on:1.78"],
-          f"harness duplicate_name: the provider registers Cipher.AES and the alias RIJNDAEL for it; to be fixed in the harness; {ADD_PROVIDERS}")
+          "harness duplicate_name: the provider registers Cipher.AES and the alias RIJNDAEL for it; to be fixed in the harness; "
+          f"{ADD_PROVIDERS}")
 CONSCRYPT_ROW = ("host_cannot_build", [CONSCRYPT], "a host cannot build it: only a --device run builds and installs bundled providers; run "
                  "the guide with --device")
 HOST_ROWS = {"BC": BC_ROW, "Conscrypt": CONSCRYPT_ROW}
@@ -195,8 +196,6 @@ def apply_from_apps(flow):
 
 def configured_conscrypt(flow):
     flow.global_yaml.write_text(flow.global_yaml.read_text().replace("bundled: []", f"bundled: [{{artifact: '{CONSCRYPT}', create: a.X}}]"))
-
-
 
 
 def provider_rows(device):
