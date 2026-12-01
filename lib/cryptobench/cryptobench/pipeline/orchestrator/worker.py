@@ -19,6 +19,7 @@ from cryptobench.shared.process.env import child_env
 from cryptobench.shared.process.stop import stop as stop_group
 from cryptobench.shared.stop.interrupt import STOP_SIGNALS
 from cryptobench.shared.stop.exit_line import signal_name
+from cryptobench.shared.document.optional import optional
 
 SERIAL = "ANDROID_SERIAL"
 
@@ -92,7 +93,7 @@ class Worker:
         return lines[-1] if lines else ""
 
     def transcript(self) -> list[str]:
-        return self.log.read_text(errors="replace").splitlines() if self.log.is_file() else []
+        return optional(self.log, lambda log: log.read_text(errors="replace").splitlines(), [])
 
     def stop(self, grace: float, poll: float) -> None:
         """pipeline.py stops as on Ctrl-C and writes its partial manifest; past the grace, or on a second Ctrl-C, the group is killed."""

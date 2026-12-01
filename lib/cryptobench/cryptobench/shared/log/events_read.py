@@ -10,6 +10,7 @@ from typing import Any
 from cryptobench.shared.document.document import REFUSED
 from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared.log.event import Event
+from cryptobench.shared.document.optional import optional
 
 
 @dataclass(frozen=True)
@@ -38,7 +39,7 @@ def jsonl_value(line: str) -> Any:
 
 
 def read_jsonl(path: Path) -> Jsonl:
-    text = Path(path).read_text() if Path(path).is_file() else ""
+    text = optional(path, Path.read_text, "")
     records, cut, bad = [], [], []
     for n, line in enumerate(text[:text.rfind("\n") + 1].splitlines(), 1):
         try:
