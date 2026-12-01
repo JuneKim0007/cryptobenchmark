@@ -3,7 +3,7 @@ as ProbeKt printed it, its own after a publish into a kept discovery; anything e
 import pytest
 
 from cryptobench.shared.errors.failures import CommandError
-from cryptobench.stages.discovery import capture_files, discover
+from cryptobench.stages.discovery.probe import files as capture_files
 
 OLD, NEW = "20270101T000000Z", "20260301T000000Z"
 
@@ -23,7 +23,7 @@ def clock_behind(t):
 
 def located(t):
     write(write(t / "discovery", OLD), NEW)
-    found = discover.located(t, f"probe_{NEW}.yaml")
+    found = capture_files.located(t, f"probe_{NEW}.yaml")
     return found.capture, found.trial, found.files["probe"]
 
 

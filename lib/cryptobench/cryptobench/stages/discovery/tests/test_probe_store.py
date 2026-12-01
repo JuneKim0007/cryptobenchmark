@@ -8,7 +8,8 @@ import types
 import pytest
 import yaml
 
-from cryptobench.stages.discovery import build_versions, discover, probe_store
+from cryptobench.stages.discovery import build_versions, discover
+from cryptobench.stages.discovery.probe import store as probe_store
 from cryptobench.shared.log.emit import LOGGER
 from cryptobench.shared.log.tiers import IMPORTANT, TIER_ATTR
 from testkit.fakes.device import RUNTIME

@@ -165,12 +165,14 @@ cryptobench/stages/configuration/__init__.py : package of the configuration stag
 cryptobench/stages/configuration/guide.py : after effective.yaml: exactly its items picked from the implementation guide, written as guide.yaml beside it; one fallback line per provider
 cryptobench/stages/configuration/tests/ : pytest tests of the configuration stage; test_recipe_trees.py writes and checks tests/contracts/catalogue/recipe-trees.yaml
 cryptobench/stages/discovery/__init__.py : package of the discovery stage
-cryptobench/stages/discovery/capture_files.py : the capture, trial and requirements a discovery wrote, by path and paired by stamp; never the newest in a kept folder; the reuse that probed again
-cryptobench/stages/discovery/discover.py : discover and configure: probe or host discovery, ConfigureKt, effective.yaml summary; three end states: in place, staged (the caller publishes), published under the capture's device id; a configure that fails once the capture is named keeps the stage under <device_id>/failed/<stamp>/
 cryptobench/stages/discovery/build_versions.py : a device's security patch and Conscrypt and ART APEX versions, for facts.yaml's build section
+cryptobench/stages/discovery/discover.py : discover and configure in place: probe or host discovery, ConfigureKt, effective.yaml summary; host_runtime
 cryptobench/stages/discovery/facts.py : device facts into discovery/facts.yaml
-cryptobench/stages/discovery/probe.py : DeviceProbe on the device: the plan directory emptied, the probe run, its capture and trial pulled into discovery/
-cryptobench/stages/discovery/probe_store.py : --discovery verify: the build key, the stored capture+trial it names reused unchanged, else the probe's stored; why each path
+cryptobench/stages/discovery/probe/__init__.py : package of the probe: on the device, its store, the files it wrote
+cryptobench/stages/discovery/probe/device.py : DeviceProbe on the device: the plan directory emptied, the probe run, its capture and trial pulled into discovery/
+cryptobench/stages/discovery/probe/files.py : the capture, trial and requirements a discovery wrote, by path and paired by stamp; never the newest in a kept folder; the reuse that probed again; Discovered and located, the files of one discovery
+cryptobench/stages/discovery/probe/store.py : --discovery verify: the build key, the stored capture+trial it names reused unchanged, else the probe's stored; why each path
+cryptobench/stages/discovery/publish.py : the two end states beside in place: staged (the caller publishes), published under the capture's device id; a configure that fails once the capture is named keeps the stage under <device_id>/failed/<stamp>/
 cryptobench/stages/discovery/tests/ : pytest tests of the discovery stage
 cryptobench/stages/measurement/__init__.py : package of the measurement stage
 cryptobench/stages/measurement/benchmark.py : the plain run's benchmark: device passes and sessions or host processes, warm-up, dry pass; whether it timed anything, for the analysis; the energy interpreter check passed in

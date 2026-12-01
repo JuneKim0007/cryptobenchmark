@@ -8,7 +8,7 @@ import test_device_benchmark_flow as flow
 from cryptobench.shared import paths
 from cryptobench.shared.device.adb import DeviceError, DeviceLost
 from cryptobench.shared.device.reconnect import Reconnect
-from cryptobench.stages.discovery.probe import probe
+from cryptobench.stages.discovery.probe.device import probe
 from cryptobench.stages.measurement.energy.session import EnergySession
 from cryptobench.stages.verification import check, harness, interop_oracle
 from test_publish_routes import RoutePhone, routed

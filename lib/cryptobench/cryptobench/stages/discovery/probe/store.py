@@ -11,7 +11,7 @@ from cryptobench.shared.document.dump import dump_yaml
 from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared.errors.line import one_line
 from cryptobench.shared.results import identity
-from cryptobench.stages.discovery import capture_files
+from cryptobench.stages.discovery.probe import files as capture_files
 from cryptobench.shared.log.crypto_log import INFO_LINE, process_log
 from cryptobench.shared.log.stdout import label
 

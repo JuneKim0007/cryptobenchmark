@@ -37,7 +37,9 @@ from cryptobench.stages.measurement import resume
 from cryptobench.stages.measurement.validation import audit
 from cryptobench.stages.measurement.benchmark import measure_cases
 from cryptobench.stages.verification.check import check_run, require_check_run
-from cryptobench.stages.discovery.discover import discover_in_place, discover_published, discover_staged, host_runtime, keep_nothing, located
+from cryptobench.stages.discovery.discover import discover_in_place, host_runtime
+from cryptobench.stages.discovery.probe.files import located
+from cryptobench.stages.discovery.publish import discover_published, discover_staged, keep_nothing
 from cryptobench.stages.verification.harness import harness_run, checked_folder
 from cryptobench.stages.verification.interop import interop_run
 

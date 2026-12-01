@@ -9,6 +9,7 @@ from cryptobench.shared.device.adb import DeviceError
 from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared import paths
 from cryptobench.stages.discovery import discover
+from cryptobench.stages.discovery.probe.files import located
 from cryptobench.stages.verification import check
 from testkit.fakes.device import PROBE, Phone
 from testkit.fakes.lock import held_lock
@@ -68,7 +69,7 @@ def probed(stage, run):
     if FACTS is not None:
         written(tree.discovery.facts, yaml.safe_dump(FACTS))
     written(tree.configuration.effective, yaml.safe_dump({"runId": stamp, "run": run, "providers": {}}, sort_keys=False))
-    return discover.located(stage, capture.name)
+    return located(stage, capture.name)
 
 
 def manifest_of(folder):

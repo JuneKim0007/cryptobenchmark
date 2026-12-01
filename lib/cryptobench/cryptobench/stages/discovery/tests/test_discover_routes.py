@@ -11,7 +11,7 @@ from cryptobench.shared.device.identity import device_id
 from cryptobench.shared.errors.failures import CommandError
 from cryptobench.shared.log import attach as log_attach
 from cryptobench.shared.log.crypto_log import process_log
-from cryptobench.stages.discovery import discover
+from cryptobench.stages.discovery import discover, publish
 from testkit.capture import log_records
 from testkit.fakes.device import RUNTIME
 from testkit.fakes.gradle import fake_gradle
@@ -56,8 +56,8 @@ def configure_kt(refuse=False):
 
 
 ROUTES = {
-    "published": lambda t: discover.discover_published(OPTIONS, t / "global.yaml", None, t / "results", [])[1],
-    "staged": lambda t: discover.discover_staged(OPTIONS, t / "global.yaml", None, t / "root", t / "stage", []),
+    "published": lambda t: publish.discover_published(OPTIONS, t / "global.yaml", None, t / "results", [])[1],
+    "staged": lambda t: publish.discover_staged(OPTIONS, t / "global.yaml", None, t / "root", t / "stage", []),
     "in_place": lambda t: discover.discover_in_place(OPTIONS, t / "global.yaml", None, t / "unit", []),
 }
 

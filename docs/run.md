@@ -66,7 +66,7 @@ python3 apps/benchmark-runner/pipeline.py [--config PATH] [--results DIR] [--dis
 
 ### Probe store
 
-`--discovery verify` (`lib/cryptobench/cryptobench/stages/discovery/probe_store.py`), after the install:
+`--discovery verify` (`lib/cryptobench/cryptobench/stages/discovery/probe/store.py`), after the install:
 
 | step | rule |
 |---|---|

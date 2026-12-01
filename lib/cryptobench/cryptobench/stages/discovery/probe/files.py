@@ -1,5 +1,8 @@
-"""The capture, trial and requirements a discovery wrote, known by path and paired by stamp; never the newest in a kept folder."""
+"""The capture, trial and requirements a discovery wrote, known by path and paired by stamp; never the newest in a kept folder; Discovered,
+the files of one published discovery."""
+import pathlib
 import re
+from dataclasses import dataclass
 
 from cryptobench.shared import paths
 from cryptobench.shared.errors.failures import CommandError
@@ -50,3 +53,23 @@ def printed(lines, directory):
         raise CommandError(f"missing_file: {directory}/probe_<stamp>.yaml (ProbeKt named {len(names)} captures)")
     return pair(directory / names[0].rsplit("/", 1)[-1])
 
+
+@dataclass(frozen=True)
+class Discovered:
+    """A run's discovery folder, its effective.yaml, capture and trial, and the manifest's files of them (callers add to files)."""
+    discovery: pathlib.Path
+    effective: pathlib.Path
+    capture: pathlib.Path
+    trial: pathlib.Path | None
+    files: dict
+
+
+def located(results, capture_name):
+    """By the name discover_in_place() returned: after a publish into a kept discovery/ the folder holds older captures too."""
+    discovery, configured = paths.RunTree(results).discovery.root, paths.RunTree(results).configuration.root
+    capture, trial = pair(discovery / capture_name)
+    effective = paths.Configuration(configured).effective
+    files = {key: path for key, path in (("probe", capture), ("trial", trial), ("requirements", requirements(capture)),
+                                         ("unidentified", paths.Discovery(discovery).unidentified), ("inventory", paths.Configuration(configured).inventory),
+                                         ("effective", effective), ("report", paths.Configuration(configured).report)) if path and path.is_file()}
+    return Discovered(discovery, effective, capture, trial, files)

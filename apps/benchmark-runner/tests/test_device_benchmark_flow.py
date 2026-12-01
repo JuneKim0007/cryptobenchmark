@@ -11,7 +11,7 @@ from cryptobench.stages.measurement.session import clocks_hook, dynamic_temperat
 from testkit.fakes.clock import FakeClock  # noqa: E402
 import pipeline  # noqa: E402
 from cryptobench.stages.measurement import benchmark, resume  # noqa: E402
-from cryptobench.stages.discovery import discover  # noqa: E402
+from cryptobench.stages.discovery.probe.files import Discovered  # noqa: E402
 from cryptobench.stages.measurement.session import blocks, skips  # noqa: E402
 from failure import reported  # noqa: E402
 from cryptobench.shared.log.problems import kept_in  # noqa: E402
@@ -57,7 +57,7 @@ def measured(tmp_path, monkeypatch, run, phone=None, providers=None, **phone_opt
     results, effective, capture, trial = layout(tmp_path, run, providers)
     files, problems = {"effective": effective}, []
     with kept_in(problems):
-        pipeline.benchmarked(OPTIONS, phone, results, discover.Discovered(results / "discovery", effective, capture, trial, files), problems,
+        pipeline.benchmarked(OPTIONS, phone, results, Discovered(results / "discovery", effective, capture, trial, files), problems,
                              {"identity": "of this run", "run": yaml.safe_load(effective.read_text())["run"]}, resume.NOTHING)
     return phone, files, problems, results
 
