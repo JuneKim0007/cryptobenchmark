@@ -33,14 +33,17 @@ def test_a_home_value_of_a_test_set_stays_beside_the_base_in_relocated(tmp_path,
     assert relocated(authored.read(base))["selection"]["testSet"] == str(tmp_path / "~" / HOME_FILE)
 
 
-def test_a_home_value_of_a_test_set_is_not_expanded_in_the_delta_plan(tmp_path, home):
+# id, the global.yaml's test set value (a test set file sits at ~/t.yaml and beside the config) -> the delta plan's test set, or its refusal
+@pytest.mark.parametrize("value, found", [
+    pytest.param("~/t.yaml", "delta_unconfigured: {tmp}/global.yaml names test set '~/t.yaml', not a file; a delta plans with the stored "
+                 "test set", id="a-home-value-is-not-expanded"),
+    pytest.param("t.yaml", "{tmp}/t.yaml", id="a-relative-value-stays-beside-its-config"),
+])
+def test_delta_test_set(tmp_path, home, value, found):
     (home / HOME_FILE).write_text("")
-    given = authored.Authored(tmp_path / "global.yaml", {"selection": {"testSet": "~/t.yaml"}})
-    with pytest.raises(InputError, match=r"^delta_unconfigured: .* names test set '~/t.yaml', not a file"):
-        _test_set(tmp_path / "global.yaml", given)
-
-
-def test_a_relative_test_set_stays_beside_its_config(tmp_path):
     (tmp_path / "t.yaml").write_text("")
-    given = authored.Authored(tmp_path / "g.yaml", {"selection": {"testSet": "t.yaml"}})
-    assert _test_set(tmp_path / "g.yaml", given) == tmp_path / "t.yaml"
+    try:
+        got = str(_test_set(tmp_path / "global.yaml", authored.Authored(tmp_path / "global.yaml", {"selection": {"testSet": value}})))
+    except InputError as e:
+        got = str(e)
+    assert got.replace(str(tmp_path), "{tmp}") == found
