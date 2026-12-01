@@ -5,15 +5,18 @@ from pathlib import Path
 
 from cryptobench.shared.document.document import DocumentKind
 from cryptobench.shared.errors.input_error import InputError
+from cryptobench.shared.document.optional import optional
 
 DEVICES_DOC = DocumentKind("devices", 1)
 KEYS = ("schemaVersion", "aliases")
 
 
 def read(path: Path) -> dict[str, str]:
+    return optional(path, _checked, {})
+
+
+def _checked(path: Path) -> dict[str, str]:
     """An alias with a colon would read as an emulator or unstable key, so it is refused."""
-    if not path.is_file():
-        return {}
     doc = DEVICES_DOC.read(path)
     unknown = sorted(set(doc) - set(KEYS))
     if unknown:

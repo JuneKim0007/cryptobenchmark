@@ -13,6 +13,7 @@ from cryptobench.shared.document.write import write_text
 from cryptobench.shared.results import skipped
 from cryptobench.shared.document.document import read_json
 from cryptobench.shared.settings import providers_tree
+from cryptobench.shared.document.optional import optional
 
 SCHEMA_VERSION = 1
 TIME = "timeNs"
@@ -20,10 +21,8 @@ TIME = "timeNs"
 
 def runs_measured(benchmark: Path) -> dict[str, int]:
     """Case id -> the timed runs benchmark.json holds for it; the first metric when it has no time."""
-    if not benchmark.is_file():
-        return {}
     measured = {}
-    for case in read_json(benchmark).get("cases", []):
+    for case in optional(benchmark, lambda path: read_json(path).get("cases", []), []):
         metrics = case.get("metrics") or {}
         metric = metrics.get(TIME) or next(iter(metrics.values()), {})
         measured[case["id"]] = len(metric.get("runs") or [])
