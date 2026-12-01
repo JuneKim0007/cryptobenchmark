@@ -1,5 +1,5 @@
 """Logging state a command sets for its process (handlers, levels, the tty, the event sink), saved before a test and put back after it;
-run_logged: one command run and what each of its sinks kept."""
+bound_step: a command's body with its folder bound when the run says; run_logged: one command run and what each of its sinks kept."""
 import argparse
 import io
 import json
@@ -72,11 +72,21 @@ class Logged:
         return [json.loads(line) for line in path.read_text().splitlines()] if path.is_file() else []
 
 
+def bound_step(script, bind, bound):
+    """script(bind) as a command's body: the folder bound before it when bound is "first", by script(bind) ("by-script") or never; its
+    return."""
+    def step():
+        if bound == "first":
+            bind()
+        return script(bind)
+    return step
+
+
 def run_logged(folder, script, *, root=log_attach.LIBRARY_ROOT, argv=None, bound="first", unwritable=False, buffer_limit=None,
                stdout=None, problems=True, outcome="ok", env=None, views=(), before=None):
-    """One command run under root: argv's log flags applied (None: none), the folder bound before script ("first"), by script(bind)
-    ("by-script") or never; knobs: an unwritable folder, a smaller sink buffer, a closed stdout, the env during the run, the sink's views, before(): records logged once attached and before the run opens; outcome: the run's when
-    script returns."""
+    """One command run under root: argv's log flags applied (None: none), script(bind) bound as bound_step; knobs: an unwritable folder,
+    a smaller sink buffer, a closed stdout, the env during the run, the sink's views, before(): records logged once attached and before the
+    run opens; outcome: the run's when script returns."""
     out, err, found, raised = io.StringIO(), io.StringIO(), [] if problems else None, None
     with pytest.MonkeyPatch.context() as patch, redirect_stdout(Closed() if stdout == "closed" else out), redirect_stderr(err):
         if stdout == "closed":
@@ -89,7 +99,7 @@ def run_logged(folder, script, *, root=log_attach.LIBRARY_ROOT, argv=None, bound
             parser = argparse.ArgumentParser()
             add_log_flags(parser)
             apply_log_flags(parser.parse_args(argv))
-        bind = lambda: log_attach.attach(root, views, folder)
+        step = bound_step(script, lambda: log_attach.attach(root, views, folder), bound)
         log_attach.attach(root, views)
         if before is not None:
             before()
@@ -97,9 +107,7 @@ def run_logged(folder, script, *, root=log_attach.LIBRARY_ROOT, argv=None, bound
             folder.chmod(0o500)
         try:
             with log_attach.command_run() as run, (kept_in(found) if problems else nullcontext()):
-                if bound == "first":
-                    bind()
-                script(bind)
+                step()
                 run.outcome = outcome
         except BaseException as error:
             raised = error
