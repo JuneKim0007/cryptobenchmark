@@ -5,7 +5,7 @@ import time
 
 import pytest
 
-from cryptobench.shared.stop import child
+from cryptobench.shared.process.stop import stop
 from testkit.fakes.clock import FakeClock
 
 HONOURS = "import time\ntime.sleep(60)\n"
@@ -33,5 +33,5 @@ def test_stop(script, grace, ctrl_c, returncode, took, monkeypatch):
     if ctrl_c:
         FakeClock(monkeypatch, interrupt)
     begun = time.monotonic()
-    child.stop(process, grace, 0.05)
+    stop(process, grace, 0.05)
     assert process.returncode == returncode and took[0] <= time.monotonic() - begun < took[1]

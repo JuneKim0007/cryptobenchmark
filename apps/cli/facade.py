@@ -17,7 +17,7 @@ from cryptobench.shared.log.attach import LIBRARY_ROOT, attach, command_run
 from cryptobench.shared.log.flags import LogParser
 from cryptobench.shared.log.levels import CRYPTO_ERROR, known_level
 from cryptobench.shared.log.tty import answer
-from cryptobench.shared.stop.child import stop_like_ctrl_c
+from cryptobench.shared.stop.interrupt import stop_like_ctrl_c
 from cryptobench.shared.stop.exit_line import exit_line
 
 

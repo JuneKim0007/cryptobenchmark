@@ -29,7 +29,7 @@ from cryptobench.shared.process.lock import DeviceLock
 from cryptobench.pipeline.orchestrator import targets as session_targets
 from cryptobench.pipeline.orchestrator.session_file import HOST
 from cryptobench.pipeline.orchestrator.targets import TargetSpec
-from cryptobench.shared.stop import child
+from cryptobench.shared.process import stop as process_stop
 
 POLL_SECONDS = 1.0
 UNSAFE = re.compile(r"[^A-Za-z0-9._-]+")
@@ -139,10 +139,10 @@ def ran(target: TargetSpec, suite: Path, log: Session, results: Path, passed, co
             board.update(target.name, f"{suite.stem}: {worker.last_line() or 'started'}")
             time.sleep(POLL_SECONDS)
     except KeyboardInterrupt as stopped:
-        worker.stop(child.PIPELINE_GRACE_SECONDS, POLL_SECONDS)
+        worker.stop(process_stop.PIPELINE_GRACE_SECONDS, POLL_SECONDS)
         interrupt = stopped
     except BaseException:
-        worker.stop(child.PIPELINE_GRACE_SECONDS, POLL_SECONDS)
+        worker.stop(process_stop.PIPELINE_GRACE_SECONDS, POLL_SECONDS)
         raise
     outcome = worker.outcome()
     status = outcome.state if outcome.line is None else f"{outcome.state}: {outcome.line}"

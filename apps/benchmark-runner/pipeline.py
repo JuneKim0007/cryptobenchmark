@@ -27,7 +27,7 @@ from cryptobench.shared.device import state as device_state
 from cryptobench.shared.document.document import read_yaml
 from cryptobench.shared.settings import authored, config_check, effective_view
 from cryptobench.shared.results.manifest import manifest
-from cryptobench.shared.stop.child import stop_like_ctrl_c
+from cryptobench.shared.stop.interrupt import stop_like_ctrl_c
 from cryptobench.shared.stop.exit_line import exit_line
 from cryptobench.stages.verification.scope import code_digest
 from cryptobench.stages.analysis import not_measured

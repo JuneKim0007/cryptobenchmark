@@ -17,7 +17,7 @@ from .runtime.gateway.args import add_agent_args
 from .runtime.gateway.spawn import spawn
 from .runtime.prompt.args import add_prompt_args, load_prompts
 from .select import command as select_cmd
-from cryptobench.shared.stop.child import stop_like_ctrl_c
+from cryptobench.shared.stop.interrupt import stop_like_ctrl_c
 from cryptobench.shared.log.flags import LogParser
 from cryptobench.shared.log.tty import answer
 

@@ -3,7 +3,7 @@ import subprocess, sys, time
 
 import pytest
 
-from perfrepair.child.deadline import Deadline
+from cryptobench.shared.process.deadline import Deadline
 
 LOUD_ON_TERM = """import signal, sys, time
 def stopped(*_):

@@ -1,11 +1,11 @@
 """Deadline: stops a child's whole process group once its seconds pass, or when its caller fails, so no call hangs
-or outlives the run; the child gets SIGTERM and its grace before SIGKILL (shared/stop/child.py)."""
+or outlives the run; the child gets SIGTERM and its grace before SIGKILL (process/stop.py)."""
 from __future__ import annotations
 
 import subprocess
 import threading
 
-from cryptobench.shared.stop import child
+from cryptobench.shared.process.stop import stop
 
 
 class Deadline:
@@ -20,7 +20,7 @@ class Deadline:
 
     def _expire(self) -> None:
         self.expired = True
-        child.stop(self.process, self.grace)
+        stop(self.process, self.grace)
 
     def __enter__(self) -> "Deadline":
         if self.timer:
@@ -36,7 +36,7 @@ class Deadline:
             for pipe in (self.process.stdout, self.process.stderr):
                 if pipe is not None:
                     threading.Thread(target=_drain, args=(pipe,), daemon=True).start()
-            child.stop(self.process, self.grace)
+            stop(self.process, self.grace)
 
 
 def _drain(pipe) -> None:

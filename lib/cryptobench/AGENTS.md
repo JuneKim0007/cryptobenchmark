@@ -25,7 +25,7 @@ cryptobench/pipeline/orchestrator/suite_config.py : one suite's global.yaml in t
 cryptobench/pipeline/orchestrator/summary.py : Row; the summary table (target, suite, state, code, results), written as summary.txt
 cryptobench/pipeline/orchestrator/targets.py : TargetSpec, Resolved; resolve: each target found by key, alias or serial, its order, config, suites and the session's discovery mode checked, a coded skip per bad target, the host after the last phone group; groups; nothing_to_measure
 cryptobench/pipeline/orchestrator/tests/ : pytest tests of the orchestrator: session.yaml parse and target resolution as tables, one row per fallback; one session-run table on the kit's fake worker (order, serials, skips, failures, stop, status lines), the index; the suite config of a flat file and a composition
-cryptobench/pipeline/orchestrator/worker.py : Worker: one pipeline.py child in its own process group, its transcript in the target log, ANDROID_SERIAL its target's, EMULATOR suppression by its kind (suppression_notice); a stop goes through shared/stop/child.py with the pipeline grace; Outcome from its last error: and results: lines
+cryptobench/pipeline/orchestrator/worker.py : Worker: one pipeline.py child in its own process group, its transcript in the target log, ANDROID_SERIAL its target's, EMULATOR suppression by its kind (suppression_notice); a stop goes through shared/process/stop.py with the pipeline grace; Outcome from its last error: and results: lines
 cryptobench/pipeline/partial.py : a run that stopped: the partial record (reason, case runs per process folder) its manifest is written with, a failed write one warning
 cryptobench/pipeline/stage.py : StageContext (options, configuration, device, the parse-only check's answer, the --per-suite suite, the run's problems list), what each stage reads; Stage, a stage's shape
 cryptobench/pipeline/took.py : the took: line of a timed step
@@ -115,8 +115,10 @@ cryptobench/shared/paths/roots.py : code_root (this checkout), benchmark_root (t
 cryptobench/shared/paths/run_tree.py : RunTree: every file of one results folder; its sections Configuration, Discovery, Preparation, Measurement, Analysis, Charts, CheckFolder, InteropFolder, Scoped, Logs, Review; AppTree, GroupingTree
 cryptobench/shared/paths/settings.py : settings_file, the one settings-file lookup: the first set flag or variable, ~ and ~user expanded, missing_file when it names no file or the home folder is unknown, else the first fallback that is a file, else None; against(settings_file, value), the rule for a path a Python-read settings key names; beside, Kotlin Beside.authored for the authored test set; in_temp
 cryptobench/shared/process/__init__.py : package of child-process lifecycle: the device lock, deadlines, stops, the environment children get
+cryptobench/shared/process/deadline.py : Deadline: stops a child's process group (started in its own session) through process/stop.py with the caller's grace when its seconds pass, `expired` set, or when its caller fails; the pipes drained while it stops
 cryptobench/shared/process/lock.py : DeviceLock: `<folder>/.lock`, or a phone's or the host's lock file by take_key, by fcntl.flock (POSIX), the holder's pid; another process is device_busy, the holding one takes it again; holder() asks without taking; a results root, a phone or the host (pipeline.py) or a device folder (perf-repair)
-cryptobench/shared/process/tests/ : pytest tests of DeviceLock: holder() and a refused take
+cryptobench/shared/process/stop.py : stop(process, grace, poll): SIGTERM to the child's group, up to grace seconds, SIGKILL to the group, wait (a Ctrl-C during the grace kills at once); PIPELINE_GRACE_SECONDS 120
+cryptobench/shared/process/tests/ : pytest tests of DeviceLock (holder() and a refused take), stop() and Deadline
 cryptobench/shared/results/__init__.py : package of a run's results folder, importing no app
 cryptobench/shared/results/identity.py : a measuring run's identity (effective run block, selection digest, timed and runner code digests (the runner's with its cryptobench import closure), capture runtime with facts.yaml's build, order, suppressed errors) and the dotted fields two identities differ in
 cryptobench/shared/results/layout.py : the --discovery modes; results/<device_id>/[<suite>/]: unit_folder, staging, publishing into the device folder after the earlier unit, but for the paths a resumed run keeps, moves to superseded/<stamp>/, kept_failed (a failed configure's stage under failed/<stamp>/), the temporary-folder warning
@@ -142,12 +144,12 @@ cryptobench/shared/stats/descriptive.py : one definition of each per-case statis
 cryptobench/shared/stats/equations.py : every calculation the run count uses, and the median's binomial ranks; no I/O
 cryptobench/shared/stats/inference.py : over one value per process or one process's samples: Shapiro-Wilk, QQ r and its seeded critical value, Mann-Whitney (exact or normal), Cliff's delta, bootstrap ratio of medians, drift between thirds; no I/O
 cryptobench/shared/stats/units.py : DisplayUnits: nanoseconds per call in the chosen latency and throughput units; significant-figure numbers
-cryptobench/shared/stop/__init__.py : package of the terminator: the code table and terminate(); how a child process is stopped
-cryptobench/shared/stop/child.py : stop(process, grace, poll): SIGTERM to the child's group, up to grace seconds, SIGKILL to the group, wait (a Ctrl-C during the grace kills at once); PIPELINE_GRACE_SECONDS 120; stop_like_ctrl_c(): SIGINT, SIGTERM and SIGHUP raise Interrupted, a KeyboardInterrupt with its signal's number
+cryptobench/shared/stop/__init__.py : package of the terminator: the code table and terminate(); stop signals raised as Ctrl-C
 cryptobench/shared/stop/codes.py : the code table, loaded from the glossary: every stop, warn and skip code once with its default action, the actions stops.<code> may choose (none: fixed, and why), exit and next step
 cryptobench/shared/stop/exit_line.py : exit_line(), the one failure line a command ends with and its exit: a coded error its class, subprocess_failed, interrupted with its signal (128+n), else bug_line() with its traceback in the record; ran(main), a child script's main through it
+cryptobench/shared/stop/interrupt.py : stop_like_ctrl_c(): SIGINT, SIGTERM and SIGHUP raise Interrupted, a KeyboardInterrupt with its signal's number; STOP_SIGNALS
 cryptobench/shared/stop/terminate.py : terminate(): the action resolved, one finding event with data.code, action and next (the code's, or next_step), then Halt, warn or skip; halt_of(): a fixed stop's Halt handed back
-cryptobench/shared/stop/tests/ : pytest tests of exit_line (every coded class generated from the sources), terminate and halt_of, the child stop
+cryptobench/shared/stop/tests/ : pytest tests of exit_line (every coded class generated from the sources), terminate and halt_of
 cryptobench/shared/versions/__init__.py : package of dependency versions
 cryptobench/shared/versions/order.py : a Gradle version: pinned or not; newest of several
 cryptobench/shared/wait/__init__.py : package of the one bounded wait

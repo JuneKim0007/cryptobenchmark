@@ -1,5 +1,5 @@
 """Worker: one pipeline.py child for one target's suite, in its own process group with its transcript in the target log; a stopped
-session stops the child's whole group (shared/stop/child.py)."""
+session stops the child's whole group (shared/process/stop.py)."""
 from __future__ import annotations
 
 import dataclasses
@@ -16,7 +16,8 @@ from cryptobench.shared.log.flags import captured
 from cryptobench.shared.log.stdout import ERROR, RESULTS, last
 from cryptobench.shared.results.identity import error_names
 from cryptobench.pipeline.orchestrator.session_file import HOST
-from cryptobench.shared.stop import child
+from cryptobench.shared.process.stop import stop as stop_group
+from cryptobench.shared.stop.interrupt import STOP_SIGNALS
 from cryptobench.shared.stop.exit_line import signal_name
 
 SERIAL = "ANDROID_SERIAL"
@@ -96,7 +97,7 @@ class Worker:
     def stop(self, grace: float, poll: float) -> None:
         """pipeline.py stops as on Ctrl-C and writes its partial manifest; past the grace, or on a second Ctrl-C, the group is killed."""
         self.stopped = True
-        child.stop(self.process, grace, poll)
+        stop_group(self.process, grace, poll)
 
     def outcome(self) -> Outcome:
         lines = self.transcript()
@@ -113,7 +114,7 @@ class Worker:
 
 def ended(code: int) -> str:
     """How a worker that printed no error line ended: by a signal (killed, or 128 + a stop signal), else its exit."""
-    signum = -code if code < 0 else code - 128 if code - 128 in child.STOP_SIGNALS else None
+    signum = -code if code < 0 else code - 128 if code - 128 in STOP_SIGNALS else None
     return f"ended by {signal_name(signum)}" if signum else f"exited {code}"
 
 

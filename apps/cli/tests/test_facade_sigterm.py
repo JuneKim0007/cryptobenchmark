@@ -7,7 +7,7 @@ import pytest
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 FACADE = textwrap.dedent("""
     import pathlib, sys, types
-    from cryptobench.shared.stop.child import stop_like_ctrl_c
+    from cryptobench.shared.stop.interrupt import stop_like_ctrl_c
     from facade import phases
     stop_like_ctrl_c()
     folder = pathlib.Path(sys.argv[1])

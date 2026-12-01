@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Callable
 
 from cryptobench.shared.paths import RunTree
-from ...child.deadline import Deadline
+from cryptobench.shared.process.deadline import Deadline
 from ...child.env import child_env
 from ...config.timeouts import pipeline_seconds
 from cryptobench.shared import paths
@@ -18,7 +18,7 @@ from cryptobench.shared.log.attach import joining_env, run_id
 from cryptobench.shared.log.flags import captured
 from cryptobench.shared.log.tty import relay
 from cryptobench.shared.log import stdout
-from cryptobench.shared.stop.child import PIPELINE_GRACE_SECONDS
+from cryptobench.shared.process.stop import PIPELINE_GRACE_SECONDS
 from cryptobench.shared.stop.terminate import terminate
 
 MISSING_DEPENDENCY = "missing_dependency: "

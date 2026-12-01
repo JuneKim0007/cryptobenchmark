@@ -16,7 +16,7 @@ from cryptobench.shared.errors.failures import CommandError
 from cryptobench.shared.errors.glossary import codes
 from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared.settings.bundled import BundledError
-from cryptobench.shared.stop.child import Interrupted
+from cryptobench.shared.stop.interrupt import Interrupted
 from cryptobench.shared.stop.exit_line import exit_line
 
 LIB = Path(__file__).resolve().parents[3]

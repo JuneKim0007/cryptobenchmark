@@ -22,7 +22,7 @@ from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.shared.log.flags import LEVEL_ENV
 from cryptobench.shared.paths import UNIT_CRYPTO_LOG, RunTree
 from cryptobench.shared.results import layout
-from cryptobench.shared.stop.child import Interrupted
+from cryptobench.shared.stop.interrupt import Interrupted
 from testkit.capture import exit_of
 
 ENTRIES = {"pipeline": pipeline.__file__, "facade": str(paths.code_root() / "apps/cli/facade.py")}

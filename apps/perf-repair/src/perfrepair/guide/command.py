@@ -42,7 +42,7 @@ from cryptobench.shared.stop.terminate import terminate
 from .outcome import write_outcome
 from .state import Guide
 from .targets import run_targets
-from cryptobench.shared.stop.child import stop_like_ctrl_c
+from cryptobench.shared.stop.interrupt import stop_like_ctrl_c
 
 
 def parser() -> argparse.ArgumentParser:

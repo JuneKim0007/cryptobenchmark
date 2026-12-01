@@ -32,7 +32,7 @@ from ..ai.parse.algorithm_classify import command as classify_cmd
 from ..ai.parse.algorithm_classify.command import Reviewer
 from ..ai.parse.grouping_assign import command as assign_cmd
 from .report.checks import report
-from cryptobench.shared.stop.child import stop_like_ctrl_c
+from cryptobench.shared.stop.interrupt import stop_like_ctrl_c
 from cryptobench.shared.log.flags import LogParser
 from cryptobench.shared.log.tty import answer
 

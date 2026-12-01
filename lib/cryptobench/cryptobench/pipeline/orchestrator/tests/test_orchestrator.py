@@ -15,7 +15,7 @@ from cryptobench.shared.errors.failures import CommandError
 from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared.log import attach as log_attach
 from cryptobench.shared.log.flags import LEVEL_ENV
-from cryptobench.shared.stop import child
+from cryptobench.shared.process import stop as process_stop
 from testkit.fakes import WORKER
 from testkit.fakes.device_rows import EMU, PIXEL, SAMSUNG
 
@@ -97,7 +97,7 @@ def run_session(tmp_path, monkeypatch, capsys, text, env=(), interrupt_at=None, 
     for name in SUITES:
         (tmp_path / f"{name}.yaml").write_text("schemaVersion: 1\nselection: {testSet: x.yaml}\nrun: {seed: 1}\n")
     if grace is not None:
-        monkeypatch.setattr(child, "PIPELINE_GRACE_SECONDS", grace)
+        monkeypatch.setattr(process_stop, "PIPELINE_GRACE_SECONDS", grace)
     if interrupt_at is not None:
         real_sleep, polls = session_run.time.sleep, []
 

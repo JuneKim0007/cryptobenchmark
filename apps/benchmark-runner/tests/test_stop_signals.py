@@ -5,8 +5,7 @@ import signal
 import pytest
 
 import pipeline
-from cryptobench.shared.stop import child
-from cryptobench.shared.stop.child import STOP_SIGNALS, Interrupted, stop_like_ctrl_c
+from cryptobench.shared.stop.interrupt import STOP_SIGNALS, Interrupted, interrupt, stop_like_ctrl_c
 from cryptobench.stages.measurement.session import measure as measure_session
 from testkit.fakes.device import listed, UNGATED, Phone
 from cryptobench.stages.measurement.validation.expectation import Expectation
@@ -48,4 +47,4 @@ def test_main_maps_the_stop_signals_before_reading_its_options(monkeypatch, rest
     monkeypatch.setattr(pipeline, "parse_options", options)
     with pytest.raises(SystemExit):
         pipeline.main()
-    assert STOP_SIGNALS and all(signal.getsignal(stop) is child.interrupt for stop in STOP_SIGNALS)
+    assert STOP_SIGNALS and all(signal.getsignal(stop) is interrupt for stop in STOP_SIGNALS)

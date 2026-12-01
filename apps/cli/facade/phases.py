@@ -15,8 +15,8 @@ from cryptobench.shared.errors.glossary import INTERRUPTED, exit_of
 from cryptobench.pipeline.took import elapsed
 from cryptobench.shared.log.attach import bind
 from cryptobench.shared.log.crypto_log import process_log
-from cryptobench.shared.stop.child import PIPELINE_GRACE_SECONDS
-from perfrepair.child.deadline import Deadline
+from cryptobench.shared.process.deadline import Deadline
+from cryptobench.shared.process.stop import PIPELINE_GRACE_SECONDS
 from perfrepair.run_dir.run_record import RESUME
 
 # a stopped guide first gives its own pipeline.py child that child's grace

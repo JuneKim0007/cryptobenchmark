@@ -8,7 +8,7 @@ import weakref
 from pathlib import Path
 from typing import Callable
 
-from ....child.deadline import Deadline
+from cryptobench.shared.process.deadline import Deadline
 from ....child.env import child_env
 from ....dto.prompt import CorrectionPrompt, SystemPrompt, TaskPrompt
 from ..agent.conversation import LifetimeGuarded
