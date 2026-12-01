@@ -5,7 +5,7 @@ import pathlib
 import pytest
 
 from cryptobench.shared.errors.failures import CommandError
-from cryptobench.stages.configuration import global_file
+from cryptobench.shared.settings import global_file
 
 ENV = "CRYPTOBENCH_CONFIG"
 

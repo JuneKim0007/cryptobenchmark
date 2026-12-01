@@ -136,7 +136,8 @@ cryptobench/shared/settings/defaults.py : defaults.yaml read through importlib.r
 cryptobench/shared/settings/defaults.yaml : package data written by :config DefaultsDocument (DefaultsFileTest pins it): run and analysis defaults, the energy capture and source a node without them gets
 cryptobench/shared/settings/effective_view.py : the KEY table of effective.yaml (path, read rule, honoured on --bench); RunView, GateView, AnalysisView, EnergyView; the keys a host run ignores; effective.yaml with the warnings and skips of report.yaml
 cryptobench/shared/settings/energy_capture.py : a node's energy capture and source against the default; a copy of the energy scripts' capture.py, kept equal by a test
-cryptobench/shared/settings/tests/ : pytest tests of the parse-only check through the real CheckConfigKt
+cryptobench/shared/settings/global_file.py : the global.yaml a run reads: --config, CRYPTOBENCH_CONFIG, the user's, the repository's
+cryptobench/shared/settings/tests/ : pytest tests of the parse-only check through the real CheckConfigKt and of which global.yaml a run reads
 cryptobench/shared/stats/__init__.py : package of the benchmark's calculations, with no I/O: descriptive statistics, the run count's equations, tests across processes, display units
 cryptobench/shared/stats/descriptive.py : one definition of each per-case statistic: mean, sample SD, CoV, interpolated quantiles, IQR, QCD; which one leads
 cryptobench/shared/stats/equations.py : every calculation the run count uses, and the median's binomial ranks; no I/O
@@ -159,7 +160,6 @@ cryptobench/stages/analysis/not_measured.py : planned timed cases the final benc
 cryptobench/stages/analysis/scripts.py : the analysis scripts over a measured benchmark.json, by path, each on its own; each that fails is its own charts_failed line
 cryptobench/stages/analysis/tests/ : pytest tests of the analysis stage
 cryptobench/stages/configuration/__init__.py : package of the configuration stage
-cryptobench/stages/configuration/global_file.py : the global.yaml a run reads: --config, CRYPTOBENCH_CONFIG, the user's, the repository's
 cryptobench/stages/configuration/guide.py : after effective.yaml: exactly its items picked from the implementation guide, written as guide.yaml beside it; one fallback line per provider
 cryptobench/stages/configuration/tests/ : pytest tests of the configuration stage; test_recipe_trees.py writes and checks tests/contracts/catalogue/recipe-trees.yaml
 cryptobench/stages/discovery/__init__.py : package of the discovery stage
