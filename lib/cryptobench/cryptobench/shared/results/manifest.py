@@ -1,6 +1,7 @@
 """results/<device_id>/manifest.yaml: what a finished run wrote, measured and survived."""
 import json
 
+from cryptobench.shared.catalogue.engine_operations import operations
 from cryptobench.shared.device import clocks
 from cryptobench.shared.device.capture import runtime as capture_runtime
 from cryptobench.shared.device.identity import device_id
@@ -14,7 +15,6 @@ from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.shared.log.stdout import WROTE
 from cryptobench.shared.document.document import read_json
 
-ENGINE_OPERATIONS = paths.repo().engine_operations
 MANIFEST_DOC = DocumentKind("manifest", 1)
 MODES = ("host", "device")
 
@@ -39,11 +39,6 @@ def estimated_mark(energy_files):
     documents = [read_json(path) for path in paths]
     sources = sorted({d["source"] for d in documents if d.get("kind") == "estimated"})
     return {"energy": {"source": ", ".join(sources), "kind": "estimated"}} if sources else {}
-
-
-def operations():
-    """Per engine type the operations the harness times, so a reader of the run needs no path into this repository."""
-    return {t: list(ops) for t, ops in (read_yaml(ENGINE_OPERATIONS).get("types") or {}).items()}
 
 
 def survived(problems):

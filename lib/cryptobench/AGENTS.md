@@ -30,6 +30,7 @@ cryptobench/shared/__init__.py : package of the components the stages share, imp
 cryptobench/shared/catalogue/__init__.py : package of the implementation guide's readers
 cryptobench/shared/catalogue/algorithms.py : reader of the catalogues, checked whole: entry fields, sources, contracts, type facts, provider overrides, linkage to the names file (canonical ids, key types, contract digests); lookup by family and id
 cryptobench/shared/catalogue/deviations.py : reads algorithms/deviations.yaml, every word a glossary term; what an entry's providers holds once provider behaviours and deviations apply
+cryptobench/shared/catalogue/engine_operations.py : algorithms/engine-operations.yaml read: per engine type the operations the harness times
 cryptobench/shared/catalogue/families.py : the family catalog and (engine type, key kind) → family
 cryptobench/shared/catalogue/glossary.py : what_is: a term, a subtree or one value's meaning of glossary.yaml; term_problems: an entry's words checked against it
 cryptobench/shared/catalogue/grouping.py : Family, Item (key: what a record names), Profile (isolated: a generator of unknown key contract); key contract values, labels and sources; items.json (schema 1) and profiles.json (schema 5) documents; provider_of, algorithm_of

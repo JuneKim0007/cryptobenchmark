@@ -5,6 +5,7 @@ import tempfile
 
 import yaml
 
+from cryptobench.shared.catalogue import engine_operations  # noqa: E402
 from cryptobench.shared.device.capture import CaptureError  # noqa: E402
 from cryptobench.shared.device.identity import DeviceIdError, device_id  # noqa: E402
 from cryptobench.shared.results import manifest as manifest_module  # noqa: E402
@@ -179,14 +180,14 @@ def golden_text(name, measured, problems=(), extra=None):
         results = pathlib.Path(temporary)
         files = layout(results, measured)
         (extra or (lambda _results, _files: None))(results, files)
-        operations, kept = results / "operations.yaml", manifest_module.ENGINE_OPERATIONS
+        operations, kept = results / "operations.yaml", engine_operations.ENGINE_OPERATIONS
         operations.write_text(OPERATIONS)
-        manifest_module.ENGINE_OPERATIONS = operations
+        engine_operations.ENGINE_OPERATIONS = operations
         try:
             (results / "global.yaml").write_text("schemaVersion: 1\nproviders: {bundled: [{artifact: 'g:a:1', create: a.X}]}\n")
             manifest(results, "device" if measured else "host", results / "global.yaml", files, problems)
         finally:
-            manifest_module.ENGINE_OPERATIONS = kept
+            engine_operations.ENGINE_OPERATIONS = kept
         text = (results / "manifest.yaml").read_text().replace(str(results), "<tmp>")
     golden = GOLDEN / f"manifest_{name}.yaml"
     if os.environ.get("UPDATE_GOLDEN"):

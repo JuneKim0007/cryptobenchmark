@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from ..errors.input_error import InputError
-from ..results.manifest import operations as engine_operations
+from .engine_operations import operations as engine_operations
 from ..document.document import DocumentKind
 from .algorithms import algorithms, algorithm_id
 from .families import Families
