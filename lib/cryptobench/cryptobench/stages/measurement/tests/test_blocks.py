@@ -1,23 +1,31 @@
 """Block ranges, identity differences and the partial move-aside a resumed publish makes."""
 import pathlib, re, types
 
+import pytest
+
 from cryptobench.shared import paths
 
 from cryptobench.shared.results import identity, layout
 from cryptobench.stages.measurement.session import blocks
 
 
-def test_runs_split_into_blocks_of_k_the_last_one_shorter():
-    assert blocks.ranges(7, 2) == [(1, 1, 2), (2, 3, 4), (3, 5, 6), (4, 7, 7)]
-    assert blocks.ranges(3, 10) == [(1, 1, 3)]
-    assert blocks.ranges(3, 1) == [(1, 1, 1), (2, 2, 2), (3, 3, 3)]
+@pytest.mark.parametrize("runs, size, ranges", [
+    (7, 2, [(1, 1, 2), (2, 3, 4), (3, 5, 6), (4, 7, 7)]), (3, 10, [(1, 1, 3)]), (3, 1, [(1, 1, 1), (2, 2, 2), (3, 3, 3)]),
+], ids=["the-last-shorter", "one-block-larger-than-the-run", "blocks-of-one"])
+def test_ranges(runs, size, ranges):
+    assert blocks.ranges(runs, size) == ranges
 
 
-def test_a_changed_identity_names_run_and_device_keys_by_their_dotted_name():
-    before = {"schema": 1, "run": {"seed": 0, "launchRetries": 2}, "selection": "s", "code": "c", "device": {"release": "16"}, "order": {"scheme": "i"}}
-    after = {**before, "run": {"seed": 1, "launchRetries": 2, "warmup": {}}, "code": "d", "device": {"release": "17"}}
-    assert identity.changed(before, after) == ["code", "device.release", "run.seed", "run.warmup"]
-    assert identity.changed(before, dict(before)) == []
+BEFORE = {"schema": 1, "run": {"seed": 0, "launchRetries": 2}, "selection": "s", "code": "c", "device": {"release": "16"}, "order": {"scheme": "i"}}
+
+
+@pytest.mark.parametrize("after, changed", [
+    ({**BEFORE, "run": {"seed": 1, "launchRetries": 2, "warmup": {}}, "code": "d", "device": {"release": "17"}},
+     ["code", "device.release", "run.seed", "run.warmup"]),
+    (dict(BEFORE), []),
+], ids=["run-and-device-keys-by-their-dotted-name", "unchanged"])
+def test_changed(after, changed):
+    assert identity.changed(BEFORE, after) == changed
 
 
 def test_the_timed_code_digest_covers_every_pattern():

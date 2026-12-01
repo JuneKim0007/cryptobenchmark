@@ -195,19 +195,37 @@ def power_alone(config):
     return power[0], config.buffers[power[0].target_buffer]
 
 
-def test_a_measured_process_records_its_rails_in_a_session_of_their_own_and_pulls_them_after(tmp_path):
-    session = Traced()
-    with RailsSource(Host("py"), 120).window(session, tmp_path, {"measured"}):
-        session.calls.append("cases")
-    (name, text, remote), *rest = session.calls
-    assert (name, remote) == ("traced", "/data/misc/perfetto-traces/rails.pftrace")
-    assert rest == ["cases", "stopped", ("fetched", remote, tmp_path / "traces/rails.pftrace")]
+REMOTE = "/data/misc/perfetto-traces/rails.pftrace"
+
+
+def its_own_session(text):
+    """the measured window's config: android.power alone in its discard buffer, its state cleared."""
     config = parsed(text)
     assert [source.config.name for source in config.data_sources] == ["android.power"]
     power, buffer = power_alone(config)
     assert (power.android_power_config.battery_poll_ms, power.android_power_config.collect_power_rails) == (100, True)
     assert (buffer.size_kb, pb_name(buffer)) == (1024, "DISCARD")
     assert config.incremental_state_config.clear_period_ms == 250 and config.write_into_file
+
+
+# (captures, the session's failing steps) -> the session's calls around the cases, or the refusal after it stopped
+@pytest.mark.parametrize("captures, failing, raised, calls", [
+    ({"measured"}, (), None, ["cases", "stopped", ("fetched", REMOTE, "traces/rails.pftrace")]),
+    ({"dry"}, (), None, ["cases"]),
+    ({"measured"}, ("pull",), (DeviceError, "adb pull"), ["cases", "stopped", ("fetched", REMOTE, "traces/rails.pftrace")]),
+], ids=["measured-records-its-rails-in-a-session-of-their-own-and-pulls-after", "dry-starts-no-rails-session-its-pass-has-its-own",
+        "a-failed-pull-raises-after-the-session-stopped"])
+def test_the_rails_window(tmp_path, captures, failing, raised, calls):
+    session = Traced(failing)
+    with pytest.raises(raised[0], match=raised[1]) if raised else contextlib.nullcontext():
+        with RailsSource(Host("py"), 120).window(session, tmp_path, captures):
+            session.calls.append("cases")
+    started = [call for call in session.calls if call[0] == "traced"]
+    rest = [call if call[0] != "fetched" else (call[0], call[1], call[2].relative_to(tmp_path).as_posix()) for call in session.calls
+            if call[0] != "traced"]
+    assert ([remote for _, _, remote in started], rest) == ([REMOTE] if "measured" in captures else [], calls)
+    if started and not raised:
+        its_own_session(started[0][1])
 
 
 def pb_name(buffer):
@@ -231,21 +249,6 @@ def test_the_preflight_readings_use_the_window_config_but_their_own_length(tmp_p
     assert idle.duration_ms == 120_000 and window.duration_ms > idle.duration_ms
     idle.duration_ms = window.duration_ms
     assert idle == window
-
-
-def test_a_dry_process_starts_no_rails_session_its_pass_has_its_own(tmp_path):
-    session = Traced()
-    with RailsSource(Host("py"), 120).window(session, tmp_path, {"dry"}):
-        pass
-    assert session.calls == []
-
-
-def test_a_rails_pull_that_fails_raises_after_the_session_stopped(tmp_path):
-    session = Traced(failing=("pull",))
-    with pytest.raises(DeviceError, match="adb pull"):
-        with RailsSource(Host("py"), 120).window(session, tmp_path, {"measured"}):
-            pass
-    assert session.calls[-2:] == ["stopped", ("fetched", "/data/misc/perfetto-traces/rails.pftrace", tmp_path / "traces/rails.pftrace")]
 
 
 def test_the_dry_pass_config_gives_the_rails_their_own_discard_buffer_and_clears_their_state():

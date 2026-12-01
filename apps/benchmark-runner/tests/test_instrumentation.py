@@ -1,6 +1,6 @@
 """Each instrumentation site's device calls in order against golden/instrumentation_*.txt (UPDATE_GOLDEN=1 rewrites them),
 a transport lost mid-step on the probe, check, interop, harness and energy dry pass waited out, and the probe's pass rule."""
-import os, pathlib, re, types
+import re, types
 
 import pytest
 
@@ -13,7 +13,6 @@ from cryptobench.stages.measurement.energy.session import EnergySession
 from cryptobench.stages.verification import check, harness, interop_oracle
 from test_publish_routes import RoutePhone, routed
 
-GOLDEN = pathlib.Path(__file__).with_name("golden")
 RECORDED = ("run", "shell", "instrument", "pull", "pull_optional", "push_files", "force_stop")
 LOST = "device_lost: adb shell am instrument: error: closed"
 
@@ -54,14 +53,6 @@ def normalised(calls, tmp_path):
     return re.sub(r"hostMillis \d+", "hostMillis <ms>", text)
 
 
-def matches(name, calls, tmp_path):
-    golden = GOLDEN / f"instrumentation_{name}.txt"
-    text = normalised(calls, tmp_path)
-    if os.environ.get("UPDATE_GOLDEN"):
-        golden.write_text(text)
-    assert text == golden.read_text()
-
-
 OPTIONS = types.SimpleNamespace(suppress_errors="", reconnect_wait_minutes=1, reconnect_poll_seconds=0)
 
 
@@ -88,23 +79,20 @@ def site_energy_dry(phone, tmp_path):
 SITES = {f.__name__[5:]: f for f in (site_probe, site_check, site_interop, site_harness, site_energy_dry)}
 
 
-@pytest.mark.parametrize("name", SITES)
-def test_device_calls_of_one_site(name, tmp_path):
-    phone = Recording(tmp_path, cases=("a",))
-    SITES[name](phone, tmp_path)
-    matches(name, phone.calls, tmp_path)
+def measure_isolation_case_with_warmup(phone, tmp_path, monkeypatch):
+    flow.measured(tmp_path, monkeypatch, {"warmup": {"iterations": 5, "jobs": [], "cases": 3}}, phone=phone)
 
 
-FLOWS = {
-    "measure_isolation_case_with_warmup": {"warmup": {"iterations": 5, "jobs": [], "cases": 3}},
-}
+# each site on a phone listing one case; the measuring session on the default phone
+CALLS = {name: (site, ("a",)) for name, site in SITES.items()} | {"measure_isolation_case_with_warmup": (measure_isolation_case_with_warmup, None)}
 
 
-@pytest.mark.parametrize("name", FLOWS)
-def test_device_calls_of_a_measuring_session(name, tmp_path, monkeypatch):
-    phone = Recording(tmp_path)
-    flow.measured(tmp_path, monkeypatch, FLOWS[name], phone=phone)
-    matches(name, phone.calls, tmp_path)
+@pytest.mark.parametrize("name", CALLS)
+def test_device_calls(name, tmp_path, monkeypatch, golden):
+    site, cases = CALLS[name]
+    phone = Recording(tmp_path, **({"cases": cases} if cases else {}))
+    site(phone, tmp_path, monkeypatch) if cases is None else site(phone, tmp_path)
+    golden(f"instrumentation_{name}.txt", normalised(phone.calls, tmp_path))
 
 
 @pytest.mark.parametrize("name", SITES)
@@ -123,7 +111,7 @@ def test_a_transport_lost_mid_step_is_waited_out_and_the_whole_step_runs_again(n
     assert "notice: device_back: after" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("route", [{"check": True}, {"interop": "plan"}])
+@pytest.mark.parametrize("route", [{"check": True}, {"interop": "plan"}], ids=["check", "interop"])
 def test_a_lost_transport_is_waited_out_on_the_check_and_interop_routes(route, tmp_path, monkeypatch):
     rerun = routed(tmp_path, monkeypatch)
     rerun.phone = Recording(tmp_path, lose=1)
@@ -144,7 +132,8 @@ def test_a_jetpack_capture_the_shell_cannot_remove_is_one_warning_and_the_probe_
 
 
 @pytest.mark.parametrize("output", ["Tests run: 1,  Failures: 1\nnot OK (1 test) here\n", "INSTRUMENTATION_STATUS: stack=x OK (1 test)\n",
-                                    "OK (2 tests)\n", "OK (1 tests)\n"])
+                                    "OK (2 tests)\n", "OK (1 tests)\n"],
+                         ids=["a-failure-beside-an-ok-word", "ok-inside-a-status-line", "two-tests", "one-tests-misspelt"])
 def test_probe_passes_only_on_an_ok_1_test_line(output, tmp_path):
     phone = Recording(tmp_path)
     phone.instrument = lambda *_arguments, **_keywords: output

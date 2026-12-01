@@ -130,33 +130,48 @@ def test_the_block_records_follow_the_energy_files_the_end_idle_rewrote(tmp_path
     assert all(run["files"] == blocks.run_files(folder / run["folder"], folder) for run in runs)
 
 
-def test_an_end_idle_reading_that_fails_keeps_the_start_reading_and_says_so(tmp_path, monkeypatch):
-    def failed(_self, _session, _discovery, _held):
-        raise EnergyError("apps/benchmark-runner/energy/preflight.py: no_rails: the end idle trace has no power rails")
-    monkeypatch.setattr(Energy, "idle_end", failed)
-    phone, _files, problems, _results = measured(tmp_path, monkeypatch, MEASURED)
-    assert problems == ["energy_failed: the end idle reading: apps/benchmark-runner/energy/preflight.py: no_rails: the end idle trace has no power rails",
-                        "idle_start_only: no end idle reading; energy.json keeps the start reading alone"]
-    assert steps(phone).count("joules") == 1
+NO_END = "idle_start_only: no end idle reading; energy.json keeps the start reading alone"
+NO_RAILS = EnergyError("apps/benchmark-runner/energy/preflight.py: no_rails: the end idle trace has no power rails")
+GONE = reconnect.DeviceGone("adb: device offline; not back after 3600 s; phase stopped")
+HOT = dynamic_temperature.Terminated("temperature_gate_timeout: the end idle reading: energy idle: still above")
+WINDOW = DeviceError("perfetto did not start: no session")
 
 
-@pytest.mark.parametrize("lost", [reconnect.DeviceGone("adb: device offline; not back after 3600 s; phase stopped"),
-                                  dynamic_temperature.Terminated("temperature_gate_timeout: the end idle reading: energy idle: still above")])
-def test_a_device_lost_before_the_end_reading_keeps_every_process_on_the_start_reading(tmp_path, monkeypatch, lost):
-    def gone(_self, _session, _discovery, _held):
-        raise lost
-    monkeypatch.setattr(Energy, "idle_end", gone)
-    phone, _files, problems, results = measured(tmp_path, monkeypatch, MEASURED | {"processRepetitions": 2})
-    assert problems == [f"energy_failed: the end idle reading: {lost}", "idle_start_only: no end idle reading; energy.json keeps the start reading alone"]
-    assert steps(phone).count("joules") == 2 and steps(phone)[-3:] == ["merge passes"] * 3
-    for process in (1, 2):
-        assert (results / f"benchmark/energy/process-{process}/energy.json").is_file()
-    assert (results / "benchmark/benchmark.json").is_file()
+# (the Phone's energy knobs, repetitions, the run's stop) -> problems and the device steps; energy goes on, timing never pays
+@pytest.mark.parametrize("knobs, repetitions, raised, expect", [
+    ({"energy_fails": {"idle_end": NO_RAILS}}, 1, None, {"problems": [f"energy_failed: the end idle reading: {NO_RAILS}", NO_END], "joules": 1}),
+    ({"energy_fails": {"idle_end": GONE}}, 2, None, {"problems": [f"energy_failed: the end idle reading: {GONE}", NO_END], "joules": 2,
+                                                     "tail": ["merge passes"] * 3, "energy_files": True, "merged": True}),
+    ({"energy_fails": {"idle_end": HOT}}, 2, None, {"problems": [f"energy_failed: the end idle reading: {HOT}", NO_END], "joules": 2,
+                                                    "tail": ["merge passes"] * 3, "energy_files": True, "merged": True}),
+    ({"idle_end": False}, 1, None, {"problems": [], "joules": 1}),
+    ({"energy_fails": {"window": WINDOW}}, 1, None, {"problems": [f"energy_failed: {WINDOW}"], "joules_and_pull": True, "tail": ["merge passes"],
+                                                     "cases": ["a", "b"]}),
+    ({"clock_fails": DeviceError("adb shell: device offline")}, 1, (DeviceError, "device offline"), {
+        "tail": ["window open", "window close", "pull prepared.yaml", "pull skipped.yaml", "pull pins"]}),
+], ids=["an-end-idle-reading-that-fails-keeps-the-start-reading", "a-device-lost-before-the-end-reading", "a-gate-timeout-before-the-end-reading",
+        "a-source-that-subtracts-no-idle-takes-no-end-reading", "a-window-that-cannot-open-leaves-each-case-to-joules-never-costing-timing",
+        "a-clock-read-failing-before-the-process-closes-the-open-window"])
+def test_an_energy_step_that_fails(tmp_path, monkeypatch, knobs, repetitions, raised, expect):
+    phone, problems, results = Phone(tmp_path, **knobs), [], tmp_path / "results"
+    run = MEASURED | ({"processRepetitions": repetitions} if repetitions > 1 else {})
+    if raised:
+        with pytest.raises(raised[0], match=raised[1]):
+            measured(tmp_path, monkeypatch, run, phone=phone)
+    else:
+        _phone, _files, problems, results = measured(tmp_path, monkeypatch, run, phone=phone)
+    done = steps(phone)
+    checks = {
+        "problems": lambda: problems, "joules": lambda: done.count("joules"), "tail": lambda: done[-len(expect["tail"]):],
+        "energy_files": lambda: all((results / f"benchmark/energy/process-{n}/energy.json").is_file() for n in (1, 2)),
+        "merged": (results / "benchmark/benchmark.json").is_file, "joules_and_pull": lambda: "joules" in done and "pull traces" in done,
+        "cases": lambda: [c["id"] for c in json.loads((results / "benchmark/benchmark.json").read_text())["cases"]],
+    }
+    assert {key: checks[key]() for key in expect} == expect
 
 
 def test_a_conversion_that_fails_mid_redo_leaves_every_process_as_the_start_reading_wrote_it(tmp_path, monkeypatch):
-    phone = Phone(tmp_path)
-    phone.convert_fails = lambda words: "energy-redo" in words[2] and "process-2" in words[2]
+    phone = Phone(tmp_path, convert_fails=lambda words: "energy-redo" in words[2] and "process-2" in words[2])
     before = {}
 
     def idle_end(self, _session, _discovery, held):
@@ -184,35 +199,9 @@ def test_a_redo_that_succeeds_swaps_in_every_staged_file_and_clears_the_staging(
     assert not any(results.rglob("energy-redo"))
 
 
-def test_a_source_that_subtracts_no_idle_takes_no_end_reading(tmp_path, monkeypatch):
-    monkeypatch.setattr(Energy, "idle_end", lambda _self, _session, _discovery, _held: False)
-    phone, _files, problems, _results = measured(tmp_path, monkeypatch, MEASURED)
-    assert steps(phone).count("joules") == 1 and problems == []
-
-
 def test_a_run_without_energy_takes_no_idle_reading(tmp_path, monkeypatch):
     phone, _files, _problems, _results = measured(tmp_path, monkeypatch, {})
     assert "preflight" not in steps(phone) and "idle end" not in steps(phone)
-
-
-def test_a_measured_window_that_cannot_open_leaves_each_case_to_joules_never_costing_timing(tmp_path, monkeypatch):
-    def refused(_self, _session, _folder, _captures):
-        raise DeviceError("perfetto did not start: no session")
-    monkeypatch.setattr(Energy, "window", refused)
-    phone, _files, problems, results = measured(tmp_path, monkeypatch, MEASURED)
-    assert problems == ["energy_failed: perfetto did not start: no session"]
-    assert "joules" in steps(phone) and "pull traces" in steps(phone) and steps(phone)[-1] == "merge passes"
-    assert [c["id"] for c in json.loads((results / "benchmark/benchmark.json").read_text())["cases"]] == ["a", "b"]
-
-
-def test_a_clock_read_that_fails_before_the_process_closes_the_open_energy_window(tmp_path, monkeypatch):
-    def unreadable(_device):
-        raise DeviceError("adb shell: device offline")
-    monkeypatch.setattr(clocks_hook.clocks, "read", unreadable)
-    phone = Phone(tmp_path)
-    with pytest.raises(DeviceError, match="device offline"):
-        measured(tmp_path, monkeypatch, MEASURED, phone=phone)
-    assert steps(phone)[-5:] == ["window open", "window close", "pull prepared.yaml", "pull skipped.yaml", "pull pins"]
 
 
 def test_a_clock_record_that_fails_after_the_process_still_closes_the_window_and_converts(tmp_path, monkeypatch):
