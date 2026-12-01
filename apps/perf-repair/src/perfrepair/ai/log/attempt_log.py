@@ -14,6 +14,7 @@ from cryptobench.shared.log.emit import emit
 from .where import Where
 from cryptobench.shared.document.dump import dump_yaml, UNICODE
 from cryptobench.shared.log.crypto_log import INFO_LINE
+from cryptobench.shared.document.optional import optional
 
 SCHEMA_VERSION = 1
 # a turn the gate did not take
@@ -32,7 +33,7 @@ class AttemptLog:
     def open(self) -> "AttemptLog":
         """Writes the header of an empty log, or counts what earlier runs logged; called by the job template first."""
         if self.count is None:
-            text = self.path.read_text() if self.path.is_file() else ""
+            text = optional(self.path, Path.read_text, "")
             if not _appendable(text):
                 # a missing log, or one written whole by an earlier version: its attempts once into the appending form
                 found = read_log(self.path)["attempts"] if text.strip() else []

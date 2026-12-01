@@ -37,6 +37,7 @@ from .setup_fingerprint import (
 )
 from cryptobench.shared.results.manifest import write as write_manifest
 from cryptobench.shared.settings import authored
+from cryptobench.shared.document.optional import optional
 
 RESULTS = "results"
 DRIFT_METRIC = "timeNs"
@@ -114,7 +115,7 @@ def run_delta(folder: Path, gaps: tuple[Gap, ...], anchors: frozenset[str], sess
     require_connected(folder, stored_config if stored_config.is_file() else None, on_device,
                       "a delta measures the device the benchmark did", benchmark)
     items = {g.item for g in gaps}
-    run = narrowed((authored.read(stored_config).document.get("run") or {}) if stored_config.is_file() else {}, gaps)
+    run = narrowed(optional(stored_config, lambda path: authored.read(path).document.get("run") or {}, {}), gaps)
     config = write_delta_config(stored_config, folder, items | anchors, run)
     alike = without_narrowed if run is not None else (lambda a, b: (a, b))
     planned = {}

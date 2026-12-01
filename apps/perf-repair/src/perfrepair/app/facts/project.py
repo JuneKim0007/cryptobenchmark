@@ -1,6 +1,7 @@
 """An app's project name beside its id, for people: a Gradle rootProject.name, else its folder; the id stays the key."""
 from __future__ import annotations
 
+from cryptobench.shared.document.optional import optional
 import re
 from pathlib import Path
 
@@ -11,7 +12,7 @@ SETTINGS = ("settings.gradle.kts", "settings.gradle")
 def gradle_name(root: str | Path) -> str | None:
     for name in SETTINGS:
         path = Path(root) / name
-        found = ROOT_NAME.search(path.read_text(errors="replace")) if path.is_file() else None
+        found = ROOT_NAME.search(optional(path, lambda p: p.read_text(errors="replace"), ""))
         if found:
             return found.group(1)
     return None

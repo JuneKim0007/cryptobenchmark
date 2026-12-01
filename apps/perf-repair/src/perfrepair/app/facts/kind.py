@@ -1,6 +1,7 @@
 """What an Android tree is, from its build files and manifests alone: app, library, unknown_layout or not_android."""
 from __future__ import annotations
 
+from cryptobench.shared.document.optional import optional
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -64,7 +65,7 @@ def _plugin_ids(text: str, name: str, catalog: dict[str, str]) -> tuple[set[str]
 
 def _manifest_package(module: Path) -> str | None:
     for path in (module / MANIFEST, module / "src" / "main" / MANIFEST):
-        m = _PACKAGE.search(path.read_text(errors="replace")) if path.is_file() else None
+        m = _PACKAGE.search(optional(path, lambda p: p.read_text(errors="replace"), ""))
         if m:
             return m.group(1)
     return None

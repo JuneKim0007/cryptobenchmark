@@ -16,6 +16,7 @@ from cryptobench.shared.digest.tree import file_digest
 from cryptobench.shared.document.write import write_text
 from cryptobench.shared.process.lock import DeviceLock
 from cryptobench.shared.document.dump import dump_yaml
+from cryptobench.shared.document.optional import optional
 
 OVERWRITE, RESUME, SKIP = "overwrite", "resume", "skip"
 ON_EXISTING = (OVERWRITE, RESUME, SKIP)
@@ -107,7 +108,7 @@ class RunRecord:
         try:
             run_id = run_id or _stamp(device)
             path = run_path(device, run_id)
-            kept = _read(path, RUN_DOC) if path.exists() else None
+            kept = optional(path, lambda found: _read(found, RUN_DOC), None)
             if path.exists() and on_existing == SKIP:
                 raise InputError(f"run_exists: run {run_id} has a record ({path}); onExisting skip runs nothing")
             if path.exists() and on_existing == OVERWRITE:

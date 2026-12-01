@@ -11,6 +11,7 @@ from ..dto.metrics import ENERGY, METRICS, Metric
 from ..dto.perf_mode import PerfMode
 from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.shared.stop.terminate import terminate
+from cryptobench.shared.document.optional import optional
 from . import run_passes
 from .derived import generated, removed
 from .selection import relocated
@@ -79,7 +80,7 @@ def owned_config(base: Path, folder: Path, perf: PerfMode, on_device: bool) -> P
     """base when it already measures what perfMode needs, so its digest stays; else <folder>/metrics-global.yaml, which
     the device stage then treats as its base."""
     path = RunTree(folder).metrics_config
-    given = authored.read(base) if Path(base).is_file() else None
+    given = optional(base, authored.read, None)
     run = (given.document.get("run") or {}) if given else {}
     owned = _owned_run(run, perf, harness_of(on_device))
     if given is None or not (_metrics_changed(run, owned) or _beside_metrics_changed(run, owned)):
@@ -135,7 +136,7 @@ def check_measures(config: Path, perf: PerfMode, on_device: bool = False, requir
     harness = harness_of(on_device)
     required = perf.required if required is None else required
     _impossible(harness, perf, required)
-    doc = authored.read(config).document if Path(config).is_file() else {}
+    doc = optional(config, lambda path: authored.read(path).document, {})
     on = switched_on(doc)
     _maybe_no_energy(config, harness, on, required)
     _overridden(config, doc, perf, harness)
