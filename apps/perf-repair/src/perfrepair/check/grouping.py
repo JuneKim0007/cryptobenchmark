@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 
-
 from cryptobench.shared.paths import GroupingTree
 from .. import run_dir as rd
 from ..ai.parse.algorithm_classify.kind import ClassifyKind

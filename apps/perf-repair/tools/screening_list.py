@@ -5,8 +5,6 @@ import yaml
 
 from cryptobench.shared import paths
 
-ROOT = paths.code_root()
-
 CATALOG = paths.repo().perf_repair_source / "perfrepair/catalog/screening.yaml"
 DOC = paths.repo().perf_repair / "docs/screening-list.md"
 UNSOURCED = "unsourced"
@@ -51,4 +49,4 @@ def render(doc):
 
 if __name__ == "__main__":
     DOC.write_text(render(yaml.safe_load(CATALOG.read_text())))
-    print(f"wrote:     {DOC.relative_to(ROOT)}")
+    print(f"wrote:     {DOC.relative_to(paths.repo().root)}")

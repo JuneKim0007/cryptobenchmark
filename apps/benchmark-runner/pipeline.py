@@ -38,8 +38,6 @@ from cryptobench.stages.measurement.benchmark import measure_cases
 from cryptobench.stages.verification import check_run, checked_folder, harness_digest, harness_run, interop_run, require_check_run
 
 
-
-
 def parse_options():
     options = parser().parse_args()
     for refused, message in REFUSED:

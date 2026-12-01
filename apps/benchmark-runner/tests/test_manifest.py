@@ -222,4 +222,3 @@ def test_the_manifest_is_written_owner_only_as_mkstemp_leaves_it():
         results = pathlib.Path(temporary)
         written(results, "host", layout(results, measured=False))
         assert stat.S_IMODE((results / "manifest.yaml").stat().st_mode) == 0o600
-

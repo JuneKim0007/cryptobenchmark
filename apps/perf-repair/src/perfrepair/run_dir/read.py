@@ -79,4 +79,3 @@ def load_used(device: Path) -> UsedSet | None:
     path = RunTree(device).used
     document = read_json(path, missing=None)
     return None if document is None else UsedSet.from_json(document)
-

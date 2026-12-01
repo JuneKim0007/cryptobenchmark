@@ -40,7 +40,6 @@ from cryptobench.shared.log.flags import LogParser
 from cryptobench.shared.log.tty import answer
 
 
-
 def main(argv: list[str] | None = None) -> int:
     attach()
     ap = LogParser(prog="perfrepair.app", description=__doc__)

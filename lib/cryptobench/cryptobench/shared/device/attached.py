@@ -180,7 +180,6 @@ def enumerate_devices(adb) -> list[DeviceRow]:
     return deduplicated(rows)
 
 
-
 def attached() -> tuple[list[DeviceRow], dict[str, str]]:
     """The devices adb lists, classified, and the user's aliases for them."""
     adb = Device(paths.repo().gradle_root, False, False)

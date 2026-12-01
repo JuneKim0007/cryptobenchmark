@@ -263,4 +263,3 @@ def _turn(t) -> dict:
     reply = t.reply or {}
     return {"session": t.session, "turn": t.turn, "status": t.status, "problems": list(t.problems),
             "text": reply.get("text"), "durationMs": t.durationMs, "promptTokens": t.promptTokens}
-
