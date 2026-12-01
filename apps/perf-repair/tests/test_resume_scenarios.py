@@ -56,7 +56,7 @@ class Probe(Base):
 
 
 @pytest.fixture
-def p(run, tmp_path_factory):  # noqa: F811
+def p(run, tmp_path_factory):
     return Probe(run, tmp_path_factory.mktemp("probe"))
 
 
