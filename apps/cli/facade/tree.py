@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 
 from cryptobench.shared.digest.tree import byte_digest
+from cryptobench.shared.document.optional import optional
 
 CATALOG = "catalog"
 PACKAGED, OVERRIDDEN = "packaged", "overridden"
@@ -23,9 +24,7 @@ class Node:
 
     @property
     def digest(self):
-        if not self.path.is_file():
-            return None
-        return self.digest_by(self.path) if self.digest_by else byte_digest(self.path.read_bytes())
+        return optional(self.path, self.digest_by or (lambda path: byte_digest(path.read_bytes())), None)
 
 
 def _ancestors(node):
