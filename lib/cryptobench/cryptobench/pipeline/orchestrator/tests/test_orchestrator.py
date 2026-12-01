@@ -10,6 +10,7 @@ import pytest
 import yaml
 
 from cryptobench.pipeline.orchestrator import run as session_run
+from cryptobench.shared.device import attached
 from cryptobench.pipeline.orchestrator.board import StatusBoard
 from cryptobench.shared.errors.failures import CommandError
 from cryptobench.shared.errors.input_error import InputError
@@ -88,9 +89,9 @@ def run_session(tmp_path, monkeypatch, capsys, text, env=(), interrupt_at=None, 
     """Runs session.yaml = text on the fake worker against adb rows PIXEL, EMU and SAMSUNG; knobs: env, a Ctrl-C at the n-th poll, the stop grace,
     Worker.stop spied ("spy") or forbidden ("never"), a broken board."""
     monkeypatch.setattr(session_run, "POLL_SECONDS", 0.05)
-    monkeypatch.setattr(session_run.session_plan.probe, "enumerate_devices", lambda _adb: [PIXEL, EMU, SAMSUNG])
-    monkeypatch.setattr(session_run.session_plan.Device, "require_adb", lambda self: None)
-    monkeypatch.setattr(session_run.session_plan.paths, "user_devices", lambda: tmp_path / "devices.yaml")
+    monkeypatch.setattr(attached, "enumerate_devices", lambda _adb: [PIXEL, EMU, SAMSUNG])
+    monkeypatch.setattr(attached.Device, "require_adb", lambda self: None)
+    monkeypatch.setattr(attached.paths, "user_devices", lambda: tmp_path / "devices.yaml")
     monkeypatch.delenv("ANDROID_SERIAL", raising=False)
     for name, value in dict(env).items():
         monkeypatch.setenv(name, value)

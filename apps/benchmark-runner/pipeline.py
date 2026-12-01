@@ -3,7 +3,7 @@
 import contextlib, json, os, pathlib, sys
 
 import dependencies  # first: it reports a missing PyYAML, which the imports below need
-from cryptobench.shared.device import aliases, probe
+from cryptobench.shared.device import attached
 from cryptobench.shared.device.adb import Device
 from cryptobench.shared.device.identity import device_id
 from failure import reported
@@ -128,10 +128,8 @@ REFUSED = (
 
 def list_devices():
     """Before any config: adb's transports classified, with the user's aliases."""
-    adb = Device(paths.repo().gradle_root, False, False)
-    adb.require_adb()
-    rows = probe.enumerate_devices(adb.raw)
-    for line in probe.listing(rows, aliases.read(paths.user_devices())):
+    rows, known = attached.attached()
+    for line in attached.listing(rows, known):
         answer(line)
     if not rows:
         process_log.coded("no_device: adb lists no device; attach one or start an emulator")
@@ -283,7 +281,7 @@ def main():
     dependencies.check(options, configuration)
     device = Device(paths.repo().gradle_root, options.stream, options.stacktrace) if options.device else None
     if device:
-        probe.connected(device)
+        attached.connected(device)
     stage, holds_device = next((stage, holds) for option, stage, holds in ROUTES if option is None or getattr(options, option))
     suite = pathlib.Path(checked["testSet"]).stem if options.per_suite and checked else None
     with target_held(device) if holds_device else contextlib.nullcontext():

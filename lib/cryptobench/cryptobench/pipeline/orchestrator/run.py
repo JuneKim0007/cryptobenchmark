@@ -16,7 +16,7 @@ from cryptobench.pipeline.orchestrator.board import StatusBoard
 from cryptobench.pipeline.orchestrator.summary import Row, table, written
 from cryptobench.pipeline.orchestrator.worker import COMPLETE, SERIAL, Worker
 from cryptobench.shared import paths
-from cryptobench.shared.device import probe
+from cryptobench.shared.device import attached
 from cryptobench.shared.document.append import append_line
 from cryptobench.shared.errors.failures import CommandError
 from cryptobench.shared.log.attach import bind
@@ -77,7 +77,7 @@ def run_session(session_file: Path, results: Path, config: Callable[[], Path], p
                 command: Callable[[TargetSpec, Path, Path, list[str]], list[str]] = pipeline_command, board: StatusBoard | None = None) -> list[Row]:
     """passed: the run options every worker gets; command builds a worker's argv (tests pass fake workers)."""
     session, rows, known, resolved = session_plan.resolved(session_file, config)
-    for line in probe.listing(rows, known) + session_plan.lines(session, resolved, results):
+    for line in attached.listing(rows, known) + session_plan.lines(session, resolved, results):
         INFO_LINE(line)
     folder = paths.Results(results).session(session.name)
     passed = passed + session_options(session)

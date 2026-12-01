@@ -6,7 +6,7 @@ from contextlib import nullcontext
 
 import pytest
 
-from cryptobench.shared.device import probe
+from cryptobench.shared.device import attached
 from cryptobench.shared.device.adb import Device, DeviceError, DeviceLost
 from cryptobench.shared.device.timeouts import expired
 from testkit.fakes.lock import held_lock
@@ -56,7 +56,7 @@ def fake_adb(listing=LISTING, props=PROPS, lost=(), features=None, calls=None):
         serial = arguments[1]
         if serial in lost:
             return subprocess.CompletedProcess(arguments, 1, "", f"error: device '{serial}' not found")
-        if arguments[2:] == probe.FEATURES:
+        if arguments[2:] == attached.FEATURES:
             assert step == "features"
             answer = (features or {}).get(serial, "feature:android.hardware.camera\nfeature:android.hardware.vulkan.level=1\n")
             if isinstance(answer, Exception):
@@ -72,7 +72,7 @@ def failed(err):
 
 
 FORM_UNKNOWN = f"form_unknown: {PHONE}: "
-TIMEOUT = expired("features", ["adb", "-s", PHONE, *probe.FEATURES])
+TIMEOUT = expired("features", ["adb", "-s", PHONE, *attached.FEATURES])
 
 
 @pytest.mark.parametrize("adb, transport, expected", [
@@ -116,7 +116,7 @@ def test_enumerate(adb, transport, expected):
     knobs, calls = dict(adb), []
     held = knobs.pop("held", None)
     with held_lock(held) if held else nullcontext() as pid:
-        rows = probe.enumerate_devices(fake_adb(calls=calls, **knobs))
+        rows = attached.enumerate_devices(fake_adb(calls=calls, **knobs))
     [row] = [r for r in rows if r.transport == transport]
     for field, value in expected.items():
         if field == "every_form_note":
@@ -129,9 +129,9 @@ def test_enumerate(adb, transport, expected):
             assert getattr(row, field).startswith(value.format(pid=pid))
         else:
             assert getattr(row, field) == value, field
-    assert held is None or (("-s", transport, *probe.FEATURES) in calls) == (transport != held)
+    assert held is None or (("-s", transport, *attached.FEATURES) in calls) == (transport != held)
     # once released, the phone's form is read again
-    assert held is None or {r.transport: r.form for r in probe.enumerate_devices(fake_adb(**knobs))}[held] == "phone"
+    assert held is None or {r.transport: r.form for r in attached.enumerate_devices(fake_adb(**knobs))}[held] == "phone"
 
 
 @pytest.mark.parametrize("adb, result", [
@@ -142,9 +142,9 @@ def test_enumerate(adb, transport, expected):
 def test_listing_read(adb, result):
     if isinstance(result, tuple):
         with pytest.raises(result[0], match=result[1]):
-            probe.enumerate_devices(adb)
+            attached.enumerate_devices(adb)
     else:
-        assert probe.enumerate_devices(adb) == result
+        assert attached.enumerate_devices(adb) == result
 
 
 @pytest.mark.parametrize("serial, props, kind", [
@@ -159,7 +159,7 @@ def test_listing_read(adb, result):
 ], ids=["emulator-serial", "boot-qemu", "kernel-qemu", "vbox86-hardware", "ranchu-hardware", "goldfish-hardware", "first-signal-decides-physical",
         "no-signal-physical"])
 def test_kind_of(serial, props, kind):
-    assert probe.kind_of(serial, props) == kind
+    assert attached.kind_of(serial, props) == kind
 
 
 @pytest.mark.parametrize("features, form", [
@@ -171,7 +171,7 @@ def test_kind_of(serial, props, kind):
     ("feature:org.chromium.arc\nfeature:android.hardware.type.pc\n", "chromeos"),
 ], ids=["phone", "tv-first", "wear-version-and-noise-stripped", "auto", "pc", "chromeos-first"])
 def test_form(features, form):
-    assert probe.form_of(probe.flag_names(features)) == form
+    assert attached.form_of(attached.flag_names(features)) == form
 
 
 @pytest.mark.parametrize("adb, aliases, header, lines", [
@@ -182,15 +182,15 @@ def test_form(features, form):
                                                                                              "  " + FORM_UNKNOWN]),
 ], ids=["empty", "aliases-reasons-notes", "form-unknown-dash"])
 def test_listing_lines(adb, aliases, header, lines):
-    shown = probe.listing([] if adb is None else probe.enumerate_devices(fake_adb(**adb)), aliases)
+    shown = attached.listing([] if adb is None else attached.enumerate_devices(fake_adb(**adb)), aliases)
     assert shown[0] == header and (len(shown) == 1 or shown[1].split() == ["key", "alias", "kind", "form", "model", "api", "connection", "state"])
     for line in lines:
         assert shown[line[0]].split()[:4] == line[1] if isinstance(line, tuple) else any(s.startswith(line) for s in shown), shown
 
 
-READY = probe.DeviceRow(PHONE, PHONE, "device", "physical", "Pixel 10", 37, "usb", "phone")
-EMULATOR_ROW = probe.DeviceRow("emulator:cb-api33", "emulator-5554", "device", "emulator", "sdk", 33, "emulator", "phone")
-LOCKED = probe.DeviceRow("R58N", "R58N", "unauthorized", connection="usb", reason="device_unauthorized: R58N is unauthorized; unlock it")
+READY = attached.DeviceRow(PHONE, PHONE, "device", "physical", "Pixel 10", 37, "usb", "phone")
+EMULATOR_ROW = attached.DeviceRow("emulator:cb-api33", "emulator-5554", "device", "emulator", "sdk", 33, "emulator", "phone")
+LOCKED = attached.DeviceRow("R58N", "R58N", "unauthorized", connection="usb", reason="device_unauthorized: R58N is unauthorized; unlock it")
 
 
 @pytest.mark.parametrize("rows, serial, chosen", [
@@ -207,10 +207,10 @@ def test_chosen(rows, serial, chosen, monkeypatch, capsys, tmp_path):
     monkeypatch.delenv("ANDROID_SERIAL", raising=False)
     if isinstance(chosen, str):
         with pytest.raises(DeviceError) as stopped:
-            probe.chosen(rows, serial)
+            attached.chosen(rows, serial)
         assert str(stopped.value) == chosen
         return
-    row = probe.chosen(rows, serial)
+    row = attached.chosen(rows, serial)
     assert row == chosen[0] and chosen[1] in capsys.readouterr().out
     Device(tmp_path, False, False).connect(row)
     assert os.environ["ANDROID_SERIAL"] == row.transport

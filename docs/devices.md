@@ -2,7 +2,7 @@
 
 ## Listing
 
-`pipeline.py --devices`: `adb devices -l`, then `adb -s <serial> shell getprop` and `adb -s <serial> shell pm list features` per transport in state `device`; `lib/cryptobench/cryptobench/shared/device/probe.py`. Honours `ANDROID_ADB_SERVER_PORT`.
+`pipeline.py --devices`: `adb devices -l`, then `adb -s <serial> shell getprop` and `adb -s <serial> shell pm list features` per transport in state `device`; `lib/cryptobench/cryptobench/shared/device/attached.py`. Honours `ANDROID_ADB_SERVER_PORT`.
 
 | column | holds |
 |---|---|

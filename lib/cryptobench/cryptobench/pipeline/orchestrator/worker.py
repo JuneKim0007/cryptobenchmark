@@ -8,7 +8,7 @@ import subprocess
 from pathlib import Path
 
 from cryptobench.shared import paths
-from cryptobench.shared.device.probe import EMULATOR
+from cryptobench.shared.device.attached import EMULATOR
 from cryptobench.shared.document.document import read_yaml
 from cryptobench.shared.errors.coded import code_in
 from cryptobench.shared.errors.failures import ALL_CASES_SKIPPED

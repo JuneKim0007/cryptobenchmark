@@ -1,8 +1,6 @@
 """A session's plan before anything runs: the devices adb lists, the targets resolved and grouped, each skip and notice as one line."""
 from cryptobench.pipeline.orchestrator.worker import suppression_notice
-from cryptobench.shared import paths
-from cryptobench.shared.device import aliases, probe
-from cryptobench.shared.device.adb import Device
+from cryptobench.shared.device import attached
 from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.shared.log.tty import answer
 from cryptobench.shared.log.stdout import label, line
@@ -13,10 +11,7 @@ from cryptobench.pipeline.orchestrator.session_file import HOST, parse as parse_
 def resolved(session_file, config):
     """The session and its targets; config() is the run's global.yaml chain for a target naming none."""
     session = parse_session(session_file)
-    adb = Device(paths.repo().gradle_root, False, False)
-    adb.require_adb()
-    rows = probe.enumerate_devices(adb.raw)
-    known = aliases.read(paths.user_devices())
+    rows, known = attached.attached()
     return session, rows, known, targets.resolve(session, rows, known, config)
 
 
@@ -57,7 +52,7 @@ def suppressions(plan) -> list[tuple[str, str]]:
 def check(session_file, results, config):
     """--check-session: the plan, then each skip; runs nothing and writes nothing."""
     session, rows, known, plan = resolved(session_file, config)
-    for text in probe.listing(rows, known) + lines(session, plan, results):
+    for text in attached.listing(rows, known) + lines(session, plan, results):
         answer(text)
     for text in notices(plan) + [text for _, text in suppressions(plan)]:
         process_log.coded(text)

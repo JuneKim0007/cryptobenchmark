@@ -1,5 +1,5 @@
 """adb rows a session resolves against: a ready phone, an AVD emulator, an unauthorized phone, an old phone without a stable serial, a TV."""
-from cryptobench.shared.device.probe import DeviceRow
+from cryptobench.shared.device.attached import DeviceRow
 
 PIXEL = DeviceRow("56301AAAA00001", "56301AAAA00001", "device", "physical", "Pixel 10", 37, "usb")
 EMU = DeviceRow("emulator:cb-api33", "emulator-5554", "device", "emulator", "sdk", 33, "emulator")

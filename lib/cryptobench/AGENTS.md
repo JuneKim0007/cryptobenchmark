@@ -63,6 +63,7 @@ cryptobench/shared/document/write.py : write_text, a file replaced whole through
 cryptobench/shared/device/__init__.py : package of the host's device steps, importing no app
 cryptobench/shared/device/adb.py : the adb transport of a --device run: require_adb, connect (the chosen row's transport pinned as ANDROID_SERIAL), identity by getprop, the boot id, install, instrument and its OK line and report, push, pull, force-stop; a lost transport as DeviceLost, adb get-state
 cryptobench/shared/device/aliases.py : the user's devices.yaml: alias to device key, one alias per key; no file is no aliases
+cryptobench/shared/device/attached.py : attached(): the devices adb lists with the user's aliases; DeviceRow; adb transports classified ready or not with a coded fix, keyed by ro.serialno or emulator:<avd>, unstable_id otherwise; kind and form from their signal tables; chosen (ANDROID_SERIAL's or the one ready row, device_chosen) and connected; the --devices listing
 cryptobench/shared/device/captures.py : perfetto and tracebox processes on the device stopped but those a caller still runs; one another user runs is a notice
 cryptobench/shared/device/capture.py : a capture's runtime block, its schema version checked; the guide's platform name for it
 cryptobench/shared/device/clocks.py : per-core cpufreq over adb; clocks.yaml and cpuLocked
@@ -70,7 +71,6 @@ cryptobench/shared/device/gradle_runner.py : runs one command of apps/benchmark/
 cryptobench/shared/device/identity.py : device id from a capture's runtime block
 cryptobench/shared/device/instrumentation.py : Instrumented, one instrumentation step's row (test class, the files it owns cleared before it, pass rule, pulls); once() runs it, Failed when it did not pass, its kind crash, launch_timeout or test_failed from the instrumentation's words; run() waits out a lost transport and runs it again
 cryptobench/shared/device/plan.py : the device plan: pushed and AOT-compiled, prepared and skipped pulled back, the skips recorded so far, per-run outputs (Jetpack's capture and scripts included) cleared after stale captures stop, a file kept a warning; a run's push and the energy pre-flight's files; the androidx suppressErrors arguments and their warning
-cryptobench/shared/device/probe.py : DeviceRow; adb transports classified ready or not with a coded fix, keyed by ro.serialno or emulator:<avd>, unstable_id otherwise; kind and form from their signal tables; chosen (ANDROID_SERIAL's or the one ready row, device_chosen) and connected; the --devices listing
 cryptobench/shared/device/reconnect.py : a lost adb transport: adb get-state polled through until, the step or case again, DeviceGone past the bound or as device_unstable after SAME_CASE_LOSSES losses of one case in a row; Off for no wait
 cryptobench/shared/device/state.py : the phone's and host's state before and after a run: one adb shell read, every check recorded, a check judged only when the run's deviceState names it (refuse, warn, record)
 cryptobench/shared/device/tests/ : pytest tests of the device listing, the alias file and the output clear, from hand-written adb, getprop, pm list features and shell text

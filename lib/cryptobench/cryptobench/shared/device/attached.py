@@ -9,7 +9,8 @@ import re
 
 from cryptobench.shared import paths
 
-from cryptobench.shared.device.adb import DeviceError, call_error
+from cryptobench.shared.device import aliases
+from cryptobench.shared.device.adb import Device, DeviceError, call_error
 from cryptobench.shared.device.timeouts import StepTimeout
 from cryptobench.shared.process.lock import DeviceLock
 from cryptobench.shared.log import stdout
@@ -177,6 +178,14 @@ def enumerate_devices(adb) -> list[DeviceRow]:
                 features = feature_flags(adb, serial)
         rows.append(classify(serial, state, fields, props, features))
     return deduplicated(rows)
+
+
+
+def attached() -> tuple[list[DeviceRow], dict[str, str]]:
+    """The devices adb lists, classified, and the user's aliases for them."""
+    adb = Device(paths.repo().gradle_root, False, False)
+    adb.require_adb()
+    return enumerate_devices(adb.raw), aliases.read(paths.user_devices())
 
 
 def feature_flags(adb, serial: str) -> Features:
