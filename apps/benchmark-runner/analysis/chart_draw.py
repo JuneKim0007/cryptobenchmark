@@ -4,8 +4,8 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
-from chart_input import ASYMMETRIC_CIPHER, HASH, KEYGEN_ASYMMETRIC, KEYGEN_SYMMETRIC, MAC, SIGNATURE, SYMMETRIC_CIPHER  # noqa: E402
-from chart_model import op_slug, short, size_label, variant  # noqa: E402
+from cryptobench.stages.analysis.charts.input import ASYMMETRIC_CIPHER, HASH, KEYGEN_ASYMMETRIC, KEYGEN_SYMMETRIC, MAC, SIGNATURE, SYMMETRIC_CIPHER  # noqa: E402
+from cryptobench.stages.analysis.charts.model import op_slug, short, size_label, variant  # noqa: E402
 from cryptobench.shared import paths
 from cryptobench.shared.stats.inference import normal_scores
 

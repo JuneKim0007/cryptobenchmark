@@ -6,17 +6,15 @@ Reads what the run already wrote and draws only what analysis.charts in effectiv
 which this file draws iqrBars; analyze.py draws throughput, latency and stability from the same list). Statistics are taken on the measured ns/op,
 then shown in analysis.units (default MB/s for payload groups with an input size, ms/op otherwise).
 
-    chart_input   what is read           chart_model   one case, summarised     chart_draw    matplotlib only
-    chart_report  summary, data, manifest
+    charts.input  what is read           charts.model  one case, summarised     chart_draw    matplotlib only
+    charts.report summary, data, manifest
 """
 import pathlib
 import sys
 from collections import defaultdict
 
 import chart_draw  # noqa: E402
-import chart_input  # noqa: E402
-import chart_model  # noqa: E402
-import chart_report  # noqa: E402
+from cryptobench.stages.analysis.charts import input as chart_input, model as chart_model, report as chart_report
 from cryptobench.shared import paths
 from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.shared.log.tty import answer

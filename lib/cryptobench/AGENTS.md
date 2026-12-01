@@ -158,6 +158,10 @@ cryptobench/shared/wait/tests/ : pytest tests of until
 cryptobench/shared/wait/until.py : until(check, done, every, within, clock): check first, then sleep min(every, left) until done or within seconds pass; Waited(value, seconds, met); Clock and SYSTEM, the time it reads
 cryptobench/stages/__init__.py : package of the run's stages, one package each, importing none of them
 cryptobench/stages/analysis/__init__.py : package of the analysis stage
+cryptobench/stages/analysis/charts/__init__.py : package of what the analysis scripts read and write
+cryptobench/stages/analysis/charts/input.py : reads benchmark.json, chart groups from prepared.yaml, analysis settings; the chart-group constants ChartGroup.kt mirrors
+cryptobench/stages/analysis/charts/model.py : one case summarised in its display unit; count metrics
+cryptobench/stages/analysis/charts/report.py : summary.md, chart-data*.json, manifest.yaml
 cryptobench/stages/analysis/not_measured.py : planned timed cases the final benchmark.json lacks: one not_measured line each, recorded in the manifest
 cryptobench/stages/analysis/scripts.py : the analysis scripts over a measured benchmark.json, by path, each on its own; each that fails is its own charts_failed line
 cryptobench/stages/analysis/tests/ : pytest tests of the analysis stage

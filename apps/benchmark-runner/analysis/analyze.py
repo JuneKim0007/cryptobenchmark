@@ -8,8 +8,7 @@ charts and its meanUpToCovPercent is the stability limit (default: all, 5%). The
 import pathlib
 import sys
 
-import chart_input  # noqa: E402
-import chart_model  # noqa: E402
+from cryptobench.stages.analysis.charts import input as chart_input, model as chart_model
 from cryptobench.shared.stats import descriptive
 from cryptobench.shared.stats.units import number
 from outliers import split  # noqa: E402

@@ -3,9 +3,7 @@ import pytest
 import yaml
 
 import chart_draw
-import chart_input
-import chart_model
-import chart_report
+from cryptobench.stages.analysis.charts import input as chart_input, model as chart_model, report as chart_report
 from cryptobench.shared import paths
 from cryptobench.shared.settings import defaults
 from cryptobench.shared.stats.units import DisplayUnits, number

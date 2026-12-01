@@ -2,7 +2,7 @@
 import re
 
 from cryptobench.shared.stats import descriptive
-from chart_input import HASH, MAC, SYMMETRIC_CIPHER, UNIDENTIFIED
+from cryptobench.stages.analysis.charts.input import HASH, MAC, SYMMETRIC_CIPHER, UNIDENTIFIED
 
 AUDIT_TOLERANCE = 1e-9         # relative; descriptive.py equals Jetpack's to ~1e-12 on real device data, so more than this is a real disagreement
 # cost scales with the input, so throughput means something

@@ -84,11 +84,11 @@ python3 apps/benchmark-runner/analysis/charts.py <benchmark.json> <prepared.yaml
 | file | holds |
 |---|---|
 | `lib/cryptobench/cryptobench/shared/stats/descriptive.py` | per-case statistics: mean, sample SD, CoV (SD / mean), interpolated quantiles, IQR, QCD, headline choice |
-| `chart_input.py` | reads benchmark.json, chart groups from prepared.yaml, analysis settings |
-| `chart_model.py` | one case summarised in its display unit; count metrics |
+| `lib/cryptobench/cryptobench/stages/analysis/charts/input.py` | reads benchmark.json, chart groups from prepared.yaml, analysis settings |
+| `lib/cryptobench/cryptobench/stages/analysis/charts/model.py` | one case summarised in its display unit; count metrics |
 | `lib/cryptobench/cryptobench/shared/stats/units.py` | `analysis.units`: ns/op to the latency and throughput units, checked; significant-figure numbers |
 | `chart_draw.py` | matplotlib drawing for both scripts |
-| `chart_report.py` | `summary.md`, `chart-data*.json`, `manifest.yaml` |
+| `lib/cryptobench/cryptobench/stages/analysis/charts/report.py` | `summary.md`, `chart-data*.json`, `manifest.yaml` |
 
 ### credibility.py
 

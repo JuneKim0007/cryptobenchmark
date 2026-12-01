@@ -7,8 +7,8 @@ import pathlib
 import statistics
 import sys
 
-from chart_input import process_cases
-from chart_model import ENERGY, TIME
+from cryptobench.stages.analysis.charts.input import process_cases
+from cryptobench.stages.analysis.charts.model import ENERGY, TIME
 from cryptobench.shared import paths
 from cryptobench.shared.document.write import write_text
 from cryptobench.shared.paths.names import VARIANT_FIXED, VARIANT_NOT_FIXED
