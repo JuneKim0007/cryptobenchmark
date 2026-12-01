@@ -1,32 +1,24 @@
+"""The CPU clocks reading: a lock is floor equal to ceiling on every online core, a raised floor is not one, an unreadable core is unknown;
+a lock released mid-run reads "false"; a core below its hardware maximum is capped."""
+import pytest
+
 from cryptobench.shared.device import clocks
 
 SCALING = "cpu0 1 sched_pixel 422000 2246000 2246000\ncpu7 1 sched_pixel 533000 3782000 3782000\n"
 PINNED = "cpu0 1 performance 2246000 2246000 2246000\ncpu1 0 - - - -\n"
+CAPPED = "cpu0 1 sched_pixel 422000 2246000 2246000\ncpu7 1 sched_pixel 533000 3398000 3782000\ncpu6 0 - - - -\n"
 
 
-def test_a_raised_floor_is_not_a_lock():
-    assert clocks.locked([clocks.parse(SCALING)]) is False
-
-
-def test_floor_equal_to_ceiling_on_every_online_core_is_a_lock():
-    assert clocks.locked([clocks.parse(PINNED), clocks.parse(PINNED)]) is True
-
-
-def test_unreadable_is_unknown_not_locked():
-    assert clocks.locked([clocks.parse("cpu0 1 - - - -\n")]) is None
-
-
-def test_a_lock_released_mid_run_is_not_a_lock(tmp_path):
-    path = clocks.write(tmp_path / "clocks.yaml", clocks.parse(PINNED), clocks.parse(SCALING))
-    assert clocks.runtime_locked([path]) == "false"
-
-
-def test_an_unreadable_cpu_directory_yields_no_cores():
-    assert clocks.parse("cpu[0-9]* 1 - - - -\n") == []
-    assert clocks.parse(SCALING)[1]["index"] == 7 and clocks.parse(SCALING)[1]["cpuMaxKhz"] == 3782000
-
-
-def test_a_core_below_its_hardware_maximum_is_capped_and_offline_cores_are_not():
-    capped = "cpu0 1 sched_pixel 422000 2246000 2246000\ncpu7 1 sched_pixel 533000 3398000 3782000\ncpu6 0 - - - -\n"
-    assert clocks.capped(clocks.parse(capped)) == {"cpu7": 3398000}
-    assert clocks.capped(clocks.parse(SCALING)) == {}
+@pytest.mark.parametrize("reading, value", [
+    (lambda _f: clocks.locked([clocks.parse(SCALING)]), False),
+    (lambda _f: clocks.locked([clocks.parse(PINNED), clocks.parse(PINNED)]), True),
+    (lambda _f: clocks.locked([clocks.parse("cpu0 1 - - - -\n")]), None),
+    (lambda folder: clocks.runtime_locked([clocks.write(folder / "clocks.yaml", clocks.parse(PINNED), clocks.parse(SCALING))]), "false"),
+    (lambda _f: clocks.parse("cpu[0-9]* 1 - - - -\n"), []),
+    (lambda _f: {k: clocks.parse(SCALING)[1][k] for k in ("index", "cpuMaxKhz")}, {"index": 7, "cpuMaxKhz": 3782000}),
+    (lambda _f: clocks.capped(clocks.parse(CAPPED)), {"cpu7": 3398000}),
+    (lambda _f: clocks.capped(clocks.parse(SCALING)), {}),
+], ids=["raised-floor-not-a-lock", "pinned-every-core-is-a-lock", "unreadable-is-unknown", "released-mid-run-is-false", "no-cpu-directory-no-cores",
+        "core-index-and-max", "below-hardware-max-capped-offline-not", "at-hardware-max-not-capped"])
+def test_clock_reading(reading, value, tmp_path):
+    assert reading(tmp_path) == value

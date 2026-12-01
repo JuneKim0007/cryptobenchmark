@@ -22,7 +22,7 @@ cryptobench/pipeline/orchestrator/plan.py : a session's plan before anything run
 cryptobench/pipeline/orchestrator/run.py : --session: the plan, order groups ascending, one worker per target and suite (sequential) with the session's discovery keys, each skip or failure in the session folder's crypto.log (target and suite as context), the target log and the summary, then index.yaml; a stop or a session error forwarded to the running worker, the summary written once; session_incomplete
 cryptobench/pipeline/orchestrator/suite_config.py : one suite's global.yaml in the session folder: the target's config with selection.testSet the suite; a composition kept one, its layers absolute
 cryptobench/pipeline/orchestrator/summary.py : Row; the summary table (target, suite, state, code, results), written as summary.txt
-cryptobench/pipeline/orchestrator/tests/ : pytest tests of the orchestrator with fake workers: order, serials, skips, failures, stop, status lines; the suite config of a flat file and a composition
+cryptobench/pipeline/orchestrator/tests/ : pytest tests of the orchestrator: one session-run table on the kit's fake worker (order, serials, skips, failures, stop, status lines), the index; the suite config of a flat file and a composition
 cryptobench/pipeline/orchestrator/worker.py : Worker: one pipeline.py child in its own process group, its transcript in the target log, ANDROID_SERIAL its target's, EMULATOR suppression by its kind (suppression_notice); a stop goes through shared/stop/child.py with the pipeline grace; Outcome from its last error: and results: lines
 cryptobench/pipeline/stage.py : StageContext (options, configuration, device, the parse-only check's answer, the --per-suite suite, the run's problems list), what each stage reads; Stage, a stage's shape
 cryptobench/pipeline/took.py : the took: line of a timed step
@@ -85,6 +85,7 @@ cryptobench/shared/errors/input_error.py : InputError, the one coded error a ref
 cryptobench/shared/errors/line.py : one_line, a failure as one line of at most limit characters (500 unless given)
 cryptobench/shared/errors/policy.py : the stops reader the settings layer installs; a code's action, its default without one; resolve, an alias setting's value to its code's action
 cryptobench/shared/errors/validation.py : ValidationFailed, code artifact_invalid, and require: the stage gate
+cryptobench/shared/errors/tests/ : pytest tests of codes.yaml, one row per code: level and tier from its kind, exit class, stops entry
 cryptobench/shared/log/__init__.py : package of the one log: crypto_log, levels, the tty, crypto.log and events.jsonl targets a command attaches
 cryptobench/shared/log/attach.py : attach(root, views): the tty and the event sink a command installs on its root logger (the sink on cryptobench.event too), then the folder it binds (bind()); a joined run appends to its parent's text log, kept= writes log/crypto.log, else the bound folder's crypto.log; a run named by RUN_ENV joined only when its pid is the live parent (joining_env() builds it); command_run(): run_start and run_end of the outermost command that opened its run; run_id(): the attached run's id; bug_log(), nested(), current_run()
 cryptobench/shared/log/crypto_log.py : CryptoLog: crypto_log(level, code, detail) with the level test first, a coded line's level from its code, its tier on the record; coded() a go-on line capped at warn, adopt() a child's lines, data() a data line, progress() a terminal-only line; context (target, suite, pass, process) and derive(); echo(level), INFO_LINE and DEBUG_LINE for a step's echo argument; coded_parts, tty_text (subject first), file_text (code first); process_log
@@ -95,7 +96,7 @@ cryptobench/shared/log/levels.py : CRYPTO_DEBUG, CRYPTO_INFO, CRYPTO_NOTICE, CRY
 cryptobench/shared/log/problems.py : the problems target: kept_in(lines) binds it, each very_important record's `<code>: <subject>: <detail>` appended
 cryptobench/shared/log/sink.py : EventSink(views): each stored record under the root logger as an Event line in events.jsonl, then the text log's line (its file chosen by attach) and each view's line; a file it cannot write is one log_unwritable line on stderr, then the target is dropped for the run and the tty's last_copy() prints what the threshold hides; records before the folder is known kept in order; append_repaired and log_dropped, its own two notices; a data value JSON cannot write kept as text
 cryptobench/shared/log/stdout.py : the terminal rendering: label() one column wide, the level labels (error:, warning:, notice:), tty_line(), level_in() of a printed line; the labelled lines other programs read (results:, wrote:, identity:, took:); line(), last()
-cryptobench/shared/log/tests/ : pytest tests of the log: append_line, attach, the sink, emit and step, crypto_log's levels, thresholds, flags, crypto.log and context, tiers and the problems target
+cryptobench/shared/log/tests/ : pytest tests of the log: where a line lands (tty threshold, crypto.log, events.jsonl, problems), the level flags, the run log files and early log, line tiers, stdout helpers
 cryptobench/shared/log/text_log.py : the crypto.log view: `<UTC time> [<level>] <code>: <subject>: <detail>` per log, error and bug event and per go-on finding at warn, between a `run <id> started` and a `run <id> ended` line
 cryptobench/shared/log/tiers.py : the stored tiers, a code's tier (its codes.yaml tier:, else its kind's), a line's tier
 cryptobench/shared/log/tty.py : the tty target: crypto_log lines and plain records at its threshold, errors on stderr, the rest on its info stream; set_tty_level(); wanted(), the level test against every target; relay(), a child's line at this process's threshold; answer() command output and dump() a --stacktrace dump, outside the log; last_copy() once the log files failed
@@ -120,11 +121,12 @@ cryptobench/shared/results/partial.py : a run that stopped: the partial record (
 cryptobench/shared/results/run_record.py : a measuring run's record: its identity, energyAcceptUnresponsive and the checkout's commit and clean, held by every block record and the manifest's run:; RUN_KEYS and FLAGS, the DATA / NOT_DATA table, and the refusal of an unresolved DATA value; changed without the checkout
 cryptobench/shared/results/run_inputs.py : digests of a run's inputs, providers.bundled and global.yaml with its test set (analysis left out), for the manifest and --identify
 cryptobench/shared/results/select.py : the device folder of a results root a reader names, or the only one there
+cryptobench/shared/results/tests/ : pytest tests of DeviceLock: holder() and a refused take
 cryptobench/shared/results/skipped.py : skip records of skipped.yaml (SKIPPED_DOC) and report.yaml (REPORT_DOC), version-checked: stage, provider, type, name, caseId, code, reason; counts, a tally by code
 cryptobench/shared/session/__init__.py : package of a session: session.yaml, its targets against the devices adb lists, order groups
 cryptobench/shared/session/document.py : Session; session.yaml read and checked whole, paths resolved against its folder, discovery and probeStore checked as pipeline.py takes them; a file that cannot be read stops
 cryptobench/shared/session/targets.py : TargetSpec, Resolved; resolve: each target found by key, alias or serial, its order, config, suites and the session's discovery mode checked, a coded skip per bad target, the host after the last phone group; groups; nothing_to_measure
-cryptobench/shared/session/tests/ : pytest tests of session.yaml and target resolution, one per fallback row
+cryptobench/shared/session/tests/ : pytest tests of session.yaml: parse and target resolution as tables, one row per fallback
 cryptobench/shared/settings/__init__.py : package of the run's settings readers the stages share
 cryptobench/shared/settings/authored.py : read, the one Python reader of the authored global.yaml: its document (a composition's resolved by CheckConfigKt, a flat file's read with no JVM), its own keys and layer sources, providers.bundled, selection.knownVectors against it, selection.testSet beside it by paths.beside
 cryptobench/shared/settings/bundled.py : providers.bundled of global.yaml: for authored.read the providers section checked (unknown_keys, wrong_type), then its entries by bundled_rule and for repeats in config's order, build property of the app or host CLI, DeviceProbe argument, effective record and check
@@ -145,7 +147,7 @@ cryptobench/shared/stop/child.py : stop(process, grace, poll): SIGTERM to the ch
 cryptobench/shared/stop/codes.py : the code table, loaded from the glossary: every stop, warn and skip code once with its default action, the actions stops.<code> may choose (none: fixed, and why), exit and next step
 cryptobench/shared/stop/exit_line.py : exit_line(), the one failure line a command ends with and its exit: a coded error its class, subprocess_failed, interrupted with its signal (128+n), else bug_line() with its traceback in the record; ran(main), a child script's main through it
 cryptobench/shared/stop/terminate.py : terminate(): the action resolved, one finding event with data.code, action and next (the code's, or next_step), then Halt, warn or skip; halt_of(): a fixed stop's Halt handed back
-cryptobench/shared/stop/tests/ : pytest tests of the code table, halt_of and the child stop
+cryptobench/shared/stop/tests/ : pytest tests of exit_line (every coded class generated from the sources), terminate and halt_of, the child stop
 cryptobench/shared/versions/__init__.py : package of dependency versions
 cryptobench/shared/versions/order.py : a Gradle version: pinned or not; newest of several
 cryptobench/shared/wait/__init__.py : package of the one bounded wait
