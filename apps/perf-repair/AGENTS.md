@@ -41,4 +41,5 @@ tests/ : pytest suites, one per module or stage; `helpers.py` shared builders; `
 tests/fixtures/ : recorded benchmark results (the fake pipeline in the root test kit copies them), a demo app tree; `lifecycle/` own-written Java and Kotlin sources, one site per binding kind and status; `units/` own-written sources, one class per kind of link; `scoping/` own-written Java and Kotlin sources, one site per pattern reason and link kind and the hard cases, with `expected.yaml` their true readings; `invariants/emu-api30/grouping/` an API 30 emulator run's groups.json, profiles.json, checks.json and screen.json trimmed to the generator groups and one digest group; `runtimes/<runtime>/` probe and trial of JDK 17, 21, 25 and Android API 36, trimmed to what grouping build and screening read
 tests/golden/golden_run.json : one fake command run's events.jsonl, status.log and stderr, ts, run id and durations masked (UPDATE_GOLDEN=1 rewrites it)
 tests/grouping/ : grouping stage suites; `conftest.py` and `grouping_data.py` shared data
+tools/screening_list.py : writes docs/screening-list.md from the screening catalog
 ```

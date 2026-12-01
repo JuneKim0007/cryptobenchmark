@@ -19,7 +19,6 @@ tools/lint/claims.py: repo path tools/lint/external-names.txt # the docs lint's 
 tools/lint/paths.py: repo path apps/benchmark-runner/analysis/tests/golden/summary.md # the docs lint's knowledge of repo paths: a checker's own table
 tools/lint/paths.py: repo path apps/perf-repair # the docs lint's knowledge of repo paths: a checker's own table
 tools/module-isolation/handoff_check.py: repo path tools/module-isolation # the isolation check's own folder name
-tools/screening_list.py: repo path apps/perf-repair/docs/screening-list.md # the document this tool writes
 tools/shared_functions.py: repo path apps/benchmark-runner # the folders and files the shared-functions tool indexes
 tools/shared_functions.py: repo path apps/benchmark-runner/analysis # the folders and files the shared-functions tool indexes
 tools/shared_functions.py: repo path apps/benchmark-runner/energy # the folders and files the shared-functions tool indexes

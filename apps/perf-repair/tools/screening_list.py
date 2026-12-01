@@ -8,7 +8,7 @@ from cryptobench.shared import paths
 ROOT = paths.code_root()
 
 CATALOG = paths.repo().perf_repair_source / "perfrepair/catalog/screening.yaml"
-DOC = ROOT / "apps/perf-repair/docs/screening-list.md"
+DOC = paths.repo().perf_repair / "docs/screening-list.md"
 UNSOURCED = "unsourced"
 
 
