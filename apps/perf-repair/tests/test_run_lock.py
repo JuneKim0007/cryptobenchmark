@@ -1,9 +1,6 @@
 """One run per device folder (the lock), and two writers of one file never take each other's temp file."""
 import os
-import subprocess
-import sys
 import threading
-from pathlib import Path
 
 import pytest
 
@@ -13,10 +10,7 @@ from cryptobench.shared.document.document import read_json
 from cryptobench.shared.document.json_dump import write_json
 from cryptobench.shared.document.write import TEMP_SUFFIX
 from cryptobench.shared.results.lock import DeviceLock
-from testkit.fakes.lock import held_lock
-
-SRC = Path(__file__).parents[1] / "src"
-PATHS = os.pathsep.join([str(SRC), str(Path(__file__).parents[3] / "lib/cryptobench")])
+from testkit.fakes.lock import held_lock, refused_by
 
 
 @pytest.fixture
@@ -38,13 +32,11 @@ def test_the_holder_may_take_it_again_and_it_frees_on_the_last_release(tmp_path)
     inner = DeviceLock.take(tmp_path)
     inner.release()
     inner.release()
-    probe = [sys.executable, "-c", "import sys; from cryptobench.shared.results.lock import DeviceLock; DeviceLock.take(sys.argv[1])",
-             str(tmp_path)]
-    env = {**os.environ, "PYTHONPATH": PATHS}
-    assert subprocess.run(probe, env=env, capture_output=True).returncode == 1
+    code, err = refused_by(tmp_path)
+    assert code == 1 and f"device_busy: {tmp_path} is in use by another run (pid {os.getpid()})" in err, err
     outer.release()
-    assert subprocess.run(probe, env=env).returncode == 0
-    assert (tmp_path / LOCK).read_text() != str(os.getpid())
+    with held_lock(tmp_path) as pid:
+        assert (tmp_path / LOCK).read_text() == str(pid)
 
 
 def test_two_writers_of_one_file_never_fail_and_leave_no_temp_file(tmp_path):
