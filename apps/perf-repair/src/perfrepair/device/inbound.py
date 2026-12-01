@@ -5,7 +5,8 @@ from pathlib import Path
 
 from cryptobench.shared.paths import RunTree
 from cryptobench.shared.paths import MEASUREMENTS, ROWS, RUN_LOG
-from ..data_handler.inbound import build_run_log, comparability, manifest_file, read_manifest, read_prepared, read_results
+from ..data_handler.inbound import build_run_log, comparability, read_prepared, read_results
+from cryptobench.shared.results.manifest import manifest_file, read_manifest
 from ..data_handler.inbound.results import ended_throttled, thermal_of
 from ..dto import Measurements
 from ..dto.pattern import VARIANTS

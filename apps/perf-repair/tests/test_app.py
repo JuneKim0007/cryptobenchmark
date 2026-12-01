@@ -22,7 +22,7 @@ from perfrepair.app.find.scan import call_pattern, scan
 from perfrepair.app.facts.sdk import sdk_levels
 from perfrepair.app.find.sources import GENERATED, MAIN, TEST, build_files, copy_dirs, origin, skipped_copies, source_files
 from perfrepair.data_handler.inbound import RunContext
-from perfrepair.dto import ProviderEntry
+from cryptobench.shared.results.manifest import ProviderEntry
 from perfrepair.source.language import JAVA, KOTLIN
 from perfrepair.source.code import Code
 from perfrepair.source.lexer import literal

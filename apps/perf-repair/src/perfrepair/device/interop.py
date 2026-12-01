@@ -7,7 +7,7 @@ from pathlib import Path
 
 from cryptobench.shared.paths import GroupingTree, RunTree
 from .. import run_dir as rd
-from ..data_handler.inbound import manifest_file, read_manifest
+from cryptobench.shared.results.manifest import manifest_file, read_manifest
 from ..data_handler.outbound.benchmark_runner import require_connected, run_pipeline
 from ..dto.interop import SCHEMA_VERSION, PairResult, PlannedPair, member_name, plan_document
 from cryptobench.shared.document.document import read_yaml

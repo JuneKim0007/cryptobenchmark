@@ -7,7 +7,7 @@ from pathlib import Path
 from cryptobench.shared.paths import RunTree
 from cryptobench.shared.catalogue.names import NAME_CONFLICT, Names, NamesError
 from ..data_handler.inbound import Probe, RunContext
-from ..dto import ProviderEntry
+from cryptobench.shared.results.manifest import ProviderEntry
 from ..dto.dossier import NOT_ON_DEVICE
 from .find.scan import Site
 from cryptobench.shared.errors.input_error import InputError

@@ -8,7 +8,7 @@ from typing import Callable
 from cryptobench.shared.paths import RunTree
 from .. import run_dir as rd
 from cryptobench.shared.catalogue.names import CATALOG
-from ..data_handler.inbound import read_manifest
+from cryptobench.shared.results.manifest import read_manifest
 from ..data_handler.outbound.benchmark_runner import check_dependencies, identify
 from ..dto.bundled import BundledPolicy
 from ..dto.device import DeviceRecord, runtime_summary

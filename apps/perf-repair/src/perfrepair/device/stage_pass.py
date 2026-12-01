@@ -7,7 +7,8 @@ from pathlib import Path
 
 from cryptobench.shared.paths import GroupingTree, RunTree
 from .. import run_dir as rd
-from ..data_handler.inbound import RunContext, read_manifest
+from ..data_handler.inbound import RunContext
+from cryptobench.shared.results.manifest import read_manifest
 from ..dto.bundled import entries_digest
 from cryptobench.shared.log.event import END
 from ..dto.grouping_items import read_items

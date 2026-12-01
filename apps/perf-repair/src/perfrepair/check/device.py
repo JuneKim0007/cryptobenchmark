@@ -8,7 +8,7 @@ from cryptobench.shared.paths import BENCHMARK_COVERAGE, BUNDLED_SUGGESTIONS, EV
 from .. import run_dir as rd
 from ..ai.runtime.engine import charter_file
 from ..ai.runtime.engine.outbox import FINGERPRINT, OUTBOXES
-from ..data_handler.inbound.manifest import read_manifest
+from cryptobench.shared.results.manifest import read_manifest
 from ..data_handler.inbound.primitives import read_primitives
 from ..device.primitives import status_of
 from ..dto.grouping_items import read_items

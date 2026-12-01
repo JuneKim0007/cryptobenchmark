@@ -7,10 +7,10 @@ from pathlib import Path
 
 from cryptobench.shared.paths import Results, finished
 from cryptobench.shared.paths import DEVICE, MANIFEST, MEASUREMENTS, PRIMITIVES, ROWS, RUN_LOG
-from .. import run_dir as rd
 from ..inputs.table import DEVICE_ID
 from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared.results.layout import warn_if_temp
+from cryptobench.shared.results.manifest import not_device_results
 from .args import load_settings
 from .load import Loaded
 HELP = "the device's results folder, <results root>/<device id>; default: --results-root, with device.id when it holds several"
@@ -68,5 +68,5 @@ def fill_device_results(parser: argparse.ArgumentParser, args: argparse.Namespac
         args.device_results = select_device(_results_root(parser, args), loaded.read(DEVICE_ID))
     args.device_results = args.device_results.expanduser()
     if Results(args.device_results).devices() or _unfinished(args.device_results):
-        raise InputError(rd.not_device_results(args.device_results))
+        raise InputError(not_device_results(args.device_results))
     _warn_if_temp(args.device_results)

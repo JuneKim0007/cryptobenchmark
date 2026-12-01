@@ -6,7 +6,7 @@ from pathlib import Path
 from cryptobench.shared.paths import GroupingTree, RunTree
 from cryptobench.shared.paths import MEASUREMENTS, ROWS, RUN_LOG
 from .. import run_dir as rd
-from ..data_handler.inbound import read_manifest
+from cryptobench.shared.results.manifest import read_manifest
 from cryptobench.shared.digest.tree import file_digest
 from .plan import Seen
 from .primitives import inputs as primitive_inputs

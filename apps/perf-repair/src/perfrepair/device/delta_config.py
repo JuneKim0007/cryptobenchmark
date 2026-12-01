@@ -13,8 +13,8 @@ from ..dto.metrics import BY_NAME, TIME
 from ..files import write_text_making_parents
 from . import run_passes
 from .derived import generated, unchanged
-from ..data_handler.inbound import read_manifest
-from ..data_handler.inbound.manifest import manifest_file
+from cryptobench.shared.results.manifest import read_manifest
+from cryptobench.shared.results.manifest import manifest_file
 from cryptobench.shared.document.document import read_yaml
 from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared.settings import authored

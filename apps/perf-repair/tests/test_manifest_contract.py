@@ -9,7 +9,7 @@ from cryptobench.shared.document.document import read_yaml
 from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared.results.manifest import manifest
 from perfrepair.device.delta_merge import merge_delta
-from perfrepair.dto import BenchmarkManifest
+from cryptobench.shared.results.manifest import BenchmarkManifest
 from perfrepair.validation import validate_manifest
 
 PROBE = {"schemaVersion": 1, "runtime": {"model": "probed", "sdkInt": 36, "fingerprint": "a/b/c:16/X/1:user/release-keys"},

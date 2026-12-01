@@ -9,7 +9,7 @@ apps/perf-repair/src/perfrepair/config/current.py:reset : tests/conftest.py clea
 apps/perf-repair/src/perfrepair/dto/grouping_items.py:bareName : written to profiles.json by asdict
 apps/perf-repair/src/perfrepair/dto/grouping_items.py:defaultKeySize : written to profiles.json by asdict
 apps/perf-repair/src/perfrepair/dto/grouping_items.py:keyProvider : written to profiles.json by asdict
-apps/perf-repair/src/perfrepair/dto/manifest.py:serviceCount : the manifest's provider field, kept whole as cryptobenchmark writes it
+lib/cryptobench/cryptobench/shared/results/manifest.py:serviceCount : the manifest's provider field, kept whole as cryptobenchmark writes it
 lib/cryptobench/cryptobench/shared/catalogue/types.py:minSdkSource : written to types.json by asdict
 lib/cryptobench/cryptobench/shared/catalogue/types.py:strengthSource : written to types.json by asdict
 lib/cryptobench/cryptobench/shared/errors/policy.py:reset : tests/conftest.py clears the installed stops reader between tests

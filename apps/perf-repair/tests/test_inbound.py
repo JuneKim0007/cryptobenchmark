@@ -4,16 +4,8 @@ from pathlib import Path
 import pytest
 
 from cryptobench.shared.paths import RunTree
-from perfrepair.data_handler.inbound import (
-    Probe,
-    build_run_log,
-    comparability,
-    manifest_file,
-    read_manifest,
-    read_prepared,
-    read_results,
-    summarise,
-)
+from perfrepair.data_handler.inbound import Probe, build_run_log, comparability, read_prepared, read_results, summarise
+from cryptobench.shared.results.manifest import manifest_file, read_manifest
 from perfrepair.data_handler.inbound.__main__ import main
 from perfrepair.data_handler.inbound.run_log import (
     NO_SAMPLES,

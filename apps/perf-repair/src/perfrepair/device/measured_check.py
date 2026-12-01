@@ -7,8 +7,8 @@ from pathlib import Path
 from cryptobench.shared.paths import RunTree
 from cryptobench.shared.settings import energy_capture
 from .. import run_dir as rd
-from ..data_handler.inbound import read_manifest
-from ..data_handler.inbound.manifest import manifest_file
+from cryptobench.shared.results.manifest import read_manifest
+from cryptobench.shared.results.manifest import manifest_file
 from ..dto.benchmark_coverage import (
     ANY,
     LOST,

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from ..dto import BenchmarkManifest
+from cryptobench.shared.results.manifest import BenchmarkManifest
 from ..dto.device import DeviceRecord
 
 STAGES = ("probe", "benchmark", "inbound", "screen", "primitives")

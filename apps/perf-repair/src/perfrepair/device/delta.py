@@ -9,12 +9,8 @@ from pathlib import Path
 
 from cryptobench.shared.paths import RunTree
 from .. import run_dir as rd
-from ..data_handler.inbound import (
-    manifest_file,
-    read_manifest,
-    read_prepared,
-    read_results,
-)
+from cryptobench.shared.results.manifest import manifest_file, read_manifest
+from ..data_handler.inbound import read_prepared, read_results
 from ..data_handler.outbound.benchmark_runner import require_connected, run_pipeline
 from ..dto.benchmark_coverage import (
     CHECKED,

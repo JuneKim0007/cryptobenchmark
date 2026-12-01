@@ -5,7 +5,7 @@ from pathlib import Path
 
 from cryptobench.shared.paths import AppTree
 from ... import run_dir as rd
-from ...data_handler.inbound.manifest import display_units
+from cryptobench.shared.results.manifest import display_units
 from ...data_handler.inbound.primitives import read_primitives
 from ...dto.change import DROP_IN
 from ...dto.decision import OutboxRecord

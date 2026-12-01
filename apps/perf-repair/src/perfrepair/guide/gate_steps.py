@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from cryptobench.shared.paths import GroupingTree, RunTree
 from .. import run_dir as rd
-from ..data_handler.inbound import read_manifest
+from cryptobench.shared.results.manifest import read_manifest
 from ..device.benchmark_coverage import clear_coverage
 from ..device.gate import GatePolicy, benchmark_gate
 from ..device.measured_check import planned_set

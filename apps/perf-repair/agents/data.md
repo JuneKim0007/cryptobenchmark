@@ -31,7 +31,6 @@ src/perfrepair/catalog/upgrades.py : reader of upgrades.yaml, checked whole: per
 src/perfrepair/catalog/upgrades.yaml : the upgrade list, hand-curated and never seeded: broken name → accepted upgrade targets per family, source keys from screening.yaml
 src/perfrepair/data_handler/inbound/__main__.py : command: manifest → rows.json, measurements.json, run_log.json, through device/inbound.py
 src/perfrepair/data_handler/inbound/energy.py : the invalid energy cases of each energy.json a manifest's files.energy lists (a path or one per process)
-src/perfrepair/data_handler/inbound/manifest.py : reads manifest.yaml; resolves a files key to a path; display_units, the one reader of the units every view shows
 src/perfrepair/data_handler/inbound/primitives.py : read_primitives: the reader of primitives.tsv
 src/perfrepair/data_handler/inbound/probe/ : exports only `Probe`, the `_` modules are private to the package (`tests/test_layers.py`); `_index.py`: probe → engine types and the name each provider registers for a spelling, a composed transformation in the spelling the provider declares; `_names.py`: the probe's services as rows of the lib's name-layer merge (`shared/catalogue/name_layers.py`); `_probe.py`: Probe: the probe file parsed once; index, names, attributes, class names and generator-kind views built on first use; `_services.py`: per-service lookups: the one walk of each provider's services (none without providers), declared attributes, class names, the key kind a generator makes
 src/perfrepair/data_handler/inbound/results.py : benchmark.json + process files + prepared.yaml → PrimitiveRows and a Summary per registry metric with runs per process; the cases with no runs of a required metric, apart; comparability notes
@@ -83,7 +82,6 @@ src/perfrepair/dto/grouping_output.py : Finding and checks.json
 src/perfrepair/dto/grouping_state.py : Answer, Amendment, Group, Knowledge (open_groups: a family's catalog and model-made groups, never a `code_` one; retired: memberless groups a record still names); the `code_` id prefix
 src/perfrepair/dto/interop.py : PlannedPair, PairResult; interop_plan.yaml with its notCheckable pairs, the groups.json interop section, failed_pairs, pair_status, PAIR_STATUSES
 src/perfrepair/dto/lifecycle.py : Lifecycle, Step, Requirement, Settled: a primitive object from creation to last use; statuses, reasons, bindings, roles, origins, the open ones
-src/perfrepair/dto/manifest.py : BenchmarkManifest: every field of the runner's manifest.yaml typed (MANIFEST_DOC and MODES imported from it), with the deltas and retried a merge adds; to_json gives it back as written
 src/perfrepair/dto/measurement.py : Summary and the Measurements document
 src/perfrepair/dto/metrics.py : the metric registry, the only metric list: benchmark.json name, unit, lowerIsBetter, energy kinds, perfMode keys, required, positive, the run.metrics or energy capture that measures it, its run.passes pass
 src/perfrepair/dto/pattern.py : the two divergence categories (fixed, notFixed), the benchmark variants, each pattern reason with its category and rule words

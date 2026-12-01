@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from cryptobench.shared.paths import MANIFEST, GroupingTree, RunTree
+from cryptobench.shared.paths import GroupingTree, RunTree
 from ..dto import Measurements, PrimitiveRow, RunLog
 from ..dto.primitive import ROWS_DOC
 from ..dto.screen import Verdict, read_screen, read_screen_catalog, read_screen_review
@@ -13,10 +13,6 @@ from ..dto.used import UsedSet
 from ..files import REFUSED, read_versioned
 from cryptobench.shared.document.document import read_json
 from cryptobench.shared.digest.tree import file_digest
-
-
-def not_device_results(folder: Path) -> str:
-    return f"not_device_results: {folder} has no {MANIFEST}; pass <root>/<device id>"
 
 
 def load_rows(device: Path) -> list[PrimitiveRow]:

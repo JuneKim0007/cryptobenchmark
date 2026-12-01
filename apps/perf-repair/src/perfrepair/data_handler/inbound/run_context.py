@@ -7,9 +7,9 @@ from pathlib import Path
 from cryptobench.shared.catalogue.families import Families
 from cryptobench.shared.catalogue.names import Names
 from cryptobench.shared.document.document import REFUSED
-from ...dto import BenchmarkManifest
+from cryptobench.shared.results.manifest import BenchmarkManifest
 from ...files import read_document
-from .manifest import manifest_file, read_manifest
+from cryptobench.shared.results.manifest import manifest_file, read_manifest
 from .probe import Probe
 
 PIECES = ("catalog", "names", "families", "probe", "trial", "inventory", "prepared", "benchmark")

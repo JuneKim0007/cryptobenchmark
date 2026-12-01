@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from ..data_handler.inbound.manifest import manifest_file, read_manifest
+from cryptobench.shared.results.manifest import manifest_file, read_manifest
 from cryptobench.shared.catalogue.item_id import parse_qualified
 from cryptobench.shared.catalogue.names import fold
 from ..dto.site import Scope
