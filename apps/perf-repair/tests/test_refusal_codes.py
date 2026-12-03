@@ -9,6 +9,7 @@ from cryptobench.shared.paths import AppTree
 from cryptobench.shared.results.manifest import manifest_file, read_manifest
 from cryptobench.shared.stop.exit_line import coded
 from perfrepair.ai.parse.grouping_assign.state import apply
+from perfrepair.ai.runtime.engine.kind import project
 from perfrepair.ai.runtime.engine.outbox import Outbox
 from perfrepair.data_handler.inbound.primitives import read_primitives
 from perfrepair.data_handler.inbound.results import read_results, summarise
@@ -60,10 +61,18 @@ def short_process(tmp, _root, _patch):
     read_results(tmp / "benchmark.json", {}, [tmp / "p1.json"])
 
 
+KNOWN = SimpleNamespace(taken=lambda _group: True)
+ITEM = SimpleNamespace(key="i", id="i", family="f")
+NEW_GROUP = OutboxRecord(2, "i", "decided", 1, 1, {"group": "", "newGroup": {"id": "g", "description": "d"}, "amend": [], "reason": "r"})
+
+
 def known_group(_tmp, _root, _patch):
-    knowledge = SimpleNamespace(taken=lambda _group: True)
-    answer = {"group": "", "newGroup": {"id": "g", "description": "d"}, "amend": [], "reason": "r"}
-    apply(knowledge, OutboxRecord(2, "i", "decided", 1, 1, answer), SimpleNamespace(id="i", family="f"))
+    apply(KNOWN, NEW_GROUP, ITEM)
+
+
+def replayed_known_group(_tmp, _root, _patch):
+    """The same record read back from an outbox."""
+    project(SimpleNamespace(items=lambda: [ITEM], empty=lambda: KNOWN, apply=lambda state, item, r: apply(state, r, item)), [NEW_GROUP])
 
 
 def no_manifest(tmp, root, patch):
@@ -112,6 +121,7 @@ REFUSALS = [
     ("an-outbox-record-without-a-field", outbox("000001.json", {"schemaVersion": RECORD["schemaVersion"], "outcome": "dropped"}), "artifact_invalid"),
     ("a-run-log-with-an-unknown-status", lambda *_: LogEntry.from_json({"status": "x"}), "artifact_invalid"),
     ("a-record-that-makes-a-known-group", known_group, "artifact_invalid"),
+    ("a-replayed-record-that-makes-a-known-group", replayed_known_group, "artifact_invalid"),
     ("a-replacement-of-an-unknown-scope", replaced({}), "artifact_invalid"),
     ("two-replacements-of-one-scope", replaced({"s": "app"}, twice=True), "artifact_invalid"),
     ("a-replacement-of-another-app-s-scope", replaced({"s": "other"}), "artifact_invalid"),
