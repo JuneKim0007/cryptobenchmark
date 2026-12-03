@@ -12,13 +12,14 @@ from ..device.interop import check_pairs, unreachable
 from ..device.missing_rows import measured_rows
 from ..device.stage import probe_device
 from ..device.used import clear_used, write_used
+from cryptobench.shared.errors.failures import AgentFailed, BenchmarkRunError, GateError
+from cryptobench.shared.errors.halt import Halt
 from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared.log.event import END
 from ..dto.interop import NOT_CHECKABLE
 from ..dto.used import SITE
 from ..dto.metrics import METRICS, Metric
 from ..dto.perf_mode import PerfMode
-from ..failure import FAILURES
 from cryptobench.shared.digest.tree import file_digest
 from ..grouping.__main__ import main as grouping_main
 from cryptobench.shared.log.emit import emit, step
@@ -27,6 +28,7 @@ from ..report.command import device_summary
 from ..review.sheet import write_sheet
 from ..run_dir.done_record import RunRecord
 from ..screen.catalog import screening_catalog
+from ..validation.failed import ValidationFailed
 from .app_steps import app
 from .gate_steps import GROUPED, USED, gate
 from .index import write_index
@@ -38,6 +40,8 @@ INBOUND = "python3 -m perfrepair.data_handler.inbound --device-results <device>"
 GROUPING = ("python3 -m perfrepair.grouping build --device-results <device>, then "
             "`grouping assign --device-results <device>` and `grouping report --device-results <device>`")
 NAMED = "or leave --device-results and device.id unset so the guide makes the device stage itself"
+# what leaves a target to its own app step; any other error ends the guide
+UNDETECTED = (Halt, ValidationFailed, ValueError, OSError, GateError, BenchmarkRunError, AgentFailed)
 
 
 def detect_targets(g: Guide, device: Path) -> list[str]:
@@ -47,7 +51,7 @@ def detect_targets(g: Guide, device: Path) -> list[str]:
         one = with_fields(g, app_root=root)
         try:
             detail = app(one) if root.is_dir() else None
-        except FAILURES as e:
+        except UNDETECTED as e:
             emit("guide", "detect", END, app=one.app_id, outcome="stop", detail=str(e))
             continue
         if detail is not None:

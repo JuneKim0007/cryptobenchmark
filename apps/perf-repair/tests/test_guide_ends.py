@@ -66,6 +66,7 @@ def ended(base, patch, where, step):
 
 
 DONE, APP_DONE, NOT_RUN = {"status": "done"}, ("done", None), ("not_run", None)
+BUG_RECORD = ("bug", "bug", None)
 
 
 def stops_the_app(reason, inner, after=("stop", "dossier_failed")):
@@ -84,6 +85,19 @@ def stops_the_summary(_reason, inner):
     return (0, "ok", [("summary", "summary_failed")], [("ok", None)] * 2, [("finding", "summary_failed", inner)], None, DONE, APP_DONE, None)
 
 
+def bug_in_the_app(words, traced):
+    return (1, "exit 1", [("dossier", "bug")] * 2, [("stop", "bug")] * 2, [BUG_RECORD] * 2, traced, DONE, ("failed", f"bug: {words}"), "bug")
+
+
+def bug_in_the_device_stage(words, traced):
+    return (70, "bug", [("grouping", "bug")], [], [BUG_RECORD], traced, {"status": "failed", "step": "grouping", "reason": f"bug: {words}"}, None, "bug")
+
+
+def bug_in_the_summary(_words, traced):
+    return (70, "bug", [("summary", "bug")], [("ok", None)] * 2, [BUG_RECORD], traced, DONE, APP_DONE, None)
+
+
+BUGS = {in_an_app: bug_in_the_app, in_a_device_step: bug_in_the_device_stage, in_the_summary: bug_in_the_summary}
 WHERE = {in_an_app: stops_the_app, in_a_device_step: stops_the_device_stage, in_the_summary: stops_the_summary}
 # id, the error, its words in the record, its code
 CODED = [
@@ -92,27 +106,30 @@ CODED = [
     ("a-gate-refusal", GateError("not_readable", "x"), "not_readable: x", "not_readable"),
     ("a-message-over-its-budget", OverBudget("over_budget: x"), "over_budget: x", "over_budget"),
     ("a-refused-input-without-a-code", InputError("words only"), "words only", None),
+    ("a-runner-refusal", CommandError("refused_plan: x"), "refused_plan: x", "refused_plan"),
 ]
 # the provider or the cap: every later app would stop too
 HALTS = [
     ("a-provider-failure", AgentFailed("claude_cli_failed", "limit"), "claude_cli_failed: limit", "claude_cli_failed"),
     ("the-spend-cap", SpendCapReached("spend_cap_reached", "used"), "spend_cap_reached: used", "spend_cap_reached"),
 ]
-# no code, and a type the guide's steps report as their own failure
-PROSE = [
-    ("a-value-error", ValueError("words"), "words", None),
-    ("an-os-error", PermissionError(13, "denied"), "[Errno 13] denied", None),
-    ("a-pipeline-failure-in-prose", BenchmarkRunError("pipeline exited 0"), "pipeline exited 0", None),
+# no code: a bug, whatever its type
+UNCODED = [
+    ("a-value-error", ValueError("words"), "ValueError: words", "ValueError: words"),
+    ("an-os-error", PermissionError(13, "denied"), "PermissionError: [Errno 13] denied", "PermissionError: [Errno 13] denied"),
+    ("a-pipeline-failure-in-prose", BenchmarkRunError("pipeline exited 0"), "BenchmarkRunError: pipeline exited 0",
+     "cryptobench.shared.errors.failures.BenchmarkRunError: pipeline exited 0"),
+    ("a-type-error", TypeError("t"), "TypeError: t", "TypeError: t"),
 ]
 INTERRUPT = raising(KeyboardInterrupt())
 HALTED = [("finding", "no_options", None)]
-REFUSED_PLAN = raising(CommandError("refused_plan: x"))
-BUG_RECORD = ("bug", "bug", None)
 
 # id, where the step runs, the step, its end
 ROWS = [
     *[(f"{name}-{where.__name__}", where, raising(error), value(reason, inner))
-      for where, value in WHERE.items() for name, error, reason, inner in CODED + PROSE],
+      for where, value in WHERE.items() for name, error, reason, inner in CODED],
+    *[(f"{name}-{where.__name__}", where, raising(error), value(words, traced))
+      for where, value in BUGS.items() for name, error, words, traced in UNCODED],
     *[(f"{name}-in_an_app", in_an_app, raising(error), stops_the_app(reason, inner, NOT_RUN)) for name, error, reason, inner in HALTS],
     *[(f"{name}-in_a_device_step", in_a_device_step, raising(error), stops_the_device_stage(reason, inner)) for name, error, reason, inner in HALTS],
     ("a-halt-in_an_app", in_an_app, halting, (1, "exit 1", [("dossier", "no_options")] * 2, [("stop", "no_options")] * 2, HALTED * 2, None, DONE,
@@ -121,19 +138,6 @@ ROWS = [
         1, "exit 1", [("grouping", "no_options")], [], HALTED, None, {"status": "failed", "step": "grouping", "reason": "no_options: none"}, None,
         "no_options")),
     ("a-halt-in_the_summary", in_the_summary, halting, (0, "ok", [("summary", "no_options")], [("ok", None)] * 2, HALTED, None, DONE, APP_DONE, None)),
-    ("a-type-error-in_an_app", in_an_app, raising(TypeError("t")), (
-        1, "exit 1", [], [("stop", "bug")] * 2, [BUG_RECORD] * 2, "TypeError: t", DONE, ("failed", "bug: TypeError: t"), "bug")),
-    ("a-type-error-in_a_device_step", in_a_device_step, raising(TypeError("t")), (
-        70, "bug", [], [], [BUG_RECORD], "TypeError: t", {"status": "running"}, None, None)),
-    ("a-type-error-in_the_summary", in_the_summary, raising(TypeError("t")), (
-        70, "bug", [], [("ok", None)] * 2, [BUG_RECORD], "TypeError: t", DONE, APP_DONE, None)),
-    ("a-coded-error-of-another-type-in_an_app", in_an_app, REFUSED_PLAN, (
-        1, "exit 1", [], [("stop", "bug")] * 2, [BUG_RECORD] * 2, "cryptobench.shared.errors.failures.CommandError: refused_plan: x", DONE,
-        ("failed", "bug: CommandError: refused_plan: x"), "bug")),
-    ("a-coded-error-of-another-type-in_a_device_step", in_a_device_step, REFUSED_PLAN, (
-        1, "failed", [], [], [("error", "refused_plan", None)], None, {"status": "running"}, None, None)),
-    ("a-coded-error-of-another-type-in_the_summary", in_the_summary, REFUSED_PLAN, (
-        1, "failed", [], [("ok", None)] * 2, [("error", "refused_plan", None)], None, DONE, APP_DONE, None)),
     ("an-interrupt-in_an_app", in_an_app, INTERRUPT, (
         130, "interrupted", [], [("stop", None)], [], None, DONE, ("stopped", "interrupted"), None)),
     ("an-interrupt-in_a_device_step", in_a_device_step, INTERRUPT, (
@@ -154,9 +158,9 @@ def skipped(detail):
 
 # id, the error the first target's app step raises -> each target's detect end, the apps found, what escaped
 DETECT = [
-    *[(name, error, skipped(str(error))) for name, error, *_ in CODED + PROSE],
+    *[(name, error, skipped(str(error))) for name, error, *_ in CODED + UNCODED if type(error) not in (CommandError, TypeError)],
     ("a-halt", None, skipped("no_options: none")),
-    ("a-coded-error-of-another-type", CommandError("refused_plan: x"), ([], None, "CommandError")),
+    ("a-runner-refusal", CommandError("refused_plan: x"), ([], None, "CommandError")),
     ("a-type-error", TypeError("t"), ([], None, "TypeError")),
     ("an-interrupt", KeyboardInterrupt(), ([], None, "KeyboardInterrupt")),
 ]

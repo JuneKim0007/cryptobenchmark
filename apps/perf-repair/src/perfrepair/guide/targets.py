@@ -12,7 +12,7 @@ from ..run_dir.done_record import FAILED, STOPPED
 from cryptobench.shared.stop.terminate import halt_of
 from . import finished
 from .device_steps import DEVICE_LEVEL, DEVICE_STAGE, summary
-from .run import Stopped, run_app, run_sequence, run_step
+from .run import Stopped, bug_at, run_app, run_sequence, run_step
 from .state import Guide
 from .target_file import refused
 
@@ -79,10 +79,10 @@ def _one(base: Guide, root: Path, device: bool, reuse: bool) -> AppResult:
         g.record.app_failed(g.app_id, g.step or "app", "interrupted", STOPPED)
         return AppResult(g.app_id, STOP, f"interrupted at {g.step or 'app'}", step=g.step, interrupted=True)
     except Exception as e:
-        # no step codes this: a bug in this app's handling, logged with its traceback; the others still run
+        # logged with its traceback; the others still run
         bug_line(e, trace=None)
-        stopped = Stopped(g.step or "app", "bug", f"{type(e).__name__}: {e}")
-        g.record.app_failed(g.app_id, stopped.step, f"bug: {stopped.detail}")
+        stopped = bug_at(g.step or "app", e)
+        g.record.app_failed(g.app_id, stopped.step, f"{stopped.code}: {stopped.detail}")
         return _stopped(g.app_id, stopped)
 
 
@@ -115,10 +115,17 @@ def _device_stage(base: Guide) -> bool:
         if base.record is not None:
             base.record.device_done(STOPPED, base.step, "interrupted")
         raise
+    except Exception as e:
+        _device_ended(base, bug_at(base.step, e))
+        raise
+    _device_ended(base, stopped)
+    return stopped is not None
+
+
+def _device_ended(base: Guide, stopped: Stopped | None) -> None:
     if base.record is not None:
         base.record.device_done(*((FAILED, stopped.step, f"{stopped.code}: {stopped.detail}") if stopped else ()))
     base.stop_code = stopped.code if stopped else None
-    return stopped is not None
 
 
 def run_targets(base: Guide, roots: list[Path], device: bool, reuse: bool) -> int:

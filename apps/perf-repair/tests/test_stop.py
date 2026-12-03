@@ -67,7 +67,7 @@ def unlisted_codes():
 
 
 def plain_coded_raises():
-    # TypeError is a programming error: outside FAILURES, so a bug with a traceback, never read for a code
+    # TypeError is a programming error: a bug with a traceback, never read for a code
     plain = {"ValueError", "RuntimeError", "OSError", "FileNotFoundError"}
     return [f"{path.relative_to(SRC)}:{node.lineno}" for path in sorted(SRC.rglob("*.py"))
             for node in ast.walk(ast.parse(path.read_text()))

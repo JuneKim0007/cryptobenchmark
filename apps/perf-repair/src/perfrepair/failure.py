@@ -5,16 +5,11 @@ from dataclasses import dataclass
 from typing import Callable
 
 from cryptobench.shared.errors.coded import code_of
-from cryptobench.shared.errors.failures import AgentFailed, BenchmarkRunError, GateError
 from cryptobench.shared.errors.halt import Halt
-from .validation.failed import ValidationFailed
 from cryptobench.shared.log.event import ERROR, LOG
 from cryptobench.shared.log.attach import nested
 from cryptobench.shared.stop.command_end import CommandEnd
 from cryptobench.shared.stop.exit_line import coded
-
-# ValueError covers JSON and YAML parse errors and every coded error (InputError, CatalogMismatch, ...)
-FAILURES = (Halt, ValidationFailed, ValueError, OSError, GateError, BenchmarkRunError, AgentFailed)
 
 
 @dataclass(frozen=True)

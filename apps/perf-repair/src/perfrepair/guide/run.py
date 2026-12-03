@@ -6,13 +6,13 @@ from dataclasses import dataclass
 
 from cryptobench.shared.errors.failures import AgentFailed
 from cryptobench.shared.log.event import END
-from ..failure import FAILURES
 from ..log import attach
 from cryptobench.shared.log.emit import elapsed_ms, emit
 from ..result.primitives import NotScreened
 from cryptobench.shared.errors.coded import code_of
 from cryptobench.shared.errors.halt import Halt
 from cryptobench.shared.stop.codes import CODES
+from cryptobench.shared.stop.exit_line import coded
 from cryptobench.shared.stop.terminate import halt_of
 from .app_steps import APP_DEVICE, APP_DRY
 from .state import Guide
@@ -28,15 +28,20 @@ class Stopped:
 
 
 def _failed(g: Guide, name: str, e: Exception) -> Stopped:
-    """Any other coded failure is `<step>_failed`, its own code kept as the inner one."""
+    """A coded failure other than a Halt is `<step>_failed`, its own code kept as the inner one."""
     # the generic next helps nobody once the screen has scrolled: a cause on the list names the list
     named = f"read {g.missing.path}; {CODES[e.code].next}" if isinstance(e, NotScreened) and g.missing.path else None
     h = halt_of(f"{name}_failed", str(e), stage="guide", step=name, app=g.app_id, inner=code_of(e), next_step=named)
     return Stopped(name, h.code, h.detail, isinstance(e, AgentFailed))
 
 
+def bug_at(step: str, e: Exception) -> Stopped:
+    return Stopped(step, "bug", f"{type(e).__name__}: {e}")
+
+
 def run_step(g: Guide, name: str, step) -> Stopped | None:
-    started, stopped, detail = time.monotonic(), None, ""
+    """An uncoded error is a bug: the step's end says so, and it goes on to who prints its traceback."""
+    started, stopped, detail, bug = time.monotonic(), None, "", None
     g.step = name
     if g.record is not None and g.app_id:
         g.record.app_step(g.app_id, name)
@@ -44,8 +49,8 @@ def run_step(g: Guide, name: str, step) -> Stopped | None:
         detail = step(g)
     except Halt as e:
         stopped = Stopped(name, e.code, e.detail)
-    except FAILURES as e:
-        stopped = _failed(g, name, e)
+    except Exception as e:
+        stopped, bug = (_failed(g, name, e), None) if coded(e) else (bug_at(name, e), e)
     # prerequisites names the device folder when probe_device made it
     if g.device is not None:
         attach(g.device)
@@ -54,6 +59,8 @@ def run_step(g: Guide, name: str, step) -> Stopped | None:
     emit("guide", name, END, app=g.app_id, outcome=outcome, durationMs=elapsed_ms(started), detail=detail,
          data={"code": stopped.code, "reported": True} if stopped else {})
     g.echo(f"guide {name}: {outcome}" + (f" {detail}" if stopped else f": {detail}"))
+    if bug is not None:
+        raise bug
     return stopped
 
 
