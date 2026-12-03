@@ -21,7 +21,7 @@ from perfrepair.dto.interop import section_results
 from perfrepair.dto.primitives import KEY, SCHEMA_LINE
 from perfrepair.dto.replacement import Replacement
 from perfrepair.dto.run_log import LogEntry
-from perfrepair.repair.edit.app import edit_app
+from perfrepair.repair.edit.app import edit_app, read_source
 
 HEADER = "\t".join(KEY)
 
@@ -52,6 +52,11 @@ def replaced(scopes, *, twice=False, file="a.kt"):
 def outside(tmp, _root, _patch):
     from perfrepair.repair.edit.app import _source_file
     _source_file(tmp, "../x.kt")
+
+
+def latin_1_source(tmp, _root, _patch):
+    (tmp / "a.kt").write_bytes("val s = \"é\"\n".encode("latin-1"))
+    read_source(tmp / "a.kt")
 
 
 def short_process(tmp, _root, _patch):
@@ -127,6 +132,7 @@ REFUSALS = [
     ("a-replacement-of-another-app-s-scope", replaced({"s": "other"}), "artifact_invalid"),
     ("a-replacement-in-no-unit", replaced({"s": "app"}), "artifact_invalid"),
     ("a-scope-outside-the-app", outside, "artifact_invalid"),
+    ("a-source-that-is-not-utf-8", latin_1_source, None),
     ("a-benchmark-root-that-is-not-one", lambda tmp, *_: benchmark_root(tmp / "nowhere"), "invalid"),
     ("a-pipeline-that-wrote-no-manifest", no_manifest, "pipeline_failed"),
     ("a-dependency-check-without-a-code", dependencies_fail("words"), "pipeline_failed"),
