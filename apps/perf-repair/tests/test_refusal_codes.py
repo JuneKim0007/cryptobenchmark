@@ -1,4 +1,5 @@
-"""The code each refusal of a stale or malformed file, a wrong benchmark root or a pipeline without a manifest carries; None is a bug."""
+"""The code each refusal of a stale or malformed file, a wrong benchmark root or a pipeline without a manifest carries; an exception type
+is an uncoded bug of exactly that type."""
 import json
 from types import SimpleNamespace
 
@@ -9,7 +10,7 @@ from cryptobench.shared.paths import AppTree
 from cryptobench.shared.results.manifest import manifest_file, read_manifest
 from cryptobench.shared.stop.exit_line import coded
 from perfrepair.ai.parse.grouping_assign.state import apply
-from perfrepair.ai.runtime.engine.kind import project
+from perfrepair.ai.runtime.engine.kind import Unreplayable, project
 from perfrepair.ai.runtime.engine.outbox import Outbox
 from perfrepair.data_handler.inbound.primitives import read_primitives
 from perfrepair.data_handler.inbound.results import read_results, summarise
@@ -110,7 +111,7 @@ def a_key_not_listed(tmp, _root, _patch):
 
 RECORD = OutboxRecord(3, "c", "dropped", 1, 1).to_json()
 
-# id, the refusal (given the test's folder, a benchmark root, monkeypatch), its code
+# id, the refusal (given the test's folder, a benchmark root, monkeypatch), its code or, for an uncoded bug, its type
 REFUSALS = [
     ("a-table-of-another-schema", table(f"#schemaVersion\t2\n{HEADER}\n"), "unsupported_schema_version"),
     ("a-table-with-another-header", table(f"{SCHEMA_LINE}\nx\ty\n"), "artifact_invalid"),
@@ -125,7 +126,7 @@ REFUSALS = [
     ("an-outbox-record-with-an-unknown-outcome", outbox("000001.json", {**RECORD, "outcome": "x"}), "artifact_invalid"),
     ("an-outbox-record-without-a-field", outbox("000001.json", {"schemaVersion": RECORD["schemaVersion"], "outcome": "dropped"}), "artifact_invalid"),
     ("a-run-log-with-an-unknown-status", lambda *_: LogEntry.from_json({"status": "x"}), "artifact_invalid"),
-    ("a-just-decided-record-that-makes-a-known-group", known_group, None),
+    ("a-just-decided-record-that-makes-a-known-group", known_group, Unreplayable),
     ("a-replayed-record-that-makes-a-known-group", replayed_known_group, "artifact_invalid"),
     ("a-replacement-of-an-unknown-scope", replaced({}), "artifact_invalid"),
     ("two-replacements-of-one-scope", replaced({"s": "app"}, twice=True), "artifact_invalid"),
@@ -142,8 +143,9 @@ REFUSALS = [
 ]
 
 
-@pytest.mark.parametrize("refuse, code", [pytest.param(*row[1:], id=row[0]) for row in REFUSALS])
-def test_refusal_code(tmp_path, bench_root, monkeypatch, refuse, code):
+@pytest.mark.parametrize("refuse, expected", [pytest.param(*row[1:], id=row[0]) for row in REFUSALS])
+def test_refusal_code(tmp_path, bench_root, monkeypatch, refuse, expected):
     with pytest.raises(Exception) as e:
         refuse(tmp_path, bench_root, monkeypatch)
-    assert (code_of(e.value), coded(e.value)) == (code, code is not None), repr(e.value)
+    want = (None, False, expected) if isinstance(expected, type) else (expected, True, type(e.value))
+    assert (code_of(e.value), coded(e.value), type(e.value)) == want, repr(e.value)
