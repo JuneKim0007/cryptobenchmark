@@ -1,7 +1,5 @@
 """Print the settings a run resolved to, and where each came from: effective.yaml's generatedFrom.settings, which :config writes."""
-import sys
-
-
+from cryptobench.shared.errors.failures import CommandError
 from cryptobench.shared.settings import effective_view
 from cryptobench.shared import paths
 from cryptobench.shared.results import select
@@ -44,7 +42,7 @@ def main():
     options = parser.parse_args()
     effective = paths.RunTree(select.device_folder(options.results, options.device_id)).configuration.effective
     if not effective.is_file():
-        sys.exit(f"missing_file: {effective}")
+        raise CommandError(f"missing_file: {effective}")
     rows, entries, testset, run_id = explain(effective)
     width = max(len(dotted) for dotted, _, _ in rows)
     answer(line(label("run id"), run_id or "-"))

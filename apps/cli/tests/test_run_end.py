@@ -190,7 +190,8 @@ def explaining(folder):
     (folder / "dev").mkdir()
     (folder / "dev/manifest.yaml").write_text("{}")
     sys.argv = ["explain.py", "--results", str(folder), "--device-id", "dev"]
-    explain.main()
+    with failure.reported():
+        explain.main()
 
 
 TORN = "error: events_unreadable: line 1: Expecting value: line 1 column 1 (char 0)\n"
@@ -202,7 +203,7 @@ NO_RUN = [
     ("log-unreadable-events", torn_events, lambda _patch: lambda folder: perf_log.main(["summary", str(folder)]), (1, "", TORN)),
     ("bootstrap-command-error", None, lambda _patch: bootstrap(CommandError("refused_plan: x")), (1, "", LINE + "\n")),
     ("bootstrap-any-other-error-escapes", None, lambda _patch: bootstrap(InputError("missing_file: x")), ("InputError", "", "")),
-    ("explain-without-a-configuration", None, lambda _patch: explaining, ("missing_file: {folder}/dev/configuration/effective.yaml", "", "")),
+    ("explain-without-a-configuration", None, lambda _patch: explaining, (66, "", "error: missing_file: {folder}/dev/configuration/effective.yaml\n")),
 ]
 
 
@@ -217,4 +218,4 @@ def test_end_without_a_run(change, command, value, tmp_path, monkeypatch, capsys
     except Exception as error:
         code = type(error).__name__
     out, err = capsys.readouterr()
-    assert (code.replace(str(tmp_path), "{folder}") if isinstance(code, str) else code, out, err) == value
+    assert (code, out, err.replace(str(tmp_path), "{folder}")) == value
