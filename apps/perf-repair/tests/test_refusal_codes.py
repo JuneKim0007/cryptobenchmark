@@ -6,11 +6,13 @@ import pytest
 
 from cryptobench.shared.errors.coded import code_of
 from cryptobench.shared.paths import AppTree
+from cryptobench.shared.results.manifest import manifest_file, read_manifest
 from cryptobench.shared.stop.exit_line import coded
 from perfrepair.ai.parse.grouping_assign.state import apply
 from perfrepair.ai.runtime.engine.outbox import Outbox
 from perfrepair.data_handler.inbound.primitives import read_primitives
 from perfrepair.data_handler.inbound.results import read_results, summarise
+from perfrepair.data_handler.inbound.run_context import RunContext
 from perfrepair.data_handler.outbound import benchmark_root, run_pipeline
 from perfrepair.data_handler.outbound.benchmark_runner import check_dependencies
 from perfrepair.dto.decision import OutboxRecord
@@ -76,6 +78,22 @@ def dependencies_fail(printed):
     return check
 
 
+def manifest_listing(files):
+    """A device folder's manifest whose files section is files, and its folder."""
+    def read(tmp):
+        (tmp / "manifest.yaml").write_text(f"schemaVersion: 1\nmode: host\ndeviceId: d\nruntime: {{}}\nproviders: []\nfiles: {json.dumps(files)}\n")
+        return read_manifest(tmp / "manifest.yaml")
+    return read
+
+
+def a_listed_file_gone(tmp, _root, _patch):
+    manifest_file(*manifest_listing({"benchmark": "benchmark/benchmark.json"})(tmp), "benchmark")
+
+
+def a_key_not_listed(tmp, _root, _patch):
+    RunContext(tmp / "manifest.yaml", *manifest_listing({})(tmp)).trial
+
+
 RECORD = OutboxRecord(3, "c", "dropped", 1, 1).to_json()
 
 # id, the refusal (given the test's folder, a benchmark root, monkeypatch), its code
@@ -103,6 +121,8 @@ REFUSALS = [
     ("a-pipeline-that-wrote-no-manifest", no_manifest, "pipeline_failed"),
     ("a-dependency-check-without-a-code", dependencies_fail("words"), "pipeline_failed"),
     ("a-dependency-check-with-a-code", dependencies_fail("error: missing_file: g.yaml"), "missing_file"),
+    ("a-file-the-manifest-lists-that-is-gone", a_listed_file_gone, None),
+    ("a-file-the-manifest-does-not-list", a_key_not_listed, None),
 ]
 
 
