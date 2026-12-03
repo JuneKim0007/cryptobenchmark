@@ -145,12 +145,19 @@ def listed_but_missing(tmp_path):
     return manifest_file(manifest, base, "benchmark")
 
 
+def runs_no_summary_can_be_made_of(tmp_path):
+    case = {"id": "c", "type": "T", "algorithm": "A", "provider": "P", "operation": "OP", "metrics": {"timeNs": {"runs": [float("nan")]}}}
+    (tmp_path / "benchmark.json").write_text(json.dumps({"cases": [case]}))
+    return read_results(tmp_path / "benchmark.json")
+
+
 # id, the read, the refusal (type, pattern)
 MANIFEST_REFUSED = [
     ("a-listed-file-that-is-missing", listed_but_missing, (InputError, r"^missing_file: .*benchmark\.json \(manifest files\.benchmark\)$")),
     ("a-manifest-from-before-device-ids-is-one-coded-line", lambda t: manifest_at(t, "schemaVersion: 1\nmode: host\nfiles: {}\n"),
      (ValueError, r"^manifest_without_device_id; rerun the benchmark$")),
     ("another-schema-version", lambda t: manifest_at(t, "schemaVersion: 2\nmode: host\n"), (ValueError, "^unsupported_schema_version: ")),
+    ("runs-no-summary-can-be-made-of", runs_no_summary_can_be_made_of, (InputError, r"^artifact_invalid: cannot summarise runs \[\[nan\]\]$")),
 ]
 
 
