@@ -114,6 +114,45 @@ def test_facade_flow(index, monkeypatch, fake_pipeline, tmp_path, route, setting
     assert read(index, out) == value(index), getattr(out, "stderr", "")
 
 
+FAKE_GUIDE = """import json, pathlib, sys
+plan = json.loads((pathlib.Path(sys.argv[0]).parent / "plan.json").read_text())["crypto" if "--stop-after-device" in sys.argv else "guided"]
+pathlib.Path(sys.argv[sys.argv.index("--outcome") + 1]).write_text(json.dumps(plan["outcome"]))
+sys.exit(plan["exit"])
+"""
+
+
+def scripted(patch, folder, crypto, guided):
+    """Each phase's guide child a script: its exit and the --outcome it writes, (exit, code, deviceDone)."""
+    guide, device = folder / "guide", folder / "device"
+    device.mkdir()
+    guide.write_text(f"#!{sys.executable}\n{FAKE_GUIDE}")
+    guide.chmod(0o755)
+    plan = {phase: {"exit": code, "outcome": {"device": str(device), "run": "one", "exit": code, "code": stop, "deviceDone": done}}
+            for phase, (code, stop, done) in (("crypto", crypto), ("guided", guided))}
+    (folder / "plan.json").write_text(json.dumps(plan))
+    patch.setattr(phases, "sys", SimpleNamespace(executable=str(guide)))
+
+
+GUIDED_RUNS = "crypto_failed: bug exit=70"
+STAGE_FAILED = "facade guided: guided_not_run: the crypto phase failed"
+# id, the crypto child's (exit, code, deviceDone), the guided child's -> the facade's exit, its verdicts after `facade crypto: `
+AFTER_A_BUG = [
+    ("a-persistent-detect-bug", (70, "bug", True), (70, "bug", True), (70, [GUIDED_RUNS, STAGE_FAILED])),
+    ("a-one-time-detect-bug", (70, "bug", True), (0, None, True), (70, [GUIDED_RUNS, STAGE_FAILED])),
+    ("a-detect-bug-then-a-coded-stop", (70, "bug", True), (1, "no_options", True), (70, [GUIDED_RUNS, STAGE_FAILED])),
+    ("a-detect-bug-then-an-interrupt", (70, "bug", True), (130, "interrupted", True), (70, [GUIDED_RUNS, STAGE_FAILED])),
+    ("a-device-step-bug", (70, "bug", False), (0, None, True), (70, ["crypto_failed: bug exit=70", STAGE_FAILED])),
+]
+
+
+@pytest.mark.process
+@pytest.mark.parametrize("crypto, guided, value", [pytest.param(*row[1:], id=row[0]) for row in AFTER_A_BUG])
+def test_the_phases_after_a_crypto_bug(index, monkeypatch, tmp_path, crypto, guided, value):
+    scripted(monkeypatch, tmp_path, crypto, guided)
+    out = phases_run(index, {})
+    assert (out.code, [line.removeprefix("facade crypto: ") for line in out.verdicts]) == value
+
+
 def test_the_child_cannot_be_decided_by_a_lookup(index, monkeypatch):
     monkeypatch.setenv("CRYPTOBENCH_CONFIG", "/no/such/global.yaml")
     monkeypatch.setenv("PERFREPAIR_CONFIG", "/no/such/perfrepair.yaml")

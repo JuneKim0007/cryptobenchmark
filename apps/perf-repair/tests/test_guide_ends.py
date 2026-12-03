@@ -234,23 +234,23 @@ def both(*changes):
 
 
 TYPE_ERROR = raising(TypeError("t"))
-# id, the guide's changes, its fields -> the exit, each target's end (outcome, code), --outcome's exit and code
+# id, the guide's changes, its fields -> the exit, each target's end (outcome, code), --outcome's exit and code, the record's device status
 OUTCOMES = [
-    ("a-detect-bug-then-good-apps", detect_fails(TypeError("t")), {}, (70, [("ok", None)] * 2, 70, "bug")),
-    ("a-detect-refusal-then-good-apps", detect_fails(InputError("missing_file: x")), {}, (0, [("ok", None)] * 2, 0, None)),
-    ("a-detect-bug-with-stop-after-device", detect_fails(TypeError("t")), {"stop_after_device": True}, (70, [], 70, "bug")),
-    ("a-detect-refusal-with-stop-after-device", detect_fails(InputError("missing_file: x")), {"stop_after_device": True}, (0, [], 0, None)),
-    ("a-detect-bug-then-a-device-stop", then_the_stage_stops, {}, (70, [], 70, "bug")),
-    ("a-detect-bug-then-an-interrupt", both(detect_fails(TypeError("t")), apps_step(INTERRUPT)), {}, (130, [("stop", None)], 130, "interrupted")),
-    ("a-detect-bug-then-a-coded-stop", both(detect_fails(TypeError("t")), apps_step(halting)), {}, (70, [("stop", "no_options")] * 2, 70, "bug")),
-    ("a-coded-stop-then-a-bug", apps_step(in_turn(halting, TYPE_ERROR)), {}, (70, [("stop", "no_options"), ("stop", "bug")], 70, "bug")),
-    ("a-bug-then-a-coded-stop", apps_step(in_turn(TYPE_ERROR, halting)), {}, (70, [("stop", "bug"), ("stop", "no_options")], 70, "bug")),
-    ("a-coded-stop-then-an-interrupt", apps_step(in_turn(halting, INTERRUPT)), {}, (130, [("stop", "no_options"), ("stop", None)], 130, "interrupted")),
-    ("coded-stops", apps_step(halting), {}, (1, [("stop", "no_options")] * 2, 1, "no_options")),
+    ("a-detect-bug-then-good-apps", detect_fails(TypeError("t")), {}, (70, [("ok", None)] * 2, 70, "bug", "done")),
+    ("a-detect-refusal-then-good-apps", detect_fails(InputError("missing_file: x")), {}, (0, [("ok", None)] * 2, 0, None, "done")),
+    ("a-detect-bug-with-stop-after-device", detect_fails(TypeError("t")), {"stop_after_device": True}, (70, [], 70, "bug", "done")),
+    ("a-detect-refusal-with-stop-after-device", detect_fails(InputError("missing_file: x")), {"stop_after_device": True}, (0, [], 0, None, "done")),
+    ("a-detect-bug-then-a-device-stop", then_the_stage_stops, {}, (70, [], 70, "bug", "failed")),
+    ("a-detect-bug-then-an-interrupt", both(detect_fails(TypeError("t")), apps_step(INTERRUPT)), {}, (130, [("stop", None)], 130, "interrupted", "done")),
+    ("a-detect-bug-then-a-coded-stop", both(detect_fails(TypeError("t")), apps_step(halting)), {}, (70, [("stop", "no_options")] * 2, 70, "bug", "done")),
+    ("a-coded-stop-then-a-bug", apps_step(in_turn(halting, TYPE_ERROR)), {}, (70, [("stop", "no_options"), ("stop", "bug")], 70, "bug", "done")),
+    ("a-bug-then-a-coded-stop", apps_step(in_turn(TYPE_ERROR, halting)), {}, (70, [("stop", "bug"), ("stop", "no_options")], 70, "bug", "done")),
+    ("a-coded-stop-then-an-interrupt", apps_step(in_turn(halting, INTERRUPT)), {}, (130, [("stop", "no_options"), ("stop", None)], 130, "interrupted", "done")),
+    ("coded-stops", apps_step(halting), {}, (1, [("stop", "no_options")] * 2, 1, "no_options", "done")),
     ("a-coded-stop-then-a-summary-bug", both(apps_step(halting), lambda patch: in_the_summary(patch, DENIED)), {}, (
-        70, [("stop", "no_options")] * 2, 70, "bug")),
-    ("an-interrupted-device-step", lambda patch: in_a_device_step(patch, INTERRUPT), {}, (130, [], 130, "interrupted")),
-    ("a-device-step-bug", lambda patch: in_a_device_step(patch, TYPE_ERROR), {}, (70, [], 70, "bug")),
+        70, [("stop", "no_options")] * 2, 70, "bug", "done")),
+    ("an-interrupted-device-step", lambda patch: in_a_device_step(patch, INTERRUPT), {}, (130, [], 130, "interrupted", "stopped")),
+    ("a-device-step-bug", lambda patch: in_a_device_step(patch, TYPE_ERROR), {}, (70, [], 70, "bug", "failed")),
 ]
 
 
@@ -263,7 +263,8 @@ def test_outcome_file(base, logger, monkeypatch, tmp_path, change, fields, value
     write_outcome(tmp_path / "outcome.json", g, code, last_failure())
     written = read_json(tmp_path / "outcome.json")
     events = read_events(RunTree(base.run_dir).log.events)
-    assert (code, [(o, c) for _, o, c in target_ends(events)], written["exit"], written["code"]) == value
+    [record] = [read_json(p) for p in RunTree(base.run_dir).runs.glob("run_*.json")]
+    assert (code, [(o, c) for _, o, c in target_ends(events)], written["exit"], written["code"], record["device"]["status"]) == value
 
 
 def in_grouping_report(patch, step):
