@@ -11,6 +11,8 @@ from cryptobench.shared.document.document import read_json
 from perfrepair.ai.__main__ import main
 from perfrepair.ai.select.render import render
 from perfrepair.ai.select.unit_candidates import unit_candidates
+from perfrepair.ai.select.units import UnitSource
+from perfrepair.ai.select.upgrades import UpgradeSource
 from perfrepair.config.load import load
 from perfrepair.dto.change import PairDiff
 from perfrepair.dto.dossier import Estimate, Option
@@ -105,6 +107,24 @@ def test_the_message_lists_the_candidates_and_fences_the_source_and_names_no_edi
     assert marker != "APP-SOURCE END" and text.count(marker) == 2
     assert "  C1 = S1 R1 (TypeA|ALG-A/MODE-X|P2) | code would replace" in text and "EDIT KINDS" not in text
     assert "  none: code found no applicable swap" in render(UnitDossiers(linked(A, DISJOINT), (A, DISJOINT)), candidates=[])
+
+
+# id, the source, its stage folder, the file it writes; the doc's perfMode -> the perf it selects by
+SOURCES = [
+    ("units", UnitSource, "replace", "replacements.json"),
+    ("upgrades", UpgradeSource, "upgrade", "upgrades.json"),
+]
+
+
+@pytest.mark.parametrize("kind, folder, document", [pytest.param(*row[1:], id=row[0]) for row in SOURCES])
+@pytest.mark.parametrize("mode, perf", [("generic", GENERIC_MODE), (["latency"], PerfMode(("latency",)))], ids=["generic", "latency"])
+def test_a_source_reads_its_app_s_dossiers(tmp_path, kind, folder, document, mode, perf):
+    written = {**doc(A), "perfMode": mode}
+    (tmp_path / APP).mkdir()
+    (tmp_path / APP / "dossiers.json").write_text(json.dumps(written))
+    source = kind(tmp_path, APP)
+    assert (source.app, source.folder, source.doc, source.perf) == (APP, tmp_path / APP / folder, written, perf)
+    assert list(source.documents()) == [tmp_path / APP / document] and source.paths.dossiers == tmp_path / APP / "dossiers.json"
 
 
 def test_the_cli_dry_run_keeps_every_site_and_logs_each_attempt(tmp_path):

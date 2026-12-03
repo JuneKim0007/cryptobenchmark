@@ -250,6 +250,14 @@ def test_row(tmp_path, monkeypatch, knobs, patch, answers, review, want):
         assert u.replacement().decision == "replace" and u.replacement().edits == u.edits
 
 
+def test_a_reviewer_s_unidentified_leaves_a_broken_use_to_a_person(tmp_path):
+    _write(tmp_path, doc_of(tmp_path, {"s": lambda t: _scope(sinks=("local",)), **UNLISTED}))
+    agent = transport(lambda task, *_: {"tool": "verdict", "args": {"verdict": "unidentified", "reason": "not visible"}} if task.name == "review"
+                      else submit("R2"))
+    [u] = select_upgrades(tmp_path, APP, agent, LIBRARY, review=True, **QUIET).rows.values()
+    assert (u.status, u.source, u.reason, u.needs) == ("needs_migration", "fallback", "review: not visible", ("review_unidentified",))
+
+
 def test_the_scope_reads_the_sinks_and_the_comparison_from_the_source(tmp_path):
     for n in "abc":
         (tmp_path / n).mkdir()

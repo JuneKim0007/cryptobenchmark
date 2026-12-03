@@ -1,0 +1,168 @@
+"""How the guide's steps end on each kind of exception: in an app's step, a device-level step, the summary and the targets' detect."""
+import pytest
+from testkit.capture import log_records
+from testkit.flows.perf_repair.command import reported_run
+from testkit.flows.perf_repair.model import LIBRARY, guide_ends
+from testkit.flows.perf_repair.names import LATENCY
+from testkit.flows.perf_repair.targets import target_ends
+
+from cryptobench.shared.document.document import read_json
+from cryptobench.shared.errors.failures import AgentFailed, BenchmarkRunError, GateError
+from cryptobench.shared.errors.input_error import InputError
+from cryptobench.shared.log.event import BUG, END, ERROR, FINDING
+from cryptobench.shared.log.events_read import read_events
+from cryptobench.shared.paths import RunTree
+from cryptobench.shared.stop.terminate import terminate
+from perfrepair.ai.runtime.engine.budget import OverBudget, SpendCapReached
+from perfrepair.app.facts.path_id import path_id
+from perfrepair.guide import app_steps, device_steps, targets
+from perfrepair.guide.device_steps import prerequisites
+from perfrepair.guide.state import Guide
+from perfrepair.guide.targets import run_targets
+from perfrepair.validation.failed import ValidationFailed
+
+WARN = "warn"
+
+
+def raising(error):
+    def step(*_args, **_kw):
+        raise error
+    return step
+
+
+def halting(*_args, **_kw):
+    terminate("no_options", "none", stage="guide", step="s")
+
+
+def in_an_app(patch, step):
+    patch.setattr(app_steps, "dossier", step)
+
+
+def in_a_device_step(patch, step):
+    patch.setattr(targets, "DEVICE_LEVEL", (("prerequisites", prerequisites), ("grouping", step)))
+
+
+def in_the_summary(patch, step):
+    patch.setattr(targets, "summary", step)
+
+
+def ended(base, patch, where, step):
+    """The exit, run_end's outcome, the stopped guide steps, the targets' ends, each stop's or failure's (event, code, inner), bug.log's last
+    line, the run record's device and first app, the guide's stop_code."""
+    roots = [base.app("a"), base.app("b")]
+    where(patch, step)
+    g = Guide(base.run_dir, None, LATENCY, base.answer, LIBRARY, echo=lambda _: None)
+    code = reported_run(base.run_dir, lambda _bind: run_targets(g, roots, False, True))
+    log = RunTree(base.run_dir).log
+    events = read_events(log.events)
+    [record] = [read_json(p) for p in RunTree(base.run_dir).runs.glob("run_*.json")]
+    stops = [(name, stop) for name, outcome, stop in guide_ends(events) if outcome == "stop" and name != "target"]
+    coded = [(e.event, e.data["code"], e.data.get("inner")) for e in events
+             if e.event in (FINDING, BUG, ERROR) and e.outcome != WARN and e.data.get("code")]
+    bug = log.bug.read_text().splitlines()[-1] if log.bug.is_file() else None
+    app = record["apps"].get(path_id(roots[0]))
+    return code, events[-1].outcome, stops, [(o, c) for _, o, c in target_ends(events)], coded, bug, record["device"], \
+        app and (app["status"], app.get("reason")), g.stop_code
+
+
+DONE, APP_DONE, NOT_RUN = {"status": "done"}, ("done", None), ("not_run", None)
+
+
+def stops_the_app(reason, inner, after=("stop", "dossier_failed")):
+    """The app's step is `dossier_failed`; after: how the next app ends, which meets the same error when it runs."""
+    each = 1 if after == NOT_RUN else 2
+    return (1, "exit 1", [("dossier", "dossier_failed")] * each, [("stop", "dossier_failed"), after],
+            [("finding", "dossier_failed", inner)] * each, None, DONE, ("failed", f"dossier_failed: {reason}"), "dossier_failed")
+
+
+def stops_the_device_stage(reason, inner):
+    return (1, "exit 1", [("grouping", "grouping_failed")], [], [("finding", "grouping_failed", inner)], None,
+            {"status": "failed", "step": "grouping", "reason": f"grouping_failed: {reason}"}, None, "grouping_failed")
+
+
+def stops_the_summary(_reason, inner):
+    return (0, "ok", [("summary", "summary_failed")], [("ok", None)] * 2, [("finding", "summary_failed", inner)], None, DONE, APP_DONE, None)
+
+
+WHERE = {in_an_app: stops_the_app, in_a_device_step: stops_the_device_stage, in_the_summary: stops_the_summary}
+# id, the error, its words in the record, its code
+CODED = [
+    ("a-refused-input", InputError("missing_file: x"), "missing_file: x", "missing_file"),
+    ("a-failed-validator", ValidationFailed("items", ["bad"]), "items: 1 problem(s)\n- bad", "artifact_invalid"),
+    ("a-gate-refusal", GateError("not_readable", "x"), "not_readable: x", "not_readable"),
+    ("a-message-over-its-budget", OverBudget("over_budget: x"), "over_budget: x", "over_budget"),
+    ("a-refused-input-without-a-code", InputError("words only"), "words only", None),
+]
+# the provider or the cap: every later app would stop too
+HALTS = [
+    ("a-provider-failure", AgentFailed("claude_cli_failed", "limit"), "claude_cli_failed: limit", "claude_cli_failed"),
+    ("the-spend-cap", SpendCapReached("spend_cap_reached", "used"), "spend_cap_reached: used", "spend_cap_reached"),
+]
+# no code, and a type the guide's steps report as their own failure
+PROSE = [
+    ("a-value-error", ValueError("words"), "words", None),
+    ("an-os-error", PermissionError(13, "denied"), "[Errno 13] denied", None),
+    ("a-pipeline-failure-in-prose", BenchmarkRunError("pipeline exited 0"), "pipeline exited 0", None),
+]
+INTERRUPT = raising(KeyboardInterrupt())
+HALTED = [("finding", "no_options", None)]
+BUG_RECORD = ("bug", "bug", None)
+
+# id, where the step runs, the step, its end
+ROWS = [
+    *[(f"{name}-{where.__name__}", where, raising(error), value(reason, inner))
+      for where, value in WHERE.items() for name, error, reason, inner in CODED + PROSE],
+    *[(f"{name}-in_an_app", in_an_app, raising(error), stops_the_app(reason, inner, NOT_RUN)) for name, error, reason, inner in HALTS],
+    *[(f"{name}-in_a_device_step", in_a_device_step, raising(error), stops_the_device_stage(reason, inner)) for name, error, reason, inner in HALTS],
+    ("a-halt-in_an_app", in_an_app, halting, (1, "exit 1", [("dossier", "no_options")] * 2, [("stop", "no_options")] * 2, HALTED * 2, None, DONE,
+                                              APP_DONE, "no_options")),
+    ("a-halt-in_a_device_step", in_a_device_step, halting, (
+        1, "exit 1", [("grouping", "no_options")], [], HALTED, None, {"status": "failed", "step": "grouping", "reason": "no_options: none"}, None,
+        "no_options")),
+    ("a-halt-in_the_summary", in_the_summary, halting, (0, "ok", [("summary", "no_options")], [("ok", None)] * 2, HALTED, None, DONE, APP_DONE, None)),
+    ("a-type-error-in_an_app", in_an_app, raising(TypeError("t")), (
+        1, "exit 1", [], [("stop", "bug")] * 2, [BUG_RECORD] * 2, "TypeError: t", DONE, ("failed", "bug: TypeError: t"), "bug")),
+    ("a-type-error-in_a_device_step", in_a_device_step, raising(TypeError("t")), (
+        70, "bug", [], [], [BUG_RECORD], "TypeError: t", {"status": "running"}, None, None)),
+    ("a-type-error-in_the_summary", in_the_summary, raising(TypeError("t")), (
+        70, "bug", [], [("ok", None)] * 2, [BUG_RECORD], "TypeError: t", DONE, APP_DONE, None)),
+    ("an-interrupt-in_an_app", in_an_app, INTERRUPT, (
+        130, "interrupted", [], [("stop", None)], [], None, DONE, ("stopped", "interrupted"), None)),
+    ("an-interrupt-in_a_device_step", in_a_device_step, INTERRUPT, (
+        130, "interrupted", [], [], [], None, {"status": "stopped", "step": "grouping", "reason": "interrupted"}, None, None)),
+    ("an-interrupt-in_the_summary", in_the_summary, INTERRUPT, (130, "interrupted", [], [("ok", None)] * 2, [], None, DONE, APP_DONE, None)),
+]
+
+
+@pytest.mark.parametrize("where, step, value", [pytest.param(*row[1:], id=row[0]) for row in ROWS])
+def test_guide_end(base, logger, monkeypatch, where, step, value):
+    assert ended(base, monkeypatch, where, step) == value
+
+
+def skipped(detail):
+    """The first target's detect is an END stop and the second still runs."""
+    return [("stop", detail), ("ok", "found")], 1, None
+
+
+# id, the error the first target's app step raises -> each target's detect end, the apps found, what escaped
+DETECT = [
+    *[(name, error, skipped(str(error))) for name, error, *_ in CODED + PROSE],
+    ("a-halt", None, skipped("no_options: none")),
+    ("a-type-error", TypeError("t"), ([], None, "TypeError")),
+    ("an-interrupt", KeyboardInterrupt(), ([], None, "KeyboardInterrupt")),
+]
+
+
+@pytest.mark.parametrize("error, value", [pytest.param(*row[1:], id=row[0]) for row in DETECT])
+def test_detect_end(base, monkeypatch, error, value):
+    a, b = base.app("a"), base.app("b")
+    g = Guide(base.run_dir, None, LATENCY, base.answer, LIBRARY, echo=lambda _: None, targets=(a, b))
+    first = raising(error) if error else halting
+    monkeypatch.setattr(device_steps, "app", lambda one: first() if one.app_root == a else "found")
+    found = escaped = None
+    with log_records("events") as events:
+        try:
+            found = len(device_steps.detect_targets(g, base.run_dir))
+        except BaseException as e:
+            escaped = type(e).__name__
+    assert ([(e.outcome, e.detail) for e in events if (e.step, e.event) == ("detect", END)], found, escaped) == value
