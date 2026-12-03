@@ -6,10 +6,7 @@ from cryptobench.shared.catalogue.item_id import algorithm_of, provider_of
 from ...dto.upgrade import UpgradeItem
 from ...result.change import reach
 from ...result.gain import option_label
-
-
-def _known(x) -> str:
-    return "unknown" if x is None else str(x)
+from .options import known
 
 
 def _option(item: UpgradeItem, o: Option) -> list[str]:
@@ -27,7 +24,7 @@ def _option(item: UpgradeItem, o: Option) -> list[str]:
 def render(item: UpgradeItem) -> str:
     d, s = item.dossier, item.dossier.scope
     lines = [f"SITE {s.file}:{s.line} | call {s.call} | function {s.function}",
-             f"  engine type {s.engineType} | key size {_known(s.keySize)} | input size {_known(s.inputSize)}",
+             f"  engine type {s.engineType} | key size {known(s.keySize)} | input size {known(s.inputSize)}",
              "", "SCOPE FACTS", f"  sinks: {', '.join(s.sinks)}", f"  reach: {reach(s)}",
              "", f"CURRENT {d.current} | screening: {item.screenReason}", "", "CANDIDATES (best measured performance first; answer with one, none is not allowed: the current is broken)"]
     return "\n".join(lines + [line for o in d.options for line in _option(item, o)])

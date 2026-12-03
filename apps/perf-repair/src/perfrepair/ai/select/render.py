@@ -19,11 +19,8 @@ from cryptobench.shared.stats.units import DisplayUnits
 from ...result.gain import IMPROVING_RATIO, NOISE, WORSE_RATIO
 from .candidate import Candidate
 from .links import link_lines
-from .options import option_lines
+from .options import known, option_lines
 from .rows import render_lines
-
-def _known(x) -> str:
-    return "unknown" if x is None else str(x)
 
 
 def _requirement(r: Requirement) -> str:
@@ -37,7 +34,7 @@ def _lifecycle(s: Scope) -> list[str]:
     if lc is None:
         return ["LIFECYCLE", "  not read", "", "REQUIREMENTS", "  not read"]
     reasons = f" ({', '.join(lc.reasons)})" if lc.reasons else ""
-    lines = ["LIFECYCLE", f"  status {lc.status}{reasons} | binding {_known(lc.binding)}",
+    lines = ["LIFECYCLE", f"  status {lc.status}{reasons} | binding {known(lc.binding)}",
              f"  operations: {', '.join(lc.operations) or 'unknown (estimates cover every measured operation)'}",
              f"  line {s.line}: create {s.call}"]
     lines += [f"  line {t.line}: {t.role} {t.call}" + (" (one method away)" if t.where == "depth1" else "") for t in lc.steps]
@@ -74,9 +71,9 @@ def pattern_line(d: Dossier) -> str:
 def _member(alias: str, d: Dossier, shown: dict[tuple, str], measured: list[str]) -> list[str]:
     s = d.scope
     lines = [f"MEMBER {alias}", f"SITE {s.file}:{s.line} | call {s.call} | function {s.function} (lines {s.start}..{s.end})",
-             f"  engine type {s.engineType} | algorithm {_known(s.algorithm)} | provider {_known(s.provider)} "
+             f"  engine type {s.engineType} | algorithm {known(s.algorithm)} | provider {known(s.provider)} "
              f"| resolution {s.resolution}",
-             f"  key size {_known(s.keySize)} | input size {_known(s.inputSize)}",
+             f"  key size {known(s.keySize)} | input size {known(s.inputSize)}",
              "", "SCOPE FACTS", f"  sinks: {', '.join(s.sinks)}", f"  key source: {s.keySource}",
              f"  risks a replace must declare: {', '.join(required_risks(s)) or 'none'}", pattern_line(d),
              "", *_lifecycle(s),

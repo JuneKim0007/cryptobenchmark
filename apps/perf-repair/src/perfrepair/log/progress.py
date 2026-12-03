@@ -2,13 +2,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
 from typing import Callable
 
 from cryptobench.shared.log.event import BUG, DECISION, END, ERROR, FINDING, LOG, RUN_END, RUN_START, START, Event
 from cryptobench.shared.log.crypto_log import said_code, tty_text
 from cryptobench.shared.log.levels import BY_NAME, CRYPTO_WARN, NAMES
 from cryptobench.shared.log.stdout import seconds, tty_line
+from cryptobench.shared.log.events_read import event_time
 from .status import status_line
 from .views import counts_text
 
@@ -29,10 +29,6 @@ class Counter:
 class Line:
     text: str
     transient: bool = False  # a counter a terminal may overwrite in place
-
-
-def _ts(ts: str) -> datetime:
-    return datetime.fromisoformat(ts.replace("Z", "+00:00"))
 
 
 def _end(e: Event) -> str:
@@ -96,5 +92,5 @@ class Progress:
         name = " ".join(p for p in key if p)
         parts = [f"{name} {c.done}/{max(c.total, c.done)}", f"{c.rejected} rejected"]
         parts += [f"${c.cost:.4f}"] if c.priced else []
-        parts.append(f"{(_ts(e.ts) - _ts(c.started)).total_seconds():.0f}s")
+        parts.append(f"{(event_time(e.ts) - event_time(c.started)).total_seconds():.0f}s")
         return Line(" · ".join(parts) + (" · done" if final else ""), transient=not final)

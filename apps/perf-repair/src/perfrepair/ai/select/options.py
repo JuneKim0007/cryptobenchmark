@@ -14,6 +14,10 @@ UNKNOWN_PINS = "unknown (no configuration measured on both sides); this option c
 TOO_FEW_RUNS = "n/a (n<2)"
 
 
+def known(x) -> str:
+    return "unknown" if x is None else str(x)
+
+
 def _interop(s: Scope, o: Option) -> str:
     added = [r for r in required_risks(s, o) if r not in required_risks(s)]
     return f"    interop: {o.interop}" + (f"; a replace to it must also declare {', '.join(added)}" if added else "")

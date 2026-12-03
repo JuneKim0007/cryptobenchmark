@@ -55,7 +55,7 @@
 | `load_screen_catalog(paths)` | `src/perfrepair/run_dir/read.py` | `_screen(paths, read_screen_catalog)` | check.grouping, guide.device_steps, repair.dossier |
 | `load_upgrades(path)` | `src/perfrepair/run_dir/read.py` | What each broken use became; none before the upgrade step ran. | guide.app_steps, repair.__main__, report.app_report |
 | `load_used(device)` | `src/perfrepair/run_dir/read.py` | None without used.json: every item counts as used. | ai.parse.grouping_assign.kind, check.device, guide.device_steps, guide.gate_steps |
-| `read_dossiers(path)` | `src/perfrepair/run_dir/read.py` | `read_versioned(DOSSIERS_DOC, path)` | ai.select.units, ai.select.upgrades, guide.app_steps, repair.__main__ |
+| `read_dossiers(path)` | `src/perfrepair/run_dir/read.py` | `read_versioned(DOSSIERS_DOC, path)` | ai.select.source, guide.app_steps, repair.__main__ |
 | `read_edits(path)` | `src/perfrepair/run_dir/read.py` | `read_versioned(EDITS_DOC, path)` | check.apps, guide.app_steps, repair.__main__ |
 | `read_scopes(path)` | `src/perfrepair/run_dir/read.py` | `read_versioned(SCOPES_DOC, path)` | check.apps, device.missing_rows, guide.app_steps, repair.__main__ +2 |
 | `read_sites(path, missing)` | `src/perfrepair/run_dir/read.py` | `read_versioned(SITES_DOC, path, missing)` | device.bundled_missing, device.missing_rows, device.used, report.app_report |
@@ -78,7 +78,7 @@
 | `of_build_file(name)` | `src/perfrepair/source/language.py` | Groovy and properties build files are lexed by Java's comment and string rules. | app.facts.dependencies, app.facts.kind, app.facts.sdk |
 | `of_file(name)` | `src/perfrepair/source/language.py` | - | app.find.sources, repair.edit.plan, scope.build, scope.units.shapes +1 |
 | `mask(text, language, strings)` | `src/perfrepair/source/lexer.py` | Comments always, and string contents when `strings`, become spaces; newlines and quotes stay. | app.facts.dependencies, app.facts.kind, app.facts.sdk, repair.dependencies +2 |
-| `perf_of(doc)` | `src/perfrepair/validation/dossiers/document.py` | - | ai.select.units, ai.select.upgrades, validation.dossiers.against_run, validation.dossiers.parse |
+| `perf_of(doc)` | `src/perfrepair/validation/dossiers/document.py` | - | ai.select.source, validation.dossiers.against_run, validation.dossiers.parse |
 | `require(what, problems)` | `src/perfrepair/validation/failed.py` | - | ai.job, ai.runtime.engine.decide, ai.select.job, ai.select.units +14 |
 | `read_groups(paths)` | `src/perfrepair/validation/grouping/output.py` | - | check.run, grouping.interop_plan, repair.dossier |
 | `validate_manifest(manifest, base)` | `src/perfrepair/validation/manifest.py` | - | app.__main__, check.device, device.inbound |

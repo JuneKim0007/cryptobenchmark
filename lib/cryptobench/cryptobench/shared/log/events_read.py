@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -49,6 +50,10 @@ def read_jsonl(path: Path) -> Jsonl:
             continue
         (cut.append(n) if value is CUT else records.append((n, value)))
     return Jsonl(records, cut, bad, bool(text) and not text.endswith("\n"))
+
+
+def event_time(ts: str) -> datetime:
+    return datetime.fromisoformat(ts.replace("Z", "+00:00"))
 
 
 def _event(value, number: int) -> Event:

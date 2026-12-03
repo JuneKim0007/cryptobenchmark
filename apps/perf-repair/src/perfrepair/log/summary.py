@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from datetime import datetime
 
 from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared.log.event import DECISION, END, LOG, RUN_END, RUN_START, Event
+from cryptobench.shared.log.events_read import event_time
 from .status import status_line
 
 TOP = 5
@@ -16,16 +16,12 @@ WRAPPERS = ("guide",)
 _TURN_PREFIX = re.compile(r"^s\d+t\d+: ")
 
 
-def _ts(ts: str) -> datetime:
-    return datetime.fromisoformat(ts.replace("Z", "+00:00"))
-
-
 def runs(events: list[Event]) -> list[str]:
     return list(dict.fromkeys(e.run for e in events))
 
 
 def _span_ms(events: list[Event]) -> int:
-    return int((_ts(events[-1].ts) - _ts(events[0].ts)).total_seconds() * 1000)
+    return int((event_time(events[-1].ts) - event_time(events[0].ts)).total_seconds() * 1000)
 
 
 def _steps(events: list[Event]) -> dict[str, dict]:
