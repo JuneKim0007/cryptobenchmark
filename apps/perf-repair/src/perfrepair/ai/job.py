@@ -12,6 +12,7 @@ from ..dto.decision import OutboxRecord
 from cryptobench.shared.log.event import END, START
 from ..dto.prompt import Charter, SystemPrompt, TaskPrompt
 from cryptobench.shared.log.emit import elapsed_ms, emit
+from cryptobench.shared.stop.exit_line import outcome_of
 from ..validation.failed import require
 from ..validation.json_reply import check_reply
 from .attempt.escalate import MAX_ESCALATIONS, next_tier
@@ -29,7 +30,7 @@ from .tools.tool import SUBMIT, Context, Outcome, Tool
 
 # a reviewer's verdicts; unidentified is a success: the item is a person's
 ACCEPT, REFUSE, UNIDENTIFIED = "accept", "refuse", "unidentified"
-DECIDED, DROPPED, FAILED, REFUSED, INTERRUPTED = "decided", "dropped", "failed", "refused", "interrupted"
+DECIDED, DROPPED, REFUSED = "decided", "dropped", "refused"
 SEALED = ("run", "ask_one", "_item", "_attempt", "_review", "_submit", "_entry", "__setattr__")
 
 
@@ -163,7 +164,7 @@ class Job:
                 self.apply(item, record)
                 asked += 1
         except BaseException as e:
-            outcome = FAILED if isinstance(e, Exception) else INTERRUPTED
+            outcome = outcome_of(e)
             raise
         finally:
             emit(w.stage, w.step, END, kind="model", app=w.app, outcome=outcome, durationMs=elapsed_ms(started),
@@ -193,8 +194,7 @@ class Job:
                     reason, verdict, decider = self._review(item, ctx.submitted)
             except BaseException as e:
                 # the turns made before the failure are logged and counted; an interrupt is not a provider failure
-                outcome = FAILED if isinstance(e, Exception) else INTERRUPTED
-                self._entry(item, attempt, tier, Asked(turns=turns), ctx, outcome, None, None, e, elapsed_ms(started))
+                self._entry(item, attempt, tier, Asked(turns=turns), ctx, outcome_of(e), None, None, e, elapsed_ms(started))
                 raise
             outcome = DECIDED if ctx.submitted is not None and reason is None else REFUSED
             self._entry(item, attempt, tier, asked, ctx, outcome, reason, verdict, None, elapsed_ms(started))

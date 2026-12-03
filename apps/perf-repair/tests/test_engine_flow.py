@@ -562,7 +562,7 @@ FLOWS = [
      lambda o: (o.jobs[0].spawned.budget.used, len(logged(o.tmp, "review")), len(logged(o.tmp, "pick")), [r.item for r in o.records("pick")]),
      (160, 1, 1, ["a"])),
     ("an-uncoded-failure-s-attempt-and-job-end", "jobs", [{"answer": fails(TypeError("t")), "raises": (TypeError, "t")}],
-     lambda o: ([e["outcome"] for e in logged(o.tmp, "pick")], [e.outcome for e in o.events[0] if e.event == END]), (["failed"], ["failed"])),
+     lambda o: ([e["outcome"] for e in logged(o.tmp, "pick")], [e.outcome for e in o.events[0] if e.event == END]), (["bug"], ["bug"])),
     ("the-job-s-end-names-failed", "jobs",
      [{"answer": fails(AgentFailed("claude_cli_failed", "usage limit")), "raises": (AgentFailed, None)}, {"root": "ok"}],
      lambda o: [[e.outcome for e in events if e.event == END] for events in o.events], [["failed"], ["ok"]]),
