@@ -1,5 +1,5 @@
 """How each command that opens a run ends it: pipeline.py, facade.py and a perf-repair command on the same endings. A row gives the exit,
-run_end's outcome, the events between run_start and run_end, and stderr (a traceback as its head and last line)."""
+run_end's outcome, the events between run_start and run_end, and stderr (each traceback's head, then the last line)."""
 import runpy
 import signal
 import subprocess
@@ -102,7 +102,7 @@ def run_ended(command, script, folder, patch, capsys, bound):
     err = capsys.readouterr().err.replace(str(folder), "{folder}").splitlines()
     if TRACE in err:
         at = err.index(TRACE)
-        err = [*err[:at], TRACE, err[-1]]
+        err = [*err[:at], *[TRACE] * err.count(TRACE), err[-1]]
     events = Logged("", "", folder, None, None).events
     return code, events[-1]["outcome"] if events else None, \
         [(e["event"], e["data"].get("code")) for e in events[1:-1] if e["data"].get("code") != CHECKED], err
@@ -147,6 +147,8 @@ ENDINGS = [
     ("an-unwritable-log-folder", CODED, UNWRITABLE, alike(1, None, [], [UNWRITTEN, LINE])),
     ("a-nested-coded-failure-is-the-caller-s-to-record", lambda _bind: reported(lambda: CODED(None)), {},
      {PERF_REPAIR: (1, "exit 1", [("log", "refused_plan")], [LINE])}),
+    ("a-nested-bug-is-the-outermost-s-one-traceback", lambda _bind: reported(lambda: BUG(None)), UNBOUND,
+     {PERF_REPAIR: (70, None, [], TRACED)}),
     ("a-nested-interrupt-is-the-outermost-s-one-line", lambda _bind: reported(lambda: raising(Interrupted(signal.SIGTERM))(None)), {},
      {PERF_REPAIR: (143, "interrupted", [("log", "interrupted")], [STOPPED])}),
 ]

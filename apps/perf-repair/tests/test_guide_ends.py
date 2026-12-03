@@ -211,12 +211,12 @@ def in_the_app_command(patch, step):
 
 # id, the command's body replaced, its error -> as ended(): the exit, run_end, stopped steps, targets' ends, records, bug.log's last line
 NESTED = [
-    ("a-bug-in-grouping-report", in_grouping_report, TypeError("t"), (1, "exit 1", [("grouping", "grouping_failed")], [], [
-        BUG_RECORD, ("finding", "grouping_failed", None)], "TypeError: t")),
+    ("a-bug-in-grouping-report", in_grouping_report, TypeError("t"), (70, "bug", [("grouping", "bug")], [], [
+        BUG_RECORD], "TypeError: t")),
     ("a-coded-error-in-grouping-report", in_grouping_report, InputError("missing_file: x"), (1, "exit 1", [("grouping", "grouping_failed")], [], [
         ("finding", "grouping_failed", "missing_file")], None)),
     ("a-bug-in-the-app-command", in_the_app_command, TypeError("t"), (
-        1, "exit 1", [("app", "app_failed")] * 2, [("stop", "app_failed")] * 2, [BUG_RECORD, ("finding", "app_failed", None)] * 2, "TypeError: t")),
+        1, "exit 1", [("app", "bug")] * 2, [("stop", "bug")] * 2, [BUG_RECORD] * 2, "TypeError: t")),
 ]
 
 

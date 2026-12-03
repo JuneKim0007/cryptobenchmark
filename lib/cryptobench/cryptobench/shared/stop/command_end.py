@@ -5,7 +5,7 @@ from typing import Callable
 
 from cryptobench.shared.log.attach import command_run, nested
 from cryptobench.shared.log.event import LOG
-from .exit_line import exit_line, outcome_of
+from .exit_line import BUG_CODE, INTERRUPTED, exit_line, outcome_of
 
 
 class CommandEnd:
@@ -21,14 +21,14 @@ class CommandEnd:
         """Before the failure's line."""
 
     def run(self, step: Callable[[], object]) -> int:
-        """step's exit code when it returns one, else 0; a failure is its exit_line and exit; an interrupt is the outermost command's to report."""
+        """step's exit code when it returns one, else 0; a failure is its exit_line and exit; a nested command's interrupt or bug goes on to its caller."""
         with command_run() as run:
             try:
                 code = step()
             except (Exception, KeyboardInterrupt) as error:
-                if isinstance(error, KeyboardInterrupt) and nested():
-                    raise
                 run.outcome = outcome_of(error)
+                if nested() and run.outcome in (INTERRUPTED, BUG_CODE):
+                    raise
                 self.on_failed(error)
                 return exit_line(error, event=self.event_of(error), trace=self.trace)
             code = code if isinstance(code, int) else 0
