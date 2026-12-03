@@ -6,6 +6,7 @@ import pytest
 from cryptobench.shared.errors.glossary import EXITS, exit_of
 from cryptobench.shared.log.crypto_log import coded_parts
 
+import perfrepair
 from perfrepair.ai.__main__ import main as ai
 from perfrepair.app import __main__ as app_command
 from perfrepair.app.__main__ import main as app
@@ -17,6 +18,7 @@ from perfrepair.report.__main__ import main as report
 from perfrepair.validation.__main__ import main as validation
 from perfrepair.failure import reported
 from cryptobench.shared.errors.coded import code_of
+from cryptobench.shared.stop.exit_line import exit_line
 from cryptobench.shared.settings.bundled import BundledError
 from perfrepair.validation.failed import ValidationFailed, require
 from cryptobench.shared.catalogue.names import NamesError
@@ -24,6 +26,7 @@ from testkit.flows.perf_repair.guide import last_run
 from testkit.flows.perf_repair.names import APP
 from testkit.flows.perf_repair.recorded import with_results
 from testkit.capture import log_records
+from testkit.coded import coded_classes
 from testkit.compare import Matches
 
 F = Path(__file__).parent / "fixtures" / "results" / "test-api36-00000000" / "manifest.yaml"
@@ -146,3 +149,9 @@ def test_the_app_command_s_own_refusals(tmp_path, monkeypatch, app_of, ended):
     run = last_run(device)
     assert (code, [(e["event"], e["data"].get("code")) for e in run if e["event"] in ("log", "error", "bug") and e["data"].get("code")
                    and e["outcome"] == "error"], run[-1]["outcome"]) == ended
+
+
+@pytest.mark.parametrize("known", coded_classes(Path(perfrepair.__file__).parent))
+def test_a_coded_class_is_its_own_line(known, capsys):
+    assert exit_line(known("some_code: a  spaced   message")) == 1
+    assert capsys.readouterr() == ("", "error: some_code: a  spaced   message\n")

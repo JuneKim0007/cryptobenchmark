@@ -1,6 +1,4 @@
 """exit_line: the one failure line a command ends with and its exit; a coded failure is its own line, a signal 128 + its number."""
-import ast
-import importlib
 import signal
 import subprocess
 import urllib.error
@@ -11,34 +9,18 @@ import yaml
 
 from cryptobench.shared.device.adb import DeviceError
 from cryptobench.shared.device.timeouts import StepTimeout
-from cryptobench.shared.errors.coded import Coded
 from cryptobench.shared.errors.failures import CommandError
 from cryptobench.shared.errors.glossary import codes
 from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared.settings.bundled import BundledError
 from cryptobench.shared.stop.interrupt import Interrupted
 from cryptobench.shared.stop.exit_line import exit_line
+from testkit.coded import coded_classes
 
 LIB = Path(__file__).resolve().parents[3]
 NEXT = codes()["interrupted"]["next"]
 SPACED = "some_code: a  spaced   message"
 LONG = "device_failed: " + "x" * 600 + "\nsecond line"
-
-
-def coded_classes():
-    """Every class the library's sources declare directly on Coded (a bare or a module-qualified base), imported."""
-    found = []
-    for path in sorted(LIB.rglob("*.py")):
-        if "tests" in path.relative_to(LIB).parts:
-            continue
-        for node in ast.parse(path.read_text()).body:
-            if isinstance(node, ast.ClassDef) and "Coded" in {getattr(base, "id", getattr(base, "attr", "")) for base in node.bases}:
-                module = ".".join(("cryptobench", *path.relative_to(LIB).with_suffix("").parts))
-                found.append(getattr(importlib.import_module(module), node.name))
-    # the scan and the interpreter agree once every module is imported: no subclass the scan missed
-    imported = {kind for kind in Coded.__subclasses__() if kind.__module__.split(".")[0] == "cryptobench"}
-    assert set(found) == imported and found, (found, imported)
-    return found
 
 
 def signalled(signum):
@@ -52,7 +34,7 @@ def signalled(signum):
     pytest.param(KeyError("files"), "bug: KeyError: 'files'", 70, id="keyerror"),
     pytest.param(yaml.YAMLError("bad\nyaml"), "bug: YAMLError: bad yaml", 70, id="yamlerror"),
     pytest.param(RuntimeError("y" * 600 + "\nz"), "bug: RuntimeError: " + ("y" * 600 + " z")[:500], 70, id="runtime-cut-at-500"),
-    *[pytest.param(known(SPACED), SPACED, 1, id=f"coded-{known.__name__}") for known in coded_classes()],
+    *[pytest.param(known(SPACED), SPACED, 1, id=f"coded-{known.__name__}") for known in coded_classes(LIB)],
     pytest.param(BundledError("wrong_type: g.yaml: providers.bundled, expected a list"), "wrong_type: g.yaml: providers.bundled, expected a list", 78,
                  id="bundled-input-error"),
     pytest.param(DeviceError(LONG), LONG, 1, id="keeps-line-breaks-and-length"),
