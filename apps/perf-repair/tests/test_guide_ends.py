@@ -24,6 +24,8 @@ from perfrepair.device.coverage import Coverage
 from perfrepair.grouping import __main__ as grouping
 from perfrepair.guide import app_steps, device_steps, targets
 from perfrepair.guide.device_steps import prerequisites
+from perfrepair.failure import last_failure
+from perfrepair.guide.outcome import write_outcome
 from perfrepair.guide.state import Guide
 from perfrepair.guide.targets import run_targets
 from perfrepair.validation.failed import ValidationFailed
@@ -199,6 +201,69 @@ def bug_then_interrupt():
 @pytest.mark.parametrize("app_step, summary_step, value", [pytest.param(*row[1:], id=row[0]) for row in RESULTS])
 def test_the_run_s_result(base, logger, monkeypatch, app_step, summary_step, value):
     assert results_then_summary(base, monkeypatch, app_step or bug_then_interrupt(), summary_step) == value
+
+
+def in_turn(*steps):
+    """Each call the next step's."""
+    left = iter(steps)
+    return lambda *args, **kw: next(left)(*args, **kw)
+
+
+def detect_fails(error):
+    """The device stage with a detect whose first target raises error; the app's own step runs as it is."""
+    def patched(patch):
+        real = device_steps.app
+        patch.setattr(device_steps, "app", in_turn(raising(error), real))
+        detect = ("prerequisites", lambda g: f"{prerequisites(g)}, {len(device_steps.detect_targets(g, g.device))} found")
+        patch.setattr(targets, "DEVICE_LEVEL", (detect,))
+        patch.setattr(targets, "DEVICE_STAGE", (detect,))
+    return patched
+
+
+def then_the_stage_stops(patch):
+    detect_fails(TypeError("t"))(patch)
+    patch.setattr(targets, "DEVICE_LEVEL", (*targets.DEVICE_LEVEL, ("grouping", halting)))
+
+
+def apps_step(step):
+    return lambda patch: in_an_app(patch, step)
+
+
+def both(*changes):
+    return lambda patch: [change(patch) for change in changes]
+
+
+TYPE_ERROR = raising(TypeError("t"))
+# id, the guide's changes, its fields -> the exit, each target's end (outcome, code), --outcome's exit and code
+OUTCOMES = [
+    ("a-detect-bug-then-good-apps", detect_fails(TypeError("t")), {}, (0, [("ok", None)] * 2, 0, None)),
+    ("a-detect-refusal-then-good-apps", detect_fails(InputError("missing_file: x")), {}, (0, [("ok", None)] * 2, 0, None)),
+    ("a-detect-bug-with-stop-after-device", detect_fails(TypeError("t")), {"stop_after_device": True}, (0, [], 0, None)),
+    ("a-detect-refusal-with-stop-after-device", detect_fails(InputError("missing_file: x")), {"stop_after_device": True}, (0, [], 0, None)),
+    ("a-detect-bug-then-a-device-stop", then_the_stage_stops, {}, (1, [], 1, "no_options")),
+    ("a-detect-bug-then-an-interrupt", both(detect_fails(TypeError("t")), apps_step(INTERRUPT)), {}, (130, [("stop", None)], 130, None)),
+    ("a-detect-bug-then-a-coded-stop", both(detect_fails(TypeError("t")), apps_step(halting)), {}, (1, [("stop", "no_options")] * 2, 1, "no_options")),
+    ("a-coded-stop-then-a-bug", apps_step(in_turn(halting, TYPE_ERROR)), {}, (70, [("stop", "no_options"), ("stop", "bug")], 70, "no_options")),
+    ("a-bug-then-a-coded-stop", apps_step(in_turn(TYPE_ERROR, halting)), {}, (70, [("stop", "bug"), ("stop", "no_options")], 70, "bug")),
+    ("a-coded-stop-then-an-interrupt", apps_step(in_turn(halting, INTERRUPT)), {}, (130, [("stop", "no_options"), ("stop", None)], 130, "no_options")),
+    ("coded-stops", apps_step(halting), {}, (1, [("stop", "no_options")] * 2, 1, "no_options")),
+    ("a-coded-stop-then-a-summary-bug", both(apps_step(halting), lambda patch: in_the_summary(patch, DENIED)), {}, (
+        70, [("stop", "no_options")] * 2, 70, "no_options")),
+    ("an-interrupted-device-step", lambda patch: in_a_device_step(patch, INTERRUPT), {}, (130, [], 130, None)),
+    ("a-device-step-bug", lambda patch: in_a_device_step(patch, TYPE_ERROR), {}, (70, [], 70, "bug")),
+]
+
+
+@pytest.mark.parametrize("change, fields, value", [pytest.param(*row[1:], id=row[0]) for row in OUTCOMES])
+def test_outcome_file(base, logger, monkeypatch, tmp_path, change, fields, value):
+    roots = [base.app("a"), base.app("b")]
+    change(monkeypatch)
+    g = Guide(base.run_dir, None, LATENCY, base.answer, LIBRARY, echo=lambda _: None, targets=tuple(roots), **fields)
+    code = reported_run(base.run_dir, lambda _bind: run_targets(g, roots, False, True))
+    write_outcome(tmp_path / "outcome.json", g, code, last_failure())
+    written = read_json(tmp_path / "outcome.json")
+    events = read_events(RunTree(base.run_dir).log.events)
+    assert (code, [(o, c) for _, o, c in target_ends(events)], written["exit"], written["code"]) == value
 
 
 def in_grouping_report(patch, step):
