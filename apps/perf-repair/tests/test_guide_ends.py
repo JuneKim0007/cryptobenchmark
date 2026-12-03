@@ -111,7 +111,7 @@ CODED = [
 # the provider or the cap: every later app would stop too
 HALTS = [
     ("a-provider-failure", AgentFailed("claude_cli_failed", "limit"), "claude_cli_failed: limit", "claude_cli_failed"),
-    ("the-spend-cap", SpendCapReached("spend_cap_reached", "used"), "spend_cap_reached: used", "spend_cap_reached"),
+    ("the-spend-cap", SpendCapReached("spend_cap_reached: used"), "spend_cap_reached: used", "spend_cap_reached"),
 ]
 # no code: a bug, whatever its type
 UNCODED = [
@@ -158,8 +158,10 @@ def skipped(detail):
 
 # id, the error the first target's app step raises -> each target's detect end, the apps found, what escaped
 DETECT = [
-    *[(name, error, skipped(str(error))) for name, error, *_ in CODED + UNCODED if type(error) not in (CommandError, TypeError)],
+    *[(name, error, skipped(str(error))) for name, error, *_ in CODED + UNCODED if type(error) not in (CommandError, OverBudget, TypeError)],
     ("a-halt", None, skipped("no_options: none")),
+    # detect asks no model, so it meets no budget stop
+    ("a-message-over-its-budget", OverBudget("over_budget: x"), ([], None, "OverBudget")),
     ("a-runner-refusal", CommandError("refused_plan: x"), ([], None, "CommandError")),
     ("a-type-error", TypeError("t"), ([], None, "TypeError")),
     ("an-interrupt", KeyboardInterrupt(), ([], None, "KeyboardInterrupt")),

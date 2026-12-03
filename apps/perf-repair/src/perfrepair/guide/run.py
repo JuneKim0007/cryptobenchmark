@@ -32,7 +32,7 @@ def _failed(g: Guide, name: str, e: Exception) -> Stopped:
     # the generic next helps nobody once the screen has scrolled: a cause on the list names the list
     named = f"read {g.missing.path}; {CODES[e.code].next}" if isinstance(e, NotScreened) and g.missing.path else None
     h = halt_of(f"{name}_failed", str(e), stage="guide", step=name, app=g.app_id, inner=code_of(e), next_step=named)
-    return Stopped(name, h.code, h.detail, isinstance(e, AgentFailed))
+    return Stopped(name, h.code, h.detail, getattr(e, "halts", isinstance(e, AgentFailed)))
 
 
 def bug_at(step: str, e: Exception) -> Stopped:

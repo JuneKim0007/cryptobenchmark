@@ -36,7 +36,8 @@ def coded_classes():
                 module = ".".join(("cryptobench", *path.relative_to(LIB).with_suffix("").parts))
                 found.append(getattr(importlib.import_module(module), node.name))
     # the scan and the interpreter agree once every module is imported: no subclass the scan missed
-    assert set(found) == set(Coded.__subclasses__()) and found, (found, Coded.__subclasses__())
+    imported = {kind for kind in Coded.__subclasses__() if kind.__module__.split(".")[0] == "cryptobench"}
+    assert set(found) == imported and found, (found, imported)
     return found
 
 

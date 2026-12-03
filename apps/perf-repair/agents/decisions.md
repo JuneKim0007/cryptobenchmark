@@ -52,7 +52,7 @@ src/perfrepair/ai/review/job.py : ReviewJob: one tier up, reads another job's an
 src/perfrepair/ai/runtime/agent/conversation.py : Conversation and Conversations: the multi-turn protocol, its lifetime guard, scripted answers
 src/perfrepair/ai/runtime/agent/reply.py : AgentReply, AgentRefused
 src/perfrepair/ai/runtime/engine/ask.py : one item's asking: the budget check, turns in a conversation (a read tool's result is a turn too, up to Limits.calls), then fresh conversations; Answer; each turn's model latency and size
-src/perfrepair/ai/runtime/engine/budget.py : a role's Budget, the chars/4 measure, the fit: the message, the kind's narrowed one, or `over_budget`
+src/perfrepair/ai/runtime/engine/budget.py : a role's Budget, the chars/4 measure, the fit: the message, the kind's narrowed one, or `over_budget`; BudgetStop (halts): OverBudget, SpendCapReached
 src/perfrepair/ai/runtime/engine/charter_file.py : an outbox's charter.json: written once, checked on each open (`charter_mismatch`), rehashed by the validator; a recorded charter's inputs
 src/perfrepair/ai/runtime/engine/decide.py : the item loop of classify and grouping assign: gates, ask, durable commit, projections, --limit; each attempt into log/ai/<kind>.yaml; start and end events
 src/perfrepair/ai/runtime/engine/events.py : the real tokens and cost of a job's turns, from their replies' usage

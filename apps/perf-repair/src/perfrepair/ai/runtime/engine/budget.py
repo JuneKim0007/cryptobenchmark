@@ -6,18 +6,22 @@ from dataclasses import dataclass, field
 from typing import Callable
 
 from ....dto.prompt import CorrectionPrompt, SystemPrompt, TaskPrompt
-from cryptobench.shared.errors.failures import AgentFailed
-from cryptobench.shared.errors.input_error import InputError
+from cryptobench.shared.errors.coded import Coded
 
 CHARS_PER_TOKEN = 4
 
 
-class OverBudget(InputError):
-    pass
+class BudgetStop(Coded):
+    """A role's budget refused a call; halts: every later app would be refused too."""
+    halts = False
 
 
-class SpendCapReached(AgentFailed):
-    """Every later model call and app would pass the cap too."""
+class OverBudget(BudgetStop):
+    """One item's message does not fit."""
+
+
+class SpendCapReached(BudgetStop):
+    halts = True
 
 
 @dataclass
@@ -37,7 +41,7 @@ class Budget:
     def check(self) -> None:
         """SpendCapReached once this command's tokens pass the cap."""
         if self.spend is not None and self.used > self.spend:
-            raise SpendCapReached("spend_cap_reached", f"{self.key.rsplit('.', 1)[0]}.spendCap is {self.spend}, the command has used "
+            raise SpendCapReached(f"spend_cap_reached: {self.key.rsplit('.', 1)[0]}.spendCap is {self.spend}, the command has used "
                                   f"{self.used} tokens (${self.costUsd:.4f} where reported)")
 
 

@@ -5,10 +5,12 @@ from dataclasses import replace
 import pytest
 from testkit.flows.perf_repair.model import LIBRARY
 
+from cryptobench.shared.errors.failures import AgentFailed
 from perfrepair.ai.attempt.escalate import next_tier
 from perfrepair.ai.log.attempt_log import AttemptLog
 from perfrepair.ai.log.where import Where
 from perfrepair.ai.model.tier import Ladder, Tier
+from perfrepair.ai.runtime.engine.budget import BudgetStop, OverBudget, SpendCapReached
 from perfrepair.ai.runtime.gateway.spawn import Spawned
 from perfrepair.ai.tools.catalogue_read import LIST_GROUPS, VIEW_FOR
 from perfrepair.ai.tools.registry import Registry
@@ -106,6 +108,12 @@ def test_the_catalogue_reads_wrap_the_views_and_say_a_coded_problem():
     assert '"id"' in LIST_GROUPS.run({}, Context("x", "y")).text
     missing = VIEW_FOR.run({"identifier": "NoSuchAlgorithm"}, Context("x", "y"))
     assert not missing.ok and missing.text.startswith("algorithm_unknown: ")
+
+
+@pytest.mark.parametrize("stop, halts", [(OverBudget, False), (SpendCapReached, True)])
+def test_a_budget_stop_halts_by_its_class(stop, halts):
+    e = stop("over_budget: x")
+    assert (e.code, e.halts, isinstance(e, BudgetStop), isinstance(e, (AgentFailed, ValueError))) == ("over_budget", halts, True, False)
 
 
 def test_a_command_spawns_one_client_per_tier():
