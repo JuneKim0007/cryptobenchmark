@@ -7,7 +7,7 @@ from testkit.flows.perf_repair.names import LATENCY
 from testkit.flows.perf_repair.targets import target_ends
 
 from cryptobench.shared.document.document import read_json
-from cryptobench.shared.errors.failures import AgentFailed, BenchmarkRunError, GateError
+from cryptobench.shared.errors.failures import AgentFailed, BenchmarkRunError, CommandError, GateError
 from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared.log.event import BUG, END, ERROR, FINDING
 from cryptobench.shared.log.events_read import read_events
@@ -106,6 +106,7 @@ PROSE = [
 ]
 INTERRUPT = raising(KeyboardInterrupt())
 HALTED = [("finding", "no_options", None)]
+REFUSED_PLAN = raising(CommandError("refused_plan: x"))
 BUG_RECORD = ("bug", "bug", None)
 
 # id, where the step runs, the step, its end
@@ -126,6 +127,13 @@ ROWS = [
         70, "bug", [], [], [BUG_RECORD], "TypeError: t", {"status": "running"}, None, None)),
     ("a-type-error-in_the_summary", in_the_summary, raising(TypeError("t")), (
         70, "bug", [], [("ok", None)] * 2, [BUG_RECORD], "TypeError: t", DONE, APP_DONE, None)),
+    ("a-coded-error-of-another-type-in_an_app", in_an_app, REFUSED_PLAN, (
+        1, "exit 1", [], [("stop", "bug")] * 2, [BUG_RECORD] * 2, "cryptobench.shared.errors.failures.CommandError: refused_plan: x", DONE,
+        ("failed", "bug: CommandError: refused_plan: x"), "bug")),
+    ("a-coded-error-of-another-type-in_a_device_step", in_a_device_step, REFUSED_PLAN, (
+        1, "failed", [], [], [("error", "refused_plan", None)], None, {"status": "running"}, None, None)),
+    ("a-coded-error-of-another-type-in_the_summary", in_the_summary, REFUSED_PLAN, (
+        1, "failed", [], [("ok", None)] * 2, [("error", "refused_plan", None)], None, DONE, APP_DONE, None)),
     ("an-interrupt-in_an_app", in_an_app, INTERRUPT, (
         130, "interrupted", [], [("stop", None)], [], None, DONE, ("stopped", "interrupted"), None)),
     ("an-interrupt-in_a_device_step", in_a_device_step, INTERRUPT, (
@@ -148,6 +156,7 @@ def skipped(detail):
 DETECT = [
     *[(name, error, skipped(str(error))) for name, error, *_ in CODED + PROSE],
     ("a-halt", None, skipped("no_options: none")),
+    ("a-coded-error-of-another-type", CommandError("refused_plan: x"), ([], None, "CommandError")),
     ("a-type-error", TypeError("t"), ([], None, "TypeError")),
     ("an-interrupt", KeyboardInterrupt(), ([], None, "KeyboardInterrupt")),
 ]
