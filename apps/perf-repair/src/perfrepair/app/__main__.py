@@ -9,11 +9,11 @@ from pathlib import Path
 from cryptobench.shared.paths import AppTree, app_dir
 from cryptobench.shared.paths import APP, SCOPES, UNITS
 from cryptobench.shared.catalogue.names import Names, NamesError
-from ..config.args import add_config_arg, load_settings
+from ..config.args import add_config_arg
 from ..dto.shipped import shipped_names
 from ..dto.dossier import NOT_ON_DEVICE_ABSENT, NOT_ON_DEVICE_STEP, not_on_device_sites
 from ..dto.site import SITES_SCHEMA_VERSION
-from ..config.device_results import add_device_results_arg, fill_device_results
+from ..config.device_results import add_device_results_arg, bind_device
 from ..failure import reported
 from cryptobench.shared.stop.exit_line import exit_line
 from cryptobench.shared.log.crypto_log import process_log
@@ -52,9 +52,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _app(ap: argparse.ArgumentParser, a: argparse.Namespace) -> int:
-    # loaded even with --device-results: stops.not_on_device is read when the code fires
-    fill_device_results(ap, a, load_settings(ap, a))
-    attach(a.device_results)
+    bind_device(ap, a)
     primitives = Primitives.load(a.device_results)
     require(str(primitives.context.path), validate_manifest(primitives.context.manifest, primitives.context.base))
     try:

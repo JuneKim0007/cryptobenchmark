@@ -11,6 +11,7 @@ from ..inputs.table import DEVICE_ID
 from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared.results.layout import warn_if_temp
 from cryptobench.shared.results.manifest import not_device_results
+from ..log import attach
 from .args import load_settings
 from .load import Loaded
 HELP = "the device's results folder, <results root>/<device id>; default: --results-root, with device.id when it holds several"
@@ -70,3 +71,12 @@ def fill_device_results(parser: argparse.ArgumentParser, args: argparse.Namespac
     if Results(args.device_results).devices() or _unfinished(args.device_results):
         raise InputError(not_device_results(args.device_results))
     _warn_if_temp(args.device_results)
+
+
+def bind_device(parser: argparse.ArgumentParser, args: argparse.Namespace) -> Loaded:
+    """The settings, args.device_results filled, the run's log bound there."""
+    # loaded even with --device-results: a command's stops.<code> are read when a code fires
+    settings = load_settings(parser, args)
+    fill_device_results(parser, args, settings)
+    attach(args.device_results)
+    return settings

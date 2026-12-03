@@ -15,11 +15,12 @@
 | `function_parameters(resolved)` | `src/perfrepair/catalog/resolved.py` | Each value by its canonical digest name: providers report one digest under different spellings. | catalog.signature, grouping.report.rules, probe.identified |
 | `types()` | `src/perfrepair/catalog/types.py` | `of_catalogues(algorithms())` | catalog.upgrades, repair.dossier, validation.boundary |
 | `add_config_arg(parser)` | `src/perfrepair/config/args.py` | - | ai.runtime.gateway.args, app.__main__, data_handler.inbound.__main__, grouping.__main__ +3 |
-| `load_settings(parser, args)` | `src/perfrepair/config/args.py` | - | ai.__main__, app.__main__, config.device_results, data_handler.inbound.__main__ +4 |
+| `load_settings(parser, args)` | `src/perfrepair/config/args.py` | - | config.device_results, guide.command, repair.__main__, validation.__main__ |
 | `perf_mode(text)` | `src/perfrepair/config/args.py` | The argparse type of --perf-mode: `generic` or `all`, or keys joined by `,` (energy,latency,throughput). | guide.command, repair.__main__, report.__main__ |
 | `positive_int(text)` | `src/perfrepair/config/args.py` | The argparse type of --turns, --sessions, --limit: the check their perfrepair.yaml keys get. | ai.__main__, grouping.__main__, guide.command |
 | `add_device_results_arg(parser)` | `src/perfrepair/config/device_results.py` | - | ai.__main__, app.__main__, data_handler.inbound.__main__, grouping.__main__ +5 |
-| `fill_device_results(parser, args, loaded)` | `src/perfrepair/config/device_results.py` | - | ai.__main__, app.__main__, data_handler.inbound.__main__, grouping.__main__ +4 |
+| `bind_device(parser, args)` | `src/perfrepair/config/device_results.py` | The settings, args.device_results filled, the run's log bound there. | ai.__main__, app.__main__, data_handler.inbound.__main__, grouping.__main__ |
+| `fill_device_results(parser, args, loaded)` | `src/perfrepair/config/device_results.py` | - | guide.index, repair.__main__, report.__main__, validation.__main__ |
 | `run_pipeline(config, results, stage, benchmark, harness, echo, tail, extra, app, device)` | `src/perfrepair/data_handler/outbound/benchmark_runner.py` | results: the root, unused with harness, where pipeline.py picks checked/ itself; device: the folder whose log/ | device.delta, device.interop, device.stage_run, guide.app_steps |
 | `generated(path, base, why, document)` | `src/perfrepair/device/derived.py` | The copy written whole, then its sources added to the record under its digest; earlier copies' sources stay for the runs that read them. | device.bundled_config, device.delta_config, device.measures, device.selection |
 | `write_inbound(device)` | `src/perfrepair/device/inbound.py` | The lines to print: a count, then each comparability warning. | data_handler.inbound.__main__, device.gate_after, device.stage_run |
@@ -41,7 +42,7 @@
 | `newest(versions)` | `src/perfrepair/dto/version_order.py` | - | app.facts.versions, device.bundled_suggest, dto.bundled |
 | `reported(step)` | `src/perfrepair/failure.py` | step as a command, ended by PerfRepairEnd. | ai.__main__, app.__main__, data_handler.inbound.__main__, grouping.__main__ +6 |
 | `write_text_making_parents(path, text)` | `src/perfrepair/files.py` | - | ai.log.attempt_log, device.benchmark_coverage, device.delta_config, device.delta_merge +4 |
-| `attach(device_results)` | `src/perfrepair/log/attach.py` | - | ai.__main__, app.__main__, data_handler.inbound.__main__, grouping.__main__ +6 |
+| `attach(device_results)` | `src/perfrepair/log/attach.py` | - | ai.__main__, app.__main__, config.device_results, data_handler.inbound.__main__ +7 |
 | `status_line(e)` | `src/perfrepair/log/status.py` | - | log.progress, log.summary, log.views |
 | `string_literal(value, language)` | `src/perfrepair/repair/edit/literal.py` | - | repair.edit.algorithm, repair.edit.provider, repair.edit.specs |
 | `apply(text, splices)` | `src/perfrepair/repair/edit/splice.py` | Newlines inside a replaced span follow the new text, so a scope's lines `start..end` stay put in the copy. | repair.edit.alone, repair.edit.app, repair.edit.plan |

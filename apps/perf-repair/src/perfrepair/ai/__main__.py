@@ -7,8 +7,8 @@ import sys
 from pathlib import Path
 
 from ..app.facts.path_id import app_id
-from ..config.args import load_settings, positive_int
-from ..config.device_results import add_device_results_arg, fill_device_results
+from ..config.args import positive_int
+from ..config.device_results import add_device_results_arg, bind_device
 from ..failure import reported
 from ..inputs.table import APPS_REVIEW
 from ..log import attach
@@ -40,9 +40,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _stage(ap: argparse.ArgumentParser, a: argparse.Namespace) -> None:
-    settings = load_settings(ap, a)
-    fill_device_results(ap, a, settings)
-    attach(a.device_results)
+    settings = bind_device(ap, a)
     library, limits = load_prompts(ap, a, settings), Limits(a.turns, a.sessions)
     app, spawned, review = app_id(a.device_results, a.app), spawn(a, settings, select_cmd.dry_run()), settings.read(APPS_REVIEW)
     upgraded = select_cmd.select_upgrades(a.device_results, app, spawned, library, limits, a.limit, review=review)

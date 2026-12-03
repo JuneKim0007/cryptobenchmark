@@ -17,11 +17,10 @@ from ..ai.runtime.engine.ask import Limits
 from ..ai.runtime.gateway.args import add_agent_args
 from ..ai.runtime.gateway.spawn import spawn
 from ..ai.runtime.prompt.args import add_prompt_args, load_prompts
-from ..config.args import add_config_arg, fill, load_settings, positive_int
-from ..config.device_results import add_device_results_arg, fill_device_results
+from ..config.args import add_config_arg, fill, positive_int
+from ..config.device_results import add_device_results_arg, bind_device
 from ..inputs.table import (GROUPING_ASSIGN, GROUPING_LIMIT, GROUPING_SESSIONS, GROUPING_TURNS,
                             SCREENING_CLASSIFY)
-from ..config.load import Loaded
 from ..failure import reported
 from ..log import attach
 from ..screen.catalog import ai_review, screening_catalog
@@ -70,7 +69,7 @@ def _parser() -> tuple[argparse.ArgumentParser, dict[str, argparse.ArgumentParse
 
 
 def _assign(ap: argparse.ArgumentParser, args: argparse.Namespace) -> None:
-    settings = _with_device(ap, args)
+    settings = bind_device(ap, args)
     library = load_prompts(ap, args, settings)
     fill(settings, args, {"turns": GROUPING_TURNS, "sessions": GROUPING_SESSIONS, "limit": GROUPING_LIMIT})
     assign_cmd.assign(GroupingTree(args.device_results), spawn(args, settings, assign_cmd.dry_run()), library,
@@ -89,15 +88,8 @@ def main(argv: list[str] | None = None) -> int:
     return reported(lambda: _file_step(ap, args))
 
 
-def _with_device(ap: argparse.ArgumentParser, args: argparse.Namespace) -> Loaded:
-    settings = load_settings(ap, args)
-    fill_device_results(ap, args, settings)
-    attach(args.device_results)
-    return settings
-
-
 def _build(ap: argparse.ArgumentParser, step: argparse.ArgumentParser, args: argparse.Namespace) -> None:
-    settings = _with_device(ap, args)
+    settings = bind_device(ap, args)
     reviewer = None
     if ai_review(settings):
         reviewer = Reviewer(spawn(args, settings, classify_cmd.dry_run()), load_prompts(ap, args, settings))
@@ -108,7 +100,7 @@ def _build(ap: argparse.ArgumentParser, step: argparse.ArgumentParser, args: arg
 
 
 def _file_step(ap: argparse.ArgumentParser, args: argparse.Namespace) -> None:
-    _with_device(ap, args)
+    bind_device(ap, args)
     paths = GroupingTree(args.device_results)
     if args.step == "report":
         document = report(paths)
