@@ -39,7 +39,7 @@
 | `read_units(doc)` | `src/perfrepair/dto/unit.py` | - | check.apps, repair.__main__, repair.dossier, report.app_report |
 | `units_by_scope(units)` | `src/perfrepair/dto/unit.py` | `{member: u for u in units for member in u.members}` | repair.edit.app, repair.harness, report.app_report, result.unit_dossiers |
 | `newest(versions)` | `src/perfrepair/dto/version_order.py` | - | app.facts.versions, device.bundled_suggest, dto.bundled |
-| `reported(step)` | `src/perfrepair/failure.py` | step's exit code when it returns one, else 0; a failure is its exit_line and exit; an interrupt is the outermost command's to report. | ai.__main__, app.__main__, data_handler.inbound.__main__, grouping.__main__ +6 |
+| `reported(step)` | `src/perfrepair/failure.py` | step as a command, ended by PerfRepairEnd. | ai.__main__, app.__main__, data_handler.inbound.__main__, grouping.__main__ +6 |
 | `write_text_making_parents(path, text)` | `src/perfrepair/files.py` | - | ai.log.attempt_log, device.benchmark_coverage, device.delta_config, device.delta_merge +4 |
 | `attach(device_results)` | `src/perfrepair/log/attach.py` | - | ai.__main__, app.__main__, data_handler.inbound.__main__, grouping.__main__ +6 |
 | `status_line(e)` | `src/perfrepair/log/status.py` | - | log.progress, log.summary, log.views |

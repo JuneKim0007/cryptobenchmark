@@ -5,6 +5,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+from cryptobench.shared.errors.glossary import INTERRUPTED, exit_of
 from cryptobench.shared.paths import RunTree
 from ..log.watch import watch
 from cryptobench.shared.stop.exit_line import exit_line
@@ -21,7 +22,7 @@ def main(argv: list[str] | None = None) -> int:
         return watch(RunTree(a.device_results.expanduser()).log.events, a.from_start, sys.stdout, sys.stdout.isatty(), a.interval)
     except KeyboardInterrupt:
         print(file=sys.stdout)
-        return 130
+        return exit_of(INTERRUPTED)
     except ValueError as e:
         return exit_line(e)
 

@@ -8,7 +8,7 @@ from cryptobench.shared.device.adb import Device
 from cryptobench.shared.device.identity import device_id
 from failure import reported
 from cryptobench.shared.errors.failures import UsageError
-from cryptobench.shared.log.attach import LIBRARY_ROOT, attach, command_run
+from cryptobench.shared.log.attach import LIBRARY_ROOT, attach
 from cryptobench.shared.log import problems as run_problems
 from cryptobench.shared.log.flags import LogParser
 from cryptobench.shared.log.crypto_log import process_log
@@ -28,7 +28,7 @@ from cryptobench.shared.document.document import read_yaml
 from cryptobench.shared.settings import authored, config_check, effective_view
 from cryptobench.shared.results.manifest import manifest
 from cryptobench.shared.stop.interrupt import stop_like_ctrl_c
-from cryptobench.shared.stop.exit_line import exit_line
+from cryptobench.shared.stop.command_end import CommandEnd
 from cryptobench.stages.analysis import analyse, report_not_measured
 from cryptobench.stages.configuration import write_guide
 from cryptobench.stages.discovery import discover_in_place, discover_published, discover_staged, host_runtime, keep_nothing, located
@@ -286,16 +286,16 @@ def main():
         return stage(StageContext(options, configuration, device, checked, suite))
 
 
+class PipelineEnd(CommandEnd):
+
+    def outcome_of(self, error, code):
+        return "interrupted" if isinstance(error, KeyboardInterrupt) else "failed"
+
+
 def logged():
     """main inside one log run, so its failure line still reaches the run's folder before the run ends; --stacktrace adds a bug's traceback."""
     attach(LIBRARY_ROOT, ())
-    with command_run() as run:
-        try:
-            main()
-            run.outcome = "ok"
-        except (Exception, KeyboardInterrupt) as error:
-            run.outcome = "interrupted" if isinstance(error, KeyboardInterrupt) else "failed"
-            sys.exit(exit_line(error, trace="--stacktrace" in sys.argv))
+    sys.exit(PipelineEnd(trace="--stacktrace" in sys.argv).run(main))
 
 
 if __name__ == "__main__":

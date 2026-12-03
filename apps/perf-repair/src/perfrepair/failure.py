@@ -9,8 +9,9 @@ from cryptobench.shared.errors.failures import AgentFailed, BenchmarkRunError, G
 from cryptobench.shared.errors.halt import Halt
 from .validation.failed import ValidationFailed
 from cryptobench.shared.log.event import ERROR, LOG
-from cryptobench.shared.log.attach import command_run, nested
-from cryptobench.shared.stop.exit_line import coded, exit_line
+from cryptobench.shared.log.attach import nested
+from cryptobench.shared.stop.command_end import CommandEnd
+from cryptobench.shared.stop.exit_line import coded
 
 # ValueError covers JSON and YAML parse errors and every coded error (InputError, CatalogMismatch, ...)
 FAILURES = (Halt, ValidationFailed, ValueError, OSError, GateError, BenchmarkRunError, AgentFailed)
@@ -33,23 +34,21 @@ def last_failure() -> Failed | None:
     return found
 
 
+class PerfRepairEnd(CommandEnd):
+
+    def event_of(self, error: BaseException) -> str:
+        # a Halt's finding is its record already; a nested command's caller records its failure
+        return LOG if isinstance(error, (Halt, KeyboardInterrupt)) or nested() else ERROR
+
+    def on_failed(self, error: BaseException) -> None:
+        global _last
+        if not isinstance(error, KeyboardInterrupt) and coded(error):
+            _last = Failed(code_of(error), error.detail, error) if isinstance(error, Halt) else Failed(code_of(error), str(error))
+
+    def outcome_of(self, error: BaseException, code: int) -> str:
+        return "interrupted" if isinstance(error, KeyboardInterrupt) else "failed" if coded(error) else "bug"
+
+
 def reported(step: Callable[[], object]) -> int:
-    """step's exit code when it returns one, else 0; a failure is its exit_line and exit; an interrupt is the outermost command's to report."""
-    global _last
-    with command_run() as run:
-        try:
-            code = step()
-        except KeyboardInterrupt as e:
-            if nested():
-                raise
-            run.outcome = "interrupted"
-            return exit_line(e)
-        except Exception as e:
-            run.outcome = "failed" if coded(e) else "bug"
-            if coded(e):
-                _last = Failed(code_of(e), e.detail, e) if isinstance(e, Halt) else Failed(code_of(e), str(e))
-            # a Halt's finding is its record already; a nested command's caller records its failure
-            return exit_line(e, event=LOG if isinstance(e, Halt) or nested() else ERROR, trace=None)
-        code = code if isinstance(code, int) else 0
-        run.outcome = "ok" if code == 0 else f"exit {code}"
-        return code
+    """step as a command, ended by PerfRepairEnd."""
+    return PerfRepairEnd(trace=None).run(step)

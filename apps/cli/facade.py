@@ -13,12 +13,12 @@ from facade.phases import run_phases, said
 from facade.tree import CATALOG
 from cryptobench.shared.errors.line import one_line
 from cryptobench.shared.log.crypto_log import coded_parts, process_log
-from cryptobench.shared.log.attach import LIBRARY_ROOT, attach, command_run
+from cryptobench.shared.log.attach import LIBRARY_ROOT, attach
 from cryptobench.shared.log.flags import LogParser
 from cryptobench.shared.log.levels import CRYPTO_ERROR, known_level
 from cryptobench.shared.log.tty import answer
+from cryptobench.shared.stop.command_end import CommandEnd
 from cryptobench.shared.stop.interrupt import stop_like_ctrl_c
-from cryptobench.shared.stop.exit_line import exit_line
 
 
 def problem_parts(problem):
@@ -64,13 +64,13 @@ def main():
     return run_phases(checked.index, tree.document(checked.nodes))
 
 
+class FacadeEnd(CommandEnd):
+
+    def outcome_of(self, error, code):
+        return f"exit {code}"
+
+
 if __name__ == "__main__":
     # the facade's own run: its lines join the device folder's log/crypto.log once the crypto phase names that folder
     attach(LIBRARY_ROOT, (), kept=True)
-    with command_run() as run:
-        try:
-            code = main()
-        except (Exception, KeyboardInterrupt) as error:
-            code = exit_line(error, trace=None)
-        run.outcome = "ok" if code == 0 else f"exit {code}"
-    sys.exit(code)
+    sys.exit(FacadeEnd(trace=None).run(main))
