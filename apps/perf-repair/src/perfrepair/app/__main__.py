@@ -8,14 +8,13 @@ from pathlib import Path
 
 from cryptobench.shared.paths import AppTree, app_dir
 from cryptobench.shared.paths import APP, SCOPES, UNITS
-from cryptobench.shared.catalogue.names import Names, NamesError
+from cryptobench.shared.catalogue.names import Names
 from ..config.args import add_config_arg
 from ..dto.shipped import shipped_names
 from ..dto.dossier import NOT_ON_DEVICE_ABSENT, NOT_ON_DEVICE_STEP, not_on_device_sites
 from ..dto.site import SITES_SCHEMA_VERSION
 from ..config.device_results import add_device_results_arg, bind_device
 from ..failure import reported
-from cryptobench.shared.stop.exit_line import exit_line
 from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.shared.document.json_dump import write_json
 from ..log import attach
@@ -23,7 +22,6 @@ from cryptobench.shared.log.emit import step
 from ..scope.build import Scoping, build_scopes
 from cryptobench.shared.stop.terminate import terminate
 from ..scope.units.build import build_units, unit_counts, units_document
-from cryptobench.shared.errors.failures import GateError
 from ..validation.failed import require
 from ..validation import validate_manifest
 from ..validation.app import validate_app_facts, validate_scopes
@@ -55,10 +53,7 @@ def _app(ap: argparse.ArgumentParser, a: argparse.Namespace) -> int:
     bind_device(ap, a)
     primitives = Primitives.load(a.device_results)
     require(str(primitives.context.path), validate_manifest(primitives.context.manifest, primitives.context.base))
-    try:
-        apps = open_apps(a.app)
-    except GateError as e:
-        return exit_line(e)
+    apps = open_apps(a.app)
     pid = path_id(a.app)
     units = {pid: apps[0]} if len(apps) == 1 else {unit_id(pid, app.projectRoot): app for app in apps}
     if len(units) != len(apps):
@@ -67,12 +62,9 @@ def _app(ap: argparse.ArgumentParser, a: argparse.Namespace) -> int:
         dirs = {name: app_dir(a.device_results, name) for name in units}
     except ValueError as e:
         ap.error(str(e))
-    try:
-        # the packaged catalog, not the probe: a site of an engine type the device lacks is still found
-        engine_types = Names.load().engine_types
-        found = {name: _detected(name, app, engine_types, primitives) for name, app in units.items()}
-    except NamesError as e:
-        return exit_line(e)
+    # the packaged catalog, not the probe: a site of an engine type the device lacks is still found
+    engine_types = Names.load().engine_types
+    found = {name: _detected(name, app, engine_types, primitives) for name, app in units.items()}
     for name, app in units.items():
         write_unit(name, pid, app, dirs[name], found[name])
     return 0

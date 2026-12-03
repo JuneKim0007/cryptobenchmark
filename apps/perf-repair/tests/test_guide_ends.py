@@ -234,8 +234,8 @@ def in_the_app_command_s_names(patch, step):
 def test_the_guide_s_words_for_unreadable_names(base, logger, monkeypatch):
     code, outcome, stops, _ends, coded, _bug, _device, app, _stop = ended(base, monkeypatch, in_the_app_command_s_names, raising(NamesError("names_schema: x")))
     assert (code, outcome, stops[0], coded[0], app) == (
-        1, "exit 1", ("app", "app_failed"), ("finding", "app_failed", None),
-        ("failed", "app_failed: perfrepair.app exited 65; its own lines above say why"))
+        1, "exit 1", ("app", "app_failed"), ("finding", "app_failed", "names_schema"),
+        ("failed", "app_failed: perfrepair.app exited 65: names_schema: x"))
 
 
 def skipped(detail, *bugs):

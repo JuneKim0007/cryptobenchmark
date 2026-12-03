@@ -138,7 +138,7 @@ def no_app(_patch, tmp_path):
 
 
 # id, the app (given monkeypatch and the test's folder) -> the exit, the records (event, code) and run_end's outcome
-@pytest.mark.parametrize("app_of, ended", [(no_app, (2, [("log", "not_android_project")], "exit 2")), (no_names, (65, [("log", "names_schema")], "exit 65"))])
+@pytest.mark.parametrize("app_of, ended", [(no_app, (2, [("error", "not_android_project")], "failed")), (no_names, (65, [("error", "names_schema")], "failed"))])
 def test_the_app_command_s_own_refusals(tmp_path, monkeypatch, app_of, ended):
     device = with_results(tmp_path / "d")
     assert inbound(["--device-results", str(device)]) == 0
