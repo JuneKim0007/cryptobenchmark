@@ -5,8 +5,9 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from ..device.missing_rows import measured_rows, site_rows
+from cryptobench.shared.errors.glossary import exit_of
 from cryptobench.shared.log.event import END
-from cryptobench.shared.stop.exit_line import bug_line
+from cryptobench.shared.stop.exit_line import BUG_CODE, bug_line
 from cryptobench.shared.log.emit import emit
 from ..run_dir.done_record import FAILED, STOPPED
 from cryptobench.shared.stop.terminate import halt_of
@@ -129,7 +130,7 @@ def _device_ended(base: Guide, stopped: Stopped | None) -> None:
 
 
 def run_targets(base: Guide, roots: list[Path], device: bool, reuse: bool) -> int:
-    """reuse: an app whose inputs match its record is not run again. Exit 0 only if every app reached its last step.
+    """reuse: an app whose inputs match its record is not run again. Exit 0 only if every app reached its last step, 70 if one ended in a bug.
     Ctrl-C ends the loop at that app; the summary, index and its line are still written, then it is raised again."""
     try:
         return _targets(base, roots, device, reuse)
@@ -159,7 +160,7 @@ def _targets(base: Guide, roots: list[Path], device: bool, reuse: bool) -> int:
     try:
         run_step(base, "summary", summary)
     except Exception as e:
-        base.stop_code = base.stop_code or "bug"
+        base.stop_code = base.stop_code or BUG_CODE
         if not interrupted:
             raise
         bug_line(e, trace=None)
@@ -168,4 +169,6 @@ def _targets(base: Guide, roots: list[Path], device: bool, reuse: bool) -> int:
             base.echo(result.line)
     if interrupted:
         raise KeyboardInterrupt
+    if any(r.code == BUG_CODE for r in results):
+        return exit_of(BUG_CODE)
     return 0 if all(r.status in (OK, REUSED) for r in results) else 1

@@ -91,7 +91,7 @@ def stops_the_summary(_reason, inner):
 
 
 def bug_in_the_app(words, traced):
-    return (1, "exit 1", [("dossier", "bug")] * 2, [("stop", "bug")] * 2, [BUG_RECORD] * 2, traced, DONE, ("failed", f"bug: {words}"), "bug")
+    return (70, "exit 70", [("dossier", "bug")] * 2, [("stop", "bug")] * 2, [BUG_RECORD] * 2, traced, DONE, ("failed", f"bug: {words}"), "bug")
 
 
 def bug_in_the_device_stage(words, traced):
@@ -181,7 +181,7 @@ RESULTS = [
     ("an-interrupt-then-a-summary-bug", INTERRUPT, DENIED, (130, "interrupted", ["stop"], "bug", [DENIAL])),
     ("stopped-apps-then-a-summary-bug", halting, DENIED, (70, "bug", ["stop", "stop"], "no_options", [DENIAL])),
     ("stopped-apps-then-an-interrupted-summary", halting, INTERRUPT, (130, "interrupted", ["stop", "stop"], "no_options", [])),
-    ("a-bug-in-every-app", raising(TypeError("t")), lambda _g: "", (1, "exit 1", ["stop", "stop"], "bug", ["TypeError: t"] * 2)),
+    ("a-bug-in-every-app", raising(TypeError("t")), lambda _g: "", (70, "exit 70", ["stop", "stop"], "bug", ["TypeError: t"] * 2)),
     ("a-bug-then-an-interrupt", None, lambda _g: "", (130, "interrupted", ["stop", "stop"], "bug", ["TypeError: t"])),
 ]
 
@@ -216,7 +216,7 @@ NESTED = [
     ("a-coded-error-in-grouping-report", in_grouping_report, InputError("missing_file: x"), (1, "exit 1", [("grouping", "grouping_failed")], [], [
         ("finding", "grouping_failed", "missing_file")], None)),
     ("a-bug-in-the-app-command", in_the_app_command, TypeError("t"), (
-        1, "exit 1", [("app", "bug")] * 2, [("stop", "bug")] * 2, [BUG_RECORD] * 2, "TypeError: t")),
+        70, "exit 70", [("app", "bug")] * 2, [("stop", "bug")] * 2, [BUG_RECORD] * 2, "TypeError: t")),
 ]
 
 

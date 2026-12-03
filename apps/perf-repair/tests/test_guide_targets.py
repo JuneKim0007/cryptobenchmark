@@ -126,7 +126,7 @@ FLOWS = [
      lambda b, r, err: (r[0][0], target_ends(r[0][1])), lambda b: (1, ends(b, "ab", ("stop", "edit_invalid"), OK))),
     ("a-bug-in-one-app-is-logged-and-the-others-go-on", [Go("ab", patch=dossier_bug_in_a)],
      lambda b, r, err: (r[0][0], target_ends(r[0][1]), [line for line in err.splitlines() if line.startswith("error: ")]),
-     lambda b: (1, ends(b, "ab", ("stop", "bug"), OK), ["error: bug: TypeError: a bug"])),
+     lambda b: (70, ends(b, "ab", ("stop", "bug"), OK), ["error: bug: TypeError: a bug"])),
     ("a-provider-failure-stops-the-whole-loop", [Go("abc", conversations=Failing())],
      lambda b, r, err: (r[0][0], target_ends(r[0][1]), list(AppTree(b.run_dir, path_id(at(b, "b"))).root.glob("*"))),
      lambda b: (1, ends(b, "abc", ("stop", "replace_failed"), ("not_run", None), ("not_run", None)), [])),

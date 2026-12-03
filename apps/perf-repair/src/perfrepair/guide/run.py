@@ -12,7 +12,7 @@ from ..result.primitives import NotScreened
 from cryptobench.shared.errors.coded import code_of
 from cryptobench.shared.errors.halt import Halt
 from cryptobench.shared.stop.codes import CODES
-from cryptobench.shared.stop.exit_line import coded
+from cryptobench.shared.stop.exit_line import BUG_CODE, coded
 from cryptobench.shared.stop.terminate import halt_of
 from .app_steps import APP_DEVICE, APP_DRY
 from .state import Guide
@@ -36,7 +36,7 @@ def _failed(g: Guide, name: str, e: Exception) -> Stopped:
 
 
 def bug_at(step: str, e: Exception) -> Stopped:
-    return Stopped(step, "bug", f"{type(e).__name__}: {e}")
+    return Stopped(step, BUG_CODE, f"{type(e).__name__}: {e}")
 
 
 def run_step(g: Guide, name: str, step) -> Stopped | None:
