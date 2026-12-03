@@ -144,3 +144,5 @@ Exit: the code's class in `codes.yaml` (`class:`) and its number, which `failure
 | `log_dropped` | `warn` | fixed: a notice; nothing to choose | 1 (failed) | name the device folder earlier in the command |
 | `stop_fixed` | `warn` | fixed: a notice; nothing to choose | 1 (failed) | remove the stops.<code> entry |
 | `interop_unverified` | `warn` | fixed: a notice; nothing to choose | 1 (failed) | the option stays and a replace to it declares unverified_interop; only a line naming a missing device or config has a fix: make it and rerun the guide |
+
+- `artifact_invalid` naming `record <n>` after a run that ended in a `bug`: the record was committed before it was applied, so every later run refuses that outbox; delete that last record, `<outbox>/<fingerprint>/<n>.json` (zero-padded), and rerun, which asks that item again.
