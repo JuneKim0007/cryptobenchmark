@@ -103,7 +103,7 @@ def bug_in_the_device_stage(words, traced):
 
 
 def bug_in_the_summary(_words, traced):
-    return (70, "bug", [("summary", "bug")], [("ok", None)] * 2, [BUG_RECORD], traced, DONE, APP_DONE, "bug")
+    return (70, "bug", [("summary", "bug")], [("ok", None)] * 2, [BUG_RECORD], traced, DONE, APP_DONE, None)
 
 
 BUGS = {in_an_app: bug_in_the_app, in_a_device_step: bug_in_the_device_stage, in_the_summary: bug_in_the_summary}
@@ -182,7 +182,7 @@ DENIAL = "PermissionError: [Errno 13] denied"
 
 # id, every app's step, the summary's -> what the run ends with
 RESULTS = [
-    ("an-interrupt-then-a-summary-bug", INTERRUPT, DENIED, (130, "interrupted", ["stop"], "bug", [DENIAL])),
+    ("an-interrupt-then-a-summary-bug", INTERRUPT, DENIED, (130, "interrupted", ["stop"], None, [DENIAL])),
     ("stopped-apps-then-a-summary-bug", halting, DENIED, (70, "bug", ["stop", "stop"], "no_options", [DENIAL])),
     ("stopped-apps-then-an-interrupted-summary", halting, INTERRUPT, (130, "interrupted", ["stop", "stop"], "no_options", [])),
     ("a-bug-in-every-app", raising(TypeError("t")), lambda _g: "", (70, "exit 70", ["stop", "stop"], "bug", ["TypeError: t"] * 2)),
@@ -236,20 +236,20 @@ def both(*changes):
 TYPE_ERROR = raising(TypeError("t"))
 # id, the guide's changes, its fields -> the exit, each target's end (outcome, code), --outcome's exit and code
 OUTCOMES = [
-    ("a-detect-bug-then-good-apps", detect_fails(TypeError("t")), {}, (70, [("ok", None)] * 2, 70, None)),
+    ("a-detect-bug-then-good-apps", detect_fails(TypeError("t")), {}, (70, [("ok", None)] * 2, 70, "bug")),
     ("a-detect-refusal-then-good-apps", detect_fails(InputError("missing_file: x")), {}, (0, [("ok", None)] * 2, 0, None)),
-    ("a-detect-bug-with-stop-after-device", detect_fails(TypeError("t")), {"stop_after_device": True}, (70, [], 70, None)),
+    ("a-detect-bug-with-stop-after-device", detect_fails(TypeError("t")), {"stop_after_device": True}, (70, [], 70, "bug")),
     ("a-detect-refusal-with-stop-after-device", detect_fails(InputError("missing_file: x")), {"stop_after_device": True}, (0, [], 0, None)),
-    ("a-detect-bug-then-a-device-stop", then_the_stage_stops, {}, (70, [], 70, "no_options")),
-    ("a-detect-bug-then-an-interrupt", both(detect_fails(TypeError("t")), apps_step(INTERRUPT)), {}, (130, [("stop", None)], 130, None)),
-    ("a-detect-bug-then-a-coded-stop", both(detect_fails(TypeError("t")), apps_step(halting)), {}, (70, [("stop", "no_options")] * 2, 70, "no_options")),
-    ("a-coded-stop-then-a-bug", apps_step(in_turn(halting, TYPE_ERROR)), {}, (70, [("stop", "no_options"), ("stop", "bug")], 70, "no_options")),
+    ("a-detect-bug-then-a-device-stop", then_the_stage_stops, {}, (70, [], 70, "bug")),
+    ("a-detect-bug-then-an-interrupt", both(detect_fails(TypeError("t")), apps_step(INTERRUPT)), {}, (130, [("stop", None)], 130, "interrupted")),
+    ("a-detect-bug-then-a-coded-stop", both(detect_fails(TypeError("t")), apps_step(halting)), {}, (70, [("stop", "no_options")] * 2, 70, "bug")),
+    ("a-coded-stop-then-a-bug", apps_step(in_turn(halting, TYPE_ERROR)), {}, (70, [("stop", "no_options"), ("stop", "bug")], 70, "bug")),
     ("a-bug-then-a-coded-stop", apps_step(in_turn(TYPE_ERROR, halting)), {}, (70, [("stop", "bug"), ("stop", "no_options")], 70, "bug")),
-    ("a-coded-stop-then-an-interrupt", apps_step(in_turn(halting, INTERRUPT)), {}, (130, [("stop", "no_options"), ("stop", None)], 130, "no_options")),
+    ("a-coded-stop-then-an-interrupt", apps_step(in_turn(halting, INTERRUPT)), {}, (130, [("stop", "no_options"), ("stop", None)], 130, "interrupted")),
     ("coded-stops", apps_step(halting), {}, (1, [("stop", "no_options")] * 2, 1, "no_options")),
     ("a-coded-stop-then-a-summary-bug", both(apps_step(halting), lambda patch: in_the_summary(patch, DENIED)), {}, (
-        70, [("stop", "no_options")] * 2, 70, "no_options")),
-    ("an-interrupted-device-step", lambda patch: in_a_device_step(patch, INTERRUPT), {}, (130, [], 130, None)),
+        70, [("stop", "no_options")] * 2, 70, "bug")),
+    ("an-interrupted-device-step", lambda patch: in_a_device_step(patch, INTERRUPT), {}, (130, [], 130, "interrupted")),
     ("a-device-step-bug", lambda patch: in_a_device_step(patch, TYPE_ERROR), {}, (70, [], 70, "bug")),
 ]
 

@@ -160,7 +160,6 @@ def _targets(base: Guide, roots: list[Path], device: bool, reuse: bool) -> int:
     try:
         run_step(base, "summary", summary)
     except Exception as e:
-        base.stop_code = base.stop_code or BUG_CODE
         if not interrupted:
             raise
         bug_line(e, trace=True)
