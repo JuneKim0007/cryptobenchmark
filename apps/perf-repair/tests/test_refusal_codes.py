@@ -118,7 +118,7 @@ REFUSALS = [
     ("a-table-with-a-short-line", table(f"{SCHEMA_LINE}\n{HEADER}\nx\n"), "artifact_invalid"),
     ("an-empty-table", table(""), "artifact_invalid"),
     ("groups-without-an-interop-section", lambda *_: section_results({}), "missing_field"),
-    ("runs-no-summary-can-be-made-of", lambda *_: summarise([[float("nan")]]), "artifact_invalid"),
+    ("runs-no-summary-can-be-made-of", lambda *_: summarise([[float("nan")]], "x"), "artifact_invalid"),
     ("process-files-that-are-not-the-merged-runs", short_process, "artifact_invalid"),
     ("an-outbox-with-a-gap", outbox("000002.json", RECORD), "artifact_invalid"),
     ("an-outbox-record-of-another-number", outbox("000001.json", RECORD), "artifact_invalid"),

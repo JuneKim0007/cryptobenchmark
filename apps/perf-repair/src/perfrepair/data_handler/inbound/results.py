@@ -18,12 +18,12 @@ from cryptobench.shared.stats.bootstrap import median_interval
 Measurements = dict[str, dict[str, Summary]]
 
 
-def summarise(processes: list[list[float]]) -> Summary:
-    """One metric of one case; each process's runs stay apart so the interval resamples them as units."""
+def summarise(processes: list[list[float]], where: str) -> Summary:
+    """One metric of one case, `<file>: <case>.<metric>` in where; each process's runs stay apart so the interval resamples them as units."""
     kept = tuple(tuple(float(v) for v in runs) for runs in processes if runs)
     values = [v for runs in kept for v in runs]
     if not values or not all(math.isfinite(v) for v in values):
-        raise InputError(f"artifact_invalid: cannot summarise runs {processes!r}")
+        raise InputError(f"artifact_invalid: {where}: cannot summarise runs {processes!r}")
     if len(values) == 1:
         v = values[0]
         return Summary(v, v, v, None, 1, None, None, kept)
@@ -47,14 +47,14 @@ def _processes(case: dict, metric: str, per_process: list[dict[str, dict]]) -> l
     return parts
 
 
-def _summaries(case: dict, per_process: list[dict[str, dict]]) -> dict[str, Summary]:
+def _summaries(case: dict, per_process: list[dict[str, dict]], source: Path) -> dict[str, Summary]:
     """Every registry metric with runs; one without is absent. A kind-less block predates its kinds: the first one."""
     out = {}
     for metric in METRICS:
         runs = _processes(case, metric.name, per_process)
         if runs:
             kind = case["metrics"][metric.name].get("kind", metric.kinds[0]) if metric.kinds else None
-            out[metric.name] = replace(summarise(runs), kind=kind)
+            out[metric.name] = replace(summarise(runs, f"{source}: {case['id']}.{metric.name}"), kind=kind)
     return out
 
 
@@ -76,7 +76,7 @@ def read_results(benchmark_json: Path, prepared: dict[str, dict] | None = None, 
     measurements: Measurements = {}
     lacking: dict[str, dict] = {}
     for c in doc.get("cases") or []:
-        summaries = _summaries(c, per_process)
+        summaries = _summaries(c, per_process, benchmark_json)
         if any(m.required and m.name not in summaries for m in METRICS):
             lacking[c["id"]] = c
             continue

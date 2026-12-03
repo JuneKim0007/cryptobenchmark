@@ -286,10 +286,15 @@ def main():
         return stage(StageContext(options, configuration, device, checked, suite))
 
 
+def _routed():
+    """main, its return no exit: a route that returns a path or a list still ends 0."""
+    main()
+
+
 def logged():
-    """main inside one log run, its return no exit, so its failure line still reaches the run's folder before the run ends."""
+    """main inside one log run, so its failure line still reaches the run's folder before the run ends."""
     attach(LIBRARY_ROOT, ())
-    sys.exit(CommandEnd().run(lambda: main() and None))
+    sys.exit(CommandEnd().run(_routed))
 
 
 if __name__ == "__main__":

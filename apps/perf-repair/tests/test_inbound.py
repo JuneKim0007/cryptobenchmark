@@ -53,10 +53,10 @@ def test_manifest_paths_resolve_against_its_own_directory(run):
 
 
 def test_summary_statistics():
-    s = summarise([[1, 2, 3, 4, 5]])
+    s = summarise([[1, 2, 3, 4, 5]], "x")
     assert (s.median, s.p25, s.p75, s.n) == (3, 2, 4, 5)
     with pytest.raises(ValueError):
-        summarise([[1, float("nan")]])
+        summarise([[1, float("nan")]], "x")
 
 
 def test_rows_join_phase_and_key_kind_from_prepared(results):
@@ -157,7 +157,7 @@ MANIFEST_REFUSED = [
     ("a-manifest-from-before-device-ids-is-one-coded-line", lambda t: manifest_at(t, "schemaVersion: 1\nmode: host\nfiles: {}\n"),
      (ValueError, r"^manifest_without_device_id; rerun the benchmark$")),
     ("another-schema-version", lambda t: manifest_at(t, "schemaVersion: 2\nmode: host\n"), (ValueError, "^unsupported_schema_version: ")),
-    ("runs-no-summary-can-be-made-of", runs_no_summary_can_be_made_of, (InputError, r"^artifact_invalid: cannot summarise runs \[\[nan\]\]$")),
+    ("runs-no-summary-can-be-made-of", runs_no_summary_can_be_made_of, (InputError, r"^artifact_invalid: .+/benchmark\.json: c\.timeNs: cannot summarise runs \[\[nan\]\]$")),
 ]
 
 
