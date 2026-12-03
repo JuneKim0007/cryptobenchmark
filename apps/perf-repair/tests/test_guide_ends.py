@@ -225,19 +225,16 @@ def test_an_in_process_command_s_failure(base, logger, monkeypatch, where, error
     assert ended(base, monkeypatch, where, raising(error))[:6] == value
 
 
-def skipped(detail):
-    """The first target's detect is an END stop and the second still runs."""
-    return [("stop", detail), ("ok", "found")], 1, None
+def skipped(detail, *bugs):
+    """The first target's detect is an END stop, a bug one line before it, and the second still runs."""
+    return [*[("bug", b) for b in bugs], ("stop", detail), ("ok", "found")], 1, None
 
 
-# id, the error the first target's app step raises -> each target's detect end, the apps found, what escaped
+# id, the error the first target's app step raises -> the bugs and each target's detect end, the apps found, what escaped
 DETECT = [
-    *[(name, error, skipped(str(error))) for name, error, *_ in CODED + UNCODED if type(error) not in (CommandError, OverBudget, TypeError)],
+    *[(name, error, skipped(str(error))) for name, error, *_ in CODED + HALTS],
     ("a-halt", None, skipped("no_options: none")),
-    # detect asks no model, so it meets no budget stop
-    ("a-message-over-its-budget", OverBudget("over_budget: x"), ([], None, "OverBudget")),
-    ("a-runner-refusal", CommandError("refused_plan: x"), ([], None, "CommandError")),
-    ("a-type-error", TypeError("t"), ([], None, "TypeError")),
+    *[(name, error, skipped(str(error), words)) for name, error, words, _ in UNCODED],
     ("an-interrupt", KeyboardInterrupt(), ([], None, "KeyboardInterrupt")),
 ]
 
@@ -254,4 +251,5 @@ def test_detect_end(base, monkeypatch, error, value):
             found = len(device_steps.detect_targets(g, base.run_dir))
         except BaseException as e:
             escaped = type(e).__name__
-    assert ([(e.outcome, e.detail) for e in events if (e.step, e.event) == ("detect", END)], found, escaped) == value
+    ends = [("bug" if e.event == BUG else e.outcome, e.detail) for e in events if e.event == BUG or (e.step, e.event) == ("detect", END)]
+    assert (ends, found, escaped) == value
