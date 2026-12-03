@@ -2,6 +2,7 @@
 run_end's outcome, the events between run_start and run_end, and stderr (a traceback as its head and last line)."""
 import runpy
 import signal
+import subprocess
 import sys
 from types import SimpleNamespace
 
@@ -81,6 +82,7 @@ OK, CODED, BUG = returning(0), raising(CommandError("refused_plan: x")), raising
 KEY = "error: bug: KeyError: 'k'"
 TRACED = [KEY, TRACE, "KeyError: 'k'"]
 LINE = "error: refused_plan: x"
+CHILD = "error: subprocess_failed: x exited 3"
 UNWRITTEN = "warning: log_unwritable: {folder}/log/events.jsonl: Permission denied; the run goes on without its log files"
 UNBOUND, UNWRITABLE = {"bound": "never"}, {"unwritable": True}
 HALT = [("finding", "perf_mode_unmeasured"), ("log", "perf_mode_unmeasured")]
@@ -123,6 +125,10 @@ ENDINGS = [
         PIPELINE: (1, "failed", HALT, [HALTED]),
         FACADE: (1, "exit 1", HALT, [HALTED]),
         PERF_REPAIR: (1, "failed", HALT, [HALTED])}),
+    ("a-failed-child", raising(subprocess.CalledProcessError(3, ["x"])), {}, {
+        PIPELINE: (1, "failed", [("log", "subprocess_failed")], [CHILD]),
+        FACADE: (1, "exit 1", [("log", "subprocess_failed")], [CHILD]),
+        PERF_REPAIR: (1, "bug", [("error", "subprocess_failed")], [CHILD])}),
     ("bug", BUG, {}, {
         PIPELINE: (70, "failed", [("bug", "bug")], [KEY]),
         STACKTRACE: (70, "failed", [("bug", "bug")], TRACED),
