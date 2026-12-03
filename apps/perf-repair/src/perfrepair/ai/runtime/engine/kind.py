@@ -5,6 +5,11 @@ from typing import Any, Callable, Protocol
 from ....dto.decision import OutboxRecord
 from ....dto.prompt import TaskPrompt
 from cryptobench.shared.document.json_dump import json_text
+from cryptobench.shared.errors.input_error import InputError
+
+
+class Unreplayable(ValueError):
+    """A record that does not apply to the state: a bad outbox when replayed, a validator's bug when just decided."""
 
 
 class DecisionKind(Protocol):
@@ -58,7 +63,10 @@ def project(kind: DecisionKind, records: list[OutboxRecord]):
     by_key = {i.key: i for i in kind.items()}
     state = kind.empty()
     for r in records:
-        kind.apply(state, item_of(kind, by_key, r.item), r)
+        try:
+            kind.apply(state, item_of(kind, by_key, r.item), r)
+        except Unreplayable as e:
+            raise InputError(f"artifact_invalid: {e}") from e
     return state
 
 

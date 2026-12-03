@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 
-from cryptobench.shared.errors.input_error import InputError
 from ....dto.decision import OutboxRecord
 from ....dto.grouping_items import CURSOR_SCHEMA_VERSION, Item
 from ....dto.grouping_state import Answer, Group, Knowledge
+from ...runtime.engine.kind import Unreplayable
 
 
 GONE_FROM_CATALOG = "A group a saved decision joined that the catalog no longer holds."
@@ -38,7 +38,7 @@ def apply(knowledge: Knowledge, record: OutboxRecord, item: Item, asked: bool = 
         a = Answer.from_json(record.decision)
         if not a.joins:
             if knowledge.taken(a.newGroupId):
-                raise InputError(f"artifact_invalid: record {record.seq}: group {a.newGroupId} already exists")
+                raise Unreplayable(f"record {record.seq}: group {a.newGroupId} already exists")
             knowledge.retired[a.newGroupId] = Group(item.family, a.newGroupDescription)
         elif not knowledge.taken(a.group):
             knowledge.retired[a.group] = Group(item.family, GONE_FROM_CATALOG)

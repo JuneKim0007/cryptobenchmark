@@ -120,7 +120,7 @@ REFUSALS = [
     ("an-outbox-record-with-an-unknown-outcome", outbox("000001.json", {**RECORD, "outcome": "x"}), "artifact_invalid"),
     ("an-outbox-record-without-a-field", outbox("000001.json", {"schemaVersion": RECORD["schemaVersion"], "outcome": "dropped"}), "artifact_invalid"),
     ("a-run-log-with-an-unknown-status", lambda *_: LogEntry.from_json({"status": "x"}), "artifact_invalid"),
-    ("a-record-that-makes-a-known-group", known_group, "artifact_invalid"),
+    ("a-just-decided-record-that-makes-a-known-group", known_group, None),
     ("a-replayed-record-that-makes-a-known-group", replayed_known_group, "artifact_invalid"),
     ("a-replacement-of-an-unknown-scope", replaced({}), "artifact_invalid"),
     ("two-replacements-of-one-scope", replaced({"s": "app"}, twice=True), "artifact_invalid"),
