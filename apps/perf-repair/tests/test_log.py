@@ -43,9 +43,10 @@ def uncoded():
 
 
 def failed(tmp_path, body, folder, capsys):
-    """The exit, stderr's first two lines ({tmp} for the folder), the events (event, outcome) and bug.log's traceback head and tail."""
+    """The exit, stderr's first and last line ({tmp} for the folder), the events (event, outcome) and bug.log's traceback head and tail."""
     code = reported_run(tmp_path, lambda _bind: body(), bound="first" if folder else "never")
-    err = capsys.readouterr().err.replace(str(tmp_path), "{tmp}").splitlines()[:2]
+    err = capsys.readouterr().err.replace(str(tmp_path), "{tmp}").splitlines()
+    err = list(dict.fromkeys((err[0], err[-1])))
     log = RunTree(tmp_path).log
     events = [(e["event"], e.get("outcome")) for e in _lines(log.events)] if log.events.exists() else None
     bug = log.bug.read_text().splitlines() if log.bug.exists() else None
@@ -60,7 +61,7 @@ def failed(tmp_path, body, folder, capsys):
                                  [("run_start", None), ("bug", "error"), ("run_end", "bug")],
                                  ("Traceback (most recent call last):", "KeyError: 'oops'")),
                  id="an-uncoded-exception-is-one-line-and-its-traceback-in-bug-log"),
-    pytest.param(lambda: {}["x"], False, (70, ["error: bug: KeyError: 'x'", "Traceback (most recent call last):"], None, None),
+    pytest.param(lambda: {}["x"], False, (70, ["Traceback (most recent call last):", "error: bug: KeyError: 'x'"], None, None),
                  id="a-bug-before-the-folder-is-known-prints-its-traceback"),
 ])
 def test_failure(tmp_path, logger, capsys, body, folder, outcome):

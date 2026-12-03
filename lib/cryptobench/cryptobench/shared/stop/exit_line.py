@@ -62,10 +62,11 @@ def bug_line(error: BaseException, *, trace: bool | None = False) -> int:
     """An uncoded failure: `bug: <Type>: <message>`, its traceback in the record and in bug.log where the command keeps one."""
     text = "".join(traceback.format_exception(error))
     where = bug_log()
-    process_log.crypto_log(CRYPTO_ERROR, BUG_CODE, f"{type(error).__name__}: {one_line(error)}" + (f"; traceback in {where}" if where else ""),
-                           event=BUG, stage="run", step="bug", data={"traceback": text})
+    # before the line: a reader of the last lines finds the error: line last
     if trace or trace is None and where is None:
         dump(text)
+    process_log.crypto_log(CRYPTO_ERROR, BUG_CODE, f"{type(error).__name__}: {one_line(error)}" + (f"; traceback in {where}" if where else ""),
+                           event=BUG, stage="run", step="bug", data={"traceback": text})
     return exit_of(BUG_CODE)
 
 

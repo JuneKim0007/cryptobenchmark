@@ -1,5 +1,5 @@
 """How each command that opens a run ends it: pipeline.py, facade.py and a perf-repair command on the same endings. A row gives the exit,
-run_end's outcome, the events between run_start and run_end, and stderr (each traceback's head, then the last line)."""
+run_end's outcome, the events between run_start and run_end, and stderr (a traceback without its frames)."""
 import runpy
 import signal
 import subprocess
@@ -80,7 +80,7 @@ def returning(value):
 
 OK, CODED, BUG = returning(0), raising(CommandError("refused_plan: x")), raising(KeyError("k"))
 KEY = "error: bug: KeyError: 'k'"
-TRACED = [KEY, TRACE, "KeyError: 'k'"]
+TRACED = [TRACE, "KeyError: 'k'", KEY]
 LINE = "error: refused_plan: x"
 CHILD = "error: subprocess_failed: x exited 3"
 UNWRITTEN = "warning: log_unwritable: {folder}/log/events.jsonl: Permission denied; the run goes on without its log files"
@@ -100,9 +100,7 @@ def run_ended(command, script, folder, patch, capsys, bound):
         code = type(error).__name__
     last_failure()
     err = capsys.readouterr().err.replace(str(folder), "{folder}").splitlines()
-    if TRACE in err:
-        at = err.index(TRACE)
-        err = [*err[:at], *[TRACE] * err.count(TRACE), err[-1]]
+    err = [line for line in err if not line.startswith("  ")]
     events = Logged("", "", folder, None, None).events
     return code, events[-1]["outcome"] if events else None, \
         [(e["event"], e["data"].get("code")) for e in events[1:-1] if e["data"].get("code") != CHECKED], err
