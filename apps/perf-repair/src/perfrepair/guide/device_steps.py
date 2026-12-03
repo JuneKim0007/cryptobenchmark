@@ -49,7 +49,7 @@ def detect_targets(g: Guide, device: Path) -> list[str]:
             detail = app(one) if root.is_dir() else None
         except Exception as e:
             if not coded(e):
-                bug_line(e, trace=None)
+                bug_line(e, trace=True)
             emit("guide", "detect", END, app=one.app_id, outcome="stop", detail=str(e))
             continue
         if detail is not None:

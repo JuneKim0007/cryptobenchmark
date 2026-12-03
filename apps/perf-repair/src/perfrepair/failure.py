@@ -43,4 +43,4 @@ class PerfRepairEnd(CommandEnd):
 
 def reported(step: Callable[[], object]) -> int:
     """step as a command, ended by PerfRepairEnd."""
-    return PerfRepairEnd(trace=None).run(step)
+    return PerfRepairEnd().run(step)

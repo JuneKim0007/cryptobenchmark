@@ -129,12 +129,11 @@ ENDINGS = [
         FACADE: (1, "failed", [("log", "subprocess_failed")], [CHILD]),
         PERF_REPAIR: (1, "failed", [("error", "subprocess_failed")], [CHILD])}),
     ("bug", BUG, {}, {
-        PIPELINE: (70, "bug", [("bug", "bug")], [KEY]),
+        PIPELINE: (70, "bug", [("bug", "bug")], TRACED),
         STACKTRACE: (70, "bug", [("bug", "bug")], TRACED),
         FACADE: (70, "bug", [("bug", "bug")], TRACED),
         PERF_REPAIR: (70, "bug", [("bug", "bug")], [f"{KEY}; traceback in {{folder}}/log/bug.log"])}),
-    ("bug-with-no-folder", BUG, UNBOUND, {
-        PIPELINE: (70, None, [], [KEY]), **alike(70, None, [], TRACED, commands=(FACADE, PERF_REPAIR))}),
+    ("bug-with-no-folder", BUG, UNBOUND, alike(70, None, [], TRACED)),
     ("interrupt", raising(Interrupted(signal.SIGTERM)), {}, {
         PIPELINE: (143, "interrupted", [("log", "interrupted")], [STOPPED]),
         FACADE: (143, "interrupted", [("log", "interrupted")], [STOPPED]),

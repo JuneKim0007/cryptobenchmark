@@ -81,7 +81,7 @@ def _one(base: Guide, root: Path, device: bool, reuse: bool) -> AppResult:
         return AppResult(g.app_id, STOP, f"interrupted at {g.step or 'app'}", step=g.step, interrupted=True)
     except Exception as e:
         # logged with its traceback; the others still run
-        bug_line(e, trace=None)
+        bug_line(e, trace=True)
         stopped = bug_at(g.step or "app", e)
         g.record.app_failed(g.app_id, stopped.step, f"{stopped.code}: {stopped.detail}")
         return _stopped(g.app_id, stopped)
@@ -163,7 +163,7 @@ def _targets(base: Guide, roots: list[Path], device: bool, reuse: bool) -> int:
         base.stop_code = base.stop_code or BUG_CODE
         if not interrupted:
             raise
-        bug_line(e, trace=None)
+        bug_line(e, trace=True)
     finally:
         for result in results:
             base.echo(result.line)

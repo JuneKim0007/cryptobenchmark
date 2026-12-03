@@ -9,10 +9,7 @@ from .exit_line import BUG_CODE, INTERRUPTED, exit_line, outcome_of
 
 
 class CommandEnd:
-    """trace: exit_line's, a bug's traceback on stderr too."""
-
-    def __init__(self, trace: bool | None):
-        self.trace = trace
+    """A bug's traceback is on stderr unless a bug.log holds it."""
 
     def event_of(self, error: BaseException) -> str:
         return LOG
@@ -30,7 +27,7 @@ class CommandEnd:
                 if nested() and run.outcome in (INTERRUPTED, BUG_CODE):
                     raise
                 self.on_failed(error)
-                return exit_line(error, event=self.event_of(error), trace=self.trace)
+                return exit_line(error, event=self.event_of(error), trace=True)
             code = code if isinstance(code, int) else 0
             run.outcome = "ok" if code == 0 else f"exit {code}"
             return code

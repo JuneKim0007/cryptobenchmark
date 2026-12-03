@@ -112,7 +112,7 @@ ROWS = [
     pytest.param(lambda _f: raising(InputError("missing_file: g.yaml")), [], {}, (66, "", "error: missing_file: g.yaml\n"),
                  id="logged-raised-is-its-exit-line"),
     pytest.param(lambda _f: raising(DeviceError("no_device: x")), [], {}, (69, "", "error: no_device: x\n"), id="logged-device-class"),
-    *[pytest.param(lambda _f, e=error: raising(e), [], {}, (exit, "", ("one", line)), id=f"logged-{name}") for error, exit, line, name in (
+    *[pytest.param(lambda _f, e=error: raising(e), [], {}, (exit, "", ("starts" if exit == 70 else "one", line)), id=f"logged-{name}") for error, exit, line, name in (
         (CommandError("nothing_measured: x"), 1, "error: nothing_measured: x", "class-failed"),
         (InputError("unreadable_yaml: g.yaml: bad"), 65, "error: unreadable_yaml: g.yaml: bad", "class-data"),
         (KeyError("files"), 70, "error: bug: KeyError: 'files'", "class-bug"),

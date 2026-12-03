@@ -35,8 +35,8 @@ def signal_name(signum: int) -> str:
     return signal.Signals(signum).name
 
 
-def exit_line(error: BaseException, *, event: str = LOG, trace: bool | None = False) -> int:
-    """Logs the line once at ERROR and returns the exit; trace: a bug's traceback also on stderr, None when no bug.log holds it."""
+def exit_line(error: BaseException, *, event: str = LOG, trace: bool = False) -> int:
+    """Logs the line once at ERROR and returns the exit; trace: a bug's traceback also on stderr when no bug.log holds it."""
     ended = outcome_of(error)
     if ended == BUG_CODE:
         return bug_line(error, trace=trace)
@@ -58,12 +58,12 @@ def exit_line(error: BaseException, *, event: str = LOG, trace: bool | None = Fa
     return getattr(error, "exit", None) or exit_of(own or code)
 
 
-def bug_line(error: BaseException, *, trace: bool | None = False) -> int:
+def bug_line(error: BaseException, *, trace: bool = False) -> int:
     """An uncoded failure: `bug: <Type>: <message>`, its traceback in the record and in bug.log where the command keeps one."""
     text = "".join(traceback.format_exception(error))
     where = bug_log()
     # before the line: a reader of the last lines finds the error: line last
-    if trace or trace is None and where is None:
+    if trace and where is None:
         dump(text)
     process_log.crypto_log(CRYPTO_ERROR, BUG_CODE, f"{type(error).__name__}: {one_line(error)}" + (f"; traceback in {where}" if where else ""),
                            event=BUG, stage="run", step="bug", data={"traceback": text})
