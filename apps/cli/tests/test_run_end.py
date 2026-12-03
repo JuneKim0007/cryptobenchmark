@@ -119,26 +119,26 @@ ENDINGS = [
     ("a-step-s-own-exit", returning(3), {}, alike(3, "exit 3", [], [], commands=(FACADE, PERF_REPAIR))),
     ("coded", CODED, {}, {
         PIPELINE: (1, "failed", [("log", "refused_plan")], [LINE]),
-        FACADE: (1, "exit 1", [("log", "refused_plan")], [LINE]),
+        FACADE: (1, "failed", [("log", "refused_plan")], [LINE]),
         PERF_REPAIR: (1, "failed", [("error", "refused_plan")], [LINE])}),
     ("halt", halting, {}, {
         PIPELINE: (1, "failed", HALT, [HALTED]),
-        FACADE: (1, "exit 1", HALT, [HALTED]),
+        FACADE: (1, "failed", HALT, [HALTED]),
         PERF_REPAIR: (1, "failed", HALT, [HALTED])}),
     ("a-failed-child", raising(subprocess.CalledProcessError(3, ["x"])), {}, {
         PIPELINE: (1, "failed", [("log", "subprocess_failed")], [CHILD]),
-        FACADE: (1, "exit 1", [("log", "subprocess_failed")], [CHILD]),
-        PERF_REPAIR: (1, "bug", [("error", "subprocess_failed")], [CHILD])}),
+        FACADE: (1, "failed", [("log", "subprocess_failed")], [CHILD]),
+        PERF_REPAIR: (1, "failed", [("error", "subprocess_failed")], [CHILD])}),
     ("bug", BUG, {}, {
-        PIPELINE: (70, "failed", [("bug", "bug")], [KEY]),
-        STACKTRACE: (70, "failed", [("bug", "bug")], TRACED),
-        FACADE: (70, "exit 70", [("bug", "bug")], TRACED),
+        PIPELINE: (70, "bug", [("bug", "bug")], [KEY]),
+        STACKTRACE: (70, "bug", [("bug", "bug")], TRACED),
+        FACADE: (70, "bug", [("bug", "bug")], TRACED),
         PERF_REPAIR: (70, "bug", [("bug", "bug")], [f"{KEY}; traceback in {{folder}}/log/bug.log"])}),
     ("bug-with-no-folder", BUG, UNBOUND, {
         PIPELINE: (70, None, [], [KEY]), **alike(70, None, [], TRACED, commands=(FACADE, PERF_REPAIR))}),
     ("interrupt", raising(Interrupted(signal.SIGTERM)), {}, {
         PIPELINE: (143, "interrupted", [("log", "interrupted")], [STOPPED]),
-        FACADE: (143, "exit 143", [("log", "interrupted")], [STOPPED]),
+        FACADE: (143, "interrupted", [("log", "interrupted")], [STOPPED]),
         PERF_REPAIR: (143, "interrupted", [("log", "interrupted")], [STOPPED])}),
     ("a-parser-s-exit", raising(SystemExit(2)), {}, alike(2, "failed", [], [])),
     ("a-reported-failure-s-exit", raising(SystemExit(69)), {}, alike(69, "failed", [], [])),

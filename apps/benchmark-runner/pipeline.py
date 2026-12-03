@@ -286,16 +286,10 @@ def main():
         return stage(StageContext(options, configuration, device, checked, suite))
 
 
-class PipelineEnd(CommandEnd):
-
-    def outcome_of(self, error, code):
-        return "interrupted" if isinstance(error, KeyboardInterrupt) else "failed"
-
-
 def logged():
     """main inside one log run, so its failure line still reaches the run's folder before the run ends; --stacktrace adds a bug's traceback."""
     attach(LIBRARY_ROOT, ())
-    sys.exit(PipelineEnd(trace="--stacktrace" in sys.argv).run(main))
+    sys.exit(CommandEnd(trace="--stacktrace" in sys.argv).run(main))
 
 
 if __name__ == "__main__":

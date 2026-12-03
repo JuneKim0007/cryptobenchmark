@@ -45,9 +45,6 @@ class PerfRepairEnd(CommandEnd):
         if not isinstance(error, KeyboardInterrupt) and coded(error):
             _last = Failed(code_of(error), error.detail, error) if isinstance(error, Halt) else Failed(code_of(error), str(error))
 
-    def outcome_of(self, error: BaseException, code: int) -> str:
-        return "interrupted" if isinstance(error, KeyboardInterrupt) else "failed" if coded(error) else "bug"
-
 
 def reported(step: Callable[[], object]) -> int:
     """step as a command, ended by PerfRepairEnd."""

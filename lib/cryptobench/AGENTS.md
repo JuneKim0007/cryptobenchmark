@@ -151,7 +151,7 @@ cryptobench/shared/stats/inference.py : over one value per process or one proces
 cryptobench/shared/stats/units.py : DisplayUnits: nanoseconds per call in the chosen latency and throughput units; significant-figure numbers
 cryptobench/shared/stop/__init__.py : package of the terminator: the code table and terminate(); stop signals raised as Ctrl-C
 cryptobench/shared/stop/codes.py : the code table, loaded from the glossary: every stop, warn and skip code once with its default action, the actions stops.<code> may choose (none: fixed, and why), exit and next step
-cryptobench/shared/stop/command_end.py : CommandEnd(trace).run(step): a command's run opened, its step run, a failure its exit_line and exit, run_end's outcome (ok, exit N, outcome_of); hooks event_of, on_failed, outcome_of
+cryptobench/shared/stop/command_end.py : CommandEnd(trace).run(step): a command's run opened, its step run, a failure its exit_line and exit, run_end's outcome: ok, exit N, or outcome_of(error): failed, bug, interrupted; hooks event_of, on_failed
 cryptobench/shared/stop/exit_line.py : exit_line(), the one failure line a command ends with and its exit: a coded error its class, subprocess_failed, interrupted with its signal (128+n), else bug_line() with its traceback in the record; ran(main), a child script's main through it
 cryptobench/shared/stop/interrupt.py : stop_like_ctrl_c(): SIGINT, SIGTERM and SIGHUP raise Interrupted, a KeyboardInterrupt with its signal's number; STOP_SIGNALS
 cryptobench/shared/stop/terminate.py : decided(): a code's action now (stops.<code>, else its default); terminate(): the action decided, one finding event with data.code, action and next (the code's, or next_step), then Halt, warn or skip; halt_of(): a fixed stop's Halt handed back
