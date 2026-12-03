@@ -95,7 +95,7 @@ def _case(runs):
 # id, the per-process files' runs beside the merged [1, 2, 3, 10, 11, 12] -> the processes read back, or the refusal
 @pytest.mark.parametrize("parts, processes", [
     pytest.param([[1, 2, 3], [10, 11, 12]], ((1, 2, 3), (10, 11, 12)), id="process-index-restored"),
-    pytest.param([[1, 2, 3], [10, 11]], "c.timeNs: the process files hold 5 runs that are not the 6 runs of the merged benchmark.json",
+    pytest.param([[1, 2, 3], [10, 11]], "artifact_invalid: c.timeNs: the process files hold 5 runs that are not the 6 runs of the merged benchmark.json",
                  id="a-short-process-file-is-refused"),
 ])
 def test_per_process_files(tmp_path, parts, processes):

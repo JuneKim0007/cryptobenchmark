@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from cryptobench.shared.catalogue.item_id import parse_qualified, qualified
+from cryptobench.shared.errors.input_error import InputError
 
 SCHEMA_VERSION = 1
 NOT_CHECKABLE = "not_checkable"
@@ -86,7 +87,7 @@ def interop_section(results: list[PairResult] | None) -> dict:
 
 def section_results(groups: dict) -> tuple[str, list[PairResult]]:
     if "interop" not in groups:
-        raise ValueError("groups.json has no interop section; rerun grouping report")
+        raise InputError("missing_field: groups.json has no interop section; rerun grouping report")
     section = groups["interop"]
     return section["status"], [PairResult.from_json(p) for p in section["pairs"]]
 

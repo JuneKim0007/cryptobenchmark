@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from cryptobench.shared.paths import AppTree
+from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared.log.event import FINDING
 from ...dto.replacement import Replacement
 from ...dto.site import EDITS_SCHEMA_VERSION, Scope
@@ -29,7 +30,7 @@ UNIT_MEMBER_REJECTED = "unit_member_rejected"
 def _source_file(root: Path, file: str) -> Path:
     path = (root / file).resolve()
     if not path.is_relative_to(root.resolve()):
-        raise ValueError(f"{file}: outside the app root")
+        raise InputError(f"artifact_invalid: {file}: outside the app root")
     return path
 
 
@@ -42,12 +43,12 @@ def _refused(replacements: list[Replacement], scopes: dict[str, Scope], app: str
     seen = set()
     for r in replacements:
         if r.scope not in scopes:
-            raise ValueError(f"{r.scope}: replacement for a scope missing from scopes.json")
+            raise InputError(f"artifact_invalid: {r.scope}: replacement for a scope missing from scopes.json")
         if r.scope in seen:
-            raise ValueError(f"{r.scope}: two replacements for one scope")
+            raise InputError(f"artifact_invalid: {r.scope}: two replacements for one scope")
         seen.add(r.scope)
         if scopes[r.scope].app != app:
-            raise ValueError(f"{r.scope}: scope of app {scopes[r.scope].app!r}, not {app!r}")
+            raise InputError(f"artifact_invalid: {r.scope}: scope of app {scopes[r.scope].app!r}, not {app!r}")
 
 
 @dataclass
@@ -110,7 +111,7 @@ def edit_app(scopes: dict[str, Scope], replacements: list[Replacement], root: Pa
     grouped: dict[str, list[Replacement]] = defaultdict(list)
     for r in chosen:
         if r.scope not in of_unit:
-            raise ValueError(f"{r.scope}: scope in no unit of units.json")
+            raise InputError(f"artifact_invalid: {r.scope}: scope in no unit of units.json")
         grouped[of_unit[r.scope].id].append(r)
     run = _Run(scopes, root, table)
     rows = [row for uid in sorted(grouped, key=lambda uid: grouped[uid][0].scope) for row in run.unit(uid, grouped[uid])]

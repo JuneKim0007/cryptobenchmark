@@ -12,7 +12,9 @@ from cryptobench.shared.process.deadline import Deadline
 from cryptobench.shared.process.env import child_env
 from ...config.timeouts import pipeline_seconds
 from cryptobench.shared import paths
+from cryptobench.shared.errors.coded import code_in
 from cryptobench.shared.errors.failures import BenchmarkRunError
+from cryptobench.shared.errors.glossary import codes
 from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared.log.attach import run_id
 from cryptobench.shared.log.tty import relay
@@ -26,7 +28,7 @@ STAGES = {"configure": [], "bench": ["--bench"], "device": ["--device"]}
 
 
 def benchmark_root(explicit: Path | str | None = None) -> Path:
-    return paths.benchmark_root(explicit, error=BenchmarkRunError)
+    return paths.benchmark_root(explicit, error=lambda words: BenchmarkRunError(f"invalid: {words}"))
 
 
 def _chosen(config: Path | None) -> list[str]:
@@ -44,7 +46,7 @@ def check_dependencies(config: Path | None, on_device: bool, benchmark: Path | s
     line = stdout.last_error(done.stderr or done.stdout, f"dependencies.py exited {done.returncode}").removeprefix(stdout.ERROR)
     if line.startswith(MISSING_DEPENDENCY):
         terminate("missing_dependency", line.removeprefix(MISSING_DEPENDENCY), stage="device", step="preflight")
-    raise BenchmarkRunError(line)
+    raise BenchmarkRunError(line if code_in(line) in codes() else f"pipeline_failed: dependencies.py: {line}")
 
 
 def identify(config: Path | None, on_device: bool, benchmark: Path | str | None = None) -> dict:
@@ -142,5 +144,5 @@ def run_pipeline(config: Path | None, results: Path | None, stage: str = "config
     if code != 0:
         _failed(stage, code, list(last), ref, app)
     if manifest is None or not manifest.is_file():
-        raise BenchmarkRunError(f"pipeline exited 0 but wrote no manifest; full log {ref}")
+        raise BenchmarkRunError(f"pipeline_failed: pipeline exited 0 but wrote no manifest; full log {ref}")
     return manifest

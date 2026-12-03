@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 
 from cryptobench.shared.document.document import DocumentKind
+from cryptobench.shared.errors.input_error import InputError
 
 SCHEMA_VERSION = 1
 RUN_LOG_DOC = DocumentKind("run log", SCHEMA_VERSION)
@@ -29,7 +30,7 @@ class LogEntry:
     @classmethod
     def from_json(cls, d: dict) -> "LogEntry":
         if d["status"] not in STATUSES:
-            raise ValueError(f"log status {d['status']!r} is not one of {STATUSES}")
+            raise InputError(f"artifact_invalid: log status {d['status']!r} is not one of {STATUSES}")
         return cls(d["status"], d.get("stage"), d.get("provider"), d.get("type"), d.get("algorithm"),
                    d.get("reason"), int(d.get("occurrences", 1)), tuple(d.get("rowIds") or ()))
 

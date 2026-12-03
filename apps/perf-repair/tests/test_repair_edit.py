@@ -182,7 +182,7 @@ def test_run(tmp_path, replacements, scopes, units, read, value):
 # id, the replacements, the scopes, the units, the refusal
 REFUSED = [
     ("a-replacement-for-an-unknown-scope-is-an-input-error", [ABSENT], None, "missing from scopes.json"),
-    ("a-replacement-outside-every-unit-is-a-bug", ALL, [], "in no unit"),
+    ("a-replacement-outside-every-unit-is-an-input-error", ALL, [], "in no unit"),
 ]
 
 

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from cryptobench.shared.document.document import read_json
 from cryptobench.shared.document.document import read_yaml
+from cryptobench.shared.errors.input_error import InputError
 
 import math
 from dataclasses import replace
@@ -22,7 +23,7 @@ def summarise(processes: list[list[float]]) -> Summary:
     kept = tuple(tuple(float(v) for v in runs) for runs in processes if runs)
     values = [v for runs in kept for v in runs]
     if not values or not all(math.isfinite(v) for v in values):
-        raise ValueError(f"cannot summarise runs {processes!r}")
+        raise InputError(f"artifact_invalid: cannot summarise runs {processes!r}")
     if len(values) == 1:
         v = values[0]
         return Summary(v, v, v, None, 1, None, None, kept)
@@ -41,7 +42,7 @@ def _processes(case: dict, metric: str, per_process: list[dict[str, dict]]) -> l
         return [merged] if merged else None
     parts = [runs for doc in per_process if (runs := _runs(doc.get(case["id"]) or {}, metric))]
     if sorted(v for runs in parts for v in runs) != sorted(merged):
-        raise ValueError(f"{case['id']}.{metric}: the process files hold {sum(map(len, parts))} runs that are not "
+        raise InputError(f"artifact_invalid: {case['id']}.{metric}: the process files hold {sum(map(len, parts))} runs that are not "
                          f"the {len(merged)} runs of the merged benchmark.json")
     return parts
 

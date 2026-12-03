@@ -74,9 +74,9 @@ def unknown_stage(bench_root, tmp_path, monkeypatch):
 # id, the call -> its refusal's type and line ({tmp} for the test's folder)
 @pytest.mark.parametrize("call, refusal", [
     pytest.param(tail_of_a_failure, (Halt, Matches(r"pipeline_failed: pipeline exited 3 \(configure\); error: fake failure; full log \{tmp\}/log/pipeline/[0-9TZ]+-[0-9a-f]+\.log:1; last lines:\nline 56\nline 57\nline 58\nline 59\nerror: fake failure")), id="a-failure-carries-the-tail-not-the-head"),
-    pytest.param(no_manifest, (BenchmarkRunError, Matches(r"pipeline exited 0 but wrote no manifest; full log \{tmp\}/log/pipeline/[0-9TZ]+-[0-9a-f]+\.log:1")), id="a-run-that-wrote-no-manifest"),
+    pytest.param(no_manifest, (BenchmarkRunError, Matches(r"pipeline_failed: pipeline exited 0 but wrote no manifest; full log \{tmp\}/log/pipeline/[0-9TZ]+-[0-9a-f]+\.log:1")), id="a-run-that-wrote-no-manifest"),
     pytest.param(no_identity, (BenchmarkRunError, Matches(r"identify_failed: pipeline --identify exited 2; last lines:\nusage: pipeline\.py .*\npipeline\.py: error: unrecognized arguments: --identify")), id="identify-without-an-identity-line"),
-    pytest.param(no_root, (BenchmarkRunError, "no apps/benchmark-runner/pipeline.py under {tmp}/nowhere: pass the benchmark root or set CRYPTOBENCH_ROOT"), id="a-benchmark-root-that-is-not-one"),
+    pytest.param(no_root, (BenchmarkRunError, "invalid: no apps/benchmark-runner/pipeline.py under {tmp}/nowhere: pass the benchmark root or set CRYPTOBENCH_ROOT"), id="a-benchmark-root-that-is-not-one"),
     pytest.param(unknown_stage, (ValueError, "stage 'measure' is not one of ('configure', 'bench', 'device')"), id="an-unknown-stage"),
 ])
 def test_refused(bench_root, tmp_path, monkeypatch, call, refusal):

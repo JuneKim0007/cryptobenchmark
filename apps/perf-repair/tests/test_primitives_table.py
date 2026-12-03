@@ -51,7 +51,7 @@ def test_the_text_form_reads_back_equal_and_is_compact(tmp_path):
 
 
 def test_another_schema_is_refused():
-    with pytest.raises(ValueError, match=r"^primitives.tsv first line '#schemaVersion\\t2' is not '#schemaVersion\\t3'$"):
+    with pytest.raises(ValueError, match=r"^unsupported_schema_version: primitives.tsv first line '#schemaVersion\\t2' is not '#schemaVersion\\t3'$"):
         PrimitivesTable.from_tsv(TABLE.to_tsv().replace("#schemaVersion\t3", "#schemaVersion\t2"))
 
 

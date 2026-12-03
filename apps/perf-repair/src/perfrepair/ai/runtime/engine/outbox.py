@@ -43,10 +43,15 @@ class Outbox:
         records = []
         for n, path in enumerate(sorted(self.directory.glob(RECORDS)), 1):
             if path.name != self.path(n).name:
-                raise ValueError(f"{path}: expected record {n}")
-            record = OutboxRecord.from_json(read_json(path))
+                raise OutboxError(f"artifact_invalid: {path}: expected record {n}")
+            try:
+                record = OutboxRecord.from_json(read_json(path))
+            except InputError:
+                raise
+            except (KeyError, TypeError, ValueError) as e:
+                raise OutboxError(f"artifact_invalid: {path}: {type(e).__name__}: {e}") from None
             if record.seq != n:
-                raise ValueError(f"{path}: expected seq {n}, found {record.seq}")
+                raise OutboxError(f"artifact_invalid: {path}: expected seq {n}, found {record.seq}")
             records.append(record)
         return records
 

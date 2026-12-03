@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from cryptobench.shared.errors.input_error import InputError
+
 # 3: a variant column; a line per variant, never mixed
 SCHEMA_VERSION = 3
 SCHEMA_LINE = f"#schemaVersion\t{SCHEMA_VERSION}"
@@ -100,7 +102,7 @@ class PrimitivesTable:
     def from_tsv(cls, text: str) -> "PrimitivesTable":
         first, header, *body = text.rstrip("\n").split("\n")
         if first != SCHEMA_LINE:
-            raise ValueError(f"primitives.tsv first line {first!r} is not {SCHEMA_LINE!r}")
+            raise InputError(f"unsupported_schema_version: primitives.tsv first line {first!r} is not {SCHEMA_LINE!r}")
         names = header.split("\t")
         columns, metrics = _header(names)
         n_at, cv_at = len(KEY) + len(columns), len(KEY) + len(columns) + len(metrics)
