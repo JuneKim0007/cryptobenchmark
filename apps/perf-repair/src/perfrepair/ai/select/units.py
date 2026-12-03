@@ -3,13 +3,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from cryptobench.shared.paths import AppTree
 from ... import run_dir as rd
 from cryptobench.shared.results.manifest import display_units
 from ...data_handler.inbound.primitives import read_primitives
 from ...dto.change import DROP_IN
 from ...dto.decision import OutboxRecord
-from ...dto.perf_mode import GENERIC_MODE, PerfMode
+from ...dto.perf_mode import PerfMode
 from ...dto.primitives import PrimitivesTable
 from ...dto.replacement import Replacement, read_replacements
 from ...dto.unit import UnitDossiers
@@ -18,13 +17,13 @@ from cryptobench.shared.digest.tree import byte_digest
 from ...result.gain import IMPROVED, WORSE, by_change
 from ...result.upgrades import edits_of
 from ...validation.failed import require
-from ...validation.dossiers.document import perf_of
 from ...validation.dossiers.parse import parse_dossiers
 from ...validation.replacements import consistent_units, validate_replacements
 from .candidate import RECOMMEND, REPLACE, Candidate, SelectItem
 from .render import render
 from .replacements import Replacements
 from .rows import digest_input
+from .source import DossierSource
 from .unit_candidates import unit_candidates
 
 LLM, FALLBACK, STATIC = "llm", "fallback", "static"
@@ -44,20 +43,18 @@ def label(u: UnitDossiers) -> str:
     return f"{first.file}:{first.line}" + (f" +{len(u.dossiers) - 1}" if len(u.dossiers) > 1 else "")
 
 
-class UnitSource:
+class UnitSource(DossierSource):
     """One app's units; a unit with no applicable candidate is still asked, with none as its only answer."""
 
     def __init__(self, run_path: Path, app: str):
-        paths = AppTree(run_path, app)
-        self.app, self.paths, self.folder = app, paths, paths.replace
-        self.doc = rd.read_dossiers(paths.dossiers)
+        super().__init__(run_path, app)
+        self.folder = self.paths.replace
         self.table = read_primitives(run_path, missing=None)
         self.display = display_units(run_path)
         # a folder before measurements.json has no run warnings to show
         measurements = rd.load_measurements(run_path, missing=None)
         self.warnings = () if measurements is None else tuple(measurements.comparability)
         self.units, self.no_options, self.problems = parse_dossiers(self.doc, app)
-        self.perf = perf_of(self.doc) or GENERIC_MODE
         self.max_change = self.doc.get("maxChange", DROP_IN)
         self.state = Replacements(app)
         for scope, reason in self.no_options.items():
@@ -88,9 +85,6 @@ class UnitSource:
 
     def edits_code(self, item: SelectItem, chosen: Candidate) -> bool:
         return chosen.decision == REPLACE and any(edits_of(p.dossier.current, p.option) for p in chosen.picks)
-
-    def unidentified(self, item: SelectItem, reason: str) -> dict:
-        return {"unidentified": reason}
 
     def apply(self, item: SelectItem, record: OutboxRecord) -> None:
         u: UnitDossiers = item.source

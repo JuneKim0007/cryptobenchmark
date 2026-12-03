@@ -20,6 +20,7 @@ from ..tools.registry import Registry
 from .candidate import NONE
 from .job import NAME, SelectJob
 from .replacements import Replacements
+from .source import DossierSource
 from .units import UnitSource
 from .upgrade_state import UpgradeState
 from .upgrades import UpgradeSource
@@ -41,7 +42,7 @@ def _dry_run(task: TaskPrompt, *_):
 dry_run = scripted(_dry_run)
 
 
-def _run(source, run_path: Path, app: str, spawned: Spawned, library: PromptLibrary, limits: Limits, limit: int | None, echo,
+def _run(source: DossierSource, run_path: Path, app: str, spawned: Spawned, library: PromptLibrary, limits: Limits, limit: int | None, echo,
          review: bool):
     where, registry = Where("replace", NAME, app), Registry()
     reviewer = None

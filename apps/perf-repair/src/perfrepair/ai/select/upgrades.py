@@ -4,19 +4,16 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from cryptobench.shared.paths import AppTree
-from ... import run_dir as rd
 from ...dto.decision import OutboxRecord
 from ...dto.dossier import NO_SECURE_OPTION, PERSON_JUDGES, reason_code
-from ...dto.perf_mode import GENERIC_MODE
 from ...dto.upgrade import (FALLBACK_SOURCE, LIST_SOURCE, MODEL_SOURCE, NEEDS_MIGRATION, NO_SECURE, NOT_REACHED, STATIC_SOURCE,
                             Upgrade, UpgradeItem, read_upgrades)
 from cryptobench.shared.document.json_dump import json_text
 from cryptobench.shared.digest.tree import byte_digest
 from ...result.upgrades import edits_of, needs_person, settled
-from ...validation.dossiers.document import perf_of
 from ...validation.upgrade import validate_upgrades
 from .candidate import UPGRADE, Candidate, SelectItem
+from .source import DossierSource
 from .upgrade_render import render
 from .upgrade_state import UpgradeState
 
@@ -33,13 +30,11 @@ def _unreached(n: dict) -> Upgrade:
     return Upgrade(n["scope"], n["current"], status, None, STATIC_SOURCE, n["reason"])
 
 
-class UpgradeSource:
+class UpgradeSource(DossierSource):
 
     def __init__(self, run_path: Path, app: str):
-        paths = AppTree(run_path, app)
-        self.app, self.paths, self.folder = app, paths, paths.upgrade
-        self.doc = rd.read_dossiers(paths.dossiers)
-        self.perf = perf_of(self.doc) or GENERIC_MODE
+        super().__init__(run_path, app)
+        self.folder = self.paths.upgrade
         self.rows = [UpgradeItem.from_json(r) for r in self.doc["upgrades"]]
         self.state = UpgradeState(app)
         for u in self.rows:
@@ -62,9 +57,6 @@ class UpgradeSource:
 
     def edits_code(self, item: SelectItem, chosen: Candidate) -> bool:
         return not needs_person(item.source, chosen.option) and bool(edits_of(item.source.dossier.current, chosen.option))
-
-    def unidentified(self, item: SelectItem, reason: str) -> dict:
-        return {"unidentified": reason}
 
     def apply(self, item: SelectItem, record: OutboxRecord) -> None:
         u: UpgradeItem = item.source

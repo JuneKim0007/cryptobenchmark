@@ -9,6 +9,7 @@ from ...validation.failed import require
 from ..job import Job
 from ..tools.tool import args_schema
 from .candidate import NONE, SelectItem
+from .source import DossierSource
 
 NAME = "select"
 
@@ -20,7 +21,7 @@ class SelectJob(Job):
     submit_schema = args_schema({"option": {"type": "string", "pattern": r"\S"}, "reason": {"type": "string", "pattern": r"\S"}},
                                 ("option", "reason"))
 
-    def __init__(self, spawned, library, log, registry, source, limits=None, reviewer: Job | None = None):
+    def __init__(self, spawned, library, log, registry, source: DossierSource, limits=None, reviewer: Job | None = None):
         self.source = source
         extra = {"limits": limits} if limits is not None else {}
         super().__init__(spawned, library, log, registry, store=Path(source.folder), reviewer=reviewer, **extra)
@@ -49,9 +50,6 @@ class SelectJob(Job):
     def decide(self, item: SelectItem, args: dict) -> dict:
         chosen = None if args["option"] == NONE else item.by_alias()[args["option"]]
         return self.source.decide(item, chosen, args["reason"].strip())
-
-    def unidentified(self, item: SelectItem, reason: str) -> dict:
-        return self.source.unidentified(item, reason)
 
     def apply(self, item: SelectItem, record) -> None:
         self.source.apply(item, record)

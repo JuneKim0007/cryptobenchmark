@@ -4,9 +4,10 @@ from __future__ import annotations
 from cryptobench.shared.document.document import read_json
 from cryptobench.shared.document.json_dump import json_text
 from ..runtime.engine.outbox import OutboxError, active_outbox
+from .source import DossierSource
 
 
-def replay_problems(source) -> list[str]:
+def replay_problems(source: DossierSource) -> list[str]:
     [(path, _)] = source.documents().items()
     try:
         written = source.document_problems(read_json(path))

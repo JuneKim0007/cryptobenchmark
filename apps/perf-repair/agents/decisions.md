@@ -77,6 +77,7 @@ src/perfrepair/ai/select/render.py : the unit message: run warnings, PERFMODE ru
 src/perfrepair/ai/select/replacements.py : Replacements: one Replacement and its source (llm, fallback, static) per scope
 src/perfrepair/ai/select/replay.py : replay_problems: a source's file checked as written, then rebuilt from its outbox byte for byte
 src/perfrepair/ai/select/rows.py : the primitives.tsv lines a member is shown, their columns in the display units, and the stored numbers its evidence digest hashes
+src/perfrepair/ai/select/source.py : DossierSource: the head both sources share, the app's dossiers.json and its perfMode; the protocol SelectJob and the replay use
 src/perfrepair/ai/select/unit_candidates.py : a unit's candidates by code: items every member offers, under maxChange, known pins, the perfMode rule, inverse partners kept readable; risks; recommend when another output leaves
 src/perfrepair/ai/select/units.py : UnitSource: the units of dossiers.json as items, their evidence digest, the rows code writes for a pick (edits, risks, deciding, accepted), replacements.json
 src/perfrepair/ai/select/upgrade_render.py : the broken-use message: site, sinks and reach, the current and screening's reason, the ranked candidates with medians and any ratio
