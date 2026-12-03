@@ -135,6 +135,10 @@ class RunRecord:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         write_json(self.path, self.doc, durable=True)
 
+    @property
+    def device_status(self) -> str:
+        return self.doc["device"]["status"]
+
     def device_done(self, status: str = DONE, step: str | None = None, reason: str = "") -> None:
         self.doc["device"] = {"status": status, **({"step": step, "reason": reason} if status != DONE else {})}
         self._write()

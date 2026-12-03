@@ -67,7 +67,8 @@ def parser() -> argparse.ArgumentParser:
                          "skips done apps, skip stops with run_exists; default: overwrite")
     ap.add_argument("--stop-after-device", action="store_true",
                     help="end after the device stage: target detect, used set, benchmark, inbound; no model is called")
-    ap.add_argument("--outcome", type=Path, metavar="FILE", help="write {device, run, exit, code} here as JSON at the end")
+    ap.add_argument("--outcome", type=Path, metavar="FILE",
+                    help="write {device, run, exit, code, deviceDone} here as JSON at the end; deviceDone: the device stage is done")
     ap.add_argument("--run-settings", type=Path, metavar="FILE",
                     help="a JSON document stored under `settings` in the run's record: the settings tree of a facade run")
     ap.add_argument("--max-change", choices=CHANGES,

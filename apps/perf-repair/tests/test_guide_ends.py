@@ -265,6 +265,7 @@ def test_outcome_file(base, logger, monkeypatch, tmp_path, change, fields, value
     events = read_events(RunTree(base.run_dir).log.events)
     [record] = [read_json(p) for p in RunTree(base.run_dir).runs.glob("run_*.json")]
     assert (code, [(o, c) for _, o, c in target_ends(events)], written["exit"], written["code"], record["device"]["status"]) == value
+    assert written["deviceDone"] is (record["device"]["status"] == "done")
 
 
 def in_grouping_report(patch, step):

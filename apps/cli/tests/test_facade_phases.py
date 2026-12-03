@@ -100,7 +100,7 @@ FLOWS = [
     ("a-first-phase-failure-stops-the-second", "phases", {}, {"interrupt": True}, False, crypto_failed,
      lambda _index: (1, True, ["facade guided: guided_not_run: the crypto phase failed"])),
     ("the-first-phase-alone-calls-no-model-and-measures-once", "crypto-child", {}, {}, False, crypto_alone,
-     lambda index: (0, {"device": str(index.results / DEVICE), "run": "one", "exit": 0, "code": None}, True, True, False, 1, False, False)),
+     lambda index: (0, {"device": str(index.results / DEVICE), "run": "one", "exit": 0, "code": None, "deviceDone": True}, True, True, False, 1, False, False)),
 ]
 
 
@@ -133,14 +133,14 @@ def scripted(patch, folder, crypto, guided):
     patch.setattr(phases, "sys", SimpleNamespace(executable=str(guide)))
 
 
-GUIDED_RUNS = "crypto_failed: bug exit=70"
+GUIDED_RUNS = "crypto_failed: bug exit=70; the device stage is done, so guided runs"
 STAGE_FAILED = "facade guided: guided_not_run: the crypto phase failed"
 # id, the crypto child's (exit, code, deviceDone), the guided child's -> the facade's exit, its verdicts after `facade crypto: `
 AFTER_A_BUG = [
-    ("a-persistent-detect-bug", (70, "bug", True), (70, "bug", True), (70, [GUIDED_RUNS, STAGE_FAILED])),
-    ("a-one-time-detect-bug", (70, "bug", True), (0, None, True), (70, [GUIDED_RUNS, STAGE_FAILED])),
-    ("a-detect-bug-then-a-coded-stop", (70, "bug", True), (1, "no_options", True), (70, [GUIDED_RUNS, STAGE_FAILED])),
-    ("a-detect-bug-then-an-interrupt", (70, "bug", True), (130, "interrupted", True), (70, [GUIDED_RUNS, STAGE_FAILED])),
+    ("a-persistent-detect-bug", (70, "bug", True), (70, "bug", True), (70, [GUIDED_RUNS, "facade guided: guided_stopped: bug exit=70"])),
+    ("a-one-time-detect-bug", (70, "bug", True), (0, None, True), (70, [GUIDED_RUNS, "facade guided: guided_ok: the guide's summary is in <device>"])),
+    ("a-detect-bug-then-a-coded-stop", (70, "bug", True), (1, "no_options", True), (70, [GUIDED_RUNS, "facade guided: guided_stopped: no_options exit=1"])),
+    ("a-detect-bug-then-an-interrupt", (70, "bug", True), (130, "interrupted", True), (130, [GUIDED_RUNS, "facade guided: guided_stopped: interrupted exit=130"])),
     ("a-device-step-bug", (70, "bug", False), (0, None, True), (70, ["crypto_failed: bug exit=70", STAGE_FAILED])),
 ]
 
@@ -150,7 +150,8 @@ AFTER_A_BUG = [
 def test_the_phases_after_a_crypto_bug(index, monkeypatch, tmp_path, crypto, guided, value):
     scripted(monkeypatch, tmp_path, crypto, guided)
     out = phases_run(index, {})
-    assert (out.code, [line.removeprefix("facade crypto: ") for line in out.verdicts]) == value
+    said = [line.removeprefix("facade crypto: ").replace(str(tmp_path / "device"), "<device>") for line in out.verdicts]
+    assert (out.code, said) == value
 
 
 def test_the_child_cannot_be_decided_by_a_lookup(index, monkeypatch):
