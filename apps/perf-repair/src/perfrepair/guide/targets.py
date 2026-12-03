@@ -154,10 +154,18 @@ def _targets(base: Guide, roots: list[Path], device: bool, reuse: bool) -> int:
         _emit(result)
         if result.interrupted:
             break
-    run_step(base, "summary", summary)
+    interrupted = any(r.interrupted for r in results)
     base.stop_code = next((r.code for r in results if r.code), None)
-    for result in results:
-        base.echo(result.line)
-    if any(r.interrupted for r in results):
+    try:
+        run_step(base, "summary", summary)
+    except Exception as e:
+        base.stop_code = base.stop_code or "bug"
+        if not interrupted:
+            raise
+        bug_line(e, trace=None)
+    finally:
+        for result in results:
+            base.echo(result.line)
+    if interrupted:
         raise KeyboardInterrupt
     return 0 if all(r.status in (OK, REUSED) for r in results) else 1

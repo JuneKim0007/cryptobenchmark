@@ -99,7 +99,7 @@ def bug_in_the_device_stage(words, traced):
 
 
 def bug_in_the_summary(_words, traced):
-    return (70, "bug", [("summary", "bug")], [("ok", None)] * 2, [BUG_RECORD], traced, DONE, APP_DONE, None)
+    return (70, "bug", [("summary", "bug")], [("ok", None)] * 2, [BUG_RECORD], traced, DONE, APP_DONE, "bug")
 
 
 BUGS = {in_an_app: bug_in_the_app, in_a_device_step: bug_in_the_device_stage, in_the_summary: bug_in_the_summary}
@@ -179,9 +179,9 @@ DENIAL = "PermissionError: [Errno 13] denied"
 
 # id, every app's step, the summary's -> what the run ends with
 RESULTS = [
-    ("an-interrupt-then-a-summary-bug", INTERRUPT, DENIED, (70, "bug", [], None, [DENIAL])),
-    ("stopped-apps-then-a-summary-bug", halting, DENIED, (70, "bug", [], None, [DENIAL])),
-    ("stopped-apps-then-an-interrupted-summary", halting, INTERRUPT, (130, "interrupted", [], None, [])),
+    ("an-interrupt-then-a-summary-bug", INTERRUPT, DENIED, (130, "interrupted", ["stop"], "bug", [DENIAL])),
+    ("stopped-apps-then-a-summary-bug", halting, DENIED, (70, "bug", ["stop", "stop"], "no_options", [DENIAL])),
+    ("stopped-apps-then-an-interrupted-summary", halting, INTERRUPT, (130, "interrupted", ["stop", "stop"], "no_options", [])),
     ("a-bug-in-every-app", raising(TypeError("t")), lambda _g: "", (1, "exit 1", ["stop", "stop"], "bug", ["TypeError: t"] * 2)),
     ("a-bug-then-an-interrupt", None, lambda _g: "", (130, "interrupted", ["stop", "stop"], "bug", ["TypeError: t"])),
 ]
