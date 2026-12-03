@@ -233,6 +233,10 @@ def both(*changes):
     return lambda patch: [change(patch) for change in changes]
 
 
+def unreadable_versions(patch):
+    patch.setattr(targets.finished, "code_versions", raising(InputError("missing_file: x")))
+
+
 TYPE_ERROR = raising(TypeError("t"))
 # id, the guide's changes, its fields -> the exit, each target's end (outcome, code), --outcome's exit and code, the record's device status
 OUTCOMES = [
@@ -251,6 +255,8 @@ OUTCOMES = [
         70, [("stop", "no_options")] * 2, 70, "bug", "done")),
     ("an-interrupted-device-step", lambda patch: in_a_device_step(patch, INTERRUPT), {}, (130, [], 130, "interrupted", "stopped")),
     ("a-device-step-bug", lambda patch: in_a_device_step(patch, TYPE_ERROR), {}, (70, [], 70, "bug", "failed")),
+    ("unreadable-code-versions", unreadable_versions, {}, (66, [], 66, "missing_file", "done")),
+    ("a-detect-bug-then-unreadable-code-versions", both(detect_fails(TypeError("t")), unreadable_versions), {}, (66, [], 66, "missing_file", "done")),
 ]
 
 
