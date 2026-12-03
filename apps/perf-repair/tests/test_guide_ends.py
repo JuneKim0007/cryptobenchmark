@@ -1,5 +1,6 @@
 """How the guide's steps end on each kind of exception: in an app's step, a device-level step, the summary and the targets' detect."""
 import subprocess
+from types import SimpleNamespace
 
 import pytest
 from testkit.capture import log_records
@@ -8,6 +9,7 @@ from testkit.flows.perf_repair.model import LIBRARY, guide_ends
 from testkit.flows.perf_repair.names import LATENCY
 from testkit.flows.perf_repair.targets import target_ends
 
+from cryptobench.shared.catalogue.names import NamesError
 from cryptobench.shared.document.document import read_json
 from cryptobench.shared.errors.failures import AgentFailed, BenchmarkRunError, CommandError, GateError
 from cryptobench.shared.errors.input_error import InputError
@@ -223,6 +225,17 @@ NESTED = [
 @pytest.mark.parametrize("where, error, value", [pytest.param(*row[1:], id=row[0]) for row in NESTED])
 def test_an_in_process_command_s_failure(base, logger, monkeypatch, where, error, value):
     assert ended(base, monkeypatch, where, raising(error))[:6] == value
+
+
+def in_the_app_command_s_names(patch, step):
+    patch.setattr(app_command, "Names", SimpleNamespace(load=step))
+
+
+def test_the_guide_s_words_for_unreadable_names(base, logger, monkeypatch):
+    code, outcome, stops, _ends, coded, _bug, _device, app, _stop = ended(base, monkeypatch, in_the_app_command_s_names, raising(NamesError("names_schema: x")))
+    assert (code, outcome, stops[0], coded[0], app) == (
+        1, "exit 1", ("app", "app_failed"), ("finding", "app_failed", None),
+        ("failed", "app_failed: perfrepair.app exited 65; its own lines above say why"))
 
 
 def skipped(detail, *bugs):
