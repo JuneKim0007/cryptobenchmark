@@ -130,7 +130,7 @@ def _device_ended(base: Guide, stopped: Stopped | None) -> None:
 
 
 def run_targets(base: Guide, roots: list[Path], device: bool, reuse: bool) -> int:
-    """reuse: an app whose inputs match its record is not run again. Exit 0 only if every app reached its last step, 70 if one ended in a bug.
+    """reuse: an app whose inputs match its record is not run again. Exit 0 only if every app reached its last step, 70 if one, or a target's detect, ended in a bug.
     Ctrl-C ends the loop at that app; the summary, index and its line are still written, then it is raised again."""
     try:
         return _targets(base, roots, device, reuse)
@@ -141,9 +141,9 @@ def run_targets(base: Guide, roots: list[Path], device: bool, reuse: bool) -> in
 
 def _targets(base: Guide, roots: list[Path], device: bool, reuse: bool) -> int:
     if _device_stage(base):
-        return 1
+        return _exit(base, [], 1)
     if base.stop_after_device:
-        return 0
+        return _exit(base, [], 0)
     # here, not per app: a failed read is one coded line, never a bug on an app that just finished
     base.code_versions = finished.code_versions(base) if roots else {}
     results = _refused(base)
@@ -169,6 +169,9 @@ def _targets(base: Guide, roots: list[Path], device: bool, reuse: bool) -> int:
             base.echo(result.line)
     if interrupted:
         raise KeyboardInterrupt
-    if any(r.code == BUG_CODE for r in results):
-        return exit_of(BUG_CODE)
-    return 0 if all(r.status in (OK, REUSED) for r in results) else 1
+    return _exit(base, results, 0 if all(r.status in (OK, REUSED) for r in results) else 1)
+
+
+def _exit(base: Guide, results: list[AppResult], code: int) -> int:
+    """code, unless a bug in an app or in a target's detect outranks it."""
+    return exit_of(BUG_CODE) if base.detect_bug or any(r.code == BUG_CODE for r in results) else code

@@ -236,13 +236,13 @@ def both(*changes):
 TYPE_ERROR = raising(TypeError("t"))
 # id, the guide's changes, its fields -> the exit, each target's end (outcome, code), --outcome's exit and code
 OUTCOMES = [
-    ("a-detect-bug-then-good-apps", detect_fails(TypeError("t")), {}, (0, [("ok", None)] * 2, 0, None)),
+    ("a-detect-bug-then-good-apps", detect_fails(TypeError("t")), {}, (70, [("ok", None)] * 2, 70, None)),
     ("a-detect-refusal-then-good-apps", detect_fails(InputError("missing_file: x")), {}, (0, [("ok", None)] * 2, 0, None)),
-    ("a-detect-bug-with-stop-after-device", detect_fails(TypeError("t")), {"stop_after_device": True}, (0, [], 0, None)),
+    ("a-detect-bug-with-stop-after-device", detect_fails(TypeError("t")), {"stop_after_device": True}, (70, [], 70, None)),
     ("a-detect-refusal-with-stop-after-device", detect_fails(InputError("missing_file: x")), {"stop_after_device": True}, (0, [], 0, None)),
-    ("a-detect-bug-then-a-device-stop", then_the_stage_stops, {}, (1, [], 1, "no_options")),
+    ("a-detect-bug-then-a-device-stop", then_the_stage_stops, {}, (70, [], 70, "no_options")),
     ("a-detect-bug-then-an-interrupt", both(detect_fails(TypeError("t")), apps_step(INTERRUPT)), {}, (130, [("stop", None)], 130, None)),
-    ("a-detect-bug-then-a-coded-stop", both(detect_fails(TypeError("t")), apps_step(halting)), {}, (1, [("stop", "no_options")] * 2, 1, "no_options")),
+    ("a-detect-bug-then-a-coded-stop", both(detect_fails(TypeError("t")), apps_step(halting)), {}, (70, [("stop", "no_options")] * 2, 70, "no_options")),
     ("a-coded-stop-then-a-bug", apps_step(in_turn(halting, TYPE_ERROR)), {}, (70, [("stop", "no_options"), ("stop", "bug")], 70, "no_options")),
     ("a-bug-then-a-coded-stop", apps_step(in_turn(TYPE_ERROR, halting)), {}, (70, [("stop", "bug"), ("stop", "no_options")], 70, "bug")),
     ("a-coded-stop-then-an-interrupt", apps_step(in_turn(halting, INTERRUPT)), {}, (130, [("stop", "no_options"), ("stop", None)], 130, "no_options")),

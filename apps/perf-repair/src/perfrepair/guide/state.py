@@ -55,6 +55,8 @@ class Guide:
     bundled: BundledPolicy = BundledPolicy()
     # app ids whose app step ran before the benchmark, shared by every app's copy
     detected: set = field(default_factory=set)
+    # a target's detect ended in a bug: the guide's exit says so, whatever the app's own step does
+    detect_bug: bool = False
     max_change: str = DROP_IN
     # the targets that name their own perfMode, by root; the others take mode
     app_modes: dict = field(default_factory=dict)

@@ -58,7 +58,7 @@ python3 -m perfrepair guide --device-results <device> ...   # without --app: eve
 | `edit_invalid`, `no_edit_applied` | edit | edits.json fails its validator; every edit is rejected, with the reasons |
 | `harness_invalid` | harness | harness.yaml fails its validator |
 | `no_dossier` | harness | an applied edit's scope has no `dossiers.json` entry; nothing is written |
-| `<step>_failed` | any | a coded failure inside the step (a validation failure, a refused input, a gate's, the provider's); an uncoded error is a `bug`: an app's ends that app and the guide exits 70 after the last one, a device-level or summary step's ends the guide, exit 70; a Ctrl-C outranks both |
+| `<step>_failed` | any | a coded failure inside the step (a validation failure, a refused input, a gate's, the provider's); an uncoded error is a `bug`: an app's ends that app and the guide exits 70 after the last one, as it does after a target's detect bug (`--stop-after-device` too, the app's own step still run), a device-level or summary step's ends the guide, exit 70; a Ctrl-C outranks both |
 
 ## Report
 
