@@ -144,11 +144,10 @@ ROWS = [
         1, "exit 1", [("grouping", "no_options")], [], HALTED, None, {"status": "failed", "step": "grouping", "reason": "no_options: none"}, None,
         "no_options")),
     ("a-halt-in_the_summary", in_the_summary, halting, (0, "ok", [("summary", "no_options")], [("ok", None)] * 2, HALTED, None, DONE, APP_DONE, None)),
-    ("a-failed-child-in_a_device_step", in_a_device_step, raising(subprocess.CalledProcessError(3, ["x"])), (
-        1, "failed", [("grouping", "bug")], [], [("error", "subprocess_failed", None)], None,
-        {"status": "failed", "step": "grouping", "reason": f"bug: CalledProcessError: {CHILD}"}, None, "bug")),
+    ("a-failed-child-in_a_device_step", in_a_device_step, raising(subprocess.CalledProcessError(3, ["x"])),
+     stops_the_device_stage(CHILD, None)),
     ("a-failed-child-in_an_app", in_an_app, raising(subprocess.CalledProcessError(3, ["x"])),
-     bug_in_the_app(f"CalledProcessError: {CHILD}", f"subprocess.CalledProcessError: {CHILD}")),
+     stops_the_app(CHILD, None)),
     ("an-interrupt-in_an_app", in_an_app, INTERRUPT, (
         130, "interrupted", [], [("stop", None)], [], None, DONE, ("stopped", "interrupted"), None)),
     ("an-interrupt-in_a_device_step", in_a_device_step, INTERRUPT, (

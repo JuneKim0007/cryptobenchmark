@@ -1,19 +1,11 @@
 """CommandEnd: one command's run, its step, and how both end: the exit, the failure line and run_end's outcome."""
 from __future__ import annotations
 
-import subprocess
 from typing import Callable
 
 from cryptobench.shared.log.attach import command_run, nested
 from cryptobench.shared.log.event import LOG
-from .exit_line import coded, exit_line
-
-
-def outcome_of(error: BaseException) -> str:
-    """run_end's word for a failure, as its exit_line says it: interrupted, failed (a coded error or a failed child) or bug."""
-    if isinstance(error, KeyboardInterrupt):
-        return "interrupted"
-    return "failed" if coded(error) or isinstance(error, subprocess.CalledProcessError) else "bug"
+from .exit_line import exit_line, outcome_of
 
 
 class CommandEnd:
