@@ -47,9 +47,7 @@ def last_error(text: str) -> str:
     return f"; last {found}" if found else ""
 
 
-def _target(e: Event) -> str | None:
-    if e.data.get("reported"):
-        return None
+def _target(e: Event) -> str:
     code = e.data.get("code") or (code_in_line(e.detail, e.outcome) if e.outcome == "stop" else e.outcome)
     rest = after_code(e.detail, code)
     at = AT_STEP.match(rest)
@@ -57,16 +55,12 @@ def _target(e: Event) -> str | None:
     return line(code, subject, (rest[at.end():] if at else rest) + last_error(e.detail))
 
 
-def _guide_stop(e: Event) -> str | None:
-    if e.data.get("reported"):
-        return None
+def _guide_stop(e: Event) -> str:
     code = e.data.get("code") or code_in_line(e.detail, e.outcome)
     return line(code, f"guide {e.step}", after_code(e.detail, code) + last_error(e.detail))
 
 
-def _device(e: Event) -> str | None:
-    if e.data.get("reported"):
-        return None
+def _device(e: Event) -> str:
     code = code_in_line(e.detail.split(": ", 1)[-1], e.outcome) if e.outcome == "failed" else e.outcome
     return line(code, f"device {e.step}", first_line(e.detail) + last_error(e.detail))
 
@@ -111,6 +105,8 @@ def _bug(e: Event) -> str:
 
 def _kind(e: Event) -> Callable[[Event], str] | None:
     if e.event == END and e.kind == "static":
+        if e.data.get("reported"):
+            return None
         if e.stage == "guide" and e.step == "target":
             return _target
         if e.stage == "guide" and e.app is None and e.outcome == "stop":
