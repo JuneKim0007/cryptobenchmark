@@ -287,9 +287,9 @@ def main():
 
 
 def logged():
-    """main inside one log run, so its failure line still reaches the run's folder before the run ends; --stacktrace adds a bug's traceback."""
+    """main inside one log run, its return no exit, so its failure line still reaches the run's folder before the run ends; --stacktrace adds a bug's traceback."""
     attach(LIBRARY_ROOT, ())
-    sys.exit(CommandEnd(trace="--stacktrace" in sys.argv).run(main))
+    sys.exit(CommandEnd(trace="--stacktrace" in sys.argv).run(lambda: main() and None))
 
 
 if __name__ == "__main__":

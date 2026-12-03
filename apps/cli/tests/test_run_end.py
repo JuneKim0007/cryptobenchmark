@@ -117,6 +117,7 @@ ENDINGS = [
     ("ok", returning(0), {}, alike(0, "ok", [], [])),
     ("a-step-that-returns-nothing", returning(None), {}, alike(0, "ok", [], [], commands=(PIPELINE, PERF_REPAIR))),
     ("a-step-s-own-exit", returning(3), {}, alike(3, "exit 3", [], [], commands=(FACADE, PERF_REPAIR))),
+    ("a-route-s-return-is-no-exit", returning(3), {}, alike(0, "ok", [], [], commands=(PIPELINE,))),
     ("coded", CODED, {}, {
         PIPELINE: (1, "failed", [("log", "refused_plan")], [LINE]),
         FACADE: (1, "failed", [("log", "refused_plan")], [LINE]),
