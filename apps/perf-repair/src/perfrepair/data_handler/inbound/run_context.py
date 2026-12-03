@@ -7,6 +7,7 @@ from pathlib import Path
 from cryptobench.shared.catalogue.families import Families
 from cryptobench.shared.catalogue.names import Names
 from cryptobench.shared.document.document import REFUSED
+from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared.results.manifest import BenchmarkManifest
 from cryptobench.shared.document.versioned import read_document
 from cryptobench.shared.results.manifest import manifest_file, read_manifest
@@ -36,7 +37,7 @@ class RunContext:
     def _required(self, key: str) -> Path:
         path = self.file(key)
         if path is None:
-            raise FileNotFoundError(f"{self.path}: files.{key} is absent")
+            raise InputError(f"missing_file: files.{key} is not listed in {self.path}", self.path)
         return path
 
     @cached_property

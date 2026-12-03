@@ -197,7 +197,7 @@ def manifest_file(manifest: BenchmarkManifest, base: Path, key: str) -> Path | N
         raise TypeError(f"manifest files.{key} is a list; read it with manifest.files[{key!r}]")
     path = (Path(base) / rel).resolve()
     if not path.is_file():
-        raise FileNotFoundError(f"manifest files.{key} = {rel} does not exist under {base}")
+        raise InputError(f"missing_file: {path} (manifest files.{key})", path)
     return path
 
 

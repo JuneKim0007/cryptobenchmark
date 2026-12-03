@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared.paths import RunTree
 from perfrepair.data_handler.inbound import Probe, build_run_log, comparability, read_prepared, read_results, summarise
 from cryptobench.shared.results.manifest import manifest_file, read_manifest
@@ -146,7 +147,7 @@ def listed_but_missing(tmp_path):
 
 # id, the read, the refusal (type, pattern)
 MANIFEST_REFUSED = [
-    ("a-listed-file-that-is-missing", listed_but_missing, (FileNotFoundError, "benchmark")),
+    ("a-listed-file-that-is-missing", listed_but_missing, (InputError, r"^missing_file: .*benchmark\.json \(manifest files\.benchmark\)$")),
     ("a-manifest-from-before-device-ids-is-one-coded-line", lambda t: manifest_at(t, "schemaVersion: 1\nmode: host\nfiles: {}\n"),
      (ValueError, r"^manifest_without_device_id; rerun the benchmark$")),
     ("another-schema-version", lambda t: manifest_at(t, "schemaVersion: 2\nmode: host\n"), (ValueError, "^unsupported_schema_version: ")),

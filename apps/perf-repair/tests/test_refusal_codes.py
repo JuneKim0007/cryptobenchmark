@@ -121,8 +121,8 @@ REFUSALS = [
     ("a-pipeline-that-wrote-no-manifest", no_manifest, "pipeline_failed"),
     ("a-dependency-check-without-a-code", dependencies_fail("words"), "pipeline_failed"),
     ("a-dependency-check-with-a-code", dependencies_fail("error: missing_file: g.yaml"), "missing_file"),
-    ("a-file-the-manifest-lists-that-is-gone", a_listed_file_gone, None),
-    ("a-file-the-manifest-does-not-list", a_key_not_listed, None),
+    ("a-file-the-manifest-lists-that-is-gone", a_listed_file_gone, "missing_file"),
+    ("a-file-the-manifest-does-not-list", a_key_not_listed, "missing_file"),
 ]
 
 
