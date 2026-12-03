@@ -35,8 +35,11 @@ def _source_file(root: Path, file: str) -> Path:
 
 
 def read_source(path: Path) -> str:
-    with path.open(encoding="utf-8", newline="") as f:
-        return f.read()
+    try:
+        with path.open(encoding="utf-8", newline="") as f:
+            return f.read()
+    except UnicodeDecodeError as e:
+        raise InputError(f"edit_invalid: {path}: not UTF-8 text ({e.reason} at byte {e.start}); save it as UTF-8", path) from e
 
 
 def _refused(replacements: list[Replacement], scopes: dict[str, Scope], app: str) -> None:

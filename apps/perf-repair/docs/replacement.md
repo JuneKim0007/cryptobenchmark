@@ -55,7 +55,7 @@ python3 -m perfrepair guide --device-results <device> ...   # without --app: eve
 | `invariant_failed` | replace | before the replace call: a blocking invariant of the app's scopes or of a group its dossiers draw from ([invariants.md](invariants.md)) |
 | `invariant_undecided` | replace | before the replace call: an undecided invariant, the source does not tell; a warning unless `stops.invariant_undecided: stop` |
 | `no_replacement` | replace | every scope is kept |
-| `edit_invalid`, `no_edit_applied` | edit | edits.json fails its validator; every edit is rejected, with the reasons |
+| `edit_invalid`, `no_edit_applied` | edit | edits.json fails its validator, or a source the edit reads is not UTF-8 text; every edit is rejected, with the reasons |
 | `harness_invalid` | harness | harness.yaml fails its validator |
 | `no_dossier` | harness | an applied edit's scope has no `dossiers.json` entry; nothing is written |
 | `<step>_failed` | any | a coded failure inside the step (a validation failure, a refused input, a gate's, the provider's); an uncoded error is a `bug`: an app's ends that app and the guide exits 70 after the last one, as it does after a target's detect bug (`--stop-after-device` too, the app's own step still run), a device-level or summary step's ends the guide, exit 70; a Ctrl-C outranks both |

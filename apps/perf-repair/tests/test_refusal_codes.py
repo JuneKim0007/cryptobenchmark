@@ -132,7 +132,7 @@ REFUSALS = [
     ("a-replacement-of-another-app-s-scope", replaced({"s": "other"}), "artifact_invalid"),
     ("a-replacement-in-no-unit", replaced({"s": "app"}), "artifact_invalid"),
     ("a-scope-outside-the-app", outside, "artifact_invalid"),
-    ("a-source-that-is-not-utf-8", latin_1_source, None),
+    ("a-source-that-is-not-utf-8", latin_1_source, "edit_invalid"),
     ("a-benchmark-root-that-is-not-one", lambda tmp, *_: benchmark_root(tmp / "nowhere"), "invalid"),
     ("a-pipeline-that-wrote-no-manifest", no_manifest, "pipeline_failed"),
     ("a-dependency-check-without-a-code", dependencies_fail("words"), "pipeline_failed"),
