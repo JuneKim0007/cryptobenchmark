@@ -7,6 +7,7 @@ from cryptobench.shared.errors.glossary import EXITS, exit_of
 from cryptobench.shared.log.crypto_log import coded_parts
 
 from perfrepair.ai.__main__ import main as ai
+from perfrepair.app import __main__ as app_command
 from perfrepair.app.__main__ import main as app
 from perfrepair.data_handler.inbound.__main__ import main as inbound
 from perfrepair.grouping.__main__ import main as grouping
@@ -18,6 +19,9 @@ from perfrepair.failure import reported
 from cryptobench.shared.errors.coded import code_of
 from cryptobench.shared.settings.bundled import BundledError
 from perfrepair.validation.failed import ValidationFailed, require
+from cryptobench.shared.catalogue.names import NamesError
+from testkit.flows.perf_repair.guide import last_run
+from testkit.flows.perf_repair.names import APP
 from testkit.flows.perf_repair.recorded import with_results
 from testkit.capture import log_records
 from testkit.compare import Matches
@@ -119,3 +123,26 @@ def test_coded_failure(request, tmp_path, monkeypatch, capsys, setup, code, stre
                          ids=["a-failed-validator-carries-artifact-invalid", "words-are-no-code", "a-code-in-an-uncoded-type-is-none"])
 def test_code_of(error, code):
     assert code_of(error) == code
+
+
+def no_names(patch, tmp_path):
+    def load():
+        raise NamesError("names_schema: x")
+    patch.setattr(app_command.Names, "load", load)
+    return APP
+
+
+def no_app(_patch, tmp_path):
+    (tmp_path / "empty").mkdir()
+    return tmp_path / "empty"
+
+
+# id, the app (given monkeypatch and the test's folder) -> the exit, the records (event, code) and run_end's outcome
+@pytest.mark.parametrize("app_of, ended", [(no_app, (2, [("log", "not_android_project")], "exit 2")), (no_names, (65, [("log", "names_schema")], "exit 65"))])
+def test_the_app_command_s_own_refusals(tmp_path, monkeypatch, app_of, ended):
+    device = with_results(tmp_path / "d")
+    assert inbound(["--device-results", str(device)]) == 0
+    code = app(["--device-results", str(device), "--app", str(app_of(monkeypatch, tmp_path))])
+    run = last_run(device)
+    assert (code, [(e["event"], e["data"].get("code")) for e in run if e["event"] in ("log", "error", "bug") and e["data"].get("code")
+                   and e["outcome"] == "error"], run[-1]["outcome"]) == ended

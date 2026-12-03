@@ -1,4 +1,6 @@
 """How the guide's steps end on each kind of exception: in an app's step, a device-level step, the summary and the targets' detect."""
+import subprocess
+
 import pytest
 from testkit.capture import log_records
 from testkit.flows.perf_repair.command import reported_run
@@ -14,7 +16,10 @@ from cryptobench.shared.log.events_read import read_events
 from cryptobench.shared.paths import RunTree
 from cryptobench.shared.stop.terminate import terminate
 from perfrepair.ai.runtime.engine.budget import OverBudget, SpendCapReached
+from perfrepair.app import __main__ as app_command
 from perfrepair.app.facts.path_id import path_id
+from perfrepair.device.coverage import Coverage
+from perfrepair.grouping import __main__ as grouping
 from perfrepair.guide import app_steps, device_steps, targets
 from perfrepair.guide.device_steps import prerequisites
 from perfrepair.guide.state import Guide
@@ -122,6 +127,7 @@ UNCODED = [
     ("a-type-error", TypeError("t"), "TypeError: t", "TypeError: t"),
 ]
 INTERRUPT = raising(KeyboardInterrupt())
+CHILD = "Command '['x']' returned non-zero exit status 3."
 HALTED = [("finding", "no_options", None)]
 
 # id, where the step runs, the step, its end
@@ -138,6 +144,11 @@ ROWS = [
         1, "exit 1", [("grouping", "no_options")], [], HALTED, None, {"status": "failed", "step": "grouping", "reason": "no_options: none"}, None,
         "no_options")),
     ("a-halt-in_the_summary", in_the_summary, halting, (0, "ok", [("summary", "no_options")], [("ok", None)] * 2, HALTED, None, DONE, APP_DONE, None)),
+    ("a-failed-child-in_a_device_step", in_a_device_step, raising(subprocess.CalledProcessError(3, ["x"])), (
+        1, "failed", [("grouping", "bug")], [], [("error", "subprocess_failed", None)], None,
+        {"status": "failed", "step": "grouping", "reason": f"bug: CalledProcessError: {CHILD}"}, None, "bug")),
+    ("a-failed-child-in_an_app", in_an_app, raising(subprocess.CalledProcessError(3, ["x"])),
+     bug_in_the_app(f"CalledProcessError: {CHILD}", f"subprocess.CalledProcessError: {CHILD}")),
     ("an-interrupt-in_an_app", in_an_app, INTERRUPT, (
         130, "interrupted", [], [("stop", None)], [], None, DONE, ("stopped", "interrupted"), None)),
     ("an-interrupt-in_a_device_step", in_a_device_step, INTERRUPT, (
@@ -149,6 +160,70 @@ ROWS = [
 @pytest.mark.parametrize("where, step, value", [pytest.param(*row[1:], id=row[0]) for row in ROWS])
 def test_guide_end(base, logger, monkeypatch, where, step, value):
     assert ended(base, monkeypatch, where, step) == value
+
+
+def results_then_summary(base, patch, app_step, summary_step):
+    """Both apps' steps and the summary replaced: the exit, run_end's outcome, the echoed app lines, stop_code, the bugs logged."""
+    roots, said = [base.app("a"), base.app("b")], []
+    in_the_summary(patch, summary_step)
+    in_an_app(patch, app_step)
+    g = Guide(base.run_dir, None, LATENCY, base.answer, LIBRARY, echo=said.append)
+    code = reported_run(base.run_dir, lambda _bind: run_targets(g, roots, False, True))
+    events = read_events(RunTree(base.run_dir).log.events)
+    return code, events[-1].outcome, [line.split(": ")[1].split()[0] for line in said if line.startswith("app ")], g.stop_code, \
+        [e.detail.split("; ")[0] for e in events if e.event == BUG]
+
+
+DENIED = raising(PermissionError(13, "denied"))
+DENIAL = "PermissionError: [Errno 13] denied"
+
+# id, every app's step, the summary's -> what the run ends with
+RESULTS = [
+    ("an-interrupt-then-a-summary-bug", INTERRUPT, DENIED, (70, "bug", [], None, [DENIAL])),
+    ("stopped-apps-then-a-summary-bug", halting, DENIED, (70, "bug", [], None, [DENIAL])),
+    ("stopped-apps-then-an-interrupted-summary", halting, INTERRUPT, (130, "interrupted", [], None, [])),
+    ("a-bug-in-every-app", raising(TypeError("t")), lambda _g: "", (1, "exit 1", ["stop", "stop"], "bug", ["TypeError: t"] * 2)),
+    ("a-bug-then-an-interrupt", None, lambda _g: "", (130, "interrupted", ["stop", "stop"], "bug", ["TypeError: t"])),
+]
+
+
+def bug_then_interrupt():
+    errors = iter([TypeError("t"), KeyboardInterrupt()])
+
+    def step(*_args, **_kw):
+        raise next(errors)
+    return step
+
+
+@pytest.mark.parametrize("app_step, summary_step, value", [pytest.param(*row[1:], id=row[0]) for row in RESULTS])
+def test_the_run_s_result(base, logger, monkeypatch, app_step, summary_step, value):
+    assert results_then_summary(base, monkeypatch, app_step or bug_then_interrupt(), summary_step) == value
+
+
+def in_grouping_report(patch, step):
+    patch.setattr(grouping, "_file_step", step)
+    patch.setattr(device_steps, "coverage", lambda _paths: Coverage(1, (), False))
+    patch.setattr(targets, "DEVICE_LEVEL", (("prerequisites", prerequisites), ("grouping", device_steps.grouping)))
+
+
+def in_the_app_command(patch, step):
+    patch.setattr(app_command, "_app", step)
+
+
+# id, the command's body replaced, its error -> as ended(): the exit, run_end, stopped steps, targets' ends, records, bug.log's last line
+NESTED = [
+    ("a-bug-in-grouping-report", in_grouping_report, TypeError("t"), (1, "exit 1", [("grouping", "grouping_failed")], [], [
+        BUG_RECORD, ("finding", "grouping_failed", None)], "TypeError: t")),
+    ("a-coded-error-in-grouping-report", in_grouping_report, InputError("missing_file: x"), (1, "exit 1", [("grouping", "grouping_failed")], [], [
+        ("finding", "grouping_failed", "missing_file")], None)),
+    ("a-bug-in-the-app-command", in_the_app_command, TypeError("t"), (
+        1, "exit 1", [("app", "app_failed")] * 2, [("stop", "app_failed")] * 2, [BUG_RECORD, ("finding", "app_failed", None)] * 2, "TypeError: t")),
+]
+
+
+@pytest.mark.parametrize("where, error, value", [pytest.param(*row[1:], id=row[0]) for row in NESTED])
+def test_an_in_process_command_s_failure(base, logger, monkeypatch, where, error, value):
+    assert ended(base, monkeypatch, where, raising(error))[:6] == value
 
 
 def skipped(detail):
