@@ -6,8 +6,8 @@ from pathlib import Path
 
 from ..device.missing_rows import measured_rows, site_rows
 from cryptobench.shared.errors.glossary import exit_of
-from cryptobench.shared.log.event import END
-from cryptobench.shared.stop.exit_line import BUG_CODE, bug_line
+from cryptobench.shared.log.event import END, ERROR
+from cryptobench.shared.stop.exit_line import BUG_CODE, bug_line, coded, exit_line
 from cryptobench.shared.log.emit import emit
 from ..run_dir.done_record import FAILED, STOPPED
 from cryptobench.shared.stop.terminate import halt_of
@@ -145,7 +145,13 @@ def _targets(base: Guide, roots: list[Path], device: bool, reuse: bool) -> int:
     if base.stop_after_device:
         return _exit(base, [], 0)
     # here, not per app: a failed read is one coded line, never a bug on an app that just finished
-    base.code_versions = finished.code_versions(base) if roots else {}
+    try:
+        base.code_versions = finished.code_versions(base) if roots else {}
+    except Exception as e:
+        # its coded line still; a detect bug's 70 outranks its exit as it outranks an app's
+        if not (base.detect_bug and coded(e)):
+            raise
+        return _exit(base, [], exit_line(e, event=ERROR))
     results = _refused(base)
     halted = None
     for root in roots:

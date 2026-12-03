@@ -256,7 +256,7 @@ OUTCOMES = [
     ("an-interrupted-device-step", lambda patch: in_a_device_step(patch, INTERRUPT), {}, (130, [], 130, "interrupted", "stopped")),
     ("a-device-step-bug", lambda patch: in_a_device_step(patch, TYPE_ERROR), {}, (70, [], 70, "bug", "failed")),
     ("unreadable-code-versions", unreadable_versions, {}, (66, [], 66, "missing_file", "done")),
-    ("a-detect-bug-then-unreadable-code-versions", both(detect_fails(TypeError("t")), unreadable_versions), {}, (66, [], 66, "missing_file", "done")),
+    ("a-detect-bug-then-unreadable-code-versions", both(detect_fails(TypeError("t")), unreadable_versions), {}, (70, [], 70, "bug", "done")),
 ]
 
 
