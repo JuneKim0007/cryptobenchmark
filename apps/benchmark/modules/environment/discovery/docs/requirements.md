@@ -37,7 +37,7 @@ Whether one instance's operation runs twice, per direction, with no timer: setup
 |---|---|
 | `resets` | `true`: the second call ran and agrees with the first (`output: same`), or its output is randomized and it reverses or verifies (`output: randomized`), or a generator's second call ran (`output: not_compared`). `false`: refused (`refusedBy`, the exception's class, and `detail`), `output: output_differs` when a new instance repeats the first output but the second call did not, `output: not_reversed` |
 | `cannotRun` | absent, or `setup_refused`, `first_call_refused` with `detail`; a service that never ran has the record's own `reason` |
-| `calls` | `setup`, the calls made once, and `operation`, the calls of each use, in the order they ran: `plan.calls` of the glossary. `CallOrder.kt` holds and runs the same form |
+| `calls` | `setup`, the calls made once, and `operation`, the calls of each use, in the order they ran; `CallOrder.kt` holds and runs the same form |
 | `withoutDoPhase` | a KeyAgreement's second `generateSecret` with no second `doPhase`, on its own instance: `same`, `different`, or `refused <class>` |
 
 A Cipher runs `updateAAD` where it accepts one. A wrap-only cipher runs `wrap` and `unwrap`. A generator has no new-instance run: its output has nothing to compare, and it would pay for parameters again.

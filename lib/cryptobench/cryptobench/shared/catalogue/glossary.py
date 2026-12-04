@@ -86,7 +86,6 @@ def _fits(term: dict, value) -> bool:
             "recipeId": isinstance(value, str) and bool(RECIPE_ID.match(value)),
             "deviationId": isinstance(value, str) and bool(DEVIATION_ID.match(value)),
             "className": isinstance(value, str) and bool(CLASS_NAME.match(value)),
-            "operation": isinstance(value, str) and value in _operations(),
             "outputFormula": isinstance(value, str) and bool(OUTPUT_FORMULA.match(value)),
             "text": isinstance(value, (str, int, float))}.get(kind, False)
 

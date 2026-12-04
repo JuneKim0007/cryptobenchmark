@@ -194,8 +194,7 @@ def unused_terms():
     used.update({f"names.sized.{k}": {None} for k in ("name", "keySize")})
     used.update({f"names.transformations.{k}": {None} for k in names["transformations"]["Cipher"]})
     used["algorithm.direction"].update(tree()["algorithm"]["operations"]["value"]["directions"].values())
-    # plan: the build plans of the next step use it
-    outside = ("algorithm.schemaVersion", "algorithm.family", "algorithm.id", "algorithm.common.", "plan.")
+    outside = ("algorithm.schemaVersion", "algorithm.family", "algorithm.id", "algorithm.common.")
     unused = []
     for path, node in _terms():
         if path.startswith(outside):

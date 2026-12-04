@@ -39,7 +39,7 @@ Two forms state a fact once for many entries. Reading applies them, so an entry'
 
 ## Glossary (`../../lib/cryptobench/cryptobench/shared/catalogue/glossary.py`)
 
-`../../algorithms/glossary.yaml` is a tree: `group` holds the words of `groups.yaml`, `algorithm` the words of the catalogues, `recipe` those of `recipes.yaml`, `plan` those of the build plans, `deviation` those of `deviations.yaml`, `build` those of `provider-builds.yaml`, `names` those of `name-index.yaml`, nested by their real structure. A term holds `means` and either closed `values` or an open `format` (number, url, text, algorithmId, requiredName, boolean, role, recipeId, className, deviationId, operation, outputFormula); `unused` says why a listed value or term that nothing holds stays.
+`../../algorithms/glossary.yaml` is a tree: `group` holds the words of `groups.yaml`, `algorithm` the words of the catalogues, `recipe` those of `recipes.yaml`, `deviation` those of `deviations.yaml`, `build` those of `provider-builds.yaml`, `names` those of `name-index.yaml`, nested by their real structure. A term holds `means` and either closed `values` or an open `format` (number, url, text, algorithmId, requiredName, boolean, role, recipeId, className, deviationId, outputFormula); `unused` says why a listed value or term that nothing holds stays.
 
 | Function | Returns |
 |---|---|

@@ -1,6 +1,6 @@
 # One defined meaning for every word of groups.yaml, the catalogues, recipes.yaml, deviations.yaml, provider-builds.yaml and name-index.yaml: a tree by real structure; a term
 # holds `means` and either closed `values` or an open `format` (number, url, text, algorithmId, requiredName, boolean, role, recipeId,
-# className, deviationId, operation, outputFormula). `nullable`: null is allowed. `unused`: why a listed value, or the term itself, nothing holds yet
+# className, deviationId, outputFormula). `nullable`: null is allowed. `unused`: why a listed value, or the term itself, nothing holds yet
 # stays. A role holds `make`, `lives`, one word for both directions or one per direction, and `goesTo`, the calls a required row of it may name per engine type. Read through catalog/glossary.py.
 schemaVersion: 1
 group:
@@ -344,51 +344,6 @@ recipe:
         enum: No recipe passes a static field; the closed list keeps the form for an object that takes one.
     value: {means: 'The constant a `constant` or `enum` argument passes, or the value an entryValue role takes when the entry''s row gives none.', format: text}
     recipe: {means: The recipe that makes a nested argument., format: recipeId}
-plan:
-  outside: {means: The roles prepared before timing., format: role}
-  create:
-    means: How often getInstance runs.
-    values: {once: Once per case., perCall: Inside every timed call.}
-  init:
-    means: How often init runs.
-    values: {once: Once per case., perCall: Inside every timed call.}
-  operation: {means: 'The operation timed, one of `algorithm.operations`.', format: operation}
-  calls:
-    means: 'The calls of one engine type and direction in the order they run; the requirement probe writes them at `facts.reset.<direction>.calls` as it runs them, and CallOrder.kt runs the same form.'
-    setup: {means: 'The calls made once, before the first use; each a `step`.', format: text}
-    operation: {means: 'The calls of each use, in order; each a `step`.', format: text}
-    step:
-      means: One call on the engine.
-      values:
-        init: Cipher, Mac or KeyAgreement init.
-        initSign: Signature.initSign.
-        initVerify: Signature.initVerify.
-        setParameter: Signature.setParameter.
-        updateAAD: Cipher.updateAAD.
-        update: update on Cipher, Mac, MessageDigest or Signature.
-        doFinal: Cipher.doFinal or Mac.doFinal.
-        wrap: Cipher.wrap.
-        unwrap: Cipher.unwrap.
-        sign: Signature.sign.
-        verify: Signature.verify.
-        digest: MessageDigest.digest.
-        doPhase: KeyAgreement.doPhase.
-        generateSecret: KeyAgreement.generateSecret.
-        generateKey: KeyGenerator.generateKey.
-        generateKeyPair: KeyPairGenerator.generateKeyPair.
-  variant:
-    means: Whether the timed call reuses its engine.
-    values:
-      fixed: The engine is made once and reused as its lifecycle allows.
-      notFixed: Every call makes, inits and runs its own engine.
-  notRunnable:
-    means: Why an entry, operation and variant has no plan.
-    values:
-      providerSpecUnknown: Its parameter object is made only by a builder the harness does not have.
-      keystoreBornKey: Its key must be born inside a keystore provider.
-      providerWithdrew: The provider withdrew the service on that build.
-      noKeyFactory: No key factory makes the key it needs.
-      instantiationFails: getInstance fails.
 deviation:
   schemaVersion: {means: The version of this file's shape., format: number}
   deviations: {means: 'Facts shared by a set of names and builds, by id, each stated once instead of in every entry.', format: text}
