@@ -9,6 +9,10 @@ from perfrepair.dto.site import (DOSSIERS_SCHEMA_VERSION, SCOPES_SCHEMA_VERSION,
 from perfrepair.dto.replacement import Edit, read_replacements
 from cryptobench.shared.document.document import read_json
 from cryptobench.shared.document.json_dump import write_json
+from cryptobench.shared.log.event import END
+from cryptobench.shared.log.events_read import read_events
+from cryptobench.shared.paths import RunTree
+from perfrepair.repair import __main__ as repair_command
 from perfrepair.repair.__main__ import main
 from perfrepair.repair.dependencies import dependencies, load
 from perfrepair.dto.unit import Link, Unit, unit_id
@@ -225,3 +229,27 @@ def test_a_rerun_with_one_unit_left_drops_the_alone_copies(tmp_path):
 def test_a_unit_alone_in_its_function_has_no_copy(tmp_path):
     paths = commands(tmp_path)
     assert not paths.alone_root.exists()
+
+
+# id, the step, its validator -> the exit, its error lines up to a path, run_end's outcome, the step's END outcome, whether its file exists
+INVALID = [
+    ("an-edit-with-problems", "edit", "validate_edits", (1, ["error: artifact_invalid: bad", "error: artifact_invalid: {folder}"], "exit 1", "invalid",
+                                                         False)),
+    ("a-harness-with-problems", "harness", "validate_harness", (1, ["error: artifact_invalid: bad", "error: artifact_invalid: {folder}"], "exit 1",
+                                                                "invalid", False)),
+]
+
+
+@pytest.mark.parametrize("command, validator, value", [pytest.param(*row[1:], id=row[0]) for row in INVALID])
+def test_a_step_with_problems_writes_nothing(tmp_path, capsys, monkeypatch, command, validator, value):
+    paths = setup_run(tmp_path)
+    if command == "harness":
+        assert main(["edit", "--device-results", str(tmp_path), "--app", str(ROOT)]) == 0
+    monkeypatch.setattr(repair_command, validator, lambda *_: ["bad"])
+    capsys.readouterr()
+    code = main([command, "--device-results", str(tmp_path), "--app", str(ROOT)])
+    err = capsys.readouterr().err.replace(str(tmp_path), "{folder}")
+    events = read_events(RunTree(tmp_path).log.events)
+    ended = [e.outcome for e in events if (e.stage, e.step, e.event) == ("repair", command, END)]
+    assert (code, [line.split("/", 1)[0] for line in err.splitlines() if line.startswith("error: ")], events[-1].outcome, ended[-1],
+            (paths.edits if command == "edit" else paths.harness).exists()) == value

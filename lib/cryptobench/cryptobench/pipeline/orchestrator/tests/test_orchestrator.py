@@ -9,7 +9,7 @@ from dataclasses import dataclass
 import pytest
 import yaml
 
-from cryptobench.pipeline.orchestrator import run as session_run
+from cryptobench.pipeline.orchestrator import run as session_run, worker
 from cryptobench.shared.device import attached
 from cryptobench.pipeline.orchestrator.board import StatusBoard
 from cryptobench.shared.errors.failures import CommandError
@@ -258,3 +258,12 @@ def test_session_run(text, knobs, raised, check, tmp_path, monkeypatch, capsys):
     else:
         assert session.raised is None, session.raised
     assert check(session) is True
+
+
+# a worker's exit without an error line -> how it ended
+ENDED = [(-9, "ended by SIGKILL"), (-15, "ended by SIGTERM"), (130, "ended by SIGINT"), (143, "ended by SIGTERM"), (137, "exited 137"), (1, "exited 1")]
+
+
+@pytest.mark.parametrize("code, value", ENDED, ids=[str(code) for code, _ in ENDED])
+def test_how_a_worker_ended(code, value):
+    assert worker.ended(code) == value

@@ -116,18 +116,19 @@ def test_facade_flow(index, monkeypatch, fake_pipeline, tmp_path, route, setting
 
 FAKE_GUIDE = """import json, pathlib, sys
 plan = json.loads((pathlib.Path(sys.argv[0]).parent / "plan.json").read_text())["crypto" if "--stop-after-device" in sys.argv else "guided"]
-pathlib.Path(sys.argv[sys.argv.index("--outcome") + 1]).write_text(json.dumps(plan["outcome"]))
+if plan["outcome"] is not None:
+    pathlib.Path(sys.argv[sys.argv.index("--outcome") + 1]).write_text(json.dumps(plan["outcome"]))
 sys.exit(plan["exit"])
 """
 
 
 def scripted(patch, folder, crypto, guided):
-    """Each phase's guide child a script: its exit and the --outcome it writes, (exit, code, deviceDone)."""
+    """Each phase's guide child a script: its exit and the --outcome it writes, (exit, code, deviceDone), no file when deviceDone is None."""
     guide, device = folder / "guide", folder / "device"
     device.mkdir()
     guide.write_text(f"#!{sys.executable}\n{FAKE_GUIDE}")
     guide.chmod(0o755)
-    plan = {phase: {"exit": code, "outcome": {"device": str(device), "run": "one", "exit": code, "code": stop, "deviceDone": done}}
+    plan = {phase: {"exit": code, "outcome": None if done is None else {"device": str(device), "run": "one", "exit": code, "code": stop, "deviceDone": done}}
             for phase, (code, stop, done) in (("crypto", crypto), ("guided", guided))}
     (folder / "plan.json").write_text(json.dumps(plan))
     patch.setattr(phases, "sys", SimpleNamespace(executable=str(guide)))
@@ -142,6 +143,8 @@ AFTER_A_BUG = [
     ("a-detect-bug-then-a-coded-stop", (70, "bug", True), (1, "no_options", True), (70, [GUIDED_RUNS, "facade guided: guided_stopped: no_options exit=1"])),
     ("a-detect-bug-then-an-interrupt", (70, "bug", True), (130, "interrupted", True), (130, [GUIDED_RUNS, "facade guided: guided_stopped: interrupted exit=130"])),
     ("a-device-step-bug", (70, "bug", False), (0, None, True), (70, ["crypto_failed: bug exit=70", STAGE_FAILED])),
+    ("a-detect-bug-then-a-sigterm-in-an-app", (70, "bug", True), (130, "interrupted", True), (130, [GUIDED_RUNS, "facade guided: guided_stopped: interrupted exit=130"])),
+    ("a-crypto-child-that-wrote-no-file", (0, None, None), (0, None, True), (1, ["crypto_failed: no_code exit=0", STAGE_FAILED])),
 ]
 
 

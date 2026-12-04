@@ -5,6 +5,7 @@ import json
 import logging
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Callable
 
 import pytest
 from testkit.flows.perf_repair.model import first_candidate, label_charter, LIBRARY, logged
@@ -13,8 +14,9 @@ from testkit.flows.perf_repair.steps import Keep
 from select_data import APP, doc, dossier, linked, solo
 
 from cryptobench.shared.errors.failures import AgentFailed
+from cryptobench.shared.errors.input_error import InputError
 from perfrepair.validation.failed import ValidationFailed
-from cryptobench.shared.log.event import END
+from cryptobench.shared.log.event import END, START
 from cryptobench.shared.paths import GroupingTree, RunTree
 from perfrepair.ai.attempt.escalate import next_tier
 from perfrepair.ai.log.attempt_log import AttemptLog
@@ -26,6 +28,7 @@ from perfrepair.ai.runtime.engine.ask import Limits
 from perfrepair.ai.runtime.engine.budget import Budget, SpendCapReached
 from perfrepair.ai.runtime.engine.charter_file import CharterMismatch
 from perfrepair.ai.runtime.engine.decide import decide
+from perfrepair.ai.runtime.engine.kind import Unreplayable
 from perfrepair.ai.runtime.engine.outbox import OutboxError, active_fingerprint, active_outbox
 from perfrepair.ai.runtime.gateway.claude import GATEWAY as CLAUDE, MODELS as CLAUDE_MODELS
 from perfrepair.ai.runtime.gateway.spawn import Spawned
@@ -39,6 +42,7 @@ from perfrepair.dto.dossier import Estimate, Option
 from perfrepair.dto.prompt import CorrectionPrompt, TaskPrompt
 from perfrepair.dto.unit import PairInterop, Stay, UnitDossiers
 from perfrepair.ai.select.command import select_units
+from perfrepair.ai.select.units import UnitSource
 from cryptobench.shared.document.document import read_json
 from perfrepair.grouping.__main__ import main as grouping
 from perfrepair.log import attach
@@ -52,6 +56,33 @@ from testkit.flows.label_engine import LADDER, ONE, LabelKind, Pick, billed, lab
 class Broken(LabelKind):
     def validate(self, state, records):
         return ["broken"]
+
+
+class Refusing(LabelKind):
+    """Refuses item b's label: a decision that fails validation on its own."""
+    def validate(self, state, records):
+        return ["b's label is refused"] if state.seen.get("b") else super().validate(state, records)
+
+
+class Unapplied(LabelKind):
+    """Cannot apply item b's decision: a validator's bug."""
+    def apply(self, state, item, record):
+        if item.key == "b" and record.decision:
+            raise Unreplayable("b does not apply")
+        super().apply(state, item, record)
+
+
+@dataclass(frozen=True)
+class Patched:
+    """A change for the whole flow, made through monkeypatch before its first step."""
+    change: Callable
+
+
+def no_replace(patch):
+    """Select's state refuses any replace: a pick that fails validation on its own."""
+    real = UnitSource.state_problems
+    patch.setattr(UnitSource, "state_problems", lambda self: (["a replace is refused"] if any(
+        r.decision == "replace" for r in self.state.replacements.values()) else real(self)))
 
 
 V1 = label_charter({"type": "object"})
@@ -136,10 +167,12 @@ def labels(tmp, steps):
         handler = Warned(out.warned)
         logging.getLogger("perfrepair").addHandler(handler)
         try:
-            call(step, out, lambda: out.states.append(decide(kind, step.get("charter", V1), agent, tmp, step.get("limits", Limits()),
-                                                             limit=step.get("limit"), echo=lines.append)))
+            with log_records("events") as events:
+                call(step, out, lambda: out.states.append(decide(kind, step.get("charter", V1), agent, tmp, step.get("limits", Limits()),
+                                                                 limit=step.get("limit"), echo=lines.append)))
         finally:
             logging.getLogger("perfrepair").removeHandler(handler)
+        out.events.append(events)
     return out
 
 
@@ -408,6 +441,16 @@ FLOWS = [
      lambda o: (o.agents[1].started, [r.item for r in o.records()], o.states[0].version), (2, ["a", "b", "c"], 3)),
     ("a-limit-stops-early-and-the-next-call-resumes", "labels", [{"limit": 1}, {}],
      lambda o: (o.agents[0].started, len(o.records())), (1, 3)),
+    ("a-decision-that-fails-validation-on-its-own-is-committed-then-refused-on-every-run", "labels",
+     [{"kind": Refusing, "raises": (ValidationFailed, "refused")}, {"kind": Refusing, "raises": (ValidationFailed, "refused")}],
+     lambda o: ([(r.item, r.outcome, r.problems) for r in o.records()], len(o.raised), o.agents[1].started,
+                [(e["item"], e["outcome"], e.get("reason", {}).get("source")) for e in logged(o.tmp, "labels")]),
+     ([("a", "decided", ()), ("b", "decided", ())], 2, 0, [("a", "decided", None), ("b", "decided", None)])),
+    ("a-decision-that-does-not-apply-is-committed-and-refused-on-replay", "labels",
+     [{"kind": Unapplied, "raises": (Unreplayable, "b does not apply")}, {"kind": Unapplied, "raises": (InputError, "artifact_invalid")}],
+     lambda o: ([r.item for r in o.records()], o.agents[1].started), (["a", "b"], 0)),
+    ("a-crash-ends-without-the-model-end-event", "labels", [{"knobs": {"crash_at": (2,)}, "raises": (RuntimeError, "connection lost")}],
+     lambda o: [(e.event, e.outcome) for e in o.events[0] if e.event in (START, END)], [(START, "opened")]),
     ("an-inconsistent-state-stops-the-engine", "labels", [{"kind": Broken, "answer": {"label": "x"}, "raises": (ValidationFailed, "broken")}],
      lambda o: str(o.raised[0]), "labels: 1 problem(s)\n- broken"),
     # the outbox per charter fingerprint
@@ -637,6 +680,12 @@ FLOWS = [
      [{"dossiers": (A, C), "units": [linked(A, C)], "answer": first_candidate}, edited_record(lambda rows: rows.pop()),
       {"answer": pick_option("none"), "raises": (ValidationFailed, "some members with options have no replacement row")}],
      lambda o: len(o.raised), 1),
+    ("a-pick-that-fails-validation-on-its-own-is-committed-then-refused-on-every-run", "select",
+     [Patched(no_replace), {"dossiers": (A,), "answer": pick_option("C1"), "raises": (ValidationFailed, "a replace is refused")},
+      {"answer": pick_option("none"), "raises": (ValidationFailed, "a replace is refused")}],
+     lambda o: ([r.outcome for r in active_outbox(o.app / "replace").records()], len(o.raised), o.agents[1].started,
+                [(e["outcome"], e.get("reason", {}).get("source")) for e in logged(o.tmp, "select")]),
+     (["decided"], 2, 0, [("decided", None)])),
     ("a-malformed-dossiers-file-stops-before-any-call", "select",
      [{"dossiers": (A,), "doc": bad_scope_line(), "answer": pick_option("none"), "raises": (ValidationFailed, "id is not scope_id")}],
      lambda o: o.agents[0].started, 0),
@@ -674,9 +723,12 @@ FLOWS = [
 
 
 @pytest.mark.parametrize("route, steps, read, value", [pytest.param(*row[1:], id=row[0]) for row in FLOWS])
-def test_engine_flow(tmp_path, capsys, route, steps, read, value):
+def test_engine_flow(tmp_path, capsys, monkeypatch, route, steps, read, value):
+    for s in steps:
+        if isinstance(s, Patched):
+            s.change(monkeypatch)
     filled = [{**s, "argv": [a.format(prompts=tmp_path / "prompts", typo=tmp_path / "typo") for a in s["argv"]]}
-              if isinstance(s, dict) and "argv" in s else s for s in steps]
+              if isinstance(s, dict) and "argv" in s else s for s in steps if not isinstance(s, Patched)]
     out = ROUTES[route](tmp_path, filled)
     out.err = capsys.readouterr().err
     assert read(out) == (value(tmp_path) if callable(value) else value)

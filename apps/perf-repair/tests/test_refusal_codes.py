@@ -81,6 +81,11 @@ def replayed_known_group(_tmp, _root, _patch):
     project(SimpleNamespace(items=lambda: [ITEM], empty=lambda: KNOWN, apply=lambda state, item, r: apply(state, r, item)), [NEW_GROUP])
 
 
+def replayed_gone_item(_tmp, _root, _patch):
+    """A record whose item left, replayed by a kind with no stand-in for a gone item, as classify."""
+    project(SimpleNamespace(items=lambda: [], empty=lambda: KNOWN, apply=lambda state, item, r: None), [NEW_GROUP])
+
+
 def no_manifest(tmp, root, patch):
     patch.setenv("FAKE_NO_MANIFEST", "1")
     run_pipeline(tmp / "c.yaml", tmp / "out", benchmark=root, echo=None, device=tmp)
@@ -128,6 +133,7 @@ REFUSALS = [
     ("a-run-log-with-an-unknown-status", lambda *_: LogEntry.from_json({"status": "x"}), "artifact_invalid"),
     ("a-just-decided-record-that-makes-a-known-group", known_group, Unreplayable),
     ("a-replayed-record-that-makes-a-known-group", replayed_known_group, "artifact_invalid"),
+    ("a-replayed-record-whose-item-left", replayed_gone_item, KeyError),
     ("a-replacement-of-an-unknown-scope", replaced({}), "artifact_invalid"),
     ("two-replacements-of-one-scope", replaced({"s": "app"}, twice=True), "artifact_invalid"),
     ("a-replacement-of-another-app-s-scope", replaced({"s": "other"}), "artifact_invalid"),

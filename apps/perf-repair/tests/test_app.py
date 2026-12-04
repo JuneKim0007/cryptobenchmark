@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from perfrepair.app import __main__ as app_command
 from perfrepair.app.__main__ import main
 from perfrepair.app.find.constants import Constants
 from perfrepair.app.facts.dependencies import bundled, read_libraries, registrations
@@ -460,3 +461,37 @@ def test_a_name_providers_disagree_on_is_kept_as_name_conflict_not_a_stop(run):
     conflicted = with_fields(names, conflicts={("Cipher", "NOPE/CBC/PKCS5PADDING"): "P says one, Q another"})
     site = resolve(cipher, probe, conflicted, manifest.providers)
     assert site["resolution"] == "name_conflict" and site["resolvedProvider"] is None
+
+
+def colliding(patch):
+    patch.setattr(app_command, "unit_id", lambda pid, _root: pid)
+
+
+def a_refused_folder_name(patch):
+    def refused(_device, name):
+        raise ValueError(f"app name {name!r}: refused")
+    patch.setattr(app_command, "app_dir", refused)
+
+
+USAGE_LINE = "usage: perfrepair.app"
+# id, the change -> the exit, the stderr lines that start a line, a usage line up to its options and an app name up to its quote
+USAGE = [
+    ("colliding-project-roots", colliding, (2, [USAGE_LINE, "perfrepair.app: error: {app}: project roots ['android', 'android_donation'] collide as "
+                                                            "unit names"])),
+    ("a-refused-app-folder-name", a_refused_folder_name, (2, [USAGE_LINE, "perfrepair.app: error: app name "])),
+]
+
+
+@pytest.mark.parametrize("change, value", [pytest.param(*row[1:], id=row[0]) for row in USAGE])
+def test_a_usage_refusal(tmp_path, capsys, monkeypatch, change, value):
+    root, device = two_roots(tmp_path), with_results(tmp_path / "d")
+    change(monkeypatch)
+    capsys.readouterr()
+    try:
+        code = main(["--app", str(root), "--device-results", str(device)])
+    except SystemExit as e:
+        code = e.code
+    err = capsys.readouterr().err.replace(str(root), "{app}")
+    lines = [line.split(" [", 1)[0] if line.startswith("usage:") else line.split("'", 1)[0] if "app name" in line else line
+             for line in err.splitlines() if line.strip() and not line.startswith(" ")]
+    assert (code, lines) == value
