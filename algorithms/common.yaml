@@ -1,4 +1,4 @@
-# What every catalogue shares: SP 800-57 strength tables and the output kinds a caller relies on; every word: catalog/glossary.yaml.
+# What every catalogue shares: SP 800-57 strength tables and the output kinds a caller relies on; every word: glossary.yaml.
 # strengthBits: an integer, {key: <keyStrength map>} for a key-size fact, {key, cap} for min(cap, key), or null (unknown).
 # minSdk: the first level of the open-ended range on the reference page ("1-8,22+" is 22); null: check the device.
 schemaVersion: 1
