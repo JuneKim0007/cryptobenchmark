@@ -156,13 +156,13 @@ AFTER_A_BUG = [
     ("a-crypto-child-that-wrote-no-file", (0, None, None), (0, None, True), (1, ["crypto_failed: no_code exit=1", STAGE_FAILED])),
     ("a-guided-child-that-wrote-no-file", (0, None, True), (0, None, None), (1, [CRYPTO_OK, "facade guided: guided_stopped: no_code exit=1"])),
     ("a-crypto-file-of-before-the-schema-from-a-child-a-sigterm-ended", (143, "interrupted", "old"), (0, None, True), (
-        143, ["crypto_failed: missing_field: crypto.json: schemaVersion", STAGE_FAILED])),
+        143, ["crypto_failed: interrupted exit=143: missing_field: crypto.json: schemaVersion", STAGE_FAILED])),
     ("a-crypto-file-of-before-the-schema-from-a-child-that-exited-70", (70, "bug", "old"), (0, None, True), (
-        65, ["crypto_failed: missing_field: crypto.json: schemaVersion", STAGE_FAILED])),
+        70, ["crypto_failed: bug exit=70: missing_field: crypto.json: schemaVersion", STAGE_FAILED])),
     ("a-guided-file-of-before-the-schema-from-a-child-that-exited-0", (0, None, True), (0, None, "old"), (
         65, [CRYPTO_OK, "facade guided: guided_stopped: missing_field: guided.json: schemaVersion"])),
     ("a-guided-file-of-before-the-schema-from-a-child-a-sigterm-ended", (0, None, True), (143, "interrupted", "old"), (
-        143, [CRYPTO_OK, "facade guided: guided_stopped: missing_field: guided.json: schemaVersion"])),
+        143, [CRYPTO_OK, "facade guided: guided_stopped: interrupted exit=143: missing_field: guided.json: schemaVersion"])),
 ]
 
 

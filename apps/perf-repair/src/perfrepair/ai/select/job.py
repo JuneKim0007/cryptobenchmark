@@ -35,6 +35,9 @@ class SelectJob(Job):
     def evidence(self, item: SelectItem) -> str:
         return self.source.evidence(item)
 
+    def gone(self, key: str):
+        return self.source.gone(key)
+
     def render(self, item: SelectItem) -> str:
         return item.text
 

@@ -27,12 +27,17 @@ def kind_of(code: str | None, exit: int) -> str:
     return OK if code is None and exit == 0 else FAILED
 
 
+def exited(exit: int) -> Ending:
+    """A child's ending from its exit alone: a signal, a bug, else a failure, where 0 is 1 (the child failed to report)."""
+    kind = INTERRUPTED if signal_of(exit) else BUG_CODE if exit == exit_of(BUG_CODE) else FAILED
+    return Ending(kind, None, "", exit=exit or 1)
+
+
 def read(path: Path, exit: int) -> tuple[Ending, dict]:
     """The ending at path with the child's real exit, and its fields; no file: the exit alone, where 0 is 1 (the child failed to report)."""
     doc = read_json(path, missing=None)
     if doc is None:
-        kind = INTERRUPTED if signal_of(exit) else BUG_CODE if exit == exit_of(BUG_CODE) else FAILED
-        return Ending(kind, None, "", exit=exit or 1), {}
+        return exited(exit), {}
     KIND.check(doc, path)
     if doc.get("deviceDone"):
         for name in DONE_NAMES:

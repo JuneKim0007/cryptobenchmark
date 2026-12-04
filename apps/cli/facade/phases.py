@@ -7,7 +7,6 @@ import subprocess
 import sys
 import tempfile
 import time
-from dataclasses import replace
 
 from cryptobench.shared import paths
 from cryptobench.shared.errors.glossary import INTERRUPTED, exit_of
@@ -63,9 +62,10 @@ def _guide(index, flags, settings_file, outcome, root):
     try:
         ending, fields = outcome_file.read(outcome, code)
     except InputError as refusal:
-        # a file this build cannot read leaves nothing to run on; a signal still ends the child as it did
-        ending = ending_of(refusal)
-        return (replace(ending, kind=INTERRUPTED, exit=code) if signum else ending), {}, str(refusal)
+        # a file this build cannot read is one ending beside the child's exit: precedence decides, the line names what decided
+        refused = ending_of(refusal)
+        decided = precedence([refused, outcome_file.exited(code)])
+        return decided, {}, str(refusal) if decided is refused else f"{decided.code or decided.kind} exit={decided.exit}: {refusal}"
     return ending, fields, _why(ending)
 
 
