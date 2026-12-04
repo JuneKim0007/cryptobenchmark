@@ -11,9 +11,10 @@ from cryptobench.shared import paths
 from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared.settings import authored, bundled
 from testkit.fakes.gradle import fake_gradle
+from testkit import repo_files
 
-BESIDE = json.loads((paths.repo().contract_documents / "beside-authored.json").read_text())
-BUNDLED = json.loads((paths.repo().contract_documents / "bundled-cases.json").read_text())
+BESIDE = json.loads((repo_files.DOCUMENTS / "beside-authored.json").read_text())
+BUNDLED = json.loads((repo_files.DOCUMENTS / "bundled-cases.json").read_text())
 RESOLVED = {"schemaVersion": 1, "selection": {"testSet": "sets/a.yaml"}, "run": {"orderSeed": 1, "passes": {"energy": {"samples": 2}}}}
 SOURCES = [{"path": "base.yaml", "sha256": "a"}, {"path": "energy.yaml", "sha256": "b"}]
 

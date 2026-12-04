@@ -34,6 +34,7 @@ from perfrepair.guide.targets import run_targets
 from perfrepair.repair import __main__ as repair_command
 from perfrepair.run_dir.done_record import RunRecord
 from perfrepair.validation.failed import ValidationFailed
+from testkit import repo_files
 
 WARN = "warn"
 
@@ -76,7 +77,8 @@ def ended(base, patch, where, step):
     stops = [(name, stop) for name, outcome, stop in guide_ends(events) if outcome == "stop" and name != "target"]
     coded = [(e.event, e.data["code"], e.data.get("inner")) for e in events
              if e.event in (FINDING, BUG, ERROR) and e.outcome != WARN and e.data.get("code")]
-    bug = log.bug.read_text().splitlines()[-1] if log.bug.is_file() else None
+    bug_path = repo_files.bug_log(base.run_dir)
+    bug = bug_path.read_text().splitlines()[-1] if bug_path.is_file() else None
     app = record["apps"].get(path_id(roots[0]))
     return code, events[-1].outcome, stops, [(o, c) for _, o, c in target_ends(events)], coded, bug, record["device"], \
         app and (app["status"], app.get("reason")), read_json(base.tmp / "outcome.json", missing={}).get("code")

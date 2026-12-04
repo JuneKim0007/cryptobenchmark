@@ -7,8 +7,9 @@ from testkit.fakes import device as fake_phone
 from cryptobench.shared import paths
 from test_thermal_gate import CASE, Heat
 from test_device_benchmark_flow import measured
+from testkit import repo_files
 
-GOLDEN = paths.repo().contract_runner / paths.THERMAL
+GOLDEN = repo_files.RUNNER / paths.THERMAL
 
 
 def no_gate(text):

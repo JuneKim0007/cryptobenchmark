@@ -20,6 +20,7 @@ from perfrepair.dto.perf_mode import GENERIC_MODE, PerfMode
 from perfrepair.dto.replacement import read_replacements, required_risks
 from perfrepair.dto.unit import PairInterop, Stay, UnitDossiers
 from perfrepair.inputs.table import APPS_REVIEW
+from testkit import repo_files
 
 A = dossier()
 C = dossier(file="src/Pair.kt", options=(Option("R1", "TypeA|ALG-A/MODE-X|P2", {"ivLength": 12, "tagMode": "full"}, "pass",
@@ -145,4 +146,4 @@ def test_review_is_off_unless_the_settings_turn_it_on(tmp_path):
     for text, on in (("", False), ("apps: {review: true}\n", True)):
         config.write_text(text)
         assert load(config, {}, {}).read(APPS_REVIEW) is on
-    assert load(paths.repo().perfrepair_example, {}, {}).read(APPS_REVIEW) is False
+    assert load(repo_files.PERFREPAIR_EXAMPLE, {}, {}).read(APPS_REVIEW) is False

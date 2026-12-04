@@ -2,12 +2,12 @@
 import pytest
 import yaml
 
-from cryptobench.shared import paths
 from cryptobench.shared.catalogue.provider_builds import ProviderBuilds
+from testkit import repo_files
 
 
 def cases(name):
-    document = yaml.safe_load((paths.repo().contract_catalogue / name).read_text())
+    document = yaml.safe_load((repo_files.CATALOGUE / name).read_text())
     builds = ProviderBuilds({key: {"name": key.split(" @ ")[0]} for key in document["builds"]})
     return [pytest.param(builds, case, id=case["id"]) for case in document["cases"]]
 

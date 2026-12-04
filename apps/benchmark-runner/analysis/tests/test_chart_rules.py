@@ -5,9 +5,9 @@ import yaml
 import chart_draw
 from cryptobench.stages.analysis import HASH, UNIDENTIFIED, chart_settings, count_metrics, op_slug, summarize_count, variant
 from cryptobench.stages.analysis.charts.report import summary_table
-from cryptobench.shared import paths
 from cryptobench.shared.settings import defaults
 from cryptobench.shared.stats.units import DisplayUnits, number
+from testkit import repo_files
 
 TIME = [100.0, 101.0, 99.0, 100.0, 100.0] * 10
 NO_RUNS = {"id": "a64", "metrics": {"timeNs": {"runs": TIME}, "allocationCount": {"iterations": 1, "runs": []}}}
@@ -20,7 +20,7 @@ def panels(row):
 
 
 def example_at(key):
-    document = yaml.safe_load(paths.repo().module_example("config", "config_effective_example.yaml").read_text())["analysis"]
+    document = yaml.safe_load(repo_files.example("config", "config_effective_example.yaml").read_text())["analysis"]
     for step in key.split("."):
         document = document[step]
     return document

@@ -3,12 +3,12 @@ code and path; the integer limits both languages refuse are tests/contracts/docu
 import pytest
 import yaml
 
-from cryptobench.shared import paths
 from cryptobench.shared.errors.failures import CommandError
 from cryptobench.shared.settings import defaults, effective_view, energy_capture
 from cryptobench.shared.settings.effective_view import AnalysisView, GateView, RunView
 from cryptobench.shared.stop.exit_line import exit_line
 from cryptobench.stages.measurement.session import passes, warmup
+from testkit import repo_files
 
 GATED = {"run": {"thermalGate": {"temperatureKeptCelsius": 36.0}, "caseCooldownSeconds": 0,
                  "passes": {"timing": {"samples": 3, "betweenSamples": "gcAndFinalizers"},
@@ -108,7 +108,7 @@ def test_an_unknown_view_field_is_an_attribute_error():
 
 
 def limit_cases():
-    document = yaml.safe_load((paths.repo().contract_documents / "run-limits.yaml").read_text())
+    document = yaml.safe_load((repo_files.DOCUMENTS / "run-limits.yaml").read_text())
     return [pytest.param(case, id=case["id"]) for case in document["cases"]]
 
 

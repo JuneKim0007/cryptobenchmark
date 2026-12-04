@@ -16,10 +16,11 @@ from cryptobench.shared.catalogue.names import NAMES_DOC, Canonical, Names
 from cryptobench.shared import paths
 from cryptobench.shared.device.capture import CaptureError
 from cryptobench.shared.document.document import parse_yaml, read_yaml
+from testkit import repo_files
 
-DOCUMENTS, CODEC = paths.repo().contract_documents, paths.repo().contract_yaml_codec
-GLOBAL, EFFECTIVE = (paths.repo().module_example("config", f"config_{name}_example.yaml") for name in ("global", "effective"))
-GUIDE = paths.repo().module_example("preparation", "guide.yaml")
+DOCUMENTS, CODEC = repo_files.DOCUMENTS, repo_files.YAML_CODEC
+GLOBAL, EFFECTIVE = (repo_files.example("config", f"config_{name}_example.yaml") for name in ("global", "effective"))
+GUIDE = repo_files.example("preparation", "guide.yaml")
 # each shared YAML and the .json beside DOCUMENTS or CODEC that states its value
 SHARED = {"global": (GLOBAL, DOCUMENTS), "effective": (EFFECTIVE, DOCUMENTS), "guide": (GUIDE, DOCUMENTS),
           **{name: (DOCUMENTS / f"{name}.yaml", DOCUMENTS) for name in ("known-answers", "facts")},

@@ -3,11 +3,11 @@ and refusals alike; every catalogued spelling resolves to its name; a probe's al
 import pytest
 import yaml
 
-from cryptobench.shared import paths
 from cryptobench.shared.catalogue.names import CATALOG, Canonical, Names, NamesError
 from perfrepair.data_handler.inbound.probe import Probe
+from testkit import repo_files
 
-CASES = yaml.safe_load((paths.repo().contract_catalogue / "name-index-cases.yaml").read_text())
+CASES = yaml.safe_load((repo_files.CATALOGUE / "name-index-cases.yaml").read_text())
 
 
 @pytest.fixture(scope="module")

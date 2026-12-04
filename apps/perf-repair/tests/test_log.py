@@ -9,6 +9,7 @@ from cryptobench.shared.paths import AI_LOGS
 from cryptobench.shared.log.emit import emit
 from cryptobench.shared.log.events_read import read_events
 from perfrepair.log.views import render
+from testkit import repo_files
 
 
 def _lines(path):
@@ -49,7 +50,8 @@ def failed(tmp_path, body, folder, capsys):
     err = list(dict.fromkeys((err[0], err[-1])))
     log = RunTree(tmp_path).log
     events = [(e["event"], e.get("outcome")) for e in _lines(log.events)] if log.events.exists() else None
-    bug = log.bug.read_text().splitlines() if log.bug.exists() else None
+    bug_path = repo_files.bug_log(tmp_path)
+    bug = bug_path.read_text().splitlines() if bug_path.exists() else None
     return code, err, events, bug and (bug[1], bug[-1])
 
 

@@ -8,6 +8,7 @@ import pytest
 import yaml
 
 from cryptobench.shared import paths
+from testkit import repo_files
 
 ROOT = paths.code_root()
 from facade import check as check_module
@@ -77,7 +78,7 @@ def example_copy(tree, patch):
     """A copy of the committed settings index template beside a copy of the config/ layout it names; returns the copied index."""
     repository, copy = paths.repo(), paths.repo(tree / "repo")
     shutil.copytree(repository.benchmark_config, copy.benchmark_config)
-    settings = yaml.safe_load(repository.perfrepair_example.read_text())
+    settings = yaml.safe_load(repo_files.PERFREPAIR_EXAMPLE.read_text())
     settings["apps"]["targets"] = [str(tree / "app")]
     copy.perf_repair_config.mkdir(parents=True)
     copy.perfrepair_settings.write_text(yaml.safe_dump(settings))

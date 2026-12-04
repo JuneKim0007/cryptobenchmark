@@ -3,13 +3,13 @@ none. tests/contracts/catalogue/key-types.yaml holds the rows Kotlin's KeyTypeCo
 import pytest
 import yaml
 
-from cryptobench.shared import paths
 from cryptobench.shared.catalogue.algorithms import Algorithms, Entry, algorithms
 from cryptobench.shared.catalogue.key_types import entry_of, key_type, same_key_type
 from cryptobench.shared.catalogue.provider_builds import ProviderBuilds
+from testkit import repo_files
 
 PBE = "PBEWithHmacSHA256AndAES_128"
-SHARED = yaml.safe_load((paths.repo().contract_catalogue / "key-types.yaml").read_text())["cases"]
+SHARED = yaml.safe_load((repo_files.CATALOGUE / "key-types.yaml").read_text())["cases"]
 
 
 def disagreeing(provider):

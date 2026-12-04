@@ -12,7 +12,6 @@ from perfrepair.ai.__main__ import main as ai
 from perfrepair.ai.attempt.escalate import next_tier
 from perfrepair.ai.parse.algorithm_classify import command as classify
 from perfrepair.ai.parse.grouping_assign import command as assign
-from cryptobench.shared import paths
 from cryptobench.shared.errors.failures import AgentFailed
 from perfrepair.ai.runtime.agent import ScriptedConversations
 from perfrepair.ai.runtime.gateway import registry
@@ -29,10 +28,11 @@ from perfrepair.inputs.table import APPS_REPLACE, GROUPING_ASSIGN, SCREENING_CLA
 from perfrepair.data_handler.inbound.__main__ import main as inbound
 from perfrepair.grouping.__main__ import main as grouping
 from perfrepair.guide.command import main as guide
+from testkit import repo_files
 
 DRY = ScriptedConversations(lambda *_: {})
 F = Path(__file__).parent / "fixtures" / "results" / "test-api36-00000000" / "manifest.yaml"
-EXAMPLE = paths.repo().perfrepair_example
+EXAMPLE = repo_files.PERFREPAIR_EXAMPLE
 
 
 def spawned(tmp_path, text="", argv=(), role=GROUPING_ASSIGN):

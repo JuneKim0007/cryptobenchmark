@@ -3,11 +3,11 @@ give the same conflicts in any row order and the same lookups; no capture is the
 import pytest
 import yaml
 
-from cryptobench.shared import paths
 from cryptobench.shared.catalogue.name_layers import ServiceSpellings, merged
 from cryptobench.shared.catalogue.names import Canonical, Names, NamesError
+from testkit import repo_files
 
-CASES = yaml.safe_load((paths.repo().contract_catalogue / "name-layers-cases.yaml").read_text())
+CASES = yaml.safe_load((repo_files.CATALOGUE / "name-layers-cases.yaml").read_text())
 ROWS = [ServiceSpellings(r["provider"], r["type"], r["algorithm"], tuple(r["aliases"])) for r in CASES["capture"]]
 CONFLICTS = {(c["type"], c["alias"]): c["why"] for c in CASES["conflicts"]}
 
