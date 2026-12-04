@@ -127,13 +127,16 @@ sys.exit(json.loads((folder / "plan.json").read_text())[phase])
 
 
 def scripted(patch, folder, crypto, guided):
-    """Each phase's guide child a script: its exit and the --outcome it writes, (exit, code, deviceDone), no file when deviceDone is None."""
+    """Each phase's guide child a script: its exit and the --outcome it writes, (exit, code, deviceDone), no file when deviceDone is None,
+    a file of before the schema when it is "old"."""
     guide, device = folder / "guide", folder / "device"
     device.mkdir()
     guide.write_text(f"#!{sys.executable}\n{FAKE_GUIDE}")
     guide.chmod(0o755)
     for phase, (code, stop, done) in (("crypto", crypto), ("guided", guided)):
-        if done is not None:
+        if done == "old":
+            (folder / f"{phase}.outcome.json").write_text(json.dumps({"exit": code, "code": stop}))
+        elif done is not None:
             outcome_file.write(folder / f"{phase}.outcome.json", Ending(FAILED, stop, exit=code), {"device": str(device), "run": "one", "deviceDone": done})
     (folder / "plan.json").write_text(json.dumps({"crypto": crypto[0], "guided": guided[0]}))
     patch.setattr(phases, "sys", SimpleNamespace(executable=str(guide)))
@@ -150,6 +153,9 @@ AFTER_A_BUG = [
     ("a-device-step-bug", (70, "bug", False), (0, None, True), (70, ["crypto_failed: bug exit=70", STAGE_FAILED])),
     ("a-detect-bug-then-a-sigterm-in-an-app", (70, "bug", True), (143, "interrupted", True), (143, [GUIDED_RUNS, "facade guided: guided_stopped: interrupted exit=143"])),
     ("a-crypto-child-that-wrote-no-file", (0, None, None), (0, None, True), (1, ["crypto_failed: no_code exit=1", STAGE_FAILED])),
+    ("a-guided-child-that-wrote-no-file", (0, None, True), (0, None, None), (1, ["crypto_ok: device <device>, run one", "facade guided: guided_stopped: no_code exit=1"])),
+    ("a-crypto-file-of-before-the-schema-from-a-child-a-sigterm-ended", (143, "interrupted", "old"), (0, None, True), (
+        65, ["crypto_failed: missing_field: crypto.json: schemaVersion", STAGE_FAILED])),
 ]
 
 

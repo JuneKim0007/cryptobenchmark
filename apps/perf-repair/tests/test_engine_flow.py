@@ -28,7 +28,7 @@ from perfrepair.ai.runtime.engine.budget import Budget, SpendCapReached
 from perfrepair.ai.runtime.engine.charter_file import CharterMismatch
 from perfrepair.ai.runtime.engine.decide import decide
 from perfrepair.ai.runtime.engine.kind import Unreplayable
-from perfrepair.ai.runtime.engine.outbox import OutboxError, active_fingerprint, active_outbox
+from perfrepair.ai.runtime.engine.outbox import Outbox, OutboxError, active_fingerprint, active_outbox
 from perfrepair.ai.runtime.gateway.claude import GATEWAY as CLAUDE, MODELS as CLAUDE_MODELS
 from perfrepair.ai.runtime.gateway.spawn import Spawned
 from perfrepair.ai.runtime.prompt import PromptLibrary
@@ -71,6 +71,34 @@ class Unapplied(LabelKind):
         super().apply(state, item, record)
 
 
+class Interrupting(LabelKind):
+    """Interrupted while item b's decision is validated: between apply and commit."""
+    def validate(self, state, records):
+        if state.seen.get("b"):
+            raise KeyboardInterrupt
+        return super().validate(state, records)
+
+
+class Counting(LabelKind):
+    """Counts its validations."""
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.calls = 0
+
+    def validate(self, state, records):
+        self.calls += 1
+        return super().validate(state, records)
+
+
+def append_fails_at(seq):
+    """The outbox's write of record seq fails, as a full disk would."""
+    def change(patch):
+        real = Outbox.append
+        patch.setattr(Outbox, "append", lambda box, record: (_ for _ in ()).throw(OSError(28, "disk full")) if record.seq == seq
+                      else real(box, record))
+    return change
+
+
 @dataclass(frozen=True)
 class Patched:
     """A change for the whole flow, made through monkeypatch before its first step."""
@@ -108,6 +136,7 @@ class Ran:
     raised: list = field(default_factory=list)
     err: str = ""
     kept: dict = field(default_factory=dict)
+    kinds: list = field(default_factory=list)
     app: Path = None
     warned: list = field(default_factory=list)
 
@@ -161,6 +190,7 @@ def labels(tmp, steps):
             continue
         agent = step.get("agent") or transport(step.get("answer", labelled), **step.get("knobs", {}))
         kind, lines = step.get("kind", LabelKind)(tmp, step.get("keys", "abc")), []
+        out.kinds.append(kind)
         out.agents.append(agent)
         out.lines.append(lines)
         handler = Warned(out.warned)
@@ -450,6 +480,13 @@ FLOWS = [
      lambda o: ([r.item for r in o.records()], o.agents[1].started), (["a"], 1)),
     ("a-crash-ends-the-model-run-with-its-end-event", "labels", [{"knobs": {"crash_at": (2,)}, "raises": (RuntimeError, "connection lost")}],
      lambda o: [(e.event, e.outcome) for e in o.events[0] if e.event in (START, END)], [(START, "opened"), (END, "bug")]),
+    ("an-interrupt-between-validate-and-commit-commits-nothing-and-a-rerun-asks-again", "labels",
+     [{"kind": Interrupting, "raises": (KeyboardInterrupt, None)}, {}],
+     lambda o: ([r.item for r in o.records()], o.agents[1].started, [e["item"] for e in logged(o.tmp, "labels")]),
+     (["a", "b", "c"], 2, ["a", "b", "b", "c"])),
+    ("a-failed-commit-commits-nothing-and-its-paid-attempt-is-logged", "labels", [Patched(append_fails_at(2)), {"raises": (OSError, "disk full")}],
+     lambda o: ([r.item for r in o.records()], [e["item"] for e in logged(o.tmp, "labels")]), (["a"], ["a"])),
+    ("each-decision-is-validated-once", "labels", [{"kind": Counting}], lambda o: o.kinds[0].calls, 7),
     ("an-inconsistent-state-stops-the-engine", "labels", [{"kind": Broken, "answer": {"label": "x"}, "raises": (ValidationFailed, "broken")}],
      lambda o: str(o.raised[0]), "labels: 1 problem(s)\n- broken"),
     # the outbox per charter fingerprint
