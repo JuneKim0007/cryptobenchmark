@@ -10,6 +10,8 @@ import pytest
 import yaml
 
 from cryptobench.shared import paths
+from cryptobench.shared.stop import outcome_file
+from cryptobench.shared.stop.ending import FAILED, Ending
 from facade import phases
 from testkit.capture import log_records
 from testkit.fakes.pipeline import ROOT as FAKE_ROOT
@@ -100,7 +102,8 @@ FLOWS = [
     ("a-first-phase-failure-stops-the-second", "phases", {}, {"interrupt": True}, False, crypto_failed,
      lambda _index: (1, True, ["facade guided: guided_not_run: the crypto phase failed"])),
     ("the-first-phase-alone-calls-no-model-and-measures-once", "crypto-child", {}, {}, False, crypto_alone,
-     lambda index: (0, {"device": str(index.results / DEVICE), "run": "one", "exit": 0, "code": None, "deviceDone": True}, True, True, False, 1, False, False)),
+     lambda index: (0, {"schemaVersion": 1, "exit": 0, "code": None, "detail": "", "device": str(index.results / DEVICE), "run": "one", "deviceDone": True},
+                    True, True, False, 1, False, False)),
 ]
 
 
@@ -115,10 +118,11 @@ def test_facade_flow(index, monkeypatch, fake_pipeline, tmp_path, route, setting
 
 
 FAKE_GUIDE = """import json, pathlib, sys
-plan = json.loads((pathlib.Path(sys.argv[0]).parent / "plan.json").read_text())["crypto" if "--stop-after-device" in sys.argv else "guided"]
-if plan["outcome"] is not None:
-    pathlib.Path(sys.argv[sys.argv.index("--outcome") + 1]).write_text(json.dumps(plan["outcome"]))
-sys.exit(plan["exit"])
+folder, phase = pathlib.Path(sys.argv[0]).parent, "crypto" if "--stop-after-device" in sys.argv else "guided"
+written = folder / f"{phase}.outcome.json"
+if written.is_file():
+    pathlib.Path(sys.argv[sys.argv.index("--outcome") + 1]).write_bytes(written.read_bytes())
+sys.exit(json.loads((folder / "plan.json").read_text())[phase])
 """
 
 
@@ -128,9 +132,10 @@ def scripted(patch, folder, crypto, guided):
     device.mkdir()
     guide.write_text(f"#!{sys.executable}\n{FAKE_GUIDE}")
     guide.chmod(0o755)
-    plan = {phase: {"exit": code, "outcome": None if done is None else {"device": str(device), "run": "one", "exit": code, "code": stop, "deviceDone": done}}
-            for phase, (code, stop, done) in (("crypto", crypto), ("guided", guided))}
-    (folder / "plan.json").write_text(json.dumps(plan))
+    for phase, (code, stop, done) in (("crypto", crypto), ("guided", guided)):
+        if done is not None:
+            outcome_file.write(folder / f"{phase}.outcome.json", Ending(FAILED, stop, exit=code), {"device": str(device), "run": "one", "deviceDone": done})
+    (folder / "plan.json").write_text(json.dumps({"crypto": crypto[0], "guided": guided[0]}))
     patch.setattr(phases, "sys", SimpleNamespace(executable=str(guide)))
 
 
@@ -143,8 +148,8 @@ AFTER_A_BUG = [
     ("a-detect-bug-then-a-coded-stop", (70, "bug", True), (1, "no_options", True), (70, [GUIDED_RUNS, "facade guided: guided_stopped: no_options exit=1"])),
     ("a-detect-bug-then-an-interrupt", (70, "bug", True), (130, "interrupted", True), (130, [GUIDED_RUNS, "facade guided: guided_stopped: interrupted exit=130"])),
     ("a-device-step-bug", (70, "bug", False), (0, None, True), (70, ["crypto_failed: bug exit=70", STAGE_FAILED])),
-    ("a-detect-bug-then-a-sigterm-in-an-app", (70, "bug", True), (130, "interrupted", True), (130, [GUIDED_RUNS, "facade guided: guided_stopped: interrupted exit=130"])),
-    ("a-crypto-child-that-wrote-no-file", (0, None, None), (0, None, True), (1, ["crypto_failed: no_code exit=0", STAGE_FAILED])),
+    ("a-detect-bug-then-a-sigterm-in-an-app", (70, "bug", True), (143, "interrupted", True), (143, [GUIDED_RUNS, "facade guided: guided_stopped: interrupted exit=143"])),
+    ("a-crypto-child-that-wrote-no-file", (0, None, None), (0, None, True), (1, ["crypto_failed: no_code exit=1", STAGE_FAILED])),
 ]
 
 

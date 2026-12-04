@@ -67,4 +67,4 @@ def main():
 if __name__ == "__main__":
     # the facade's own run: its lines join the device folder's log/crypto.log once the crypto phase names that folder
     attach(LIBRARY_ROOT, (), kept=True)
-    sys.exit(CommandEnd().run(main))
+    sys.exit(CommandEnd().run(lambda _subject: main()))

@@ -174,21 +174,21 @@ def an_older_host(base, patch, fake):
     patch.setattr(finished, "identify", lambda *_: {"deviceId": "d"})
 
 
-# id, the change, the coded error before any app
+# id, the change -> the exit and the coded error line before any app (its code and words up to the first path)
 REFUSED = [
-    ("a-scoper-package-with-no-code", a_scoper_package_with_no_code, (ValueError, r"^missing_file: .*moved holds no scoper code")),
-    ("a-host-root-that-is-gone", a_gone_host_root, (BenchmarkRunError, "CRYPTOBENCH_ROOT")),
-    ("an-older-host-without-the-digest", an_older_host, (BenchmarkRunError, "^identify_failed: pipeline --identify reports no harness digest")),
+    ("a-scoper-package-with-no-code", a_scoper_package_with_no_code, (66, "error: missing_file: ")),
+    ("a-host-root-that-is-gone", a_gone_host_root, (78, "error: invalid: no apps/benchmark-runner/pipeline.py under ")),
+    ("an-older-host-without-the-digest", an_older_host, (1, "error: identify_failed: pipeline --identify reports no harness digest")),
 ]
 
 
 @pytest.mark.parametrize("change, refusal", [pytest.param(*row[1:], id=row[0]) for row in REFUSED])
-def test_refused_before_any_app(base, monkeypatch, fake_pipeline, change, refusal):
+def test_refused_before_any_app(base, monkeypatch, capsys, fake_pipeline, change, refusal):
     a = base.app("a")
     change(base, monkeypatch, fake_pipeline)
-    with pytest.raises(refusal[0], match=refusal[1]):
-        base.go([a])
-    assert base.calls(a) == 0
+    code, _ = base.go([a])
+    [line] = [line for line in capsys.readouterr().err.splitlines() if line.startswith("error: ")]
+    assert (code, line[:len(refusal[1])], base.calls(a)) == (*refusal, 0)
 
 
 def empty_folder(base):

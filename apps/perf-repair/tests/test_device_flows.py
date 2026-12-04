@@ -271,7 +271,7 @@ STAGES = [
     ("stop-after-device-measures-once-and-asks-no-model", {}, [lambda f: first_stage(f, "--run-id", "one")],
      lambda f, o: (o[0][0], f.device_runs(), f.calls(), [e["step"] for e in f.events() if e["stage"] == "guide" and e["step"] in ("grouping", "targets", "app")],
                    o[0][1], f.paths.groups.exists()),
-     lambda f: (0, 2, 0, [], {"device": str(f.device), "run": "one", "exit": 0, "code": None, "deviceDone": True}, False)),
+     lambda f: (0, 2, 0, [], {"schemaVersion": 1, "exit": 0, "code": None, "detail": "", "device": str(f.device), "run": "one", "deviceDone": True}, False)),
     ("the-named-folder-after-it-groups-and-runs-the-apps-with-no-second-benchmark", {},
      [lambda f: first_stage(f, "--run-id", "one"), lambda f: stage(f, "--device-results", str(f.device), "--run-id", "one", "--on-existing", "resume")],
      lambda f, o: (f.device_runs(), f.calls(), f.paths.groups.is_file(), f.ended("grouping")[0], f.ended("app", stage="guide")[0],

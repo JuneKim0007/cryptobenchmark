@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 from testkit.capture import log_records
-from testkit.flows.perf_repair.command import reported_run
+from testkit.flows.perf_repair.command import guided_run
 from testkit.flows.perf_repair.model import LIBRARY, guide_ends
 from testkit.flows.perf_repair.names import APP, LATENCY
 from testkit.flows.perf_repair.targets import target_ends
@@ -28,8 +28,6 @@ from perfrepair.device.coverage import Coverage
 from perfrepair.grouping import __main__ as grouping
 from perfrepair.guide import app_steps, command, device_steps, run, targets
 from perfrepair.guide.device_steps import prerequisites
-from perfrepair.failure import last_failure
-from perfrepair.guide.outcome import write_outcome
 from perfrepair.guide.state import Guide
 from perfrepair.guide.targets import run_targets
 from perfrepair.repair import __main__ as repair_command
@@ -63,12 +61,12 @@ def in_the_summary(patch, step):
 
 def ended(base, patch, where, step):
     """The exit (or the SystemExit that escaped), run_end's outcome, the stopped guide steps, the targets' ends, each stop's or failure's
-    (event, code, inner), bug.log's last line, the run record's device and first app, the guide's stop_code; where may return Guide fields."""
+    (event, code, inner), bug.log's last line, the run record's device and first app, --outcome's code; where may return Guide fields."""
     roots = [base.app("a"), base.app("b")]
     fields = where(patch, step) or {}
     g = Guide(base.run_dir, None, LATENCY, base.answer, LIBRARY, echo=lambda _: None, **fields)
     try:
-        code = reported_run(base.run_dir, lambda _bind: run_targets(g, roots, False, True))
+        code = guided_run(base.run_dir, g, roots, base.tmp / "outcome.json")
     except SystemExit as e:
         code = f"SystemExit {e.code}"
     log = RunTree(base.run_dir).log
@@ -80,7 +78,7 @@ def ended(base, patch, where, step):
     bug = log.bug.read_text().splitlines()[-1] if log.bug.is_file() else None
     app = record["apps"].get(path_id(roots[0]))
     return code, events[-1].outcome, stops, [(o, c) for _, o, c in target_ends(events)], coded, bug, record["device"], \
-        app and (app["status"], app.get("reason")), g.stop_code
+        app and (app["status"], app.get("reason")), read_json(base.tmp / "outcome.json", missing={}).get("code")
 
 
 DONE, APP_DONE, NOT_RUN = {"status": "done"}, ("done", None), ("not_run", None)
@@ -112,7 +110,7 @@ def bug_in_the_device_stage(words, traced):
 
 
 def bug_in_the_summary(_words, traced):
-    return (70, "bug", [("summary", "bug")], [("ok", None)] * 2, [BUG_RECORD], traced, DONE, APP_DONE, None)
+    return (70, "bug", [("summary", "bug")], [("ok", None)] * 2, [BUG_RECORD], traced, DONE, APP_DONE, "bug")
 
 
 BUGS = {in_an_app: bug_in_the_app, in_a_device_step: bug_in_the_device_stage, in_the_summary: bug_in_the_summary}
@@ -162,10 +160,10 @@ ROWS = [
     ("a-failed-child-in_an_app", in_an_app, raising(subprocess.CalledProcessError(3, ["x"])),
      stops_the_app(CHILD, None)),
     ("an-interrupt-in_an_app", in_an_app, INTERRUPT, (
-        130, "interrupted", [], [("stop", None)], [], None, DONE, ("stopped", "interrupted"), None)),
+        130, "interrupted", [], [("stop", None)], [], None, DONE, ("stopped", "interrupted"), "interrupted")),
     ("an-interrupt-in_a_device_step", in_a_device_step, INTERRUPT, (
-        130, "interrupted", [], [], [], None, {"status": "stopped", "step": "grouping", "reason": "interrupted"}, None, None)),
-    ("an-interrupt-in_the_summary", in_the_summary, INTERRUPT, (130, "interrupted", [], [("ok", None)] * 2, [], None, DONE, APP_DONE, None)),
+        130, "interrupted", [], [], [], None, {"status": "stopped", "step": "grouping", "reason": "interrupted"}, None, "interrupted")),
+    ("an-interrupt-in_the_summary", in_the_summary, INTERRUPT, (130, "interrupted", [], [("ok", None)] * 2, [], None, DONE, APP_DONE, "interrupted")),
 ]
 
 
@@ -175,14 +173,15 @@ def test_guide_end(base, logger, monkeypatch, where, step, value):
 
 
 def results_then_summary(base, patch, app_step, summary_step):
-    """Both apps' steps and the summary replaced: the exit, run_end's outcome, the echoed app lines, stop_code, the bugs logged."""
+    """Both apps' steps and the summary replaced: the exit, run_end's outcome, the echoed app lines, --outcome's code, the bugs logged."""
     roots, said = [base.app("a"), base.app("b")], []
     in_the_summary(patch, summary_step)
     in_an_app(patch, app_step)
     g = Guide(base.run_dir, None, LATENCY, base.answer, LIBRARY, echo=said.append)
-    code = reported_run(base.run_dir, lambda _bind: run_targets(g, roots, False, True))
+    code = guided_run(base.run_dir, g, roots, base.tmp / "outcome.json")
     events = read_events(RunTree(base.run_dir).log.events)
-    return code, events[-1].outcome, [line.split(": ")[1].split()[0] for line in said if line.startswith("app ")], g.stop_code, \
+    return code, events[-1].outcome, [line.split(": ")[1].split()[0] for line in said if line.startswith("app ")], \
+        read_json(base.tmp / "outcome.json")["code"], \
         [e.detail.split("; ")[0] for e in events if e.event == BUG]
 
 
@@ -191,11 +190,11 @@ DENIAL = "PermissionError: [Errno 13] denied"
 
 # id, every app's step, the summary's -> what the run ends with
 RESULTS = [
-    ("an-interrupt-then-a-summary-bug", INTERRUPT, DENIED, (130, "interrupted", ["stop"], None, [DENIAL])),
-    ("stopped-apps-then-a-summary-bug", halting, DENIED, (70, "bug", ["stop", "stop"], "no_options", [DENIAL])),
-    ("stopped-apps-then-an-interrupted-summary", halting, INTERRUPT, (130, "interrupted", ["stop", "stop"], "no_options", [])),
+    ("an-interrupt-then-a-summary-bug", INTERRUPT, DENIED, (130, "interrupted", ["stop"], "interrupted", [DENIAL])),
+    ("stopped-apps-then-a-summary-bug", halting, DENIED, (70, "bug", ["stop", "stop"], "bug", [DENIAL])),
+    ("stopped-apps-then-an-interrupted-summary", halting, INTERRUPT, (130, "interrupted", ["stop", "stop"], "interrupted", [])),
     ("a-bug-in-every-app", raising(TypeError("t")), lambda _g: "", (70, "exit 70", ["stop", "stop"], "bug", ["TypeError: t"] * 2)),
-    ("a-bug-then-an-interrupt", None, lambda _g: "", (130, "interrupted", ["stop", "stop"], "bug", ["TypeError: t"])),
+    ("a-bug-then-an-interrupt", None, lambda _g: "", (130, "interrupted", ["stop", "stop"], "interrupted", ["TypeError: t"])),
 ]
 
 
@@ -285,10 +284,10 @@ OUTCOMES = [
         70, [("stop", "no_options")] * 2, 70, "bug", "done", "bug", [])),
     ("an-interrupted-device-step", lambda patch: in_a_device_step(patch, INTERRUPT), {}, (130, [], 130, "interrupted", "stopped", "interrupted", ["SIGINT"])),
     ("a-device-step-bug", lambda patch: in_a_device_step(patch, TYPE_ERROR), {}, (70, [], 70, "bug", "failed", "bug", [])),
-    ("unreadable-code-versions", unreadable_versions, {}, (66, [], 66, "missing_file", "done", "failed", [])),
+    ("unreadable-code-versions", unreadable_versions, {}, (66, [], 66, "missing_file", "done", "exit 66", [])),
     ("a-detect-bug-then-unreadable-code-versions", both(detect_fails(TypeError("t")), unreadable_versions), {}, (70, [], 70, "bug", "done", "exit 70", [])),
-    ("a-sigterm-in_an_app", apps_step(SIGTERM), {}, (130, [("stop", None)], 130, "interrupted", "done", "interrupted", ["SIGINT"])),
-    ("a-sighup-in_an_app", apps_step(SIGHUP), {}, (130, [("stop", None)], 130, "interrupted", "done", "interrupted", ["SIGINT"])),
+    ("a-sigterm-in_an_app", apps_step(SIGTERM), {}, (143, [("stop", None)], 143, "interrupted", "done", "interrupted", ["SIGTERM"])),
+    ("a-sighup-in_an_app", apps_step(SIGHUP), {}, (129, [("stop", None)], 129, "interrupted", "done", "interrupted", ["SIGHUP"])),
     ("a-missing-target", nothing, a_missing_target, (1, [("ok", None), ("stop", "target_missing")], 1, "target_missing", "done", "exit 1", [])),
     ("a-refused-target", nothing, a_refused_target, (1, [("stop", "not_android_project"), ("ok", None)], 1, "not_android_project", "done", "exit 1", [])),
     ("apps-not-run-after-a-halting-one", apps_step(raising(AgentFailed("claude_cli_failed", "limit"))), {}, (
@@ -304,8 +303,7 @@ def test_outcome_file(base, logger, monkeypatch, tmp_path, change, fields, value
     if callable(fields):
         fields, roots = fields(base, roots)
     g = Guide(base.run_dir, None, LATENCY, base.answer, LIBRARY, echo=lambda _: None, targets=tuple(roots), **fields)
-    code = reported_run(base.run_dir, lambda _bind: run_targets(g, roots, False, True))
-    write_outcome(tmp_path / "outcome.json", g, code, last_failure())
+    code = guided_run(base.run_dir, g, roots, tmp_path / "outcome.json")
     written = read_json(tmp_path / "outcome.json")
     events = read_events(RunTree(base.run_dir).log.events)
     [record] = [read_json(p) for p in RunTree(base.run_dir).runs.glob("run_*.json")]
@@ -331,11 +329,12 @@ def unwritable(method, status=None):
 NO_SPACE = "OSError: [Errno 28] no space"
 # id, the guide's changes -> the exit, run_end's outcome, the echoed app lines' status, the targets' ends, each bug event's words
 FAILED_WRITES = [
-    ("an-interrupt-then-an-unwritable-app-record", both(apps_step(INTERRUPT), unwritable("app_failed")), (70, "bug", [], [], [NO_SPACE])),
+    ("an-interrupt-then-an-unwritable-app-record", both(apps_step(INTERRUPT), unwritable("app_failed")), (130, "interrupted", ["stop"], [("stop", None)], [NO_SPACE])),
     ("a-device-stage-bug-then-an-unwritable-device-record", both(lambda patch: in_a_device_step(patch, TYPE_ERROR), unwritable("device_done", "failed")),
-     (70, "bug", [], [], [NO_SPACE])),
+     (70, "bug", [], [], [NO_SPACE, "TypeError: t"])),
     ("an-ok-app-whose-done-record-fails", unwritable("app_done"), (70, "exit 70", ["stop"] * 2, [("stop", "bug")] * 2, [NO_SPACE] * 2)),
-    ("an-ok-app-whose-done-and-failed-records-fail", both(unwritable("app_done"), unwritable("app_failed")), (70, "bug", [], [], [NO_SPACE] * 2)),
+    ("an-ok-app-whose-done-and-failed-records-fail", both(unwritable("app_done"), unwritable("app_failed")), (70, "exit 70", ["stop"] * 2, [("stop", "bug")] * 2,
+                                                                                                    [NO_SPACE] * 4)),
 ]
 
 
@@ -344,32 +343,34 @@ def test_a_record_write_that_fails_while_ending(base, logger, monkeypatch, chang
     roots, said = [base.app("a"), base.app("b")], []
     change(monkeypatch)
     g = Guide(base.run_dir, None, LATENCY, base.answer, LIBRARY, echo=said.append)
-    code = reported_run(base.run_dir, lambda _bind: run_targets(g, roots, False, True))
+    code = guided_run(base.run_dir, g, roots, base.tmp / "outcome.json")
     events = read_events(RunTree(base.run_dir).log.events)
     assert (code, events[-1].outcome, [line.split(": ")[1].split()[0] for line in said if line.startswith("app ")],
             [(o, c) for _, o, c in target_ends(events)], [e.detail.split("; ")[0] for e in events if e.event == BUG]) == value
 
 
 def returning(value):
-    return lambda *_args: value
+    return lambda *_args, **_kw: value
 
 
+UNWRITABLE = "error: bug: IsADirectoryError: [Errno 21] Is a directory: '{folder}"
 # id, the guide command's run -> its exit, or what escaped instead by type, and its error lines
 UNWRITTEN = [
-    ("an-ok-run", returning(0), ("IsADirectoryError", [])),
-    ("an-interrupted-run", raising(Interrupted(signal.SIGINT)), ("IsADirectoryError", [f"error: interrupted: stopped by SIGINT; next: {codes()['interrupted']['next']}"])),
+    ("an-ok-run", returning(0), (70, [UNWRITABLE])),
+    ("an-interrupted-run", raising(Interrupted(signal.SIGINT)), (130, [f"error: interrupted: stopped by SIGINT; next: {codes()['interrupted']['next']}", UNWRITABLE])),
 ]
 
 
 @pytest.mark.parametrize("run, value", [pytest.param(*row[1:], id=row[0]) for row in UNWRITTEN])
 def test_an_outcome_file_the_guide_cannot_write(logger, monkeypatch, tmp_path, capsys, run, value):
     monkeypatch.setattr(command, "stop_like_ctrl_c", lambda: None)
-    monkeypatch.setattr(command, "_run", run)
+    monkeypatch.setattr(command, "run_targets", run)
     try:
-        code = command.main(["--app", str(APP), "--agent", "dry-run", "--outcome", str(tmp_path)])
+        code = command.main(["--app", str(APP), "--agent", "dry-run", "--device-results", str(tmp_path / "d"), "--outcome", str(tmp_path)])
     except Exception as e:
         code = type(e).__name__
-    assert (code, [line for line in capsys.readouterr().err.splitlines() if line.startswith("error: ")]) == value
+    err = capsys.readouterr().err.replace(str(tmp_path), "{folder}")
+    assert (code, [line.split(".", 1)[0] if "IsADirectory" in line else line for line in err.splitlines() if line.startswith("error: ")]) == value
 
 
 def in_grouping_report(patch, step):

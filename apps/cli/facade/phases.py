@@ -1,16 +1,14 @@
 """The two phases of a facade run, each a guide child with every path named: crypto stops after the device stage, guided
-works on the folder it wrote. Each prints one coded line; a failed crypto phase stops the next, unless it ended in a bug after
-its device stage was done."""
+works on the folder it wrote. Each prints one coded line; the guided phase runs when the crypto phase's device stage is done and no
+signal ended it."""
 import json
 import pathlib
 import subprocess
 import sys
 import tempfile
 import time
-from dataclasses import dataclass
 
 from cryptobench.shared import paths
-from cryptobench.shared.document.document import read_json
 from cryptobench.shared.errors.glossary import INTERRUPTED, exit_of
 from cryptobench.pipeline.took import elapsed
 from cryptobench.shared.log.attach import bind
@@ -18,21 +16,16 @@ from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.shared.process.deadline import Deadline
 from cryptobench.shared.process.env import child_env
 from cryptobench.shared.process.stop import PIPELINE_GRACE_SECONDS
-from cryptobench.shared.stop.exit_line import BUG_CODE
+from cryptobench.shared.stop import outcome_file
+from cryptobench.shared.stop.ending import FAILED, Ending, ending_of, precedence
+from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared.stop.interrupt import signal_of
 from perfrepair.surface import RESUME
 
 # a stopped guide first gives its own pipeline.py child that child's grace
 GUIDE_GRACE_SECONDS = PIPELINE_GRACE_SECONDS + 30
-
-
-@dataclass(frozen=True)
-class Outcome:
-    code: int
-    device: str | None = None
-    run: str | None = None
-    stop: str | None = None
-    device_done: bool = False
+# the guided phase skipped: it ends as its crypto phase's failure would, 1 at least
+NOT_RUN = Ending(FAILED, "guided_not_run", exit=1, logged=True)
 
 
 def phase_env(index, root):
@@ -52,40 +45,37 @@ def crypto_flags(index):
     return ["--results-root", str(index.results), "--stop-after-device", *run_id, "--on-existing", index.on_existing]
 
 
-def guided_flags(crypto):
+def guided_flags(fields):
     # resume: the crypto phase applied onExisting; overwrite here would clear what it just wrote
-    return ["--device-results", crypto.device, "--run-id", crypto.run, "--on-existing", RESUME]
+    return ["--device-results", fields["device"], "--run-id", fields["run"], "--on-existing", RESUME]
 
 
-def _guide(index, flags, settings_file, outcome_file, root):
-    command = [sys.executable, "-m", "perfrepair", "guide", *common_flags(index, settings_file, outcome_file), *flags]
+def _guide(index, flags, settings_file, outcome, root):
+    """The child's ending, from its --outcome file and its real exit, and the file's fields."""
+    command = [sys.executable, "-m", "perfrepair", "guide", *common_flags(index, settings_file, outcome), *flags]
     with subprocess.Popen(command, cwd=paths.code_root(), env=phase_env(index, root), start_new_session=True) as process, \
             Deadline(process, None, GUIDE_GRACE_SECONDS):
         code = process.wait()
     # a child a signal killed has -n; the facade ends as that signal would end it
     signum = signal_of(code)
-    code = exit_of(INTERRUPTED, signum) if signum else code
-    done = read_json(outcome_file, missing=None)
-    if done is None:
-        return Outcome(code)
-    return Outcome(code, done.get("device"), done.get("run"), done.get("code"), done.get("deviceDone", False))
+    return outcome_file.read(outcome, exit_of(INTERRUPTED, signum) if signum else code)
 
 
-def _phase(phase, index, flags, settings_file, outcome_file, root):
+def _phase(phase, index, flags, settings_file, outcome, root):
     said(phase, "phase_started", f"guide {' '.join(flags)}")
     started = time.monotonic()
-    outcome = _guide(index, flags, settings_file, outcome_file, root)
-    elapsed(f"facade {phase}", started)
-    return outcome
+    try:
+        return _guide(index, flags, settings_file, outcome, root)
+    finally:
+        elapsed(f"facade {phase}", started)
 
 
-def _why(outcome):
-    return f"{outcome.stop or 'no_code'} exit={outcome.code}"
+def _why(ending):
+    return f"{ending.code or 'no_code'} exit={ending.exit}"
 
 
-def _guided_runs(crypto):
-    # exit 70 alone is no sign: a device-step bug exits 70 too, and leaves the stage failed
-    return crypto.device and crypto.run and (crypto.code == 0 or (crypto.code == exit_of(BUG_CODE) and crypto.device_done))
+def _guided_runs(crypto, fields):
+    return fields.get("deviceDone") and crypto.kind != INTERRUPTED
 
 
 def said(phase, code, detail, level=None):
@@ -94,25 +84,30 @@ def said(phase, code, detail, level=None):
 
 
 def run_phases(index, tree_document, root=None):
-    """The worst exit of the phases that ran: a crypto bug's 70 outranks the guided phase's, except a signal's."""
+    """The exit precedence gives over the phases' endings: a signal, then a bug, then the first failure."""
     root = paths.code_root() if root is None else root
     with tempfile.TemporaryDirectory(prefix="facade-") as folder:
         folder = pathlib.Path(folder)
         settings_file = folder / "settings.json"
         settings_file.write_text(json.dumps(tree_document))
-        crypto = _phase("crypto", index, crypto_flags(index), settings_file, folder / "crypto.json", root)
-        if not _guided_runs(crypto):
-            said("crypto", "crypto_failed", _why(crypto))
+        try:
+            crypto, fields = _phase("crypto", index, crypto_flags(index), settings_file, folder / "crypto.json", root)
+            why = _why(crypto)
+        except InputError as refusal:
+            # a file this build cannot read: the guided phase has nothing to run on
+            crypto, fields, why = ending_of(refusal), {}, str(refusal)
+        if not _guided_runs(crypto, fields):
+            said("crypto", "crypto_failed", why)
             said("guided", "guided_not_run", "the crypto phase failed")
-            return crypto.code or 1
-        if crypto.code:
-            said("crypto", "crypto_failed", f"{_why(crypto)}; the device stage is done, so guided runs")
+            return precedence([crypto, NOT_RUN]).exit
+        if crypto.exit:
+            said("crypto", "crypto_failed", f"{why}; the device stage is done, so guided runs")
         else:
-            said("crypto", "crypto_ok", f"device {crypto.device}, run {crypto.run}")
-        bind(pathlib.Path(crypto.device))
-        guided = _phase("guided", index, guided_flags(crypto), settings_file, folder / "guided.json", root)
-        if guided.code == 0:
-            said("guided", "guided_ok", f"the guide's summary is in {crypto.device}")
+            said("crypto", "crypto_ok", f"device {fields['device']}, run {fields['run']}")
+        bind(pathlib.Path(fields["device"]))
+        guided, _ = _phase("guided", index, guided_flags(fields), settings_file, folder / "guided.json", root)
+        if guided.exit == 0:
+            said("guided", "guided_ok", f"the guide's summary is in {fields['device']}")
         else:
             said("guided", "guided_stopped", _why(guided))
-        return guided.code if signal_of(guided.code) or not crypto.code else crypto.code
+        return precedence([crypto, guided]).exit

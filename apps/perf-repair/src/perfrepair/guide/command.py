@@ -20,7 +20,7 @@ from ..device.primitives_missing import MissingList
 from ..dto.bundled import BundledPolicy
 from ..dto.change import CHANGES
 from ..dto.perf_mode import PerfMode
-from ..failure import last_failure, reported
+from ..failure import PerfRepairEnd
 from cryptobench.shared.document.document import read_json
 from ..inputs.table import (
     APPS_LIMIT,
@@ -39,7 +39,7 @@ from cryptobench.shared.log.crypto_log import INFO_LINE, process_log
 from cryptobench.shared.log.flags import LogParser
 from cryptobench.shared.log.levels import CRYPTO_INFO
 from cryptobench.shared.stop.terminate import terminate
-from .outcome import write_outcome
+from ..run_dir.done_record import DONE
 from .state import Guide
 from .targets import run_targets
 from cryptobench.shared.stop.interrupt import stop_like_ctrl_c
@@ -68,7 +68,8 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--stop-after-device", action="store_true",
                     help="end after the device stage: target detect, used set, benchmark, inbound; no model is called")
     ap.add_argument("--outcome", type=Path, metavar="FILE",
-                    help="write {device, run, exit, code, deviceDone} here as JSON at the end; deviceDone: the device stage is done")
+                    help="write {schemaVersion, exit, code, detail, device, run, deviceDone} here as JSON at the end; deviceDone: the device "
+                         "stage is done")
     ap.add_argument("--run-settings", type=Path, metavar="FILE",
                     help="a JSON document stored under `settings` in the run's record: the settings tree of a facade run")
     ap.add_argument("--max-change", choices=CHANGES,
@@ -93,12 +94,10 @@ def main(argv: list[str] | None = None) -> int:
     a.perf_mode_named = a.perf_mode is not None
     fill(settings, a, {"device": APPS_DEVICE, "limit": APPS_LIMIT, "perf_mode": APPS_PERF_MODE,
                          "max_change": APPS_MAX_CHANGE})
-    missing, held = MissingList(), []
+    missing = MissingList()
     try:
-        code = reported(lambda: _run(ap, a, settings, missing, held))
-        if a.outcome:
-            write_outcome(a.outcome, held[0] if held else None, code, last_failure())
-        return code
+        return GuideEnd(a.outcome, lambda: _guide(ap, a, settings, missing)).run(lambda g: run_targets(g, list(g.targets), a.device,
+                                                                                                         reuse=a.app is None))
     finally:
         # last of all the guide prints: after the summary, and after a stop's own error line
         missing.announce(INFO_LINE)
@@ -138,7 +137,25 @@ def _app_modes(a: argparse.Namespace, found: TargetSet | None) -> dict[Path, Mod
     return {t.path: mode_of(t.perfMode) for t in found.apps if t.perfMode is not None}
 
 
-def _run(ap: argparse.ArgumentParser, a: argparse.Namespace, settings: Loaded, missing: MissingList, held: list) -> int:
+class GuideEnd(PerfRepairEnd):
+    """The guide's end: its Guide is the run's subject, built inside the run; --outcome adds where the run is and whether its device
+    stage is done."""
+
+    def __init__(self, outcome: Path | None, build):
+        super().__init__(outcome)
+        self.build = build
+
+    def subject(self) -> Guide:
+        return self.build()
+
+    def outcome_fields(self, g: Guide | None) -> dict:
+        record = g.record if g else None
+        # a bug after the device stage leaves it done: the facade's guided phase still runs on it
+        return {"device": str(g.device) if g and g.device else None, "run": record.id if record else None,
+                "deviceDone": bool(record and record.device_status == DONE)}
+
+
+def _guide(ap: argparse.ArgumentParser, a: argparse.Namespace, settings: Loaded, missing: MissingList) -> Guide:
     config, app_config = (paths.settings_file(((value, flag),)) for value, flag in ((a.config, "--config"), (a.harness_config, "--harness-config")))
     found = _targets(ap, a, settings)
     roots = [a.app.expanduser().resolve()] if found is None else [t.path for t in found.apps]
@@ -151,8 +168,7 @@ def _run(ap: argparse.ArgumentParser, a: argparse.Namespace, settings: Loaded, m
                  max_change=a.max_change, app_modes=_app_modes(a, found), target_set=found,
                  run_id=a.run_id, on_existing=a.on_existing, missing=missing, stop_after_device=a.stop_after_device,
                  run_settings=read_json(a.run_settings) if a.run_settings else None)
-    held.append(base)
-    return run_targets(base, roots, a.device, reuse=a.app is None)
+    return base
 
 
 if __name__ == "__main__":

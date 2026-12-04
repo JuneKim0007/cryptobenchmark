@@ -294,7 +294,7 @@ def _routed():
 def logged():
     """main inside one log run, so its failure line still reaches the run's folder before the run ends."""
     attach(LIBRARY_ROOT, ())
-    sys.exit(CommandEnd().run(_routed))
+    sys.exit(CommandEnd().run(lambda _subject: _routed()))
 
 
 if __name__ == "__main__":

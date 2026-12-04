@@ -14,6 +14,7 @@ from ..device.stage import probe_device
 from ..device.used import clear_used, write_used
 from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared.log.event import END
+from cryptobench.shared.stop.ending import OK
 from ..dto.interop import NOT_CHECKABLE
 from ..dto.used import SITE
 from ..dto.metrics import METRICS, Metric
@@ -21,7 +22,6 @@ from ..dto.perf_mode import PerfMode
 from cryptobench.shared.digest.tree import file_digest
 from ..grouping.__main__ import main as grouping_main
 from cryptobench.shared.log.emit import emit, step
-from cryptobench.shared.stop.exit_line import bug_line, coded
 from cryptobench.shared.stop.terminate import terminate
 from ..report.command import device_summary
 from ..review.sheet import write_sheet
@@ -29,6 +29,7 @@ from ..run_dir.done_record import RunRecord
 from ..screen.catalog import screening_catalog
 from .app_steps import app
 from .gate_steps import GROUPED, USED, gate
+from .guarded import DetectGuard
 from .index import write_index
 from .state import Guide, check_exit, halt
 from .target_file import write_targets
@@ -45,18 +46,10 @@ def detect_targets(g: Guide, device: Path) -> list[str]:
     g.device, found = device, []
     for root in g.targets:
         one = with_fields(g, app_root=root)
-        try:
-            detail = app(one) if root.is_dir() else None
-        except Exception as e:
-            if not coded(e):
-                g.detect_bug = True
-                bug_line(e, trace=True)
-            emit("guide", "detect", END, app=one.app_id, outcome="stop", detail=str(e))
-            continue
-        if detail is not None:
+        ending = DetectGuard().run(one, None, lambda o: app(o) if o.app_root.is_dir() else None)
+        if ending.kind == OK and ending.detail is not None:
             g.detected.add(one.app_id)
             found.append(one.app_id)
-            emit("guide", "detect", END, app=one.app_id, outcome="ok", detail=detail)
     return found
 
 

@@ -55,14 +55,12 @@ class Guide:
     bundled: BundledPolicy = BundledPolicy()
     # app ids whose app step ran before the benchmark, shared by every app's copy
     detected: set = field(default_factory=set)
-    # a target's detect ended in a bug: the guide's exit says so, whatever the app's own step does
-    detect_bug: bool = False
     max_change: str = DROP_IN
     # the targets that name their own perfMode, by root; the others take mode
     app_modes: dict = field(default_factory=dict)
     # apps.targets resolved (app/facts/target_set.py); None with --app
     target_set: TargetSet | None = None
-    # the running step's name, set by run_step, so a stop's line says where
+    # the running step's name, set by StepGuard, so a stop's line says where
     step: str | None = None
     # --run-id (None: a timestamp) and --on-existing; the record opens once the device folder is known
     run_id: str | None = None
@@ -75,8 +73,8 @@ class Guide:
     stop_after_device: bool = False
     # the facade's settings tree and digests, kept in the record
     run_settings: dict | None = None
-    # the code of the device step or the first app that stopped, for --outcome
-    stop_code: str | None = None
+    # shared by every copy: how each part of the run that did not end ok ended, for conclude and --outcome
+    endings: list = field(default_factory=list)
     # finished.code_versions, read once before the apps, for each app's done mark
     code_versions: dict = field(default_factory=dict)
     # shared by every copy: the gate points' delta counts and the deltas merged, for the coverage file
