@@ -144,6 +144,7 @@ def scripted(patch, folder, crypto, guided):
 
 GUIDED_RUNS = "crypto_failed: bug exit=70; the device stage is done, so guided runs"
 STAGE_FAILED = "facade guided: guided_not_run: the crypto phase failed"
+CRYPTO_OK = "crypto_ok: device <device>, run one"
 # id, the crypto child's (exit, code, deviceDone), the guided child's -> the facade's exit, its verdicts after `facade crypto: `
 AFTER_A_BUG = [
     ("a-persistent-detect-bug", (70, "bug", True), (70, "bug", True), (70, [GUIDED_RUNS, "facade guided: guided_stopped: bug exit=70"])),
@@ -153,9 +154,15 @@ AFTER_A_BUG = [
     ("a-device-step-bug", (70, "bug", False), (0, None, True), (70, ["crypto_failed: bug exit=70", STAGE_FAILED])),
     ("a-detect-bug-then-a-sigterm-in-an-app", (70, "bug", True), (143, "interrupted", True), (143, [GUIDED_RUNS, "facade guided: guided_stopped: interrupted exit=143"])),
     ("a-crypto-child-that-wrote-no-file", (0, None, None), (0, None, True), (1, ["crypto_failed: no_code exit=1", STAGE_FAILED])),
-    ("a-guided-child-that-wrote-no-file", (0, None, True), (0, None, None), (1, ["crypto_ok: device <device>, run one", "facade guided: guided_stopped: no_code exit=1"])),
+    ("a-guided-child-that-wrote-no-file", (0, None, True), (0, None, None), (1, [CRYPTO_OK, "facade guided: guided_stopped: no_code exit=1"])),
     ("a-crypto-file-of-before-the-schema-from-a-child-a-sigterm-ended", (143, "interrupted", "old"), (0, None, True), (
         143, ["crypto_failed: missing_field: crypto.json: schemaVersion", STAGE_FAILED])),
+    ("a-crypto-file-of-before-the-schema-from-a-child-that-exited-70", (70, "bug", "old"), (0, None, True), (
+        65, ["crypto_failed: missing_field: crypto.json: schemaVersion", STAGE_FAILED])),
+    ("a-guided-file-of-before-the-schema-from-a-child-that-exited-0", (0, None, True), (0, None, "old"), (
+        65, [CRYPTO_OK, "facade guided: guided_stopped: missing_field: guided.json: schemaVersion"])),
+    ("a-guided-file-of-before-the-schema-from-a-child-a-sigterm-ended", (0, None, True), (143, "interrupted", "old"), (
+        143, [CRYPTO_OK, "facade guided: guided_stopped: missing_field: guided.json: schemaVersion"])),
 ]
 
 

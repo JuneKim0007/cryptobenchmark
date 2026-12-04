@@ -42,6 +42,7 @@ from perfrepair.dto.prompt import CorrectionPrompt, TaskPrompt
 from perfrepair.dto.unit import PairInterop, Stay, UnitDossiers
 from perfrepair.ai.select.command import select_units
 from perfrepair.ai.select.units import UnitSource
+from perfrepair.check.apps import check_repair
 from cryptobench.shared.document.document import read_json
 from perfrepair.grouping.__main__ import main as grouping
 from perfrepair.log import attach
@@ -721,6 +722,9 @@ FLOWS = [
      lambda o: ([r.outcome for r in active_outbox(o.app / "replace").records()], len(o.raised), o.agents[1].started,
                 [(e["outcome"], e.get("reason", {}).get("source")) for e in logged(o.tmp, "select")]),
      (["dropped"], 0, 0, [("dropped", "validation")])),
+    ("a-record-that-does-not-replay-is-the-check-s-problem", "select",
+     [{"dossiers": (A,), "answer": pick_option("C1")}, edited_record(lambda rows: rows[0].pop("scope"))],
+     lambda o: check_repair(o.tmp)[f"{APP}/replacements.json"], ["outbox does not replay: KeyError('scope')", "outbox does not rebuild: KeyError('scope')"]),
     ("a-malformed-dossiers-file-stops-before-any-call", "select",
      [{"dossiers": (A,), "doc": bad_scope_line(), "answer": pick_option("none"), "raises": (ValidationFailed, "id is not scope_id")}],
      lambda o: o.agents[0].started, 0),
