@@ -27,4 +27,3 @@ def half_width(values: list[float], level: float = LEVEL_95) -> float:
     """The interval's larger side as a fraction of the median."""
     low, middle, high = rank_interval(values, level)
     return max(middle - low, high - middle) / middle
-
