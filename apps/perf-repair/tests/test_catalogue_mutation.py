@@ -1,4 +1,4 @@
-"""The checks bite: a word no glossary holds in a copy of the catalogues makes the load or catalogue_check fail; a changed measured value is no longer caught here."""
+"""The checks bite: a word no glossary holds in a copy of the catalogues makes the load or an entry check fail; a changed measured value is no longer caught here."""
 import copy
 import random
 import shutil
@@ -8,11 +8,9 @@ import pytest
 import yaml
 
 from cryptobench.shared.catalogue.algorithms import DIRECTORY, SUFFIX, load
-from cryptobench.shared.catalogue.families import Families
 from cryptobench.shared.catalogue.groups import CATALOG as GROUPS, load as load_groups
-from cryptobench.shared.catalogue.names import Names
 from cryptobench.shared.errors.input_error import InputError
-from perfrepair.validation.catalogue_entry import catalogue_check
+from test_catalogue_entry import catalogue_problems
 
 LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 DUMPER = getattr(yaml, "CSafeDumper", yaml.SafeDumper)
@@ -37,7 +35,7 @@ def _problems(target) -> list[str]:
     try:
         catalogue = load(target)
         load_groups(GROUPS, catalogue=catalogue)
-        return catalogue_check(catalogue, Families.load(), Names.load())
+        return catalogue_problems(catalogue)
     except InputError as e:
         return [str(e)]
 

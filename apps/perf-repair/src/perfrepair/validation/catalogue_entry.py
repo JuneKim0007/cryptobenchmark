@@ -18,8 +18,3 @@ def entry_check(entry: Entry, catalogue: Algorithms, families: Families, names: 
     found += canonical_problems(entry, names) if parts is not None else []
     held = sorted(e.family for e in catalogue.entries if fold(e.id) == fold(entry.id))
     return found + [f"id is in {len(held)} catalogues: {held}"] * (len(held) != 1)
-
-
-def catalogue_check(catalogue: Algorithms, families: Families, names: Names) -> list[str]:
-    """Every entry's problems, each as `<family> <id>: <problem>`."""
-    return [f"{e.family} {e.id}: {p}" for e in catalogue.entries for p in entry_check(e, catalogue, families, names)]

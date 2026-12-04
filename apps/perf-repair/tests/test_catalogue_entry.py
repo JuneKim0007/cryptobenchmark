@@ -6,10 +6,15 @@ import pytest
 from cryptobench.shared.catalogue.algorithms import Algorithms, Entry, algorithms, entry_problems
 from cryptobench.shared.catalogue.families import Families
 from cryptobench.shared.catalogue.names import Names
-from perfrepair.validation.catalogue_entry import catalogue_check, entry_check
+from perfrepair.validation.catalogue_entry import entry_check
 
 FAMILIES, NAMES = Families.load(), Names.load()
 SHA = "MessageDigest|SHA-256"
+
+
+def catalogue_problems(catalogue: Algorithms) -> list[str]:
+    """Every entry's problems, each as `<family> <id>: <problem>`."""
+    return [f"{e.family} {e.id}: {p}" for e in catalogue.entries for p in entry_check(e, catalogue, FAMILIES, NAMES)]
 
 
 def _with(entry: Entry) -> Algorithms:
@@ -50,7 +55,7 @@ def output_bytes(raw):
 
 # id, the read, its value
 ROWS = [
-    ("the-packaged-catalogues-pass-every-static-check", lambda: catalogue_check(algorithms(), FAMILIES, NAMES), []),
+    ("the-packaged-catalogues-pass-every-static-check", lambda: catalogue_problems(algorithms()), []),
     ("a-listed-entry-passes", lambda: entry_check(algorithms().of("digest.none", SHA), algorithms(), FAMILIES, NAMES), []),
     ("a-new-entry-already-held-is-refused", lambda: "id is in 2 catalogues: ['digest.none', 'digest.none']" in checked(), True),
     *((f"id-not-canonical-{name}", lambda name=name, words=words: f"id not canonical, {words}" in checked(identifier=f"MessageDigest|{name}"), True)
