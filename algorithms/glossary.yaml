@@ -1,7 +1,7 @@
 # One defined meaning for every word of groups.yaml, the catalogues, recipes.yaml, deviations.yaml, provider-builds.yaml and name-index.yaml: a tree by real structure; a term
 # holds `means` and either closed `values` or an open `format` (number, url, text, algorithmId, requiredName, boolean, role, recipeId,
 # className, deviationId, outputFormula). `nullable`: null is allowed. `unused`: why a listed value, or the term itself, nothing holds yet
-# stays. A role holds `make`, `lives`, one word for both directions or one per direction, and `goesTo`, the calls a required row of it may name per engine type. Read through catalog/glossary.py.
+# stays. A role holds `make`, `lives`, one word for both directions or one per direction, and `goesTo`, the calls a required row of it may name per engine type. Read through lib/cryptobench/cryptobench/shared/catalogue/glossary.py.
 schemaVersion: 1
 group:
   schemaVersion: {means: The version of this file's shape., format: number}

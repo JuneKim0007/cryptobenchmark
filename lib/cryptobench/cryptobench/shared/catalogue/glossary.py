@@ -1,4 +1,4 @@
-"""catalog/glossary.yaml: one meaning per word of the catalogues, recipes.yaml, deviations.yaml and groups.yaml. what_is looks a term up; term_problems checks an entry, recipe_problems the recipes."""
+"""algorithms/glossary.yaml: one meaning per word of the catalogues, recipes.yaml, deviations.yaml and groups.yaml. what_is looks a term up; term_problems checks an entry, recipe_problems the recipes."""
 from __future__ import annotations
 
 from .. import paths
