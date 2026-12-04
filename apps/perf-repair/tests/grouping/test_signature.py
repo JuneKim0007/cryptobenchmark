@@ -146,7 +146,7 @@ def test_facts(s, wanted):
 
 
 def test_every_catalogued_name_of_a_family_engine_has_a_rule_or_is_listed_as_having_none():
-    # the regex rules stop at the names master listed: the signature goes in phase 6; until then a newer name is listed, and its facts are its entry
+    # the regex rules cover the names master listed; a newer name is listed in signature-unruled.json, and its facts are its entry
     from cryptobench.shared.catalogue.groups import group_catalog
     unruled = json.loads((Path(__file__).parents[1] / "fixtures" / "signature-unruled.json").read_text())
     families, engines, missing = Families.load(), interchange().engines, []

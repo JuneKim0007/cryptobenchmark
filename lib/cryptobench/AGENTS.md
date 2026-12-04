@@ -57,7 +57,7 @@ cryptobench/shared/document/document.py : parse_yaml, a YAML text as its one sha
 cryptobench/shared/document/tests/ : pytest tests of the coded file reads: missing, unreadable, bad YAML and JSON, missing=
 cryptobench/shared/document/dump.py : dump_yaml, a value as YAML text through one named profile (BLOCK, FLOW_LEAVES, WIDE, UNICODE, WIDE_UNICODE), each the option set its writers have always written
 cryptobench/shared/document/json_dump.py : json_text, a document as JSON text (indent 1); write_json, that text through write_text
-cryptobench/shared/document/optional.py : optional(path, read, absent): read(path) when path is a file, else absent; read_yaml/read_json's missing= and the runner-closure sites join it at c4
+cryptobench/shared/document/optional.py : optional(path, read, absent): read(path) when path is a file, else absent
 cryptobench/shared/document/versioned.py : read_document (JSON or YAML by suffix), read_versioned (a document refused unless its DocumentKind accepts its schemaVersion); missing as read_yaml's
 cryptobench/shared/document/write.py : write_text, a file replaced whole through a temporary of its writer's own (mode as a plain open gives, fsync and folder fsync when durable, exclusive refuses an existing file); Staging, the temporary's name, mode and fsync per writer (STAGED, MANIFEST); write_texts, several files staged then renamed in order
 cryptobench/shared/device/__init__.py : package of the host's device steps, importing no app
@@ -140,7 +140,7 @@ cryptobench/shared/settings/defaults.yaml : package data written by :config Defa
 cryptobench/shared/settings/effective_view.py : the KEY table of effective.yaml (path, read rule, honoured on --bench); RunView, GateView, AnalysisView, EnergyView; the keys a host run ignores; effective.yaml with the warnings and skips of report.yaml
 cryptobench/shared/settings/energy_capture.py : a node's energy capture and source against the default; a copy of the energy scripts' capture.py, kept equal by a test
 cryptobench/shared/settings/global_file.py : the global.yaml a run reads: --config, CRYPTOBENCH_CONFIG, the user's, the repository's
-cryptobench/shared/settings/providers_tree.py : the provider → engine type → key → entry tree, a missing or null branch read as empty (effective_view's own walk joins at c10): entries (document order, providers or a named section), keys (one engine type's map), not_runnable (an inventory verdict the trial could not run)
+cryptobench/shared/settings/providers_tree.py : the provider → engine type → key → entry tree, a missing or null branch read as empty: entries (document order, providers or a named section), keys (one engine type's map), not_runnable (an inventory verdict the trial could not run)
 cryptobench/shared/settings/tests/ : pytest tests of the parse-only check through the real CheckConfigKt, of which global.yaml a run reads and of the providers tree walk (null branches as rows)
 cryptobench/shared/stats/__init__.py : package of the benchmark's calculations, with no I/O: descriptive statistics, the median's interval, tests across processes, display units
 cryptobench/shared/stats/bootstrap.py : median bootstrap that resamples processes, then blocks of runs; seeded
