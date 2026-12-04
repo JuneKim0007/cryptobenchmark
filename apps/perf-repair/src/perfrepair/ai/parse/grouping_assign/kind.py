@@ -21,7 +21,7 @@ from ....validation.parse.grouping_assign import (
     validate_answer,
 )
 from ....validation.screen import read_checked_screen
-from ...runtime.engine.kind import replay_problems
+from ...runtime.engine.replay import state_problems
 from ...runtime.prompt import PromptLibrary
 from .render import render
 from .schema import SCHEMA
@@ -106,7 +106,7 @@ class GroupingKind:
         problems = validate_items(self._items, self.profiles, self.families)
         problems += validate_knowledge(knowledge, self.by_id, self.families)
         problems += validate_code_groups(knowledge.groups, self.by_id, self.screen, self.profiles)
-        return problems + replay_problems(self, knowledge, records)
+        return problems + state_problems(self, knowledge, records)
 
     def documents(self, knowledge: Knowledge, records: list[OutboxRecord]) -> dict:
         return {self.paths.knowledge: knowledge.to_json(), self.paths.cursor: cursor(self.pending(), records).to_json()}

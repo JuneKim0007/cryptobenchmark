@@ -40,10 +40,10 @@ class ReviewJob(Job):
                      args_schema({}), READ, self._evidence)]
 
     def _output(self, _args: dict, _ctx: Context) -> Outcome:
-        return Outcome(True, self.current.output)
+        return Outcome(True, self.asking.output)
 
     def _evidence(self, _args: dict, _ctx: Context) -> Outcome:
-        return Outcome(True, self.current.evidence)
+        return Outcome(True, self.asking.evidence)
 
     def question(self, job: Job, item, submitted: dict) -> Question:
         return Question(job.name, job.key(item), job.label(item), job.output_text(item, submitted), job.evidence_text(item))

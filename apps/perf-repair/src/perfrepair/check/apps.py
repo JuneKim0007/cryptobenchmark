@@ -7,7 +7,9 @@ from pathlib import Path
 from cryptobench.shared.paths import AppTree, RunTree
 from cryptobench.shared.paths import DOSSIERS, EDITS, HARNESS, REPLACEMENTS, UPGRADES
 from .. import run_dir as rd
-from ..ai.select.replay import replay_problems
+from ..ai.runtime.engine.outbox import OutboxError, active_outbox
+from ..ai.runtime.engine.replay import project, rebuild_problems, written_problems
+from ..ai.select.source import DossierSource
 from ..ai.select.units import UnitSource
 from ..ai.select.upgrades import UpgradeSource
 from ..dto.screen import Verdict
@@ -34,12 +36,22 @@ def check_dossiers(run: Path, groups: dict, screen: dict[int, Verdict] | None, c
     return out
 
 
+def _replayed(source: DossierSource) -> list[str]:
+    """A Select source's file read back, then rebuilt from its outbox as the job projects it, checked and compared byte for byte."""
+    written = written_problems(source)
+    try:
+        records = active_outbox(source.folder).records()
+    except OutboxError as e:
+        return written + [str(e)]
+    return written + source.state_problems(project(source, records)) + rebuild_problems(source, records)
+
+
 def _replacements(paths: AppTree, app: str) -> list[str]:
-    return replay_problems(UnitSource(paths.root.parent, app))
+    return _replayed(UnitSource(paths.root.parent, app))
 
 
 def _upgrades(paths: AppTree, app: str) -> list[str]:
-    return replay_problems(UpgradeSource(paths.root.parent, app))
+    return _replayed(UpgradeSource(paths.root.parent, app))
 
 
 def _edits(paths: AppTree, app: str) -> list[str]:

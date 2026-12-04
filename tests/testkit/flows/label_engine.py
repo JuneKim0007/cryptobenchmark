@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from perfrepair.ai.job import Job
 from perfrepair.ai.model.tier import Ladder, Tier
 from perfrepair.ai.runtime.engine.ask import Limits
-from perfrepair.ai.runtime.engine.kind import project
+from perfrepair.ai.runtime.engine.replay import project
 from perfrepair.ai.runtime.gateway.spawn import Spawned
 from perfrepair.ai.tools.tool import args_schema
 from perfrepair.dto.prompt import TaskPrompt
@@ -89,7 +89,7 @@ class Pick(Job):
     submit_schema = args_schema({"colour": {"type": "string"}, "reason": {"type": "string", "pattern": r"\S"}}, ("colour", "reason"))
 
     def __init__(self, *args, things=("a",), **kwargs):
-        self.things, self.kept = [Thing(k) for k in things], {}
+        self.things = [Thing(k) for k in things]
         super().__init__(*args, **kwargs)
 
     def candidates(self):
@@ -101,8 +101,11 @@ class Pick(Job):
     def checks(self, item, args):
         return [] if args["colour"] in ("red", "blue") else [f"colour {args['colour']!r} is not red or blue"]
 
-    def apply(self, item, record):
-        self.kept[item.key] = record.decision
+    def empty(self):
+        return {}
+
+    def apply(self, state, item, record):
+        state[item.key] = record.decision
 
 
 def submit(colour, reason="r"):

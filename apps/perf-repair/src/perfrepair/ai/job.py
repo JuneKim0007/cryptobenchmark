@@ -9,11 +9,9 @@ from pathlib import Path
 from typing import Callable, ClassVar
 
 from ..dto.decision import OutboxRecord
-from cryptobench.shared.log.event import END, START
 from ..dto.prompt import Charter, SystemPrompt, TaskPrompt
-from cryptobench.shared.log.emit import elapsed_ms, emit
+from cryptobench.shared.log.emit import elapsed_ms
 from cryptobench.shared.stop.exit_line import outcome_of
-from ..validation.failed import require
 from ..validation.json_reply import check_reply
 from .attempt.escalate import MAX_ESCALATIONS, next_tier
 from .attempt.repass import CHECKS, NO_SUBMIT, REVIEW, Reason, Repass
@@ -21,7 +19,9 @@ from .log.attempt_log import AttemptLog
 from .model.tier import Tier
 from .runtime.engine.ask import Answer, Asked, Limits, Turn, ask
 from .runtime.engine.events import cost, tokens
+from .runtime.engine.loop import ItemEnd, OutboxLoop, Ran
 from .runtime.engine.outbox import activate
+from .runtime.engine.replay import SKIP
 from .runtime.gateway.spawn import Spawned, spawned_of
 from .runtime.prompt import PromptLibrary
 from .tools.catalogue_read import CATALOGUE_READS
@@ -31,7 +31,7 @@ from .tools.tool import SUBMIT, Context, Outcome, Tool
 # a reviewer's verdicts; unidentified is a success: the item is a person's
 ACCEPT, REFUSE, UNIDENTIFIED = "accept", "refuse", "unidentified"
 DECIDED, DROPPED, REFUSED = "decided", "dropped", "refused"
-SEALED = ("run", "ask_one", "_item", "_attempt", "_review", "_submit", "_entry", "__setattr__")
+SEALED = ("run", "ask_one", "settle", "_item", "_attempt", "_review", "_submit", "_entry", "__setattr__")
 
 
 @dataclass(frozen=True)
@@ -73,7 +73,7 @@ class Job:
             raise TypeError(f"{type(self).__name__} replaces {', '.join(replaced)}: the template and its log are Job's")
         spawned = spawned_of(spawned)
         self.spawned, self.log, self.registry, self.limits = spawned, log, registry, limits
-        self.store, self.reviewer, self.current = store, reviewer, None
+        self.store, self.reviewer, self.asking = store, reviewer, None
         submit = Tool(self.submit_name, self.submit_description, self.submit_schema, SUBMIT, self._submit)
         registry.add(self.name, [*self._reads(), submit])
         surface = registry.surface(self.name)
@@ -107,10 +107,18 @@ class Job:
         """The decision code records from an accepted submit."""
         return dict(args)
 
-    def apply(self, item, record: OutboxRecord) -> None:
-        """A committed record into the job's state, on replay and on commit alike."""
+    def empty(self):
+        """The job's state before any record: the one place it is built."""
+        return None
 
-    def finish(self) -> None:
+    def apply(self, state, item, record: OutboxRecord) -> None:
+        """A record into the job's state, on replay and before its commit alike."""
+
+    def validate(self, state, records: list[OutboxRecord]) -> list[str]:
+        """Every problem with the state once a record is applied; a decision that makes one is committed as dropped."""
+        return []
+
+    def finish(self, state) -> None:
         """After the last item: the job's documents."""
 
     def unidentified(self, item, reason: str) -> dict:
@@ -132,52 +140,53 @@ class Job:
     def _reads(self) -> list[Tool]:
         return list(self.reads)
 
-    # the template
-    def run(self, limit: int | None = None) -> int:
-        """Every pending candidate, each to a committed record; the number committed by this call."""
+    # the template: OutboxLoop's hooks
+    def run(self, limit: int | None = None) -> Ran:
+        """Every pending candidate, each to a committed record; the state and the number committed by this call."""
         self.log.open()
         outbox = activate(self.store, self.charter)[0] if self.store is not None else None
-        records = outbox.records() if outbox else []
-        items = self.candidates()
-        by_key = {self.key(i): i for i in items}
-        # a record decided on other evidence is history: its item is pending again
-        for r in records:
-            if r.item in by_key and r.evidence == self.evidence(by_key[r.item]):
-                self.apply(by_key[r.item], r)
-        done = {(r.item, r.evidence) for r in records}
-        pending = [i for i in items if (self.key(i), self.evidence(i)) not in done]
-        w, started = self.log.where, time.monotonic()
-        emit(w.stage, w.step, START, kind="model", app=w.app,
-             data={"job": self.name, "pending": len(pending) if limit is None else min(len(pending), limit),
-                   "committed": len(records), "tier": str(self.spawned.tier)})
-        asked, outcome = 0, "ok"
-        try:
-            for item in pending[:limit]:
-                settled = self._item(item)
-                record = OutboxRecord(len(records) + 1, self.key(item), DECIDED if settled.decision is not None else DROPPED,
-                                      1, 1, settled.decision, () if settled.reason is None else settled.reason.problems,
-                                      settled.tier.to_json(), settled.answered, self.evidence(item))
-                if outbox is not None:
-                    committed = outbox.append(record)
-                    require(f"{self.name} record {record.seq}", [] if committed == record else ["reads back different"])
-                records.append(record)
-                self.apply(item, record)
-                asked += 1
-        except BaseException as e:
-            outcome = outcome_of(e)
-            raise
-        finally:
-            emit(w.stage, w.step, END, kind="model", app=w.app, outcome=outcome, durationMs=elapsed_ms(started),
-                 data={"job": self.name, "asked": asked, "left": len(pending) - asked})
-        self.finish()
-        return asked
+        ran = OutboxLoop(self, outbox, outbox.records() if outbox else [], self.log.where).run(limit)
+        self.finish(ran.state)
+        return ran
+
+    def items(self) -> list:
+        return self.candidates()
+
+    def current(self, record: OutboxRecord, item) -> bool:
+        # a record decided on other evidence is history
+        return record.evidence == self.evidence(item)
+
+    def gone(self, _key: str):
+        return SKIP
+
+    def settle(self, item, state, seq: int) -> ItemEnd:
+        settled, entry = self._item(item)
+        return ItemEnd(OutboxRecord(seq, self.key(item), DECIDED if settled.decision is not None else DROPPED, 1, 1, settled.decision,
+                                    () if settled.reason is None else settled.reason.problems, settled.tier.to_json(), settled.answered,
+                                    self.evidence(item)), entry)
+
+    def started(self, records: list, pending: list, limit: int | None) -> tuple[str | None, dict]:
+        return None, {"job": self.name, "pending": len(pending) if limit is None else min(len(pending), limit), "committed": len(records),
+                      "tier": str(self.spawned.tier)}
+
+    def ended(self, records: list, pending: list, asked: int, counts: dict) -> dict:
+        return {"job": self.name, "asked": asked, "left": len(pending) - asked}
+
+    def checkpoint(self, state, records: list[OutboxRecord]) -> None:
+        pass
+
+    def logged(self, entry: dict) -> None:
+        self.log.append(entry)
 
     def ask_one(self, item) -> Settled:
         """One item to its end with no outbox: a reviewer's question."""
         self.log.open()
-        return self._item(item)
+        settled, entry = self._item(item)
+        self.log.append(entry)
+        return settled
 
-    def _item(self, item) -> Settled:
+    def _item(self, item) -> tuple[Settled, dict]:
+        """The item's end and its last attempt's log entry, which the caller writes; earlier attempts are logged as they end."""
         tier, repass, attempt, steps = self.spawned.tier, Repass([]), 0, 0
         while True:
             attempt += 1
@@ -194,23 +203,23 @@ class Job:
                     reason, verdict, decider = self._review(item, ctx.submitted)
             except BaseException as e:
                 # the turns made before the failure are logged and counted; an interrupt is not a provider failure
-                self._entry(item, attempt, tier, Asked(turns=turns), ctx, outcome_of(e), None, None, e, elapsed_ms(started))
+                self.log.append(self._entry(item, attempt, tier, Asked(turns=turns), ctx, outcome_of(e), None, None, e, elapsed_ms(started)))
                 raise
             outcome = DECIDED if ctx.submitted is not None and reason is None else REFUSED
-            self._entry(item, attempt, tier, asked, ctx, outcome, reason, verdict, None, elapsed_ms(started))
+            entry = self._entry(item, attempt, tier, asked, ctx, outcome, reason, verdict, None, elapsed_ms(started))
             if reason is None:
                 if verdict and verdict[0] == UNIDENTIFIED:
                     # the reviewer decided the item is a person's: the record names its tier and model
-                    return Settled(DECIDED, self.unidentified(item, verdict[1]), None, decider.tier, decider.answered, UNIDENTIFIED)
-                return Settled(DECIDED, self.decide(item, ctx.submitted), None, tier, asked.answered, verdict and verdict[0])
+                    return Settled(DECIDED, self.unidentified(item, verdict[1]), None, decider.tier, decider.answered, UNIDENTIFIED), entry
+                return Settled(DECIDED, self.decide(item, ctx.submitted), None, tier, asked.answered, verdict and verdict[0]), entry
             repass.reasons.append(reason)
-            if repass.more():
-                continue
             # one model up after the repasses, then the item is a person's
-            higher = next_tier(tier, self.spawned.ladder) if steps < MAX_ESCALATIONS else None
-            if higher is None:
-                return Settled(DROPPED, None, reason, tier, asked.answered)
-            tier, repass, steps = higher, Repass([]), steps + 1
+            higher = None if repass.more() or steps >= MAX_ESCALATIONS else next_tier(tier, self.spawned.ladder)
+            if not repass.more() and higher is None:
+                return Settled(DROPPED, None, reason, tier, asked.answered), entry
+            self.log.append(entry)
+            if higher is not None:
+                tier, repass, steps = higher, Repass([]), steps + 1
 
     def _review(self, item, submitted: dict) -> tuple[Reason | None, tuple[str, str] | None, Settled | None]:
         if self.reviewer is None or not self.reviews(item, submitted):
@@ -225,7 +234,7 @@ class Job:
         return None, verdict, found
 
     def _attempt(self, item, tier: Tier, facts: list[str], ctx: Context, on_turn: Callable[[Turn], None]) -> Asked:
-        self.current = item
+        self.asking = item
         text = self.render(item)
         if facts:
             text += "\n\nEARLIER ATTEMPTS (fix what each was refused for)\n" + "\n".join(f"  - {f}" for f in facts)
@@ -243,20 +252,20 @@ class Job:
         return ask(spawned, self.charter, TaskPrompt(self.prompt, text, self.key(item)), check, self.limits, on_turn)
 
     def _submit(self, args: dict, ctx: Context) -> Outcome:
-        problems = self.checks(self.current, args)
+        problems = self.checks(self.asking, args)
         return Outcome(not problems, "accepted" if not problems else "; ".join(problems), dict(args))
 
     def _entry(self, item, attempt: int, tier: Tier, asked: Asked, ctx: Context, outcome: str, reason: Reason | None,
-               verdict, error: BaseException | None, took: int) -> None:
+               verdict, error: BaseException | None, took: int) -> dict:
         used, spent = tokens(asked.turns), cost(asked.turns)
         if self.spawned.budget is not None:
             self.spawned.budget.spent(used, spent)
-        self.log.append({"item": self.key(item), "label": self.label(item), "attempt": attempt, "tier": tier.to_json(),
+        return {"item": self.key(item), "label": self.label(item), "attempt": attempt, "tier": tier.to_json(),
                          "answered": asked.answered, "outcome": outcome, "durationMs": took, "tokens": used,
                          "costUsd": spent, "turns": [_turn(t) for t in asked.turns], "calls": ctx.calls,
                          "submitted": ctx.submitted, **({"reason": reason.to_json()} if reason else {}),
                          **({"review": {"verdict": verdict[0], "reason": verdict[1]}} if verdict else {}),
-                         **({"error": str(error) or type(error).__name__} if error else {})})
+                **({"error": str(error) or type(error).__name__} if error else {})}
 
 
 def _turn(t) -> dict:

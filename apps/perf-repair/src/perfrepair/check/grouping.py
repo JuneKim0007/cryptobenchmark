@@ -8,7 +8,7 @@ from .. import run_dir as rd
 from ..ai.parse.algorithm_classify.kind import ClassifyKind
 from ..ai.parse.algorithm_classify.state import Classified, candidates
 from ..ai.parse.grouping_assign.kind import GroupingKind
-from ..ai.runtime.engine.kind import rebuild_problems
+from ..ai.runtime.engine.replay import rebuild_problems
 from ..ai.runtime.engine.outbox import OutboxError, active_outbox
 from ..dto.classify import read_batches
 from ..dto.grouping_items import read_items

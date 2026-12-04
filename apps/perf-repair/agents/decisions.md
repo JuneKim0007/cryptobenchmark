@@ -44,7 +44,7 @@ src/perfrepair/ai/__main__.py : command: `ai replace`, Select over an app's brok
 src/perfrepair/ai/attempt/escalate.py : next_tier: the next model up the gateway's ladder at the same effort, else none; MAX_ESCALATIONS (1) steps per item
 src/perfrepair/ai/attempt/repass.py : Reason (source checks, no_submit or review; problems), Repass: at most MAX_REPASSES (2) fresh attempts carrying the earlier reasons
 src/perfrepair/ai/dry_run.py : scripted(reply): --dry-run's stand-in for the model, one ScriptedConversations per command; NO_MODEL, the reply reason
-src/perfrepair/ai/job.py : Job: the template of every AI job: candidates, render, turns, the submit tool's checks, review, repass, escalation, commit, log; sealed against override
+src/perfrepair/ai/job.py : Job: the template of every AI job, an OutboxKind: candidates, render, turns, the submit tool's checks, review, repass, escalation; OutboxLoop commits and logs; sealed against override
 src/perfrepair/ai/log/attempt_log.py : AttemptLog: log/ai/<job>.yaml opened at the job's start, one entry appended per attempt, read_log for its readers, each also one pointer event with counts and one TTY line
 src/perfrepair/ai/log/where.py : Where: the stage, step and app a job's attempts belong to
 src/perfrepair/ai/model/tier.py : Tier (gateway, model, effort, webSearch), the one model choice; Ladder: a gateway's models weakest first
@@ -54,10 +54,12 @@ src/perfrepair/ai/runtime/agent/reply.py : AgentReply, AgentRefused
 src/perfrepair/ai/runtime/engine/ask.py : one item's asking: the budget check, turns in a conversation (a read tool's result is a turn too, up to Limits.calls), then fresh conversations; Answer; each turn's model latency and size
 src/perfrepair/ai/runtime/engine/budget.py : a role's Budget, the chars/4 measure, the fit: the message, the kind's narrowed one, or `over_budget`; BudgetStop (halts): OverBudget, SpendCapReached
 src/perfrepair/ai/runtime/engine/charter_file.py : an outbox's charter.json: written once, checked on each open (`charter_mismatch`), rehashed by the validator; a recorded charter's inputs
-src/perfrepair/ai/runtime/engine/decide.py : the item loop of classify and grouping assign: gates, ask, durable commit, projections, --limit; each attempt into log/ai/<kind>.yaml; start and end events
+src/perfrepair/ai/runtime/engine/decide.py : decide(): classify and grouping assign through OutboxLoop: gates, ask, the checked state's files each turn, --limit; each attempt into log/ai/<kind>.yaml
 src/perfrepair/ai/runtime/engine/events.py : the real tokens and cost of a job's turns, from their replies' usage
-src/perfrepair/ai/runtime/engine/kind.py : DecisionKind contract (items for lookup, pending to ask, documents to write, optional gone, admit, evidence_digest and narrowed), item_of, evidence_of, project(kind, records), replay_problems: version count and replay equality; rebuild_problems: each file byte for byte
+src/perfrepair/ai/runtime/engine/kind.py : DecisionKind contract (items for lookup, pending to ask, documents to write, optional gone, admit and narrowed); Unreplayable
+src/perfrepair/ai/runtime/engine/loop.py : OutboxLoop over OutboxKind, the one item loop of decide's kinds and every Job: replay, start and end events, settle, apply, validate, then the durable commit; a decision that fails validation committed as dropped; the committing attempt logged once, after validate
 src/perfrepair/ai/runtime/engine/outbox.py : the only commit: durable, exclusive, ordered records per charter fingerprint; charter.json before the first record; `active` pointer
+src/perfrepair/ai/runtime/engine/replay.py : project(kind, records) with current and gone; state_problems: version count and replay equality; rebuild_problems: each file byte for byte; written_problems: each written file read back
 src/perfrepair/ai/runtime/gateway/args.py : --agent, --auth, --model, --effort per role, with each role's default and the gateways' choices in the help
 src/perfrepair/ai/runtime/gateway/claude.py : the claude gateway: ClaudeSettings (auth, model, effort, binary; its effort levels), the secret auth api needs, spawn by auth, the CLI with timeouts.claude
 src/perfrepair/ai/runtime/gateway/claude_api.py : Messages API transport: whole message list per request, cached system prompt, JSON schema output without the keywords the API refuses (`API_UNSUPPORTED`), server-side refusal fallback
@@ -75,9 +77,8 @@ src/perfrepair/ai/select/links.py : the unit's links and each inverse pair's int
 src/perfrepair/ai/select/options.py : one option's lines: item, pins (or unknown), change, interop and the risk it adds, its code label and needs review, estimates on one line
 src/perfrepair/ai/select/render.py : the unit message: run warnings, PERFMODE rule, members and links, the members that stay; per member site, scope facts, lifecycle, current, the options a candidate uses, MEASURED, fenced source; CANDIDATES
 src/perfrepair/ai/select/replacements.py : Replacements: one Replacement and its source (llm, fallback, static) per scope
-src/perfrepair/ai/select/replay.py : replay_problems: a source's file checked as written, then rebuilt from its outbox byte for byte
 src/perfrepair/ai/select/rows.py : the primitives.tsv lines a member is shown, their columns in the display units, and the stored numbers its evidence digest hashes
-src/perfrepair/ai/select/source.py : DossierSource: the head both sources share, the app's dossiers.json and its perfMode; the protocol SelectJob and the replay use
+src/perfrepair/ai/select/source.py : DossierSource: the head both sources share, the app's dossiers.json and its perfMode; the protocol SelectJob and the replay use; no state: empty() builds it
 src/perfrepair/ai/select/unit_candidates.py : a unit's candidates by code: items every member offers, under maxChange, known pins, the perfMode rule, inverse partners kept readable; risks; recommend when another output leaves
 src/perfrepair/ai/select/units.py : UnitSource: the units of dossiers.json as items, their evidence digest, the rows code writes for a pick (edits, risks, deciding, accepted), replacements.json
 src/perfrepair/ai/select/upgrade_render.py : the broken-use message: site, sinks and reach, the current and screening's reason, the ranked candidates with medians and any ratio

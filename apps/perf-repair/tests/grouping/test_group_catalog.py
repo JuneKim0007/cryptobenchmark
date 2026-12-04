@@ -12,7 +12,7 @@ from cryptobench.shared.paths import GroupingTree
 from perfrepair.ai.parse.grouping_assign.kind import GroupingKind, charter
 from testkit.fakes.transport import transport
 from perfrepair.ai.runtime.engine.decide import decide
-from perfrepair.ai.runtime.engine.kind import project
+from perfrepair.ai.runtime.engine.replay import project
 from perfrepair.ai.runtime.engine.outbox import active_outbox
 from cryptobench.shared.catalogue.algorithms import Algorithms, algorithms
 from cryptobench.shared.catalogue.families import Families

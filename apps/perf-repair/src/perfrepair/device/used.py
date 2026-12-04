@@ -8,7 +8,7 @@ from cryptobench.shared.paths import AppTree, GroupingTree, RunTree
 from cryptobench.shared.paths import USED
 from .. import run_dir as rd
 from ..ai.parse.grouping_assign.kind import GroupingKind
-from ..ai.runtime.engine.kind import project
+from ..ai.runtime.engine.replay import project
 from ..ai.runtime.engine.outbox import active_outbox
 from cryptobench.shared.catalogue.names import fold
 from ..catalog.upgrades import upgrades

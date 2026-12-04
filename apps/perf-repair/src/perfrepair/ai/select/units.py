@@ -56,9 +56,12 @@ class UnitSource(DossierSource):
         self.warnings = () if measurements is None else tuple(measurements.comparability)
         self.units, self.no_options, self.problems = parse_dossiers(self.doc, app)
         self.max_change = self.doc.get("maxChange", DROP_IN)
-        self.state = Replacements(app)
+
+    def empty(self) -> Replacements:
+        state = Replacements(self.app)
         for scope, reason in self.no_options.items():
-            self.state.put(Replacement(scope, "keep", None, (), (), reason), STATIC)
+            state.put(Replacement(scope, "keep", None, (), (), reason), STATIC)
+        return state
 
     def items(self) -> list[SelectItem]:
         # a dossiers.json that does not hold together stops before the first question
@@ -86,21 +89,21 @@ class UnitSource(DossierSource):
     def edits_code(self, item: SelectItem, chosen: Candidate) -> bool:
         return chosen.decision == REPLACE and any(edits_of(p.dossier.current, p.option) for p in chosen.picks)
 
-    def apply(self, item: SelectItem, record: OutboxRecord) -> None:
+    def apply(self, state: Replacements, item: SelectItem, record: OutboxRecord) -> None:
         u: UnitDossiers = item.source
         if record.outcome == "decided" and "replacements" in record.decision:
             for row in record.decision["replacements"]:
-                self.state.put(Replacement.from_json(row), LLM)
+                state.put(Replacement.from_json(row), LLM)
             return
         why = f"review: {record.decision['unidentified']}" if record.decision else "dropped: " + "; ".join(record.problems)
         for d in u.dossiers:
-            self.state.put(Replacement(d.key, "keep", None, (), (), why), FALLBACK)
+            state.put(Replacement(d.key, "keep", None, (), (), why), FALLBACK)
 
-    def documents(self) -> dict:
-        return {self.paths.replacements: self.state.to_json()}
+    def documents(self, state: Replacements, _records=()) -> dict:
+        return {self.paths.replacements: state.to_json()}
 
-    def state_problems(self) -> list[str]:
-        return self._problems(self.state.replacements, self.state.sources)
+    def state_problems(self, state: Replacements) -> list[str]:
+        return self._problems(state.replacements, state.sources)
 
     def document_problems(self, doc: dict) -> list[str]:
         return self._problems(read_replacements(doc), doc["sources"])

@@ -8,7 +8,7 @@ from ....dto.decision import OutboxRecord
 from ....dto.prompt import Charter, TaskPrompt
 from ....validation.classified import validate_classified
 from ....validation.parse.algorithm_classify import check_reply
-from ...runtime.engine.kind import replay_problems
+from ...runtime.engine.replay import state_problems
 from ...runtime.prompt import PromptLibrary
 from .render import render
 from .schema import SCHEMA
@@ -58,7 +58,7 @@ class ClassifyKind:
         apply(state, batch, record)
 
     def validate(self, state: Classified, records: list[OutboxRecord]) -> list[str]:
-        return validate_classified(state.answers, self.batches) + replay_problems(self, state, records)
+        return validate_classified(state.answers, self.batches) + state_problems(self, state, records)
 
     def documents(self, state: Classified, records: list[OutboxRecord]) -> dict:
         return {self.paths.classified: state.to_json()}

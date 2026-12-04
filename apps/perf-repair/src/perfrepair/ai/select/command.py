@@ -51,8 +51,7 @@ def _run(source: DossierSource, run_path: Path, app: str, spawned: Spawned, libr
         spawned = spawned_of(spawned)
         above = spawned.at(next_tier(spawned.tier, spawned.ladder) or spawned.tier)
         reviewer = ReviewJob(above, library, AttemptLog(run_path, REVIEW, where, echo), registry, limits)
-    SelectJob(spawned, library, AttemptLog(run_path, NAME, where, echo), registry, source, limits, reviewer).run(limit)
-    return source.state
+    return SelectJob(spawned, library, AttemptLog(run_path, NAME, where, echo), registry, source, limits, reviewer).run(limit).state
 
 
 def select_upgrades(run_path: Path, app: str, spawned: Spawned, library: PromptLibrary, limits: Limits = Limits(),

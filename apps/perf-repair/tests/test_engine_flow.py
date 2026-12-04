@@ -14,7 +14,6 @@ from testkit.flows.perf_repair.steps import Keep
 from select_data import APP, doc, dossier, linked, solo
 
 from cryptobench.shared.errors.failures import AgentFailed
-from cryptobench.shared.errors.input_error import InputError
 from perfrepair.validation.failed import ValidationFailed
 from cryptobench.shared.log.event import END, START
 from cryptobench.shared.paths import GroupingTree, RunTree
@@ -81,8 +80,8 @@ class Patched:
 def no_replace(patch):
     """Select's state refuses any replace: a pick that fails validation on its own."""
     real = UnitSource.state_problems
-    patch.setattr(UnitSource, "state_problems", lambda self: (["a replace is refused"] if any(
-        r.decision == "replace" for r in self.state.replacements.values()) else real(self)))
+    patch.setattr(UnitSource, "state_problems", lambda self, state: (["a replace is refused"] if any(
+        r.decision == "replace" for r in state.replacements.values()) else real(self, state)))
 
 
 V1 = label_charter({"type": "object"})
@@ -236,7 +235,7 @@ def jobs(tmp, steps):
                    store=root / "pick", reviewer=reviewer, things=step.get("things", ("a",)))
         out.jobs.append(job)
         with log_records("events") as events:
-            call(step, out, lambda: out.states.append(job.run()))
+            call(step, out, lambda: out.states.append(job.run().asked))
         out.events.append(events)
     return out
 
@@ -441,16 +440,16 @@ FLOWS = [
      lambda o: (o.agents[1].started, [r.item for r in o.records()], o.states[0].version), (2, ["a", "b", "c"], 3)),
     ("a-limit-stops-early-and-the-next-call-resumes", "labels", [{"limit": 1}, {}],
      lambda o: (o.agents[0].started, len(o.records())), (1, 3)),
-    ("a-decision-that-fails-validation-on-its-own-is-committed-then-refused-on-every-run", "labels",
-     [{"kind": Refusing, "raises": (ValidationFailed, "refused")}, {"kind": Refusing, "raises": (ValidationFailed, "refused")}],
+    ("a-decision-that-fails-validation-on-its-own-is-committed-dropped-and-the-loop-goes-on", "labels", [{"kind": Refusing}, {"kind": Refusing}],
      lambda o: ([(r.item, r.outcome, r.problems) for r in o.records()], len(o.raised), o.agents[1].started,
                 [(e["item"], e["outcome"], e.get("reason", {}).get("source")) for e in logged(o.tmp, "labels")]),
-     ([("a", "decided", ()), ("b", "decided", ())], 2, 0, [("a", "decided", None), ("b", "decided", None)])),
-    ("a-decision-that-does-not-apply-is-committed-and-refused-on-replay", "labels",
-     [{"kind": Unapplied, "raises": (Unreplayable, "b does not apply")}, {"kind": Unapplied, "raises": (InputError, "artifact_invalid")}],
-     lambda o: ([r.item for r in o.records()], o.agents[1].started), (["a", "b"], 0)),
-    ("a-crash-ends-without-the-model-end-event", "labels", [{"knobs": {"crash_at": (2,)}, "raises": (RuntimeError, "connection lost")}],
-     lambda o: [(e.event, e.outcome) for e in o.events[0] if e.event in (START, END)], [(START, "opened")]),
+     ([("a", "decided", ()), ("b", "dropped", ("b's label is refused",)), ("c", "decided", ())], 0, 0,
+      [("a", "decided", None), ("b", "dropped", "validation"), ("c", "decided", None)])),
+    ("a-decision-that-does-not-apply-is-not-committed-and-asked-again", "labels",
+     [{"kind": Unapplied, "raises": (Unreplayable, "b does not apply")}, {"kind": Unapplied, "raises": (Unreplayable, "b does not apply")}],
+     lambda o: ([r.item for r in o.records()], o.agents[1].started), (["a"], 1)),
+    ("a-crash-ends-the-model-run-with-its-end-event", "labels", [{"knobs": {"crash_at": (2,)}, "raises": (RuntimeError, "connection lost")}],
+     lambda o: [(e.event, e.outcome) for e in o.events[0] if e.event in (START, END)], [(START, "opened"), (END, "bug")]),
     ("an-inconsistent-state-stops-the-engine", "labels", [{"kind": Broken, "answer": {"label": "x"}, "raises": (ValidationFailed, "broken")}],
      lambda o: str(o.raised[0]), "labels: 1 problem(s)\n- broken"),
     # the outbox per charter fingerprint
@@ -561,7 +560,7 @@ FLOWS = [
      ("failed", ["tool"], 3, 0.5, 7)),
     ("submit-runs-the-checks-and-its-problem-is-the-next-turn", "jobs",
      [{"answer": lambda model, task, s, turn: submit("green") if turn == 1 else submit("blue")}],
-     lambda o: (lambda e: (o.states[0], o.jobs[0].kept["a"]["colour"], [c["ok"] for c in e["calls"]], e["calls"][0]["problem"],
+     lambda o: (lambda e: (o.states[0], o.jobs[0].run().state["a"]["colour"], [c["ok"] for c in e["calls"]], e["calls"][0]["problem"],
                            e["outcome"], e["submitted"]["colour"]))(logged(o.tmp, "pick")[0]),
      (1, "blue", [False, True], "colour 'green' is not red or blue", "decided", "blue")),
     ("repass-stops-at-two-then-escalates-then-drops", "jobs", [{"answer": lambda *_: submit("green"), "limits": ONE}],
@@ -680,12 +679,11 @@ FLOWS = [
      [{"dossiers": (A, C), "units": [linked(A, C)], "answer": first_candidate}, edited_record(lambda rows: rows.pop()),
       {"answer": pick_option("none"), "raises": (ValidationFailed, "some members with options have no replacement row")}],
      lambda o: len(o.raised), 1),
-    ("a-pick-that-fails-validation-on-its-own-is-committed-then-refused-on-every-run", "select",
-     [Patched(no_replace), {"dossiers": (A,), "answer": pick_option("C1"), "raises": (ValidationFailed, "a replace is refused")},
-      {"answer": pick_option("none"), "raises": (ValidationFailed, "a replace is refused")}],
+    ("a-pick-that-fails-validation-on-its-own-is-committed-dropped", "select",
+     [Patched(no_replace), {"dossiers": (A,), "answer": pick_option("C1")}, {"answer": pick_option("none")}],
      lambda o: ([r.outcome for r in active_outbox(o.app / "replace").records()], len(o.raised), o.agents[1].started,
                 [(e["outcome"], e.get("reason", {}).get("source")) for e in logged(o.tmp, "select")]),
-     (["decided"], 2, 0, [("decided", None)])),
+     (["dropped"], 0, 0, [("dropped", "validation")])),
     ("a-malformed-dossiers-file-stops-before-any-call", "select",
      [{"dossiers": (A,), "doc": bad_scope_line(), "answer": pick_option("none"), "raises": (ValidationFailed, "id is not scope_id")}],
      lambda o: o.agents[0].started, 0),

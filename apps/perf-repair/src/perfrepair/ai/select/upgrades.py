@@ -36,12 +36,15 @@ class UpgradeSource(DossierSource):
         super().__init__(run_path, app)
         self.folder = self.paths.upgrade
         self.rows = [UpgradeItem.from_json(r) for r in self.doc["upgrades"]]
-        self.state = UpgradeState(app)
+
+    def empty(self) -> UpgradeState:
+        state = UpgradeState(self.app)
         for u in self.rows:
             if u.identified:
-                self.state.rows[u.key] = settled(u, u.dossier.options[0], LIST_SOURCE, LISTED_REASON)
+                state.rows[u.key] = settled(u, u.dossier.options[0], LIST_SOURCE, LISTED_REASON)
         for n in self.doc["brokenUnreached"]:
-            self.state.rows[n["scope"]] = _unreached(n)
+            state.rows[n["scope"]] = _unreached(n)
+        return state
 
     def items(self) -> list[SelectItem]:
         out = []
@@ -58,21 +61,21 @@ class UpgradeSource(DossierSource):
     def edits_code(self, item: SelectItem, chosen: Candidate) -> bool:
         return not needs_person(item.source, chosen.option) and bool(edits_of(item.source.dossier.current, chosen.option))
 
-    def apply(self, item: SelectItem, record: OutboxRecord) -> None:
+    def apply(self, state: UpgradeState, item: SelectItem, record: OutboxRecord) -> None:
         u: UpgradeItem = item.source
         if record.outcome == "decided" and "option" in record.decision:
             option = next(o for o in u.dossier.options if o.item == record.decision["option"])
-            self.state.rows[u.key] = settled(u, option, MODEL_SOURCE, record.decision["reason"])
+            state.rows[u.key] = settled(u, option, MODEL_SOURCE, record.decision["reason"])
             return
         why, need = ((f"review: {record.decision['unidentified']}", REVIEW_UNIDENTIFIED) if record.decision
                      else ("dropped: " + "; ".join(record.problems), MODEL_DROPPED))
-        self.state.rows[u.key] = Upgrade(u.key, u.dossier.current, NEEDS_MIGRATION, None, FALLBACK_SOURCE, why, needs=(need,))
+        state.rows[u.key] = Upgrade(u.key, u.dossier.current, NEEDS_MIGRATION, None, FALLBACK_SOURCE, why, needs=(need,))
 
-    def documents(self) -> dict:
-        return {self.paths.upgrades: self.state.to_json()}
+    def documents(self, state: UpgradeState, _records=()) -> dict:
+        return {self.paths.upgrades: state.to_json()}
 
-    def state_problems(self) -> list[str]:
-        return validate_upgrades(list(self.state.rows.values()), {u.key: u for u in self.rows})
+    def state_problems(self, state: UpgradeState) -> list[str]:
+        return validate_upgrades(list(state.rows.values()), {u.key: u for u in self.rows})
 
     def document_problems(self, doc: dict) -> list[str]:
         return validate_upgrades(read_upgrades(doc), {u.key: u for u in self.rows})

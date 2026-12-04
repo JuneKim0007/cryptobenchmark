@@ -7,7 +7,7 @@ from ...dto.grouping_output import checks_document
 from cryptobench.shared.document.json_dump import write_json
 from cryptobench.shared.document.write import write_text
 from cryptobench.shared.log.emit import step
-from ...ai.runtime.engine.kind import project
+from ...ai.runtime.engine.replay import project
 from ...ai.runtime.engine.outbox import active_outbox
 from ...validation.failed import require
 from ...validation.grouping.output import validate_output

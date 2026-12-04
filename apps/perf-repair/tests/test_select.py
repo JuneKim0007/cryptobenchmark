@@ -124,7 +124,7 @@ def test_a_source_reads_its_app_s_dossiers(tmp_path, kind, folder, document, mod
     (tmp_path / APP / "dossiers.json").write_text(json.dumps(written))
     source = kind(tmp_path, APP)
     assert (source.app, source.folder, source.doc, source.perf) == (APP, tmp_path / APP / folder, written, perf)
-    assert list(source.documents()) == [tmp_path / APP / document] and source.paths.dossiers == tmp_path / APP / "dossiers.json"
+    assert list(source.documents(source.empty())) == [tmp_path / APP / document] and source.paths.dossiers == tmp_path / APP / "dossiers.json"
 
 
 def test_the_cli_dry_run_keeps_every_site_and_logs_each_attempt(tmp_path):

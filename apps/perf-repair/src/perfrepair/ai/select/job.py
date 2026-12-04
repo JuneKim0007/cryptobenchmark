@@ -51,10 +51,16 @@ class SelectJob(Job):
         chosen = None if args["option"] == NONE else item.by_alias()[args["option"]]
         return self.source.decide(item, chosen, args["reason"].strip())
 
-    def apply(self, item: SelectItem, record) -> None:
-        self.source.apply(item, record)
+    def empty(self):
+        return self.source.empty()
 
-    def finish(self) -> None:
-        require(self.name, self.source.state_problems())
-        for path, document in self.source.documents().items():
+    def apply(self, state, item: SelectItem, record) -> None:
+        self.source.apply(state, item, record)
+
+    def validate(self, state, records) -> list[str]:
+        return self.source.state_problems(state)
+
+    def finish(self, state) -> None:
+        require(self.name, self.source.state_problems(state))
+        for path, document in self.source.documents(state).items():
             write_json(path, document)

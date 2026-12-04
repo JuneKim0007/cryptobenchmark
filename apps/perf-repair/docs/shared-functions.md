@@ -3,8 +3,8 @@
 | function | module | rule | callers |
 |---|---|---|---|
 | `scripted(reply)` | `src/perfrepair/ai/dry_run.py` | One ScriptedConversations per command, so what it records lasts only as long as the command. | ai.parse.algorithm_classify.command, ai.parse.grouping_assign.command, ai.select.command |
-| `project(kind, records)` | `src/perfrepair/ai/runtime/engine/kind.py` | - | ai.runtime.engine.decide, device.used, grouping.report.checks |
-| `active_outbox(root)` | `src/perfrepair/ai/runtime/engine/outbox.py` | The run's outbox, for every reader; NoOutbox when nothing was ever committed. | ai.select.replay, check.grouping, device.coverage, device.used +2 |
+| `active_outbox(root)` | `src/perfrepair/ai/runtime/engine/outbox.py` | The run's outbox, for every reader; NoOutbox when nothing was ever committed. | check.apps, check.grouping, device.coverage, device.used +2 |
+| `project(kind, records, items)` | `src/perfrepair/ai/runtime/engine/replay.py` | kind.empty() with every current record applied in order; a record that does not apply is artifact_invalid. | ai.runtime.engine.loop, check.apps, device.used, grouping.report.checks |
 | `add_agent_args(parser, role)` | `src/perfrepair/ai/runtime/gateway/args.py` | Unset flags resolve per role in `spawn` (docs/settings.md). | ai.__main__, grouping.__main__, guide.command |
 | `spawn(args, settings, dry_run)` | `src/perfrepair/ai/runtime/gateway/spawn.py` | dry_run: the role's stand-in answers, for the gateway that answers without a model. | ai.__main__, grouping.__main__, guide.command |
 | `add_prompt_args(parser)` | `src/perfrepair/ai/runtime/prompt/args.py` | - | ai.__main__, grouping.__main__, guide.command |
@@ -80,7 +80,7 @@
 | `of_file(name)` | `src/perfrepair/source/language.py` | - | app.find.sources, repair.edit.plan, scope.build, scope.units.shapes +1 |
 | `mask(text, language, strings)` | `src/perfrepair/source/lexer.py` | Comments always, and string contents when `strings`, become spaces; newlines and quotes stay. | app.facts.dependencies, app.facts.kind, app.facts.sdk, repair.dependencies +2 |
 | `perf_of(doc)` | `src/perfrepair/validation/dossiers/document.py` | - | ai.select.source, validation.dossiers.against_run, validation.dossiers.parse |
-| `require(what, problems)` | `src/perfrepair/validation/failed.py` | - | ai.job, ai.runtime.engine.decide, ai.select.job, ai.select.units +14 |
+| `require(what, problems)` | `src/perfrepair/validation/failed.py` | - | ai.runtime.engine.decide, ai.runtime.engine.loop, ai.select.job, ai.select.units +14 |
 | `read_groups(paths)` | `src/perfrepair/validation/grouping/output.py` | - | check.run, grouping.interop_plan, repair.dossier |
 | `validate_manifest(manifest, base)` | `src/perfrepair/validation/manifest.py` | - | app.__main__, check.device, device.inbound |
 | `validate_measurements(m, rows)` | `src/perfrepair/validation/measurements.py` | - | check.device, device.inbound, device.primitives, repair.dossier |
