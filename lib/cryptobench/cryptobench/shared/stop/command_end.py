@@ -8,8 +8,8 @@ from typing import Callable
 from cryptobench.shared.log.attach import command_run
 from cryptobench.shared.log.event import LOG
 from . import outcome_file
-from .ending import FAILED, OK, Ending, ending_of, precedence
-from .exit_line import bug_line, exit_line, outcome_of
+from .ending import FAILED, OK, Ending, ending_of, outcome_of, precedence
+from .exit_line import bug_line, exit_line
 
 
 class CommandEnd:

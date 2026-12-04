@@ -6,8 +6,7 @@ from pathlib import Path
 from cryptobench.shared.document.document import DocumentKind, read_json
 from cryptobench.shared.document.json_dump import write_json
 from cryptobench.shared.errors.glossary import exit_of
-from .ending import FAILED, OK, Ending
-from .exit_line import BUG_CODE, INTERRUPTED
+from .ending import BUG_CODE, FAILED, INTERRUPTED, OK, Ending
 from .interrupt import signal_of
 
 KIND = DocumentKind("outcome", 1)

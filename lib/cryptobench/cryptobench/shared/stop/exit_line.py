@@ -1,34 +1,20 @@
-"""exit_line(): the one failure line a command ends with, and its exit: a coded error its code's class, a failed child subprocess_failed,
-an interrupt `interrupted` with its signal, anything else a bug with its traceback in the record."""
+"""exit_line(): the one failure line a command ends with, and its exit, both from ending_of(): a coded error its code's class, a failed
+child subprocess_failed, an interrupt `interrupted` with its signal, anything else a bug with its traceback in the record."""
 from __future__ import annotations
 
 import signal
-import subprocess
 import sys
 import traceback
 
-from cryptobench.shared.errors.coded import Coded, code_in, code_of
+from cryptobench.shared.errors.coded import code_of
 from cryptobench.shared.errors.glossary import codes, exit_of
 from cryptobench.shared.errors.line import one_line
 from cryptobench.shared.log.attach import bug_log
-from cryptobench.shared.log.crypto_log import coded_parts, process_log
+from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.shared.log.event import BUG, LOG
 from cryptobench.shared.log.levels import CRYPTO_ERROR
 from cryptobench.shared.log.tty import dump
-
-INTERRUPTED, BUG_CODE, SUBPROCESS_FAILED = "interrupted", "bug", "subprocess_failed"
-
-
-def coded(error: BaseException) -> bool:
-    """An error that declares a glossary code (Coded, a Halt, a `.code` codes.yaml holds), starts with one or is a failed child's; an
-    HTTPError's status is no code."""
-    return isinstance(error, (Coded, subprocess.CalledProcessError)) \
-        or not isinstance(error, SystemExit) and code_of(error) in codes() or code_in(str(error)) in codes()
-
-
-def outcome_of(error: BaseException) -> str:
-    """How a failure ended what it left: interrupted, failed (a coded error) or bug; the one classifier."""
-    return INTERRUPTED if isinstance(error, KeyboardInterrupt) else "failed" if coded(error) else BUG_CODE
+from .ending import BUG_CODE, INTERRUPTED, ending_of
 
 
 def signal_name(signum: int) -> str:
@@ -37,25 +23,19 @@ def signal_name(signum: int) -> str:
 
 def exit_line(error: BaseException, *, event: str = LOG, trace: bool = False) -> int:
     """Logs the line once at ERROR and returns the exit; trace: a bug's traceback also on stderr when no bug.log holds it."""
-    ended = outcome_of(error)
-    if ended == BUG_CODE:
+    ending = ending_of(error)
+    if ending.kind == BUG_CODE:
         return bug_line(error, trace=trace)
-    if ended == INTERRUPTED:
-        signum = getattr(error, "signum", signal.SIGINT)
-        process_log.crypto_log(CRYPTO_ERROR, INTERRUPTED, f"stopped by {signal_name(signum)}; next: {codes()[INTERRUPTED]['next']}",
-                               event=event, stage="run", step="error", data={"signal": signal_name(signum)})
-        return exit_of(INTERRUPTED, signum)
-    if isinstance(error, subprocess.CalledProcessError):
-        process_log.crypto_log(CRYPTO_ERROR, SUBPROCESS_FAILED, f"{' '.join(map(str, error.cmd))[:300]} exited {error.returncode}",
-                               event=event, stage="run", step="error")
-        return exit_of(SUBPROCESS_FAILED)
-    code, detail = coded_parts(str(error))
+    if ending.kind == INTERRUPTED:
+        name = signal_name(getattr(error, "signum", signal.SIGINT))
+        process_log.crypto_log(CRYPTO_ERROR, INTERRUPTED, f"stopped by {name}; next: {codes()[INTERRUPTED]['next']}",
+                               event=event, stage="run", step="error", data={"signal": name})
+        return ending.exit
     own = code_of(error)
-    # a code the failure carries apart from its words is the record's
-    if own and own != code:
-        code, detail = None, str(error)
-    process_log.crypto_log(CRYPTO_ERROR, code, detail, event=event, stage="run", step="error", data={"code": own} if own else None)
-    return getattr(error, "exit", None) or exit_of(own or code)
+    # a code the failure carries apart from its words is the record's, not the line's
+    shown = None if ending.detail == str(error) else ending.code
+    process_log.crypto_log(CRYPTO_ERROR, shown, ending.detail, event=event, stage="run", step="error", data={"code": own} if own else None)
+    return ending.exit
 
 
 def bug_line(error: BaseException, *, trace: bool = False) -> int:

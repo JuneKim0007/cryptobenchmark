@@ -11,8 +11,8 @@ from cryptobench.shared.errors.halt import Halt
 from cryptobench.shared.log.emit import elapsed_ms, emit
 from cryptobench.shared.log.event import END, ERROR
 from cryptobench.shared.stop.codes import CODES
-from cryptobench.shared.stop.ending import OK, Ending, ending_of
-from cryptobench.shared.stop.exit_line import BUG_CODE, INTERRUPTED, bug_line, coded, exit_line
+from cryptobench.shared.stop.ending import BUG_CODE, INTERRUPTED, OK, Ending, coded, ending_of
+from cryptobench.shared.stop.exit_line import bug_line, exit_line
 from cryptobench.shared.stop.terminate import halt_of
 from ..log import attach
 from ..result.primitives import NotScreened

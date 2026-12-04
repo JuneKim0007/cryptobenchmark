@@ -8,7 +8,7 @@ import pytest
 from cryptobench.shared.errors.coded import code_of
 from cryptobench.shared.paths import AppTree
 from cryptobench.shared.results.manifest import manifest_file, read_manifest
-from cryptobench.shared.stop.exit_line import coded
+from cryptobench.shared.stop.ending import coded
 from perfrepair.ai.parse.grouping_assign.state import apply
 from perfrepair.ai.runtime.engine.kind import Unreplayable
 from perfrepair.ai.runtime.engine.replay import project

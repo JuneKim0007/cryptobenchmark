@@ -8,7 +8,7 @@ from typing import Any, NamedTuple, Protocol
 
 from cryptobench.shared.log.emit import elapsed_ms, emit
 from cryptobench.shared.log.event import END, START
-from cryptobench.shared.stop.exit_line import outcome_of
+from cryptobench.shared.stop.ending import outcome_of
 from ....dto.decision import OutboxRecord
 from ....validation.failed import require
 from .replay import current, key_of, project

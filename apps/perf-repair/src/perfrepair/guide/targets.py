@@ -7,8 +7,7 @@ from pathlib import Path
 
 from cryptobench.shared.log.emit import emit
 from cryptobench.shared.log.event import END
-from cryptobench.shared.stop.ending import FAILED, OK, Ending, ending_of, precedence
-from cryptobench.shared.stop.exit_line import BUG_CODE, INTERRUPTED
+from cryptobench.shared.stop.ending import BUG_CODE, FAILED, INTERRUPTED, OK, Ending, ending_of, precedence
 from cryptobench.shared.stop.terminate import halt_of
 from ..device.missing_rows import measured_rows, site_rows
 from . import finished

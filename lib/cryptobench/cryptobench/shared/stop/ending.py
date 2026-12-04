@@ -5,12 +5,24 @@ import signal
 import subprocess
 from dataclasses import dataclass
 
-from cryptobench.shared.errors.coded import code_in, code_of
-from cryptobench.shared.errors.glossary import exit_of
+from cryptobench.shared.errors.coded import Coded, code_in, code_of
+from cryptobench.shared.errors.glossary import codes, exit_of
 from cryptobench.shared.errors.halt import Halt
-from .exit_line import BUG_CODE, INTERRUPTED, SUBPROCESS_FAILED, outcome_of
+from cryptobench.shared.log.crypto_log import coded_parts
 
-OK, FAILED = "ok", "failed"
+OK, FAILED, INTERRUPTED, BUG_CODE, SUBPROCESS_FAILED = "ok", "failed", "interrupted", "bug", "subprocess_failed"
+
+
+def coded(error: BaseException) -> bool:
+    """An error that declares a glossary code (Coded, a Halt, a `.code` codes.yaml holds), starts with one or is a failed child's; an
+    HTTPError's status is no code."""
+    return isinstance(error, (Coded, subprocess.CalledProcessError)) \
+        or not isinstance(error, SystemExit) and code_of(error) in codes() or code_in(str(error)) in codes()
+
+
+def outcome_of(error: BaseException) -> str:
+    """How a failure ended what it left: interrupted, failed (a coded error) or bug; the one classifier."""
+    return INTERRUPTED if isinstance(error, KeyboardInterrupt) else FAILED if coded(error) else BUG_CODE
 
 
 @dataclass(frozen=True)
@@ -28,7 +40,8 @@ class Ending:
 
 
 def ending_of(error: BaseException, *, step: str | None = None, exit: int | None = None, counts: bool = True) -> Ending:
-    """exit: the caller's, else 70 for a bug, 128 + the signal for an interrupt, the code's class for a failure; a Halt is logged."""
+    """exit: the caller's, else 70 for a bug, 128 + the signal for an interrupt, the code's class for a failure; a Halt is logged. exit_line
+    writes its line from this ending."""
     kind = outcome_of(error)
     if kind == BUG_CODE:
         return Ending(kind, BUG_CODE, f"{type(error).__name__}: {error}", step, exit or exit_of(BUG_CODE), counts, error=error)
@@ -36,13 +49,15 @@ def ending_of(error: BaseException, *, step: str | None = None, exit: int | None
         signum = getattr(error, "signum", signal.SIGINT)
         return Ending(kind, INTERRUPTED, f"stopped by {signal.Signals(signum).name}", step, exit or exit_of(INTERRUPTED, signum), counts,
                       error=error)
-    if isinstance(error, Halt):
-        code, detail = error.code, error.detail
-    elif isinstance(error, subprocess.CalledProcessError):
-        code, detail = SUBPROCESS_FAILED, str(error)
-    else:
-        code = code_of(error) or code_in(str(error))
-        detail = str(error).removeprefix(f"{code}: ") if code else str(error)
+    if isinstance(error, subprocess.CalledProcessError):
+        return Ending(kind, SUBPROCESS_FAILED, f"{' '.join(map(str, error.cmd))[:300]} exited {error.returncode}", step,
+                      exit or exit_of(SUBPROCESS_FAILED), counts)
+    said, detail = coded_parts(str(error))
+    own = code_of(error)
+    # a code the failure carries apart from its words is its code; the words stay whole
+    if own and own != said:
+        said, detail = None, str(error)
+    code = own or said
     return Ending(kind, code, detail, step, exit or getattr(error, "exit", None) or exit_of(code), counts, isinstance(error, Halt))
 
 

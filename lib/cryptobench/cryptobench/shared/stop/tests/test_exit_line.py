@@ -72,7 +72,7 @@ ENDINGS = [
     ("words-only", InputError("words only"), (1, "words only", None, "words only", 1)),
     ("an-own-code-apart-from-the-words", Carried("unknown_keys: x"), (66, "unknown_keys: x", "missing_file", "unknown_keys: x", 66)),
     ("a-failed-child", subprocess.CalledProcessError(2, ["python3", "analyze.py"]), (
-        1, "subprocess_failed: python3 analyze.py exited 2", "subprocess_failed", "Command '['python3', 'analyze.py']' returned non-zero exit status 2.", 1)),
+        1, "subprocess_failed: python3 analyze.py exited 2", "subprocess_failed", "python3 analyze.py exited 2", 1)),
 ]
 
 
