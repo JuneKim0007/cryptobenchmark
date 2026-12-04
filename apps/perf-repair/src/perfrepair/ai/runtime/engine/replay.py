@@ -18,8 +18,13 @@ def key_of(kind, item) -> str:
 
 
 def current(kind, record: OutboxRecord, item) -> bool:
-    """Whether the record still decides the item: a kind whose evidence can change says so."""
-    return kind.current(record, item) if hasattr(kind, "current") else True
+    """Whether the record still decides the item: it was decided on the item's evidence (none for a kind that has no evidence)."""
+    return record.evidence == (kind.evidence(item) if hasattr(kind, "evidence") else None)
+
+
+def history(_key: str):
+    """gone() of a kind whose record of an item that left is history: it adds nothing."""
+    return SKIP
 
 
 def item_of(kind, by_key: dict, key: str):

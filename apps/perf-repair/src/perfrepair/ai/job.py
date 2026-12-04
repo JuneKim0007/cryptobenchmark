@@ -21,7 +21,7 @@ from .runtime.engine.ask import Answer, Asked, Limits, Turn, ask
 from .runtime.engine.events import cost, tokens
 from .runtime.engine.loop import ItemEnd, OutboxLoop, Ran
 from .runtime.engine.outbox import activate
-from .runtime.engine.replay import SKIP
+from .runtime.engine.replay import history
 from .runtime.gateway.spawn import Spawned, spawned_of
 from .runtime.prompt import PromptLibrary
 from .tools.catalogue_read import CATALOGUE_READS
@@ -31,7 +31,7 @@ from .tools.tool import SUBMIT, Context, Outcome, Tool
 # a reviewer's verdicts; unidentified is a success: the item is a person's
 ACCEPT, REFUSE, UNIDENTIFIED = "accept", "refuse", "unidentified"
 DECIDED, DROPPED, REFUSED = "decided", "dropped", "refused"
-SEALED = ("run", "ask_one", "settle", "_item", "_attempt", "_review", "_submit", "_entry", "__setattr__")
+SEALED = ("run", "ask_one", "settle", "gone", "started", "ended", "logged", "_item", "_attempt", "_review", "_submit", "_entry", "__setattr__")
 
 
 @dataclass(frozen=True)
@@ -152,12 +152,7 @@ class Job:
     def items(self) -> list:
         return self.candidates()
 
-    def current(self, record: OutboxRecord, item) -> bool:
-        # a record decided on other evidence is history
-        return record.evidence == self.evidence(item)
-
-    def gone(self, _key: str):
-        return SKIP
+    gone = staticmethod(history)
 
     def settle(self, item, state, seq: int) -> ItemEnd:
         settled, entry = self._item(item)

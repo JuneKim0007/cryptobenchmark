@@ -33,7 +33,7 @@ class SelectJob(Job):
         return item.label
 
     def evidence(self, item: SelectItem) -> str:
-        return item.evidence
+        return self.source.evidence(item)
 
     def render(self, item: SelectItem) -> str:
         return item.text
