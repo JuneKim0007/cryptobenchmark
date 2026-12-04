@@ -62,8 +62,11 @@ class _Decided:
     def ended(self, records: list, pending: list, asked: int, counts: dict) -> dict:
         return {"counts": {**counts, "committed": len(records), "left": len(pending) - asked}, "outbox": self.outbox.fingerprint}
 
-    def checkpoint(self, state, records: list[OutboxRecord]) -> None:
+    def replayed(self, state, records: list[OutboxRecord]) -> None:
+        # a bad outbox is refused before anything is asked; each decision after is validated by the loop
         require(self.kind.name, self.kind.validate(state, records))
+
+    def checkpoint(self, state, records: list[OutboxRecord]) -> None:
         for file, document in self.kind.documents(state, records).items():
             write_json(file, document)
 

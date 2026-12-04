@@ -31,7 +31,7 @@ from .tools.tool import SUBMIT, Context, Outcome, Tool
 # a reviewer's verdicts; unidentified is a success: the item is a person's
 ACCEPT, REFUSE, UNIDENTIFIED = "accept", "refuse", "unidentified"
 DECIDED, DROPPED, REFUSED = "decided", "dropped", "refused"
-SEALED = ("run", "ask_one", "settle", "gone", "started", "ended", "logged", "_item", "_attempt", "_review", "_submit", "_entry", "__setattr__")
+SEALED = ("run", "ask_one", "settle", "gone", "started", "ended", "replayed", "checkpoint", "logged", "_item", "_attempt", "_review", "_submit", "_entry", "__setattr__")
 
 
 @dataclass(frozen=True)
@@ -166,6 +166,9 @@ class Job:
 
     def ended(self, records: list, pending: list, asked: int, counts: dict) -> dict:
         return {"job": self.name, "asked": asked, "left": len(pending) - asked}
+
+    def replayed(self, state, records: list[OutboxRecord]) -> None:
+        pass
 
     def checkpoint(self, state, records: list[OutboxRecord]) -> None:
         pass

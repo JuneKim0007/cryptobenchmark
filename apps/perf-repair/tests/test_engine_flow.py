@@ -485,8 +485,8 @@ FLOWS = [
      lambda o: ([r.item for r in o.records()], o.agents[1].started, [e["item"] for e in logged(o.tmp, "labels")]),
      (["a", "b", "c"], 2, ["a", "b", "b", "c"])),
     ("a-failed-commit-commits-nothing-and-its-paid-attempt-is-logged", "labels", [Patched(append_fails_at(2)), {"raises": (OSError, "disk full")}],
-     lambda o: ([r.item for r in o.records()], [e["item"] for e in logged(o.tmp, "labels")]), (["a"], ["a"])),
-    ("each-decision-is-validated-once", "labels", [{"kind": Counting}], lambda o: o.kinds[0].calls, 7),
+     lambda o: ([r.item for r in o.records()], [e["item"] for e in logged(o.tmp, "labels")]), (["a"], ["a", "b"])),
+    ("each-decision-is-validated-once", "labels", [{"kind": Counting}], lambda o: o.kinds[0].calls, 4),
     ("an-inconsistent-state-stops-the-engine", "labels", [{"kind": Broken, "answer": {"label": "x"}, "raises": (ValidationFailed, "broken")}],
      lambda o: str(o.raised[0]), "labels: 1 problem(s)\n- broken"),
     # the outbox per charter fingerprint

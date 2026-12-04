@@ -44,6 +44,8 @@ class OutboxKind(Protocol):
 
     def ended(self, records: list, pending: list, asked: int, counts: dict) -> dict: ...
 
+    def replayed(self, state, records: list[OutboxRecord]) -> None: ...
+
     def checkpoint(self, state, records: list[OutboxRecord]) -> None: ...
 
     def logged(self, entry: dict) -> None: ...
@@ -72,6 +74,7 @@ class OutboxLoop:
         emit(w.stage, w.step, START, kind="model", app=w.app, outcome=outcome, data=data)
         started, asked, counts, ended = time.monotonic(), 0, {"decided": 0, DROPPED: 0}, "ok"
         try:
+            kind.replayed(state, records)
             kind.checkpoint(state, records)
             for item in pending[:limit]:
                 state = self._one(item, state)
@@ -97,15 +100,12 @@ class OutboxLoop:
                 record, entry = replace(record, outcome=DROPPED, decision=None, problems=tuple(problems)), _rejected(entry, problems)
                 kind.apply(state, item, record)
                 require(kind.name, kind.validate(state, [*records, record]))
-        except BaseException:
-            # nothing is committed and a rerun asks again; what the attempt cost is kept
+            if self.outbox is not None:
+                committed = self.outbox.append(record)
+                require(f"{kind.name} record {record.seq}", [] if committed == record else ["reads back different"])
+            records.append(record)
+        finally:
+            # what the attempt cost is kept, committed or not; an uncommitted item is asked again on a rerun
             if entry is not None:
                 kind.logged(entry)
-            raise
-        if self.outbox is not None:
-            committed = self.outbox.append(record)
-            require(f"{kind.name} record {record.seq}", [] if committed == record else ["reads back different"])
-        records.append(record)
-        if entry is not None:
-            kind.logged(entry)
         return state
