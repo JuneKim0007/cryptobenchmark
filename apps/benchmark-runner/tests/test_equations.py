@@ -28,4 +28,3 @@ def test_the_interval_stays_inside_the_data_when_n_is_small():
 
 def test_a_split_distribution_gets_a_wide_interval():
     assert half_width([1000.0] * 12 + [1300.0] * 12) > 0.1
-
