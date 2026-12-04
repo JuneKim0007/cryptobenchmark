@@ -15,3 +15,4 @@ lib/cryptobench/cryptobench/shared/errors/policy.py:reset : tests/conftest.py cl
 lib/cryptobench/cryptobench/shared/paths/run_tree.py:bug : a test's handle on the bug log; the log sink writes it by name
 lib/cryptobench/cryptobench/shared/device/state.py:WARN : deviceState's warn action word; DeviceState.kt ACTIONS lists it and judge treats it as not refuse
 apps/perf-repair/src/perfrepair/validation/catalogue_entry.py:entry_check : the check a catalogue edit runs (agents/grouping.md, docs/tools.md); its tests run it over every packaged entry
+lib/cryptobench/cryptobench/shared/stats/equations.py:half_width : the paper's results script outside the repo reads a case's interval width through it
