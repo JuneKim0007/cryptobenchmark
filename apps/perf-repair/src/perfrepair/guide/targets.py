@@ -31,7 +31,7 @@ class AppResult:
 
     interrupted = property(lambda self: self.ending.kind == INTERRUPTED)
     halts = property(lambda self: self.ending.halts)
-    code = property(lambda self: None if self.interrupted else self.ending.code)
+    code = property(lambda self: self.ending.code if self.status == STOP and not self.interrupted else None)
     step = property(lambda self: self.ending.step if self.status == STOP else None)
 
     @property
@@ -41,7 +41,7 @@ class AppResult:
 
 def _result(app: str, ending: Ending) -> AppResult:
     if ending.kind == OK:
-        return AppResult(app, REUSED if ending.step == REUSED else OK, ending.detail or "", ending)
+        return AppResult(app, REUSED if ending.code == REUSED else OK, ending.detail or "", ending)
     if ending.kind == INTERRUPTED:
         return AppResult(app, STOP, f"interrupted at {ending.step or AppGuard.where}", ending)
     return AppResult(app, STOP, f"{ending.code} at {ending.step}: {ending.detail}", ending)
@@ -52,7 +52,7 @@ def _reused(g: Guide) -> Ending:
     g.missing.put(f"sites {g.app_id}", site_rows(g.device, g.app_id))
     g.missing.put(f"measured {g.app_id}", measured_rows(g.device, g.app_id))
     outcome = g.record.app_reused(g.app_id)
-    return Ending(OK, step=REUSED, detail=f"({outcome})" if outcome not in ("", OK) else "")
+    return Ending(OK, REUSED, detail=f"({outcome})" if outcome not in ("", OK) else "")
 
 
 def _attempt(g: Guide, device: bool, reuse: bool) -> Ending:

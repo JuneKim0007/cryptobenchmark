@@ -155,7 +155,7 @@ AFTER_A_BUG = [
     ("a-crypto-child-that-wrote-no-file", (0, None, None), (0, None, True), (1, ["crypto_failed: no_code exit=1", STAGE_FAILED])),
     ("a-guided-child-that-wrote-no-file", (0, None, True), (0, None, None), (1, ["crypto_ok: device <device>, run one", "facade guided: guided_stopped: no_code exit=1"])),
     ("a-crypto-file-of-before-the-schema-from-a-child-a-sigterm-ended", (143, "interrupted", "old"), (0, None, True), (
-        65, ["crypto_failed: missing_field: crypto.json: schemaVersion", STAGE_FAILED])),
+        143, ["crypto_failed: missing_field: crypto.json: schemaVersion", STAGE_FAILED])),
 ]
 
 

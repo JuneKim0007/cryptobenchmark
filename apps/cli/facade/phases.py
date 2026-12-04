@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from dataclasses import replace
 
 from cryptobench.shared import paths
 from cryptobench.shared.errors.glossary import INTERRUPTED, exit_of
@@ -51,14 +52,21 @@ def guided_flags(fields):
 
 
 def _guide(index, flags, settings_file, outcome, root):
-    """The child's ending, from its --outcome file and its real exit, and the file's fields."""
+    """The child's ending, from its --outcome file and its real exit, the file's fields and the words the facade says of it."""
     command = [sys.executable, "-m", "perfrepair", "guide", *common_flags(index, settings_file, outcome), *flags]
     with subprocess.Popen(command, cwd=paths.code_root(), env=phase_env(index, root), start_new_session=True) as process, \
             Deadline(process, None, GUIDE_GRACE_SECONDS):
         code = process.wait()
     # a child a signal killed has -n; the facade ends as that signal would end it
     signum = signal_of(code)
-    return outcome_file.read(outcome, exit_of(INTERRUPTED, signum) if signum else code)
+    code = exit_of(INTERRUPTED, signum) if signum else code
+    try:
+        ending, fields = outcome_file.read(outcome, code)
+    except InputError as refusal:
+        # a file this build cannot read leaves nothing to run on; a signal still ends the child as it did
+        ending = ending_of(refusal)
+        return (replace(ending, kind=INTERRUPTED, exit=code) if signum else ending), {}, str(refusal)
+    return ending, fields, _why(ending)
 
 
 def _phase(phase, index, flags, settings_file, outcome, root):
@@ -90,12 +98,7 @@ def run_phases(index, tree_document, root=None):
         folder = pathlib.Path(folder)
         settings_file = folder / "settings.json"
         settings_file.write_text(json.dumps(tree_document))
-        try:
-            crypto, fields = _phase("crypto", index, crypto_flags(index), settings_file, folder / "crypto.json", root)
-            why = _why(crypto)
-        except InputError as refusal:
-            # a file this build cannot read: the guided phase has nothing to run on
-            crypto, fields, why = ending_of(refusal), {}, str(refusal)
+        crypto, fields, why = _phase("crypto", index, crypto_flags(index), settings_file, folder / "crypto.json", root)
         if not _guided_runs(crypto, fields):
             said("crypto", "crypto_failed", why)
             said("guided", "guided_not_run", "the crypto phase failed")
@@ -105,9 +108,9 @@ def run_phases(index, tree_document, root=None):
         else:
             said("crypto", "crypto_ok", f"device {fields['device']}, run {fields['run']}")
         bind(pathlib.Path(fields["device"]))
-        guided, _ = _phase("guided", index, guided_flags(fields), settings_file, folder / "guided.json", root)
+        guided, _, guided_why = _phase("guided", index, guided_flags(fields), settings_file, folder / "guided.json", root)
         if guided.exit == 0:
             said("guided", "guided_ok", f"the guide's summary is in {fields['device']}")
         else:
-            said("guided", "guided_stopped", _why(guided))
+            said("guided", "guided_stopped", guided_why)
         return precedence([crypto, guided]).exit

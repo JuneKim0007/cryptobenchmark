@@ -8,7 +8,7 @@ from cryptobench.shared.paths import AppTree, RunTree
 from cryptobench.shared.paths import DOSSIERS, EDITS, HARNESS, REPLACEMENTS, UPGRADES
 from .. import run_dir as rd
 from ..ai.runtime.engine.outbox import OutboxError, active_outbox
-from ..ai.runtime.engine.replay import project, rebuild_problems, written_problems
+from ..ai.runtime.engine.replay import CAUGHT, project, rebuild_problems, written_problems
 from ..ai.select.source import DossierSource
 from ..ai.select.units import UnitSource
 from ..ai.select.upgrades import UpgradeSource
@@ -43,7 +43,11 @@ def _replayed(source: DossierSource) -> list[str]:
         records = active_outbox(source.folder).records()
     except OutboxError as e:
         return written + [str(e)]
-    return written + source.state_problems(project(source, records)) + rebuild_problems(source, records)
+    try:
+        replayed = source.state_problems(project(source, records))
+    except CAUGHT as e:
+        replayed = [f"outbox does not replay: {e!r}"]
+    return written + replayed + rebuild_problems(source, records)
 
 
 def _replacements(paths: AppTree, app: str) -> list[str]:
