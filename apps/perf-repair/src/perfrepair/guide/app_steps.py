@@ -27,7 +27,7 @@ def app(g: Guide) -> str:
         # raises the gate's reason here: the command would only print it, and a run of many apps needs it in the app's line
         open_apps(g.app_root)
         try:
-            app_command._app(*app_command.parse(["--device-results", str(g.device), "--app", str(g.app_root)], refuses=True))
+            app_command.body(["--device-results", str(g.device), "--app", str(g.app_root)])
         finally:
             # a not_on_device stop has written the app's files; its rows belong on the list it ends
             g.missing.put(f"sites {g.app_id}", site_rows(g.device, g.app_id))
@@ -89,8 +89,7 @@ def edits(g: Guide) -> str:
 
 
 def _repair(g: Guide, name: str) -> None:
-    ap, a = repair_command.parse([name, "--device-results", str(g.device), "--app", str(g.app_root)], refuses=True)
-    repair_command.STEPS[name](ap, repair_command._located(ap, a))
+    repair_command.body([name, "--device-results", str(g.device), "--app", str(g.app_root)])
 
 
 def harness(g: Guide) -> str:

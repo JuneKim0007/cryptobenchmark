@@ -39,7 +39,7 @@ from cryptobench.shared.log.tty import answer
 BUILD_MODEL_FLAGS = ("agent", "auth", "model", "effort", "prompts")
 
 
-def parse(argv: list[str] | None, refuses: bool = False) -> tuple[argparse.ArgumentParser, dict[str, argparse.ArgumentParser], argparse.Namespace]:
+def parse(argv: list[str] | None, refuses: bool = False) -> tuple[argparse.ArgumentParser, argparse.Namespace]:
     """refuses: a bad argument is a UsageError, for a caller that runs a step in-process."""
     ap = LogParser(prog="perfrepair.grouping", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, refuses=refuses)
     sub = ap.add_subparsers(dest="step", required=True)
@@ -65,7 +65,9 @@ def parse(argv: list[str] | None, refuses: bool = False) -> tuple[argparse.Argum
     add_device_results_arg(ir)
     add_config_arg(ir)
     ir.add_argument("--results", type=Path, required=True, help="cryptobenchmark's <device>/interop/interop.yaml")
-    return ap, sub.choices, ap.parse_args(argv)
+    for parser in sub.choices.values():
+        parser.set_defaults(parser=parser)
+    return ap, ap.parse_args(argv)
 
 
 def _assign(ap: argparse.ArgumentParser, args: argparse.Namespace) -> None:
@@ -79,21 +81,26 @@ def _assign(ap: argparse.ArgumentParser, args: argparse.Namespace) -> None:
 def main(argv: list[str] | None = None) -> int:
     stop_like_ctrl_c()
     attach()
-    ap, steps, args = parse(argv)
-    if args.step == "build":
-        return reported(lambda: _build(ap, steps["build"], args))
-    if args.step == "assign":
-        return reported(lambda: _assign(ap, args))
-    return reported(lambda: _file_step(ap, args))
+    ap, args = parse(argv)
+    return reported(lambda: _run(ap, args))
 
 
-def _build(ap: argparse.ArgumentParser, step: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+def body(argv: list[str]) -> None:
+    """The command as a library call, for the guide: its failures, a bad argument among them, raise."""
+    _run(*parse(argv, refuses=True))
+
+
+def _run(ap: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    {"build": _build, "assign": _assign}.get(args.step, _file_step)(ap, args)
+
+
+def _build(ap: argparse.ArgumentParser, args: argparse.Namespace) -> None:
     settings = bind_device(ap, args)
     reviewer = None
     if ai_review(settings):
         reviewer = Reviewer(spawn(args, settings, classify_cmd.dry_run()), load_prompts(ap, args, settings))
     elif given := [f"--{name}" for name in BUILD_MODEL_FLAGS if getattr(args, name) is not None]:
-        step.error(f"{', '.join(given)} only apply with device.screening.aiReview; build alone calls no model")
+        args.parser.error(f"{', '.join(given)} only apply with device.screening.aiReview; build alone calls no model")
     paths = build_stage(RunTree(args.device_results).manifest, args.device_results, screening_catalog(settings), reviewer)
     answer(f"wrote {paths.items}, {paths.profiles} and {paths.screen}")
 

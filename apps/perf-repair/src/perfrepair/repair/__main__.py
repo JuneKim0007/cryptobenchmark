@@ -54,7 +54,16 @@ def parse(argv: list[str] | None, refuses: bool = False) -> tuple[argparse.Argum
 def main(argv: list[str] | None = None) -> int:
     attach()
     ap, a = parse(argv)
-    return reported(lambda: STEPS[a.command](ap, _located(ap, a)))
+    return reported(lambda: _run(ap, a))
+
+
+def body(argv: list[str]) -> None:
+    """The command as a library call, for the guide: its failures, a bad argument and an invalid file among them, raise."""
+    _run(*parse(argv, refuses=True))
+
+
+def _run(ap: argparse.ArgumentParser, a: argparse.Namespace) -> None:
+    STEPS[a.command](ap, _located(ap, a))
 
 
 def _located(ap: argparse.ArgumentParser, a: argparse.Namespace) -> argparse.Namespace:
@@ -103,6 +112,7 @@ def _edit(_ap: argparse.ArgumentParser, a: argparse.Namespace) -> None:
             s.wrote(paths.edits)
     if problems:
         _refused("edit_invalid", "edit", a.app, paths.edits, problems)
+        return
     answer(f"{paths.edits}: {applied} of {len(doc['edits'])} replacements applied")
 
 
@@ -125,6 +135,7 @@ def _harness(_ap: argparse.ArgumentParser, a: argparse.Namespace) -> None:
             s.wrote(paths.harness)
     if problems:
         _refused("harness_invalid", "harness", a.app, paths.harness, problems)
+        return
     answer(f"{paths.harness}: {len(doc['scopes'])} scopes")
 
 

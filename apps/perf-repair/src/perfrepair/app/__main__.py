@@ -55,6 +55,11 @@ def main(argv: list[str] | None = None) -> int:
     return reported(lambda: _app(ap, a))
 
 
+def body(argv: list[str]) -> None:
+    """The command as a library call, for the guide: its failures, a bad argument among them, raise."""
+    _app(*parse(argv, refuses=True))
+
+
 def _app(ap: argparse.ArgumentParser, a: argparse.Namespace) -> int:
     bind_device(ap, a)
     primitives = Primitives.load(a.device_results)

@@ -139,10 +139,8 @@ def _regroup(g: Guide, seen: Coverage) -> str:
         said = f"rebuilt from the kept decisions, no item asked{unused}"
     with step("device", "grouping") as s:
         if seen.pending:
-            ap, _, args = grouping_command.parse(["assign", "--device-results", str(g.device), *g.grouping_args], refuses=True)
-            grouping_command._assign(ap, args)
-        ap, _, args = grouping_command.parse(["report", "--device-results", str(g.device), *g.config_args], refuses=True)
-        grouping_command._file_step(ap, args)
+            grouping_command.body(["assign", "--device-results", str(g.device), *g.grouping_args])
+        grouping_command.body(["report", "--device-results", str(g.device), *g.config_args])
         s.outcome, s.detail = "ran", said.removeprefix("ran: ")
         s.count(items=seen.asked, asked=len(seen.pending), **_not_used(seen))
     return said

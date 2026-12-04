@@ -3,6 +3,7 @@ the terminal; a child whose output its parent captures logs every level, and the
 from __future__ import annotations
 
 import argparse
+import functools
 import os
 
 from cryptobench.shared.errors.failures import UsageError
@@ -30,17 +31,25 @@ def add_log_flags(parser: argparse.ArgumentParser, unset=None) -> None:
                        help="the terminal shows every level: --log-level debug")
 
 
-class _Subcommand(argparse.ArgumentParser):
+class _Refusing(argparse.ArgumentParser):
+    """refuses: a bad argument is a UsageError, for a command another one calls in-process, which is no process to exit."""
+
+    def __init__(self, *arguments, refuses: bool = False, **options):
+        super().__init__(*arguments, **options)
+        self.refuses = refuses
+
+    def error(self, message):
+        if self.refuses:
+            raise UsageError(f"usage: {message}")
+        super().error(message)
+
+
+class _Subcommand(_Refusing):
     """A subcommand's parser: the flags again, unset unless given, so the ones before the subcommand stand."""
 
     def __init__(self, *arguments, **options):
         super().__init__(*arguments, **options)
         add_log_flags(self, argparse.SUPPRESS)
-
-
-class _RefusingSubcommand(_Subcommand):
-    def error(self, message):
-        raise UsageError(f"usage: {message}")
 
 
 def apply_log_flags(options: argparse.Namespace) -> int:
@@ -58,23 +67,16 @@ def apply_log_flags(options: argparse.Namespace) -> int:
     return level
 
 
-class LogParser(argparse.ArgumentParser):
-    """An entry point's parser: the log flags registered, and applied once the arguments are parsed; a refusal is the parser's own error,
-    or with refuses a UsageError: a command another one calls in-process is no process to exit."""
+class LogParser(_Refusing):
+    """An entry point's parser: the log flags registered, and applied once the arguments are parsed; a refusal is the parser's own error."""
 
-    def __init__(self, *arguments, refuses: bool = False, **options):
+    def __init__(self, *arguments, **options):
         super().__init__(*arguments, **options)
-        self.refuses = refuses
         add_log_flags(self)
 
     def add_subparsers(self, **options):
-        options.setdefault("parser_class", _RefusingSubcommand if self.refuses else _Subcommand)
+        options.setdefault("parser_class", functools.partial(_Subcommand, refuses=self.refuses))
         return super().add_subparsers(**options)
-
-    def error(self, message):
-        if self.refuses:
-            raise UsageError(f"usage: {message}")
-        super().error(message)
 
     def parse_args(self, args=None, namespace=None):
         options = super().parse_args(args, namespace)
