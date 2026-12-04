@@ -1,7 +1,7 @@
 # One defined meaning for every word of groups.yaml, the catalogues, recipes.yaml, deviations.yaml, provider-builds.yaml and name-index.yaml: a tree by real structure; a term
 # holds `means` and either closed `values` or an open `format` (number, url, text, algorithmId, requiredName, boolean, role, recipeId,
 # className, deviationId, operation, outputFormula). `nullable`: null is allowed. `unused`: why a listed value, or the term itself, nothing holds yet
-# stays. `derived`: computed from other terms, never stored. A role holds `make`, `lives`, one word for both directions or one per direction, and `goesTo`, the calls a required row of it may name per engine type. Read through catalog/glossary.py.
+# stays. A role holds `make`, `lives`, one word for both directions or one per direction, and `goesTo`, the calls a required row of it may name per engine type. Read through catalog/glossary.py.
 schemaVersion: 1
 group:
   schemaVersion: {means: The version of this file's shape., format: number}
@@ -286,12 +286,6 @@ algorithm:
         values:
           afterInit: Back in its post-init state, so the next operation needs no init, as digest, doFinal, sign, generateSecret and generateKey leave it.
           none: Not reusable without a new init, as a GCM encrypt that refuses a second doFinal under one nonce; `reuseRefused` is another event, a new init with the same nonce.
-    reinit:
-      means: 'Per operation of an entry as one build sees it, whether init runs before every use: a forward operation is `perUse` when a role that lives perUse going forward has a required or optional row, whatever the row''s `use`; a reverse operation is `never`, its value `copied`; anything else is `never`.'
-      derived: true
-      values:
-        never: Init once; the engine is reused.
-        perUse: Init before every use, with a new value of the perUse role.
   operations:
     value:
       means: The operations the entry supports and the harness times.

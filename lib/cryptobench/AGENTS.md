@@ -47,7 +47,6 @@ cryptobench/shared/catalogue/names.py : the names reader: Canonical (name, keySi
 cryptobench/shared/catalogue/overrides.py : a provider override's path in an entry, and one build's differences applied to a copy
 cryptobench/shared/catalogue/provider_builds.py : reads provider-builds.yaml, registered ids canonical; a build key from what a probe records; a name resolves to one key or is provider_build_unknown
 cryptobench/shared/catalogue/recipes.py : reads recipes.yaml, checked whole: one form per recipe, every word and each role's make and lives against the glossary, typed arguments, nested recipes present; the roles a recipe passes
-cryptobench/shared/catalogue/reinit.py : whether init runs before every use of an operation, from one build's view of an entry
 cryptobench/shared/catalogue/signature.py : Signature and its components, known, convention or unknown; decided, assumed, identity, differing
 cryptobench/shared/catalogue/tests/ : pytest tests of the name layers over tests/contracts/catalogue/name-layers-cases.yaml
 cryptobench/shared/catalogue/types.py : TypeRow: an algorithm's output kind, Properties, Strength, minSdk and their sources

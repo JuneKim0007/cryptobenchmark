@@ -7,7 +7,7 @@ import yaml
 
 from cryptobench.shared.catalogue.algorithms import COMMON, DIRECTORY, SUFFIX, algorithms
 from cryptobench.shared.catalogue.families import Families
-from cryptobench.shared.catalogue.glossary import (ALL, DERIVED, GlossaryError, _override, deviation_problems, direction_problems, MEANS, UNUSED, VALUES,
+from cryptobench.shared.catalogue.glossary import (ALL, GlossaryError, _override, deviation_problems, direction_problems, MEANS, UNUSED, VALUES,
                                                    entry_terms, provider_key_problems, recipe_problems, recipe_terms, role_problems, roles, term_problems,
                                                    tree, what_is)
 from cryptobench.shared.catalogue.recipes import CATALOG as RECIPES, recipes
@@ -154,10 +154,6 @@ def test_what_is(path, value, expected):
         assert what_is(path, value).startswith(expected)
 
 
-def test_a_derived_term_is_refused_when_stored():
-    assert any("derived" in p for p in term_problems({"lifecycle": {"reinit": {"value": "perUse", "source": "inferred"}}}))
-
-
 def test_a_new_entry_with_an_unlisted_term_is_refused_naming_the_term():
     from cryptobench.shared.catalogue.algorithms import Entry
     from perfrepair.validation.catalogue_entry import entry_check
@@ -202,7 +198,7 @@ def unused_terms():
     outside = ("algorithm.schemaVersion", "algorithm.family", "algorithm.id", "algorithm.common.", "plan.")
     unused = []
     for path, node in _terms():
-        if path.startswith(outside) or node.get(DERIVED):
+        if path.startswith(outside):
             continue
         justified = node.get(UNUSED) or {}
         if path not in used and not isinstance(justified, str):

@@ -12,9 +12,9 @@ CATALOG = paths.repo().algorithms / "glossary.yaml"
 SCHEMA_VERSION = 1
 UNKNOWN = "glossary_unknown"
 ALGORITHM, GROUP, RECIPE = "algorithm", "group", "recipe"
-MEANS, VALUES, FORMAT, NULLABLE, UNUSED, DERIVED = "means", "values", "format", "nullable", "unused", "derived"
+MEANS, VALUES, FORMAT, NULLABLE, UNUSED = "means", "values", "format", "nullable", "unused"
 MAKE, LIVES, DIRECTIONS, RESET, GOES_TO = "make", "lives", "directions", "reset", "goesTo"
-TERM_FIELDS = {MEANS, VALUES, FORMAT, NULLABLE, UNUSED, DERIVED, MAKE, LIVES, DIRECTIONS, GOES_TO}
+TERM_FIELDS = {MEANS, VALUES, FORMAT, NULLABLE, UNUSED, MAKE, LIVES, DIRECTIONS, GOES_TO}
 BUILD, NAMES, DEVIATION = "build", "names", "deviation"
 LEAF_ANYWHERE = ("source", "url")
 ALL = object()
@@ -65,12 +65,6 @@ def _operations() -> dict:
     return tree()[ALGORITHM]["operations"]["value"][VALUES]
 
 
-def direction_of(operation: str) -> str:
-    """forward or reverse; an operation the glossary does not list is coded."""
-    what_is("algorithm.operations.value", operation)
-    return tree()[ALGORITHM]["operations"]["value"][DIRECTIONS][operation]
-
-
 def goes_to(role: str, engine: str) -> list[str] | None:
     """The calls a required row of the role may name on that engine type; None for a word that is no role."""
     return roles()[role].get(GOES_TO, {}).get(engine, []) if role in roles() else None
@@ -80,12 +74,6 @@ def directions_of(operations) -> set[str]:
     """The directions an entry's operations run in; a word the glossary does not list has none."""
     held = tree()[ALGORITHM]["operations"]["value"][DIRECTIONS]
     return {held[op] for op in operations if op in held} if isinstance(operations, list) else set()
-
-
-def lives(role: str, direction: str) -> str:
-    """How long one value of the role is used in that direction."""
-    held = roles()[role][LIVES]
-    return held[direction] if isinstance(held, dict) else held
 
 
 def _fits(term: dict, value) -> bool:
@@ -125,19 +113,8 @@ def what_is(path: str, value=ALL):
     return roles()[value][MEANS] if node.get(FORMAT) == "role" else node[MEANS]
 
 
-def _derived(path: str) -> bool:
-    node = tree()
-    for step in path.split("."):
-        node = node.get(step) if isinstance(node, dict) else None
-        if isinstance(node, dict) and node.get(DERIVED):
-            return True
-    return False
-
-
 def _check(path: str, value) -> list[str]:
     try:
-        if _derived(path):
-            return [f"{UNKNOWN}: {path} is derived, never stored"]
         what_is(path, value)
     except GlossaryError as e:
         return [str(e)]
