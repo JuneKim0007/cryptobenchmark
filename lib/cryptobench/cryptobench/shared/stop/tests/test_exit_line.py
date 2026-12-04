@@ -73,6 +73,8 @@ ENDINGS = [
     ("an-own-code-apart-from-the-words", Carried("unknown_keys: x"), (66, "unknown_keys: x", "missing_file", "unknown_keys: x", 66)),
     ("a-failed-child", subprocess.CalledProcessError(2, ["python3", "analyze.py"]), (
         1, "subprocess_failed: python3 analyze.py exited 2", "subprocess_failed", "python3 analyze.py exited 2", 1)),
+    ("a-failed-shell-command", subprocess.CalledProcessError(3, "make all"), (
+        1, "subprocess_failed: m a k e   a l l exited 3", "subprocess_failed", "m a k e   a l l exited 3", 1)),
 ]
 
 
