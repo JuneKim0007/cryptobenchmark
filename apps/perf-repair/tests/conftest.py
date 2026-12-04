@@ -12,7 +12,6 @@ from testkit.fakes.pipeline import copied
 from testkit.flows.perf_repair.recorded import recorded_run
 from testkit.flows.perf_repair.stage import stage_setup
 from testkit.flows.perf_repair.targets import target, Targets
-from perfrepair.failure import last_failure
 from perfrepair.catalog import signature
 from cryptobench.shared.errors import policy
 
@@ -63,7 +62,6 @@ def detached_log(isolated_logging):
     yield
     policy.reset()
     current.reset()
-    last_failure()
 
 
 @pytest.fixture

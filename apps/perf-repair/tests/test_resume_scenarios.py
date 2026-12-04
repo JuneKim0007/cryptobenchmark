@@ -92,7 +92,7 @@ def test_s3_ctrl_c_mid_app_still_writes_the_summary_and_index_then_raises(p, mon
     p.go([a])
     _touch(a)
     with monkeypatch.context() as interrupted:
-        interrupted.setattr(app_steps, "repair_main", lambda argv: (_ for _ in ()).throw(KeyboardInterrupt()))
+        interrupted.setattr(app_steps, "_repair", lambda g, name: (_ for _ in ()).throw(KeyboardInterrupt()))
         g = Guide(p.run_dir, None, LATENCY, p.answer, LIBRARY, echo=lambda _: None)
         (RunTree(p.run_dir).apps_index).unlink()
         with log_records("events") as events, pytest.raises(KeyboardInterrupt):

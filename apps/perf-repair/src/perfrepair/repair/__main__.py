@@ -27,17 +27,18 @@ from ..screen.catalog import screening_catalog
 from ..validation.repair import validate_edits, validate_harness
 from .dossier import dossier
 from .edit import edit_app, load_specs
-from .harness import harness
+from .harness import harness as build_harness
 from .inputs import read_effective
 from cryptobench.shared.document.dump import dump_yaml
 from cryptobench.shared.log.flags import LogParser
 from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.shared.log.tty import answer
+from cryptobench.shared.stop.terminate import terminate
 
 
-def main(argv: list[str] | None = None) -> int:
-    attach()
-    ap = LogParser(prog="perfrepair.repair")
+def parse(argv: list[str] | None, refuses: bool = False) -> tuple[argparse.ArgumentParser, argparse.Namespace]:
+    """refuses: a bad argument is a UsageError, for a caller that runs a step in-process."""
+    ap = LogParser(prog="perfrepair.repair", refuses=refuses)
     sub = ap.add_subparsers(dest="command", required=True)
     for name in ("dossier", "edit", "harness"):
         p = sub.add_parser(name)
@@ -47,7 +48,12 @@ def main(argv: list[str] | None = None) -> int:
                        help="the app's source root, only read; its path gives the app's id, scope files are relative to it")
     sub.choices["dossier"].add_argument("--perf-mode", type=perf_mode, default=GENERIC, metavar="KEYS")
     sub.choices["dossier"].add_argument("--max-change", choices=CHANGES, default=DROP_IN)
-    a = ap.parse_args(argv)
+    return ap, ap.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    attach()
+    ap, a = parse(argv)
     return reported(lambda: STEPS[a.command](ap, _located(ap, a)))
 
 
@@ -70,14 +76,17 @@ def _load(paths: AppTree) -> tuple[dict[str, Scope], dict[str, Replacement]]:
     return scopes, replacements | {u.scope: u.replacement() for u in rd.load_upgrades(paths.upgrades) if u.status == UPGRADED}
 
 
-def _report(path: Path, problems: list[str]) -> int:
+def _report(problems: list[str]) -> None:
     for problem in problems:
         process_log.crypto_log(None, "artifact_invalid", problem)
-    process_log.crypto_log(None, "artifact_invalid", f"{path}: not written, {len(problems)} problem(s)")
-    return 1
 
 
-def _edit(_ap: argparse.ArgumentParser, a: argparse.Namespace) -> int:
+def _refused(code: str, step_name: str, app: str, path: Path, problems: list[str]) -> None:
+    """After the step's END: the file is not written, said once as the step's stop."""
+    terminate(code, f"{path}: not written, {len(problems)} problem(s)", stage="repair", step=step_name, app=app)
+
+
+def _edit(_ap: argparse.ArgumentParser, a: argparse.Namespace) -> None:
     paths = AppTree(a.device_results, a.app)
     scopes, replacements = _load(paths)
     with step("repair", "edit", app=a.app) as s:
@@ -85,34 +94,38 @@ def _edit(_ap: argparse.ArgumentParser, a: argparse.Namespace) -> int:
         problems = validate_edits(doc, a.app, set(scopes))
         if problems:
             s.outcome = "invalid"
-            return _report(paths.edits, problems)
-        write_json(paths.edits, doc)
-        applied = sum(e["status"] == "applied" for e in doc["edits"])
-        s.count(replacements=len(doc["edits"]), applied=applied,
-                rejected=dict(Counter(e["reason"] for e in doc["edits"] if e["status"] != "applied")))
-        s.wrote(paths.edits)
+            _report(problems)
+        else:
+            write_json(paths.edits, doc)
+            applied = sum(e["status"] == "applied" for e in doc["edits"])
+            s.count(replacements=len(doc["edits"]), applied=applied,
+                    rejected=dict(Counter(e["reason"] for e in doc["edits"] if e["status"] != "applied")))
+            s.wrote(paths.edits)
+    if problems:
+        _refused("edit_invalid", "edit", a.app, paths.edits, problems)
     answer(f"{paths.edits}: {applied} of {len(doc['edits'])} replacements applied")
-    return 0
 
 
-def _harness(_ap: argparse.ArgumentParser, a: argparse.Namespace) -> int:
+def _harness(_ap: argparse.ArgumentParser, a: argparse.Namespace) -> None:
     paths = AppTree(a.device_results, a.app)
     scopes, replacements = _load(paths)
     edits = rd.read_edits(paths.edits)
     doc = rd.read_dossiers(paths.dossiers)
     dossiers = {d["scope"]["id"]: d for d in doc["dossiers"] + doc["upgrades"]}
     with step("repair", "harness", app=a.app) as s:
-        doc = harness(paths, scopes, replacements, edits, dossiers, read_effective(RunTree(a.device_results).manifest),
-                      read_units(read_json(paths.units)), frozenset(r["scope"]["id"] for r in doc["upgrades"]))
+        doc = build_harness(paths, scopes, replacements, edits, dossiers, read_effective(RunTree(a.device_results).manifest),
+                            read_units(read_json(paths.units)), frozenset(r["scope"]["id"] for r in doc["upgrades"]))
         problems = validate_harness(doc, a.app, paths.root, edits)
         if problems:
             s.outcome = "invalid"
-            return _report(paths.harness, problems)
-        write_text(paths.harness, dump_yaml(doc))
-        s.count(scopes=len(doc["scopes"]))
-        s.wrote(paths.harness)
+            _report(problems)
+        else:
+            write_text(paths.harness, dump_yaml(doc))
+            s.count(scopes=len(doc["scopes"]))
+            s.wrote(paths.harness)
+    if problems:
+        _refused("harness_invalid", "harness", a.app, paths.harness, problems)
     answer(f"{paths.harness}: {len(doc['scopes'])} scopes")
-    return 0
 
 
 STEPS = {"dossier": _dossier, "edit": _edit, "harness": _harness}

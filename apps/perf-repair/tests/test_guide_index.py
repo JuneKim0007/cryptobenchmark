@@ -9,6 +9,7 @@ from cryptobench.shared.paths import AppTree, RunTree
 from perfrepair.ai.select.command import dry_run
 from perfrepair.app.facts.path_id import path_id
 from perfrepair.guide import app_steps as guide_steps
+from perfrepair.repair import __main__ as repair_command
 from perfrepair.guide.index import main as index_main
 
 
@@ -45,14 +46,14 @@ def test_two_trees_of_one_folder_name_differ_and_a_stop_is_their_code(base):
 def test_a_later_run_that_stops_nowhere_clears_the_stop_and_the_command_rewrites_it(base, monkeypatch):
     a = _android(base, "x")
     with monkeypatch.context() as m:
-        m.setattr(guide_steps, "repair_main", lambda argv: 1)
+        m.setattr(repair_command, "validate_edits", lambda *_: ["bad"])
         assert _go(base, [a]) == 1 and _rows(base.run_dir)[path_id(a)]["stop"] == "edit_invalid"
     code = _go(base, [a], reuse=False)
     row = _rows(base.run_dir)[path_id(a)]
     assert code == 0 and (row["stop"], row["reason"], row["stage"]) == ("", "", "harness") and int(row["replace"]) > 0
     # a stop before the edit leaves the earlier edits.json and harness.yaml; older than replacements.json, they do not count
     with monkeypatch.context() as m:
-        m.setattr(guide_steps, "repair_main", lambda argv: 1)
+        m.setattr(repair_command, "validate_edits", lambda *_: ["bad"])
         assert _go(base, [a], reuse=False) == 1 and _rows(base.run_dir)[path_id(a)]["stage"] == "replace"
     assert AppTree.at(base.run_dir / path_id(a)).edits.is_file()
     (RunTree(base.run_dir).apps_index).unlink()

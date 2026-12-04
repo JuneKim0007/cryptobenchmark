@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import os
 
+from cryptobench.shared.errors.failures import UsageError
 from cryptobench.shared.errors.input_error import InputError
 from .levels import BY_NAME, CRYPTO_DEBUG, CRYPTO_ERROR, CRYPTO_INFO, NAMES, named
 from .tty import set_tty_level
@@ -37,6 +38,11 @@ class _Subcommand(argparse.ArgumentParser):
         add_log_flags(self, argparse.SUPPRESS)
 
 
+class _RefusingSubcommand(_Subcommand):
+    def error(self, message):
+        raise UsageError(f"usage: {message}")
+
+
 def apply_log_flags(options: argparse.Namespace) -> int:
     """The flag, else the parent's LEVEL_ENV, else info; an invalid LEVEL_ENV is log_level_invalid."""
     if options.quiet:
@@ -53,15 +59,22 @@ def apply_log_flags(options: argparse.Namespace) -> int:
 
 
 class LogParser(argparse.ArgumentParser):
-    """An entry point's parser: the log flags registered, and applied once the arguments are parsed; a refusal is the parser's own error."""
+    """An entry point's parser: the log flags registered, and applied once the arguments are parsed; a refusal is the parser's own error,
+    or with refuses a UsageError: a command another one calls in-process is no process to exit."""
 
-    def __init__(self, *arguments, **options):
+    def __init__(self, *arguments, refuses: bool = False, **options):
         super().__init__(*arguments, **options)
+        self.refuses = refuses
         add_log_flags(self)
 
     def add_subparsers(self, **options):
-        options.setdefault("parser_class", _Subcommand)
+        options.setdefault("parser_class", _RefusingSubcommand if self.refuses else _Subcommand)
         return super().add_subparsers(**options)
+
+    def error(self, message):
+        if self.refuses:
+            raise UsageError(f"usage: {message}")
+        super().error(message)
 
     def parse_args(self, args=None, namespace=None):
         options = super().parse_args(args, namespace)

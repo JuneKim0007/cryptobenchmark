@@ -473,12 +473,10 @@ def a_refused_folder_name(patch):
     patch.setattr(app_command, "app_dir", refused)
 
 
-USAGE_LINE = "usage: perfrepair.app"
-# id, the change -> the exit, the stderr lines that start a line, a usage line up to its options and an app name up to its quote
+# id, the change -> the exit, the stderr lines, an app name up to its quote
 USAGE = [
-    ("colliding-project-roots", colliding, (2, [USAGE_LINE, "perfrepair.app: error: {app}: project roots ['android', 'android_donation'] collide as "
-                                                            "unit names"])),
-    ("a-refused-app-folder-name", a_refused_folder_name, (2, [USAGE_LINE, "perfrepair.app: error: app name "])),
+    ("colliding-project-roots", colliding, (2, ["error: usage: {app}: project roots ['android', 'android_donation'] collide as unit names"])),
+    ("a-refused-app-folder-name", a_refused_folder_name, (2, ["error: usage: app name "])),
 ]
 
 
@@ -492,6 +490,5 @@ def test_a_usage_refusal(tmp_path, capsys, monkeypatch, change, value):
     except SystemExit as e:
         code = e.code
     err = capsys.readouterr().err.replace(str(root), "{app}")
-    lines = [line.split(" [", 1)[0] if line.startswith("usage:") else line.split("'", 1)[0] if "app name" in line else line
-             for line in err.splitlines() if line.strip() and not line.startswith(" ")]
+    lines = [line.split("'", 1)[0] if "app name" in line else line for line in err.splitlines() if line.strip()]
     assert (code, lines) == value

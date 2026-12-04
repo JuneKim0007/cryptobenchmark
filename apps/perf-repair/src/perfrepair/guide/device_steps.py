@@ -20,7 +20,7 @@ from ..dto.used import SITE
 from ..dto.metrics import METRICS, Metric
 from ..dto.perf_mode import PerfMode
 from cryptobench.shared.digest.tree import file_digest
-from ..grouping.__main__ import main as grouping_main
+from ..grouping import __main__ as grouping_command
 from cryptobench.shared.log.emit import emit, step
 from cryptobench.shared.stop.terminate import terminate
 from ..report.command import device_summary
@@ -31,7 +31,7 @@ from .app_steps import app
 from .gate_steps import GROUPED, USED, gate
 from .guarded import DetectGuard
 from .index import write_index
-from .state import Guide, check_exit, halt
+from .state import Guide, halt
 from .target_file import write_targets
 from cryptobench.shared.log.crypto_log import DEBUG_LINE
 
@@ -139,10 +139,10 @@ def _regroup(g: Guide, seen: Coverage) -> str:
         said = f"rebuilt from the kept decisions, no item asked{unused}"
     with step("device", "grouping") as s:
         if seen.pending:
-            check_exit(g, grouping_main(["assign", "--device-results", str(g.device), *g.grouping_args]), "grouping_failed",
-                       "grouping assign")
-        check_exit(g, grouping_main(["report", "--device-results", str(g.device), *g.config_args]), "grouping_failed",
-                   "grouping report")
+            ap, _, args = grouping_command.parse(["assign", "--device-results", str(g.device), *g.grouping_args], refuses=True)
+            grouping_command._assign(ap, args)
+        ap, _, args = grouping_command.parse(["report", "--device-results", str(g.device), *g.config_args], refuses=True)
+        grouping_command._file_step(ap, args)
         s.outcome, s.detail = "ran", said.removeprefix("ran: ")
         s.count(items=seen.asked, asked=len(seen.pending), **_not_used(seen))
     return said

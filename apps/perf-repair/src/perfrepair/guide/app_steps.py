@@ -6,19 +6,19 @@ from pathlib import Path
 from .. import run_dir as rd
 from ..ai.select.command import select_units, select_upgrades, upgrade_counts
 from ..inputs.table import APPS_REVIEW
-from ..app.__main__ import main as app_main
+from ..app import __main__ as app_command
 from ..app.facts.gate import open_apps
 from ..data_handler.outbound.benchmark_runner import run_pipeline
 from ..device.bundled_config import harness_config
 from ..device.missing_rows import measured_rows, site_rows, variant_rows
 from ..dto.dossier import NOT_ON_DEVICE, NOT_ON_DEVICE_STEP
 from ..dto.upgrade import UPGRADED
-from ..repair.__main__ import main as repair_main
+from ..repair import __main__ as repair_command
 from ..repair.dossier import dossier
 from ..report.command import app_report
 from ..validation.finding import UNDECIDED, blocking
 from ..validation.invariants import app_gate
-from .state import Guide, check_exit, halt
+from .state import Guide, halt
 from cryptobench.shared.log.crypto_log import DEBUG_LINE
 
 
@@ -27,8 +27,7 @@ def app(g: Guide) -> str:
         # raises the gate's reason here: the command would only print it, and a run of many apps needs it in the app's line
         open_apps(g.app_root)
         try:
-            check_exit(g, app_main(["--device-results", str(g.device), "--app", str(g.app_root)]), "app_failed",
-                       "perfrepair.app")
+            app_command._app(*app_command.parse(["--device-results", str(g.device), "--app", str(g.app_root)], refuses=True))
         finally:
             # a not_on_device stop has written the app's files; its rows belong on the list it ends
             g.missing.put(f"sites {g.app_id}", site_rows(g.device, g.app_id))
@@ -80,8 +79,7 @@ def replacements(g: Guide) -> str:
 
 
 def edits(g: Guide) -> str:
-    check_exit(g, repair_main(["edit", "--device-results", str(g.device), "--app", str(g.app_root)]), "edit_invalid",
-               "repair edit")
+    _repair(g, "edit")
     rows = rd.read_edits(g.paths.edits)["edits"]
     applied = sum(e["status"] == "applied" for e in rows)
     if not applied:
@@ -90,9 +88,13 @@ def edits(g: Guide) -> str:
     return f"{applied} of {len(rows)} applied"
 
 
+def _repair(g: Guide, name: str) -> None:
+    ap, a = repair_command.parse([name, "--device-results", str(g.device), "--app", str(g.app_root)], refuses=True)
+    repair_command.STEPS[name](ap, repair_command._located(ap, a))
+
+
 def harness(g: Guide) -> str:
-    check_exit(g, repair_main(["harness", "--device-results", str(g.device), "--app", str(g.app_root)]), "harness_invalid",
-               "repair harness")
+    _repair(g, "harness")
     return str(g.paths.harness)
 
 

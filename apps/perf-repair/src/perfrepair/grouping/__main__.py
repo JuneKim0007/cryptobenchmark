@@ -39,9 +39,9 @@ from cryptobench.shared.log.tty import answer
 BUILD_MODEL_FLAGS = ("agent", "auth", "model", "effort", "prompts")
 
 
-def _parser() -> tuple[argparse.ArgumentParser, dict[str, argparse.ArgumentParser]]:
-    ap = LogParser(prog="perfrepair.grouping", description=__doc__,
-                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+def parse(argv: list[str] | None, refuses: bool = False) -> tuple[argparse.ArgumentParser, dict[str, argparse.ArgumentParser], argparse.Namespace]:
+    """refuses: a bad argument is a UsageError, for a caller that runs a step in-process."""
+    ap = LogParser(prog="perfrepair.grouping", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, refuses=refuses)
     sub = ap.add_subparsers(dest="step", required=True)
     b = sub.add_parser("build")
     add_device_results_arg(b)
@@ -65,7 +65,7 @@ def _parser() -> tuple[argparse.ArgumentParser, dict[str, argparse.ArgumentParse
     add_device_results_arg(ir)
     add_config_arg(ir)
     ir.add_argument("--results", type=Path, required=True, help="cryptobenchmark's <device>/interop/interop.yaml")
-    return ap, sub.choices
+    return ap, sub.choices, ap.parse_args(argv)
 
 
 def _assign(ap: argparse.ArgumentParser, args: argparse.Namespace) -> None:
@@ -79,8 +79,7 @@ def _assign(ap: argparse.ArgumentParser, args: argparse.Namespace) -> None:
 def main(argv: list[str] | None = None) -> int:
     stop_like_ctrl_c()
     attach()
-    ap, steps = _parser()
-    args = ap.parse_args(argv)
+    ap, steps, args = parse(argv)
     if args.step == "build":
         return reported(lambda: _build(ap, steps["build"], args))
     if args.step == "assign":

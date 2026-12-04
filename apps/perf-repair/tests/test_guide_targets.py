@@ -17,6 +17,7 @@ from perfrepair.app.facts.path_id import path_id
 from perfrepair.app.facts.target_set import resolve_targets
 from perfrepair.dto.perf_mode import PerfMode
 from perfrepair.guide import app_steps as guide_steps, finished
+from perfrepair.repair import __main__ as repair_command
 from perfrepair.guide.command import main as guide_main
 from perfrepair.guide.device_steps import _measured as measured_by_targets
 from perfrepair.guide.state import Guide
@@ -73,8 +74,8 @@ def failing_device(base, patch):
 
 
 def gate_rejects_a(base, patch):
-    real = guide_steps.repair_main
-    patch.setattr(guide_steps, "repair_main", lambda argv: 1 if str(at(base, "a")) in argv else real(argv))
+    real = repair_command.validate_edits
+    patch.setattr(repair_command, "validate_edits", lambda doc, app, scopes: ["bad"] if app == path_id(at(base, "a")) else real(doc, app, scopes))
 
 
 def dossier_bug_in_a(base, patch):

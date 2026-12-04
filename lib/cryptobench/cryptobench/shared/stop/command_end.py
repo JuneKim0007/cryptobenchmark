@@ -5,11 +5,11 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Callable
 
-from cryptobench.shared.log.attach import command_run, nested
+from cryptobench.shared.log.attach import command_run
 from cryptobench.shared.log.event import LOG
 from . import outcome_file
 from .ending import FAILED, OK, Ending, ending_of, precedence
-from .exit_line import BUG_CODE, INTERRUPTED, bug_line, exit_line, outcome_of
+from .exit_line import bug_line, exit_line, outcome_of
 
 
 class CommandEnd:
@@ -21,9 +21,6 @@ class CommandEnd:
     def event_of(self, error: BaseException) -> str:
         return LOG
 
-    def on_failed(self, error: BaseException) -> None:
-        """Before the failure's line."""
-
     def subject(self):
         """What the step works on, built inside the run so its failures end the command as the step's do; its endings join the outcome."""
         return None
@@ -32,8 +29,7 @@ class CommandEnd:
         return {}
 
     def run(self, step: Callable[[object], object]) -> int:
-        """The exit of the ending the outcome records: the subject's endings and the step's own, by precedence; a nested command's interrupt
-        or bug goes on to its caller."""
+        """The exit of the ending the outcome records: the subject's endings and the step's own, by precedence."""
         with command_run() as run:
             subject = None
             try:
@@ -41,9 +37,6 @@ class CommandEnd:
                 code = step(subject)
             except (Exception, KeyboardInterrupt) as error:
                 run.outcome = outcome_of(error)
-                if nested() and run.outcome in (INTERRUPTED, BUG_CODE):
-                    raise
-                self.on_failed(error)
                 own = replace(ending_of(error, exit=exit_line(error, event=self.event_of(error), trace=True)), logged=True, error=None)
                 endings = _endings(subject)
                 if any(e.error is error for e in endings):

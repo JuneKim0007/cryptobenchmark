@@ -233,9 +233,9 @@ def test_a_unit_alone_in_its_function_has_no_copy(tmp_path):
 
 # id, the step, its validator -> the exit, its error lines up to a path, run_end's outcome, the step's END outcome, whether its file exists
 INVALID = [
-    ("an-edit-with-problems", "edit", "validate_edits", (1, ["error: artifact_invalid: bad", "error: artifact_invalid: {folder}"], "exit 1", "invalid",
+    ("an-edit-with-problems", "edit", "validate_edits", (1, ["error: artifact_invalid: bad", "error: edit_invalid: {folder}"], "failed", "invalid",
                                                          False)),
-    ("a-harness-with-problems", "harness", "validate_harness", (1, ["error: artifact_invalid: bad", "error: artifact_invalid: {folder}"], "exit 1",
+    ("a-harness-with-problems", "harness", "validate_harness", (1, ["error: artifact_invalid: bad", "error: harness_invalid: {folder}"], "failed",
                                                                 "invalid", False)),
 ]
 

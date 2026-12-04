@@ -21,7 +21,7 @@ from cryptobench.shared.stop import interrupt
 from cryptobench.shared.stop.interrupt import Interrupted
 from cryptobench.shared.stop.terminate import terminate
 from facade import check, phases, tree
-from perfrepair.failure import last_failure, reported
+from perfrepair.failure import reported
 from perfrepair.log import __main__ as perf_log, attach
 from perfrepair.watch import __main__ as watch
 from testkit.capture import exit_of
@@ -98,7 +98,6 @@ def run_ended(command, script, folder, patch, capsys, bound):
         code = RUNS[command](step, patch)
     except BaseException as error:
         code = type(error).__name__
-    last_failure()
     err = capsys.readouterr().err.replace(str(folder), "{folder}").splitlines()
     err = [line for line in err if not line.startswith("  ")]
     events = Logged("", "", folder, None, None).events
@@ -143,12 +142,6 @@ ENDINGS = [
     ("an-exit-0", raising(SystemExit(0)), {}, alike(0, "ok", [], [])),
     ("a-failure-while-ending", raising(Unprintable()), {}, alike("RuntimeError", "failed", [], [])),
     ("an-unwritable-log-folder", CODED, UNWRITABLE, alike(1, None, [], [UNWRITTEN, LINE])),
-    ("a-nested-coded-failure-is-the-caller-s-to-record", lambda _bind: reported(lambda: CODED(None)), {},
-     {PERF_REPAIR: (1, "exit 1", [("log", "refused_plan")], [LINE])}),
-    ("a-nested-bug-is-the-outermost-s-one-traceback", lambda _bind: reported(lambda: BUG(None)), UNBOUND,
-     {PERF_REPAIR: (70, None, [], TRACED)}),
-    ("a-nested-interrupt-is-the-outermost-s-one-line", lambda _bind: reported(lambda: raising(Interrupted(signal.SIGTERM))(None)), {},
-     {PERF_REPAIR: (143, "interrupted", [("log", "interrupted")], [STOPPED])}),
 ]
 ROWS = [pytest.param(command, script, knobs, left, id=f"{name}-{command}") for name, script, knobs, value in ENDINGS for command, left in value.items()]
 

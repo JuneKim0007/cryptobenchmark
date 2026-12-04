@@ -1,4 +1,4 @@
-"""Guide: the settings every step reads and the step running; halt and check_exit, a step's coded stop."""
+"""Guide: the settings every step reads and the step running; halt, a step's coded stop."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -16,7 +16,6 @@ from ..device.benchmark_coverage import CoverageFile
 from ..device.primitives_missing import MissingList
 from ..dto.bundled import BundledPolicy
 from ..dto.change import DROP_IN
-from ..failure import last_failure
 from ..result.modes import Mode
 from ..run_dir.done_record import OVERWRITE, RunRecord
 from ..screen.catalog import Catalog
@@ -92,13 +91,3 @@ class Guide:
 def halt(g: Guide, code: str, detail: str, inner: str | None = None) -> None:
     terminate(code, detail, stage="guide", step=g.step or "guide", app=g.app_id, inner=inner)
 
-
-def check_exit(g: Guide, code: int, stop: str, what: str) -> None:
-    """A command run in-process wrote no error event: its coded failure is the inner code of this one line; its Halt
-    already has its line and goes on as it is."""
-    if code != 0:
-        inner = last_failure()
-        if inner and inner.halt:
-            raise inner.halt
-        said = f": {inner.detail}" if inner and inner.detail else "; its own lines above say why"
-        halt(g, stop, f"{what} exited {code}" + said, inner.code if inner else None)

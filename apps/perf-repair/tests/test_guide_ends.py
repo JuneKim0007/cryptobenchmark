@@ -1,4 +1,5 @@
 """How the guide's steps end on each kind of exception: in an app's step, a device-level step, the summary and the targets' detect."""
+import functools
 import signal
 import subprocess
 from types import SimpleNamespace
@@ -411,30 +412,30 @@ def in_a_step_s_arguments(patch, step):
 
 PROBLEMS = returning(["bad"])
 # an error line up to its first path
-BUG_LINE, MISSING, BAD, NOT_WRITTEN = "error: bug: TypeError: t; traceback in {folder}", "error: missing_file: x", "error: artifact_invalid: bad", \
-    "error: artifact_invalid: {folder}"
-RUNNING = ("running", None)
+BUG_LINE, BAD = "error: bug: TypeError: t; traceback in {folder}", "error: artifact_invalid: bad"
+# the app's own step refuses it, and the next app runs
+USAGE = (1, "exit 1", [("app", "app_failed")] * 2, [("stop", "app_failed")] * 2, [("finding", "app_failed", "usage")] * 2, None, [])
 # id, the command's code replaced, its step -> as ended(): the exit, run_end, stopped steps, targets' ends, records, bug.log's last line; the
 # error lines up to a path, the first app's record
 NESTED = [
     ("a-bug-in-grouping-report", in_grouping_report, raising(TypeError("t")), (70, "bug", [("grouping", "bug")], [], [
         BUG_RECORD], "TypeError: t", [BUG_LINE], None)),
     ("a-coded-error-in-grouping-report", in_grouping_report, raising(InputError("missing_file: x")), (
-        1, "exit 1", [("grouping", "grouping_failed")], [], [("finding", "grouping_failed", "missing_file")], None, [MISSING], None)),
+        1, "exit 1", [("grouping", "grouping_failed")], [], [("finding", "grouping_failed", "missing_file")], None, [], None)),
     ("a-bug-in-the-app-command", in_the_app_command, raising(TypeError("t")), (
         70, "exit 70", [("app", "bug")] * 2, [("stop", "bug")] * 2, [BUG_RECORD] * 2, "TypeError: t", [BUG_LINE] * 2, ("failed", "bug: TypeError: t"))),
     ("an-edit-with-problems", in_the_edit_check, PROBLEMS, (
-        1, "exit 1", [("edit", "edit_invalid")] * 2, [("stop", "edit_invalid")] * 2, [("finding", "edit_invalid", None)] * 2, None, [BAD, NOT_WRITTEN] * 2,
-        ("failed", "edit_invalid: repair edit exited 1; its own lines above say why"))),
+        1, "exit 1", [("edit", "edit_invalid")] * 2, [("stop", "edit_invalid")] * 2, [("finding", "edit_invalid", None)] * 2, None, [BAD] * 2,
+        ("failed", "edit_invalid: {folder}/{app}/edits.json: not written, 1 problem(s)"))),
     ("a-harness-with-problems", in_the_harness_check, PROBLEMS, (
-        1, "exit 1", [("harness", "harness_invalid")] * 2, [("stop", "harness_invalid")] * 2, [("finding", "harness_invalid", None)] * 2, None, [BAD, NOT_WRITTEN] * 2,
-        ("failed", "harness_invalid: repair harness exited 1; its own lines above say why"))),
+        1, "exit 1", [("harness", "harness_invalid")] * 2, [("stop", "harness_invalid")] * 2, [("finding", "harness_invalid", None)] * 2, None, [BAD] * 2,
+        ("failed", "harness_invalid: {folder}/{app}/harness.yaml: not written, 1 problem(s)"))),
     ("a-coded-error-in-the-edit", in_the_edit, raising(InputError("missing_file: x")), (
-        1, "exit 1", [("edit", "edit_invalid")] * 2, [("stop", "edit_invalid")] * 2, [("finding", "edit_invalid", "missing_file")] * 2, None, [MISSING] * 2,
-        ("failed", "edit_invalid: repair edit exited 66: missing_file: x"))),
-    ("a-refused-app-folder-name", in_the_app_folder_name, raising(ValueError("app name 'x'")), ("SystemExit 2", "failed", [], [], [], None, [], RUNNING)),
-    ("colliding-project-roots", in_the_unit_names, returning("same"), ("SystemExit 2", "failed", [], [], [], None, [], RUNNING)),
-    ("a-step-s-bad-arguments", in_a_step_s_arguments, returning(None), ("SystemExit 2", "failed", [], [], [], None, [], None)),
+        1, "exit 1", [("edit", "edit_failed")] * 2, [("stop", "edit_failed")] * 2, [("finding", "edit_failed", "missing_file")] * 2, None, [],
+        ("failed", "edit_failed: missing_file: x"))),
+    ("a-refused-app-folder-name", in_the_app_folder_name, raising(ValueError("app name 'x'")), (*USAGE, ("failed", "app_failed: usage: app name 'x'"))),
+    ("colliding-project-roots", in_the_unit_names, returning("same"), (*USAGE, ("failed", "app_failed: usage: {tmp}/apps/a: project roots ['x', 'x'] collide as unit names"))),
+    ("a-step-s-bad-arguments", in_a_step_s_arguments, returning(None), (1, "exit 1", [("grouping", "grouping_failed")], [], [("finding", "grouping_failed", "usage")], None, [], None)),
 ]
 
 
@@ -442,7 +443,8 @@ NESTED = [
 def test_an_in_process_command_s_failure(base, logger, monkeypatch, capsys, where, step, value):
     found = ended(base, monkeypatch, where, step)
     err = capsys.readouterr().err.replace(str(base.run_dir), "{folder}")
-    app = found[7] and (found[7][0], found[7][1] and found[7][1].replace(str(base.run_dir), "{folder}"))
+    words = {str(base.run_dir): "{folder}", str(base.tmp): "{tmp}", path_id(base.app("a")): "{app}"}
+    app = found[7] and (found[7][0], found[7][1] and functools.reduce(lambda text, w: text.replace(*w), words.items(), found[7][1]))
     assert (*found[:6], [line.split("/", 1)[0] for line in err.splitlines() if line.startswith("error: ")], app) == value
 
 
@@ -454,7 +456,7 @@ def test_the_guide_s_words_for_unreadable_names(base, logger, monkeypatch):
     code, outcome, stops, _ends, coded, _bug, _device, app, _stop = ended(base, monkeypatch, in_the_app_command_s_names, raising(NamesError("names_schema: x")))
     assert (code, outcome, stops[0], coded[0], app) == (
         1, "exit 1", ("app", "app_failed"), ("finding", "app_failed", "names_schema"),
-        ("failed", "app_failed: perfrepair.app exited 65: names_schema: x"))
+        ("failed", "app_failed: names_schema: x"))
 
 
 def skipped(detail, *bugs, findings=()):
@@ -477,7 +479,7 @@ DETECT = [
     *[(name, error, skipped(str(error), words)) for name, error, words, _ in UNCODED],
     ("an-interrupt", KeyboardInterrupt(), ([], None, "KeyboardInterrupt")),
     ("a-coded-failure-in-the-app-command", in_the_app_command_of(InputError("missing_file: x")),
-     skipped("app_failed: perfrepair.app exited 66: missing_file: x", findings=["app_failed"])),
+     skipped("missing_file: x")),
 ]
 
 

@@ -9,6 +9,7 @@ from pathlib import Path
 from cryptobench.shared.paths import AppTree, app_dir
 from cryptobench.shared.paths import APP, SCOPES, UNITS
 from cryptobench.shared.catalogue.names import Names
+from cryptobench.shared.errors.failures import UsageError
 from ..config.args import add_config_arg
 from ..dto.shipped import shipped_names
 from ..dto.dossier import NOT_ON_DEVICE_ABSENT, NOT_ON_DEVICE_STEP, not_on_device_sites
@@ -38,14 +39,19 @@ from cryptobench.shared.log.flags import LogParser
 from cryptobench.shared.log.tty import answer
 
 
-def main(argv: list[str] | None = None) -> int:
-    attach()
-    ap = LogParser(prog="perfrepair.app", description=__doc__)
+def parse(argv: list[str] | None, refuses: bool = False) -> tuple[argparse.ArgumentParser, argparse.Namespace]:
+    """refuses: a bad argument is a UsageError, for a caller that runs the command in-process."""
+    ap = LogParser(prog="perfrepair.app", description=__doc__, refuses=refuses)
     add_device_results_arg(ap)
     add_config_arg(ap)
     ap.add_argument("--app", type=Path, required=True, help="the app's source folder; read only; its path gives the app's id "
                                                             "and, with several project roots, one <id>.<root dirs joined by '.'> each")
-    a = ap.parse_args(argv)
+    return ap, ap.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    attach()
+    ap, a = parse(argv)
     return reported(lambda: _app(ap, a))
 
 
@@ -57,11 +63,11 @@ def _app(ap: argparse.ArgumentParser, a: argparse.Namespace) -> int:
     pid = path_id(a.app)
     units = {pid: apps[0]} if len(apps) == 1 else {unit_id(pid, app.projectRoot): app for app in apps}
     if len(units) != len(apps):
-        ap.error(f"{a.app}: project roots {[app.projectRoot for app in apps]} collide as unit names")
+        raise UsageError(f"usage: {a.app}: project roots {[app.projectRoot for app in apps]} collide as unit names")
     try:
         dirs = {name: app_dir(a.device_results, name) for name in units}
     except ValueError as e:
-        ap.error(str(e))
+        raise UsageError(f"usage: {e}") from e
     # the packaged catalog, not the probe: a site of an engine type the device lacks is still found
     engine_types = Names.load().engine_types
     found = {name: _detected(name, app, engine_types, primitives) for name, app in units.items()}
