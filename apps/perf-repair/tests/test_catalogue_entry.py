@@ -7,14 +7,10 @@ from cryptobench.shared.catalogue.algorithms import Algorithms, Entry, algorithm
 from cryptobench.shared.catalogue.families import Families
 from cryptobench.shared.catalogue.names import Names
 from perfrepair.validation.catalogue_entry import entry_check
+from testkit.catalogue_checks import catalogue_problems
 
 FAMILIES, NAMES = Families.load(), Names.load()
 SHA = "MessageDigest|SHA-256"
-
-
-def catalogue_problems(catalogue: Algorithms) -> list[str]:
-    """Every entry's problems, each as `<family> <id>: <problem>`."""
-    return [f"{e.family} {e.id}: {p}" for e in catalogue.entries for p in entry_check(e, catalogue, FAMILIES, NAMES)]
 
 
 def _with(entry: Entry) -> Algorithms:

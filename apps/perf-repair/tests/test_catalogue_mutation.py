@@ -10,7 +10,7 @@ import yaml
 from cryptobench.shared.catalogue.algorithms import DIRECTORY, SUFFIX, load
 from cryptobench.shared.catalogue.groups import CATALOG as GROUPS, load as load_groups
 from cryptobench.shared.errors.input_error import InputError
-from test_catalogue_entry import catalogue_problems
+from testkit.catalogue_checks import catalogue_problems
 
 LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 DUMPER = getattr(yaml, "CSafeDumper", yaml.SafeDumper)
