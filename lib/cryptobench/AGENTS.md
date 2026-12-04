@@ -142,10 +142,10 @@ cryptobench/shared/settings/energy_capture.py : a node's energy capture and sour
 cryptobench/shared/settings/global_file.py : the global.yaml a run reads: --config, CRYPTOBENCH_CONFIG, the user's, the repository's
 cryptobench/shared/settings/providers_tree.py : the provider → engine type → key → entry tree, a missing or null branch read as empty (effective_view's own walk joins at c10): entries (document order, providers or a named section), keys (one engine type's map), not_runnable (an inventory verdict the trial could not run)
 cryptobench/shared/settings/tests/ : pytest tests of the parse-only check through the real CheckConfigKt, of which global.yaml a run reads and of the providers tree walk (null branches as rows)
-cryptobench/shared/stats/__init__.py : package of the benchmark's calculations, with no I/O: descriptive statistics, the run count's equations, tests across processes, display units
+cryptobench/shared/stats/__init__.py : package of the benchmark's calculations, with no I/O: descriptive statistics, the median's interval, tests across processes, display units
 cryptobench/shared/stats/bootstrap.py : median bootstrap that resamples processes, then blocks of runs; seeded
 cryptobench/shared/stats/descriptive.py : one definition of each per-case statistic: mean, sample SD, CoV, interpolated quantiles, IQR, QCD; which one leads
-cryptobench/shared/stats/equations.py : every calculation the run count uses, and the median's binomial ranks; no I/O
+cryptobench/shared/stats/equations.py : the median's binomial ranks, its distribution-free interval and the interval's half-width; no I/O
 cryptobench/shared/stats/inference.py : over one value per process or one process's samples: Shapiro-Wilk, QQ r and its seeded critical value, Mann-Whitney (exact or normal), Cliff's delta, bootstrap ratio of medians, drift between thirds; no I/O
 cryptobench/shared/stats/units.py : DisplayUnits: nanoseconds per call in the chosen latency and throughput units; significant-figure numbers
 cryptobench/shared/stop/__init__.py : package of the terminator: the code table and terminate(); stop signals raised as Ctrl-C

@@ -1,13 +1,10 @@
-"""The run count's calculations: no I/O, no settings, no logging."""
+"""The distribution-free interval of the median and its half-width: no I/O, no settings, no logging."""
 from __future__ import annotations
 
 import math
-import random
 import statistics
 
 LEVEL_95 = 0.95
-SUBSAMPLE_SIZES = (5, 8, 10, 12, 15, 20, 25, 30, 35, 40, 50)
-SUBSAMPLE_DRAWS = 800
 
 
 def median_ranks(n: int, level: float = LEVEL_95) -> tuple[int, int, float]:
@@ -31,13 +28,3 @@ def half_width(values: list[float], level: float = LEVEL_95) -> float:
     low, middle, high = rank_interval(values, level)
     return max(middle - low, high - middle) / middle
 
-
-def runs_needed(values: list[float], target: float, seed: int = 0) -> int | None:
-    """The smallest listed run count whose typical interval is within target of the median; None when the values cannot show one."""
-    draw = random.Random(seed)
-    for size in SUBSAMPLE_SIZES:
-        if size > len(values):
-            return None
-        if statistics.median(half_width(draw.sample(values, size)) for _ in range(SUBSAMPLE_DRAWS)) <= target:
-            return size
-    return None
