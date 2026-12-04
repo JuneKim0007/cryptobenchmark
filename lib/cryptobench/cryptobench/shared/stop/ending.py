@@ -52,7 +52,8 @@ def ending_of(error: BaseException, *, step: str | None = None, exit: int | None
         return Ending(kind, INTERRUPTED, f"stopped by {signal.Signals(signum).name}", step, exit or exit_of(INTERRUPTED, signum), counts,
                       error=error, shown=INTERRUPTED)
     if isinstance(error, subprocess.CalledProcessError):
-        return Ending(kind, SUBPROCESS_FAILED, f"{' '.join(map(str, error.cmd))[:300]} exited {error.returncode}", step, exit or exit_of(SUBPROCESS_FAILED), counts,
+        command = error.cmd if isinstance(error.cmd, str) else " ".join(map(str, error.cmd))
+        return Ending(kind, SUBPROCESS_FAILED, f"{command[:300]} exited {error.returncode}", step, exit or exit_of(SUBPROCESS_FAILED), counts,
                       shown=SUBPROCESS_FAILED)
     said, detail = coded_parts(str(error))
     own = code_of(error)
