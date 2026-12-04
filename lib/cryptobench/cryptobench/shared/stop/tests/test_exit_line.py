@@ -14,6 +14,7 @@ from cryptobench.shared.errors.glossary import codes
 from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared.settings.bundled import BundledError
 from cryptobench.shared.stop.interrupt import Interrupted
+from cryptobench.shared.stop.ending import ending_of
 from cryptobench.shared.stop.exit_line import exit_line
 from testkit.coded import coded_classes
 
@@ -58,3 +59,25 @@ def test_exit_line(error, line, exit, capsys):
                          ids=["leading-code", "prose", "bundled-is-an-input-value-error"])
 def test_code_carried(error, code, value_error):
     assert error.code == code and isinstance(error, ValueError) == value_error
+
+
+class Carried(Exception):
+    """A failure whose own code differs from the word its message starts with."""
+    code = "missing_file"
+
+
+# id, the error -> exit_line's exit and line, and ending_of's code, detail and exit
+ENDINGS = [
+    ("a-coded-message", InputError("missing_file: g.yaml"), (66, "missing_file: g.yaml", "missing_file", "g.yaml", 66)),
+    ("words-only", InputError("words only"), (1, "words only", None, "words only", 1)),
+    ("an-own-code-apart-from-the-words", Carried("unknown_keys: x"), (66, "unknown_keys: x", "missing_file", "unknown_keys: x", 66)),
+    ("a-failed-child", subprocess.CalledProcessError(2, ["python3", "analyze.py"]), (
+        1, "subprocess_failed: python3 analyze.py exited 2", "subprocess_failed", "Command '['python3', 'analyze.py']' returned non-zero exit status 2.", 1)),
+]
+
+
+@pytest.mark.parametrize("error, value", [pytest.param(*row[1:], id=row[0]) for row in ENDINGS])
+def test_the_line_and_the_ending(error, value, capsys):
+    code = exit_line(error)
+    ending = ending_of(error)
+    assert (code, capsys.readouterr().err.removeprefix("error: ").rstrip("\n"), ending.code, ending.detail, ending.exit) == value
