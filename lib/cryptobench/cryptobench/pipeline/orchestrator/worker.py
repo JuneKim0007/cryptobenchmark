@@ -17,7 +17,7 @@ from cryptobench.shared.results.identity import error_names
 from cryptobench.pipeline.orchestrator.session_file import HOST
 from cryptobench.shared.process.env import child_env
 from cryptobench.shared.process.stop import stop as stop_group
-from cryptobench.shared.stop.interrupt import STOP_SIGNALS
+from cryptobench.shared.stop.interrupt import signal_of
 from cryptobench.shared.stop.exit_line import signal_name
 from cryptobench.shared.document.optional import optional
 
@@ -114,8 +114,8 @@ class Worker:
 
 
 def ended(code: int) -> str:
-    """How a worker that printed no error line ended: by a signal (killed, or 128 + a stop signal), else its exit."""
-    signum = -code if code < 0 else code - 128 if code - 128 in STOP_SIGNALS else None
+    """How a worker that printed no error line ended: by a signal (killed, or its interrupt exit), else its exit."""
+    signum = signal_of(code)
     return f"ended by {signal_name(signum)}" if signum else f"exited {code}"
 
 

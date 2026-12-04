@@ -19,7 +19,8 @@ from cryptobench.shared.process.deadline import Deadline
 from cryptobench.shared.process.env import child_env
 from cryptobench.shared.process.stop import PIPELINE_GRACE_SECONDS
 from cryptobench.shared.stop.exit_line import BUG_CODE
-from perfrepair.surface import RESUME, SIGNALLED
+from cryptobench.shared.stop.interrupt import signal_of
+from perfrepair.surface import RESUME
 
 # a stopped guide first gives its own pipeline.py child that child's grace
 GUIDE_GRACE_SECONDS = PIPELINE_GRACE_SECONDS + 30
@@ -62,7 +63,8 @@ def _guide(index, flags, settings_file, outcome_file, root):
             Deadline(process, None, GUIDE_GRACE_SECONDS):
         code = process.wait()
     # a child a signal killed has -n; the facade ends as that signal would end it
-    code = exit_of(INTERRUPTED, -code) if code < 0 else code
+    signum = signal_of(code)
+    code = exit_of(INTERRUPTED, signum) if signum else code
     done = read_json(outcome_file, missing=None)
     if done is None:
         return Outcome(code)
@@ -113,4 +115,4 @@ def run_phases(index, tree_document, root=None):
             said("guided", "guided_ok", f"the guide's summary is in {crypto.device}")
         else:
             said("guided", "guided_stopped", _why(guided))
-        return guided.code if guided.code > SIGNALLED or not crypto.code else crypto.code
+        return guided.code if signal_of(guided.code) or not crypto.code else crypto.code

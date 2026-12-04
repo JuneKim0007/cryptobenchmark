@@ -8,17 +8,15 @@ from ..failure import Failed
 from cryptobench.shared.document.json_dump import write_json
 from cryptobench.shared.errors.glossary import exit_of
 from cryptobench.shared.stop.exit_line import BUG_CODE, INTERRUPTED
+from cryptobench.shared.stop.interrupt import signal_of
 from ..run_dir.done_record import DONE
 from .state import Guide
-
-SIGNALLED = 128
-
 
 def _code(guide: Guide | None, code: int, failure: Failed | None) -> str | None:
     """What explains the exit: the bug for 70, the interrupt for 128 + a signal, else the first stop."""
     if code == exit_of(BUG_CODE):
         return BUG_CODE
-    if code > SIGNALLED:
+    if signal_of(code):
         return INTERRUPTED
     return (guide.stop_code if guide else None) or (failure.code if failure else None)
 

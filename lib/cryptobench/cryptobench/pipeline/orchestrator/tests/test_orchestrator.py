@@ -261,7 +261,7 @@ def test_session_run(text, knobs, raised, check, tmp_path, monkeypatch, capsys):
 
 
 # a worker's exit without an error line -> how it ended
-ENDED = [(-9, "ended by SIGKILL"), (-15, "ended by SIGTERM"), (130, "ended by SIGINT"), (143, "ended by SIGTERM"), (137, "exited 137"), (1, "exited 1")]
+ENDED = [(-9, "ended by SIGKILL"), (-15, "ended by SIGTERM"), (130, "ended by SIGINT"), (143, "ended by SIGTERM"), (137, "ended by SIGKILL"), (1, "exited 1")]
 
 
 @pytest.mark.parametrize("code, value", ENDED, ids=[str(code) for code, _ in ENDED])
