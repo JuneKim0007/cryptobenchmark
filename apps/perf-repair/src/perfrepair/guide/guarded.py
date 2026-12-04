@@ -5,14 +5,13 @@ from __future__ import annotations
 import time
 from dataclasses import replace
 
-from cryptobench.shared.errors.coded import code_of
 from cryptobench.shared.errors.failures import AgentFailed
 from cryptobench.shared.errors.halt import Halt
 from cryptobench.shared.log.emit import elapsed_ms, emit
 from cryptobench.shared.log.event import END, ERROR
 from cryptobench.shared.stop.codes import CODES
-from cryptobench.shared.stop.ending import BUG_CODE, INTERRUPTED, OK, Ending, coded, ending_of
-from cryptobench.shared.stop.exit_line import bug_line, exit_line
+from cryptobench.shared.stop.ending import BUG_CODE, FAILED, INTERRUPTED, OK, Ending, ending_of
+from cryptobench.shared.stop.exit_line import bug_line, said
 from cryptobench.shared.stop.terminate import halt_of
 from ..log import attach
 from ..result.primitives import NotScreened
@@ -61,7 +60,8 @@ class GuardedStep:
                 raise
             error, ending = e, ending_of(e, step=g.step)
         except Exception as e:
-            error, ending = e, self.on_coded(g, e) if coded(e) else self.on_bug(g, e)
+            found = ending_of(e, step=g.step or self.where, counts=self.counts)
+            error, ending = e, self.on_coded(g, e, found) if found.kind == FAILED else self.on_bug(g, e, found)
         if error is not None:
             g.endings.append(ending)
         if self.goes_on and ending.kind == BUG_CODE and not ending.logged:
@@ -76,11 +76,11 @@ class GuardedStep:
     def halted(self, g, h: Halt) -> Ending:
         return ending_of(h, step=g.step, exit=1, counts=self.counts)
 
-    def on_coded(self, g, e: Exception) -> Ending:
-        return self.on_bug(g, e)
+    def on_coded(self, g, e: Exception, found: Ending) -> Ending:
+        return self.on_bug(g, e, found)
 
-    def on_bug(self, g, e: Exception) -> Ending:
-        return ending_of(e, step=g.step or self.where, counts=self.counts)
+    def on_bug(self, g, e: Exception, found: Ending) -> Ending:
+        return found
 
     def ended(self, g, ending: Ending, error: BaseException | None, took: int) -> None:
         pass
@@ -89,11 +89,11 @@ class GuardedStep:
 class StepGuard(GuardedStep):
     """One guide step: its END event and status line; a coded failure is `<step>_failed`."""
 
-    def on_coded(self, g, e: Exception) -> Ending:
+    def on_coded(self, g, e: Exception, found: Ending) -> Ending:
         name = g.step
         # the generic next helps nobody once the screen has scrolled: a cause on the list names the list
-        named = f"read {g.missing.path}; {CODES[e.code].next}" if isinstance(e, NotScreened) and g.missing.path else None
-        h = halt_of(f"{name}_failed", str(e), stage="guide", step=name, app=g.app_id, inner=code_of(e), next_step=named)
+        named = f"read {g.missing.path}; {CODES[found.code].next}" if isinstance(e, NotScreened) and g.missing.path else None
+        h = halt_of(f"{name}_failed", str(e), stage="guide", step=name, app=g.app_id, inner=found.own, next_step=named)
         return replace(ending_of(h, step=name, exit=1, counts=self.counts), halts=halts_of(e))
 
     def ended(self, g, ending: Ending, error: BaseException | None, took: int) -> None:
@@ -114,11 +114,11 @@ class DetectGuard(GuardedStep):
     def halted(self, g, h: Halt) -> Ending:
         return ending_of(h, step="detect", exit=1, counts=False)
 
-    def on_coded(self, g, e: Exception) -> Ending:
-        return replace(ending_of(e, step="detect", exit=1, counts=False), logged=True)
+    def on_coded(self, g, e: Exception, found: Ending) -> Ending:
+        return replace(found, step="detect", exit=1, counts=False, logged=True)
 
-    def on_bug(self, g, e: Exception) -> Ending:
-        return ending_of(e, step="detect")
+    def on_bug(self, g, e: Exception, found: Ending) -> Ending:
+        return replace(found, step="detect", counts=True)
 
     def ended(self, g, ending: Ending, error: BaseException | None, took: int) -> None:
         if error is not None:
@@ -161,5 +161,5 @@ class StageGuard(GuardedStep):
 class VersionsGuard(GuardedStep):
     """The code versions read before the apps: a coded failure is its own error line and its class's exit."""
 
-    def on_coded(self, g, e: Exception) -> Ending:
-        return replace(ending_of(e, exit=exit_line(e, event=ERROR)), logged=True)
+    def on_coded(self, g, e: Exception, found: Ending) -> Ending:
+        return replace(found, exit=said(found, e, event=ERROR), logged=True)

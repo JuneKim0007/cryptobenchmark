@@ -6,7 +6,6 @@ import signal
 import sys
 import traceback
 
-from cryptobench.shared.errors.coded import code_of
 from cryptobench.shared.errors.glossary import codes, exit_of
 from cryptobench.shared.errors.line import one_line
 from cryptobench.shared.log.attach import bug_log
@@ -14,7 +13,7 @@ from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.shared.log.event import BUG, LOG
 from cryptobench.shared.log.levels import CRYPTO_ERROR
 from cryptobench.shared.log.tty import dump
-from .ending import BUG_CODE, INTERRUPTED, ending_of
+from .ending import BUG_CODE, INTERRUPTED, Ending, ending_of
 
 
 def signal_name(signum: int) -> str:
@@ -23,7 +22,11 @@ def signal_name(signum: int) -> str:
 
 def exit_line(error: BaseException, *, event: str = LOG, trace: bool = False) -> int:
     """Logs the line once at ERROR and returns the exit; trace: a bug's traceback also on stderr when no bug.log holds it."""
-    ending = ending_of(error)
+    return said(ending_of(error), error, event=event, trace=trace)
+
+
+def said(ending: Ending, error: BaseException, *, event: str = LOG, trace: bool = False) -> int:
+    """exit_line for an ending already made of error."""
     if ending.kind == BUG_CODE:
         return bug_line(error, trace=trace)
     if ending.kind == INTERRUPTED:
@@ -31,10 +34,8 @@ def exit_line(error: BaseException, *, event: str = LOG, trace: bool = False) ->
         process_log.crypto_log(CRYPTO_ERROR, INTERRUPTED, f"stopped by {name}; next: {codes()[INTERRUPTED]['next']}",
                                event=event, stage="run", step="error", data={"signal": name})
         return ending.exit
-    own = code_of(error)
-    # a code the failure carries apart from its words is the record's, not the line's
-    shown = None if ending.detail == str(error) else ending.code
-    process_log.crypto_log(CRYPTO_ERROR, shown, ending.detail, event=event, stage="run", step="error", data={"code": own} if own else None)
+    process_log.crypto_log(CRYPTO_ERROR, ending.shown, ending.detail, event=event, stage="run", step="error",
+                           data={"code": ending.own} if ending.own else None)
     return ending.exit
 
 

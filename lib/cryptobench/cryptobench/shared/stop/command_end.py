@@ -8,8 +8,8 @@ from typing import Callable
 from cryptobench.shared.log.attach import command_run
 from cryptobench.shared.log.event import LOG
 from . import outcome_file
-from .ending import FAILED, OK, Ending, ending_of, outcome_of, precedence
-from .exit_line import bug_line, exit_line
+from .ending import FAILED, OK, Ending, ending_of, precedence
+from .exit_line import bug_line, said
 
 
 class CommandEnd:
@@ -36,8 +36,10 @@ class CommandEnd:
                 subject = self.subject()
                 code = step(subject)
             except (Exception, KeyboardInterrupt) as error:
-                run.outcome = outcome_of(error)
-                own = replace(ending_of(error, exit=exit_line(error, event=self.event_of(error), trace=True)), logged=True, error=None)
+                own = ending_of(error)
+                run.outcome = own.kind
+                said(own, error, event=self.event_of(error), trace=True)
+                own = replace(own, logged=True, error=None)
                 endings = _endings(subject)
                 if any(e.error is error for e in endings):
                     own = None

@@ -13,6 +13,7 @@ from ..device.missing_rows import measured_rows
 from ..device.stage import probe_device
 from ..device.used import clear_used, write_used
 from cryptobench.shared.errors.input_error import InputError
+from cryptobench.shared.log.crypto_log import coded_parts
 from cryptobench.shared.log.event import END
 from cryptobench.shared.stop.ending import OK
 from ..dto.interop import NOT_CHECKABLE
@@ -93,7 +94,7 @@ def open_record(g: Guide, folder: Path) -> None:
     except InputError as e:
         if e.code not in ("run_exists", "device_busy"):
             raise
-        halt(g, e.code, str(e).split(": ", 1)[1])
+        halt(g, e.code, coded_parts(str(e))[1])
     g.missing.open(folder)
 
 

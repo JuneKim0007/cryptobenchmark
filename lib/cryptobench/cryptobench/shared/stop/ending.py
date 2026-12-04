@@ -27,7 +27,8 @@ def outcome_of(error: BaseException) -> str:
 
 @dataclass(frozen=True)
 class Ending:
-    """counts: a failed ending takes part in the exit; logged: its line is written; error: kept only for an unlogged bug or an interrupt."""
+    """counts: a failed ending takes part in the exit; logged: its line is written; error: kept only for an unlogged bug or an interrupt;
+    own: the code the failure carries itself, shown: the one its line shows."""
     kind: str
     code: str | None = None
     detail: str | None = ""
@@ -37,28 +38,30 @@ class Ending:
     logged: bool = False
     halts: bool = False
     error: BaseException | None = None
+    own: str | None = None
+    shown: str | None = None
 
 
 def ending_of(error: BaseException, *, step: str | None = None, exit: int | None = None, counts: bool = True) -> Ending:
-    """exit: the caller's, else 70 for a bug, 128 + the signal for an interrupt, the code's class for a failure; a Halt is logged. exit_line
-    writes its line from this ending."""
+    """How error ended, exit_line's line read from it: exit the caller's, else 70, 128 + the signal, or the code's class."""
     kind = outcome_of(error)
     if kind == BUG_CODE:
         return Ending(kind, BUG_CODE, f"{type(error).__name__}: {error}", step, exit or exit_of(BUG_CODE), counts, error=error)
     if kind == INTERRUPTED:
         signum = getattr(error, "signum", signal.SIGINT)
         return Ending(kind, INTERRUPTED, f"stopped by {signal.Signals(signum).name}", step, exit or exit_of(INTERRUPTED, signum), counts,
-                      error=error)
+                      error=error, shown=INTERRUPTED)
     if isinstance(error, subprocess.CalledProcessError):
-        return Ending(kind, SUBPROCESS_FAILED, f"{' '.join(map(str, error.cmd))[:300]} exited {error.returncode}", step,
-                      exit or exit_of(SUBPROCESS_FAILED), counts)
+        return Ending(kind, SUBPROCESS_FAILED, f"{' '.join(map(str, error.cmd))[:300]} exited {error.returncode}", step, exit or exit_of(SUBPROCESS_FAILED), counts,
+                      shown=SUBPROCESS_FAILED)
     said, detail = coded_parts(str(error))
     own = code_of(error)
     # a code the failure carries apart from its words is its code; the words stay whole
     if own and own != said:
         said, detail = None, str(error)
     code = own or said
-    return Ending(kind, code, detail, step, exit or getattr(error, "exit", None) or exit_of(code), counts, isinstance(error, Halt))
+    return Ending(kind, code, detail, step, exit or getattr(error, "exit", None) or exit_of(code), counts, isinstance(error, Halt), own=own,
+                  shown=said)
 
 
 def precedence(endings) -> Ending:
