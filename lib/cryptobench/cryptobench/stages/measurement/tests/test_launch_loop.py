@@ -1,11 +1,13 @@
 """One case's launch loop on scripted pulled files: a rule failure is rejected and retried; a short energy window is launched once more
 aiming at 1.5 x the minimum, separate from the retries, and still short is short_window."""
 import json
+import types
 
 import pytest
 import yaml
 
-from cryptobench.stages.measurement.session import failed as case_failed, window
+from cryptobench.stages.measurement import thermal
+from cryptobench.stages.measurement.session import clocks_hook, dynamic_temperature, failed as case_failed, window
 from cryptobench.stages.measurement.validation import expectation
 from testkit.flows.launch_loop import launch_loop, pulled_file
 
@@ -95,3 +97,38 @@ def test_a_kept_process_seeds_the_counts_and_a_missing_file_seeds_none(tmp_path)
     sized.seeded(kept)
     assert sized.decided == {"a": 38, "b": 10} and sized.first("a") == (("-e", "cryptobench.samples", "38"), 38)
     assert sized.first("c") == (("-e", "cryptobench.samples", "10"), 10)
+
+
+GATE = {"temperatureKeptCelsius": 36.0, "pollSeconds": 10, "pollTerminateSeconds": 1800, "discardLimit": 5, "onDiscardLimit": "nextCase",
+        "readRetries": 0, "readRetrySeconds": 1, "startMargin": {"dynamic": True, "initialCelsius": 0.25, "backoffFactor": 2.0,
+                                                                "maximumCelsius": 3.0, "cleanRunsToRecover": 10, "recoveryCelsius": 0.05}}
+CAPPED, FREE = {"cpu7": 1800000}, {}
+LIMIT = ("case_failed: a: temperature: temperature_discard_limit: 2 runs discarded", case_failed.TEMPERATURE)
+# per launch (start caps, end caps, ends hot); the discard limit; the outcome, the relaunch codes, the rejected why codes, clocks.yaml's entry
+CAPS = [
+    ("capped-at-start-measured-again", [(CAPPED, FREE, False), (FREE, FREE, False)], 5, None, ["clock_capped"], ["clock_capped"], FREE),
+    ("capped-at-end-measured-again", [(FREE, CAPPED, False), (FREE, FREE, False)], 5, None, ["clock_capped"], ["clock_capped"], FREE),
+    ("not-capped-kept", [(FREE, FREE, False)], 5, None, [], [], FREE),
+    ("capped-every-launch-stops-at-the-limit", [(CAPPED, CAPPED, False)] * 2, 2, LIMIT, ["clock_capped"], ["clock_capped"] * 2, CAPPED),
+    ("hot-every-launch-stops-at-the-same-limit", [(FREE, FREE, True)] * 2, 2, LIMIT, ["temperature_discarded"], ["temperature_discarded"] * 2, FREE),
+]
+
+
+def sysfs(caps):
+    return "\n".join(f"cpu{n} 1 schedutil 300000 {caps.get(f'cpu{n}', 2400000)} 2400000" for n in (0, 7))
+
+
+@pytest.mark.parametrize("launches, limit, outcome, codes, why, recorded", [row[1:] for row in CAPS], ids=[row[0] for row in CAPS])
+def test_a_launch_capped_at_either_end_is_discarded_like_a_hot_one(tmp_path, monkeypatch, launches, limit, outcome, codes, why, recorded):
+    reads, ends = [sysfs(caps) for start, end, _ in launches for caps in (start, end)], [hot for _, _, hot in launches]
+    skin = lambda celsius: thermal.Reading({"skin": celsius}, 0, "hal", types={"skin": 3})
+    monkeypatch.setattr(dynamic_temperature, "thermal", types.SimpleNamespace(read=lambda _d: skin(30.0), poll=lambda _d: skin(37.0 if ends.pop(0) else 30.0)))
+    settings = dynamic_temperature.Settings.of({"run": {"thermalGate": GATE | {"discardLimit": limit}}})
+    gate = dynamic_temperature.Gate(None, {dynamic_temperature.RUN_GATE: settings}, ("skin",)).session("benchmark")
+    clocks = clocks_hook.Clocks(types.SimpleNamespace(shell=lambda _command: reads.pop(0)))
+    run = launch_loop(monkeypatch, tmp_path / "unit", [got()] * len(launches), gate=gate, hooks=[clocks])
+    whys = sorted((tmp_path / "unit/rejected").rglob("why.yaml"))
+    assert (run.outcome and (run.outcome.line, run.outcome.cls)) == outcome and len(run.asked) == len(launches) and reads == []
+    assert [r["code"] for r in run.process.relaunched] == codes
+    assert [yaml.safe_load(w.read_text())["findings"][0]["code"] for w in whys] == why
+    assert clocks.cases["a"] == {"start": recorded, "end": recorded}

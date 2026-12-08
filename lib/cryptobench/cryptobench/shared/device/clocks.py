@@ -43,6 +43,11 @@ def capped(snapshot):
     return {c["core"]: c["maxKhz"] for c in snapshot if c["online"] and c["maxKhz"] and c["cpuMaxKhz"] and c["maxKhz"] < c["cpuMaxKhz"]}
 
 
+def described(ends):
+    """A case's {start, end} capped cores as one line: 'start: cpu6 1800000 kHz; end: none'."""
+    return "; ".join(f"{end}: " + (", ".join(f"{core} {khz} kHz" for core, khz in cores.items()) or "none") for end, cores in ends.items())
+
+
 def write(path, before, after, cases=None):
     state = locked([before, after])
     document = {"schemaVersion": CLOCKS_DOC.version, "locked": "unknown" if state is None else state, "before": before, "after": after}

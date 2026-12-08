@@ -19,7 +19,7 @@ traces:    b: 0 pulled, 2 expected
 case:      2 of 2 b ok
 clocks:    0 of 2 cases started or ended with a core capped below its maximum
 traces:    0 pulled
-process_measured: process 1 of 1: 2 measured, 0 failed, 0 skipped, 2 relaunched (short_window: 2), 0 short kept, 0 discarded hot
+process_measured: process 1 of 1: 2 measured, 0 failed, 0 skipped, 2 relaunched (short_window: 2), 0 short kept, 0 discarded
 thermal:   energy pass: skin skin 35.4 C at a case start, 35.6 C at an end; CPU unavailable; 0 pauses, 0 s paused; 0 cases ended throttled (status > 0)
 gate:      energy pass: 2 of 4 runs waited, 20 s; 0 runs discarded; start limit 35.75-35.75 C
 pass:      energy pass: 1 process, <m s> on the device
@@ -29,7 +29,7 @@ order:     <tmp>/results/benchmark/timing/order.txt
 case:      1 of 2 a ok
 case:      2 of 2 b ok
 clocks:    0 of 2 cases started or ended with a core capped below its maximum
-process_measured: process 1 of 1: 2 measured, 0 failed, 0 skipped, 0 relaunched, 0 short kept, 0 discarded hot
+process_measured: process 1 of 1: 2 measured, 0 failed, 0 skipped, 0 relaunched, 0 short kept, 0 discarded
 thermal:   timing pass: skin skin 35.7 C at a case start, 35.9 C at an end; CPU unavailable; 0 pauses, 0 s paused; 0 cases ended throttled (status > 0)
 gate:      timing pass: 0 of 2 runs waited, 0 s; 0 runs discarded; start limit 35.75-35.75 C
 pass:      timing pass: 1 process, <m s> on the device

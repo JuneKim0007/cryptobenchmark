@@ -57,6 +57,8 @@ class Process:
     failures: list = dataclasses.field(default_factory=list)
     start_reading: object = None
     end_reading: object = None
+    # the Clocks hook's {start, end} capped cores of the last launch, for the gate's verdict
+    capped: object = None
     # what plan.sizing recorded per case: energy-samples.yaml
     samples: dict = dataclasses.field(default_factory=dict)
     # failed.Relaunch records per launch again: the block record's relaunched
@@ -181,14 +183,15 @@ def one_process(device, plan, process, hooks, repetitions, problems):
 
 
 def counted(process, repetitions):
-    """process_measured: what the process measured, gave up by class, relaunched by code, kept short and discarded hot."""
+    """process_measured: what the process measured, gave up by class, relaunched by code, kept short and discarded by code."""
     gave_up = [failure for failure in process.failures if failure.cls != case_failed.SKIPPED]
-    relaunched = [entry["code"] for entry in process.relaunched if entry["code"] != "temperature_discarded"]
-    hot, short = len(process.relaunched) - len(relaunched), sum(1 for entry in process.samples.values() if entry.get("shortWindow"))
+    codes = [entry["code"] for entry in process.relaunched]
+    relaunched, discarded = ([c for c in codes if (c in launch.DISCARDED.values()) == d] for d in (False, True))
+    short = sum(1 for entry in process.samples.values() if entry.get("shortWindow"))
     by = lambda codes: f" ({skipped.counts(codes)})" if codes else ""
     process_log.coded(f"process_measured: process {process.repetition} of {repetitions}: {len(process.cases) - len(process.failures)} measured, "
                       f"{len(gave_up)} failed{by([f.cls for f in gave_up])}, {len(process.failures) - len(gave_up)} skipped, "
-                      f"{len(relaunched)} relaunched{by(relaunched)}, {short} short kept, {hot} discarded hot")
+                      f"{len(relaunched)} relaunched{by(relaunched)}, {short} short kept, {len(discarded)} discarded{by(discarded)}")
 
 
 def salvaged(plan, process):

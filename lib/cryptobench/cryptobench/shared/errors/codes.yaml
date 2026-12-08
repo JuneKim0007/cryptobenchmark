@@ -954,6 +954,7 @@ codes:
   check_ok: {kind: outcome}
   check_problem: {kind: error}
   cipher_needs_a_key: {kind: error}
+  clock_capped: {kind: notice}
   config_invalid: {kind: error, class: config}
   config_summary: {kind: outcome}
   constant_iv: {kind: outcome}

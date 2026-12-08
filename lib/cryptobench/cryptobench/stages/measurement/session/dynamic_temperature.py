@@ -3,6 +3,7 @@ settings -> margin -> start limit -> hold -> run -> verdict -> next margin -> re
 import dataclasses, itertools
 
 from cryptobench.stages.measurement import thermal
+from cryptobench.shared.device import clocks
 from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.stages.measurement.session import failed as case_failed
 from cryptobench.stages.measurement.session.gate_history import GateHistory
@@ -58,7 +59,7 @@ class Off:
     def take_start(self):
         return None
 
-    def verdict(self, _case, _end=None):
+    def verdict(self, _case, _end=None, _capped=None):
         return eq.IGNORED
 
 
@@ -124,19 +125,22 @@ class DynamicTemperature:
         started, self.started = self.started, None
         return started
 
-    def verdict(self, case, end=None):
+    def verdict(self, case, end=None, capped=None):
         """The finished run, judged on its end reading when readable: hot widens the margin and is discarded, clean may narrow it,
-        an unreadable end says nothing about heat."""
+        an unreadable end says nothing about heat; a cool run that started or ended with a core capped is discarded, the margin kept."""
         reading = end if end is not None and end.skin else self.readable(thermal.poll)
         if not reading.skin:
             process_log.coded(f"temperature_unreadable: {case}: after the run; run discarded, moving to the next case")
             return UNREADABLE
-        outcome = eq.HOT if reading.skin[1] >= self.settings.kept else eq.CLEAN
+        outcome = eq.HOT if reading.skin[1] >= self.settings.kept else eq.CAPPED if capped and any(capped.values()) else eq.CLEAN
         self.margin = eq.next_margin(self.margin, outcome, self.settings.rule)
-        if outcome == eq.HOT:
+        if outcome != eq.CLEAN:
             self.history.discarded(case)
+        if outcome == eq.HOT:
             process_log.coded(f"temperature_discarded: {case}: ended at {reading.skin[1]:.1f} C, at or above {self.settings.kept:.1f} C; start margin now "
                               f"{self.margin.celsius:.2f} C; measuring again")
+        if outcome == eq.CAPPED:
+            process_log.coded(f"clock_capped: {case}: {clocks.described(capped)}; measuring again")
         return outcome
 
     @property

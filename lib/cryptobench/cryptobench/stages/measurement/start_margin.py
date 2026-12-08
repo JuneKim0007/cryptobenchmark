@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 
-HOT, CLEAN, IGNORED = "hot", "clean", "ignored"
+HOT, CLEAN, CAPPED, IGNORED = "hot", "clean", "capped", "ignored"
 ROUNDING = 6
 
 

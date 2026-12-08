@@ -13,8 +13,8 @@ Every pulled `cases/<id>.json` is held against one rules table (`lib/cryptobench
 | `warmup_near_cap` | note | `warmupIterations` × the median sample ≥ 6 s (`WARMUP_NEAR_CAP_S`): the warm-up probably ended at androidx's 8 s limit instead of settling; printed `note: warmup_near_cap: ...` |
 
 - A fail: the attempt's file moves to `rejected/<UTC>/[<pass>/]process-<n>/<id>.json` beside `why.yaml` (`schemaVersion`, `case`, `run`, `attempt`, `findings`), the line is `case_failed: <id>: rule: <code>: <detail>`, and the case is retried as a failed launch (`launchRetries`); the main tree holds only files that passed.
-- Every launch again is one `{case, attempt, code}` in the process's `relaunched` of its block record: a fail's code, a failed launch's class code (`crash`, `launch_timeout`, `test_failed`, `timeout`, `hook_failed`), `device_lost`, `temperature_discarded`, `short_window`.
-- An attempt that ends hot (`temperature_discarded`) or unreadable (`temperature_unreadable`), or loses the device (`device_lost`), moves to `rejected/` the same way, its `why.yaml` holding one finding with that code; `why.yaml` alone when no file was pulled.
+- Every launch again is one `{case, attempt, code}` in the process's `relaunched` of its block record: a fail's code, a failed launch's class code (`crash`, `launch_timeout`, `test_failed`, `timeout`, `hook_failed`), `device_lost`, `temperature_discarded`, `clock_capped`, `short_window`.
+- An attempt that ends hot (`temperature_discarded`), starts or ends with a core capped (`clock_capped`) or ends unreadable (`temperature_unreadable`), or loses the device (`device_lost`), moves to `rejected/` the same way, its `why.yaml` holding one finding with that code; `why.yaml` alone when no file was pulled.
 
 ## Run rules
 

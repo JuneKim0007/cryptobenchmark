@@ -6,7 +6,8 @@ from cryptobench.shared.log.crypto_log import process_log
 
 
 class Clocks(Hooks):
-    """Per case, the cores capped below their hardware maximum at its start and end; one sysfs read each, no event stream."""
+    """Per case, the cores capped below their hardware maximum at its start and end; one sysfs read each, no event stream; the gate's
+    verdict judges the launch on the same readings through process.capped."""
 
     def __init__(self, device):
         self.device, self.before, self.case_start, self.cases = device, None, None, {}
@@ -17,8 +18,8 @@ class Clocks(Hooks):
     def before_case(self, _process, _case):
         self.case_start = clocks.capped(clocks.read(self.device))
 
-    def after_case(self, _process, case, _failure):
-        self.cases[case] = {"start": self.case_start, "end": clocks.capped(clocks.read(self.device))}
+    def after_case(self, process, case, _failure):
+        process.capped = self.cases[case] = {"start": self.case_start, "end": clocks.capped(clocks.read(self.device))}
 
     def after_process(self, process):
         clocks.write(paths.Measurement(process.into).clocks, self.before, clocks.read(self.device), process.earlier(paths.Measurement(process.into).clocks) | self.cases)

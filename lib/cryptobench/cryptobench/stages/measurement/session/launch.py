@@ -1,11 +1,14 @@
 """The only place a timed run of a case starts: each attempt is held for temperature, launched between the hooks, then judged."""
 from cryptobench.shared.device.adb import DeviceLost
+from cryptobench.shared.device import clocks
 from cryptobench.shared import paths
 from cryptobench.shared.errors.line import one_line
 from cryptobench.stages.measurement.session import case_isolation, dynamic_temperature, failed as case_failed
 from cryptobench.stages.measurement.validation import rejected, rules
 from cryptobench.stages.measurement import start_margin as eq
 from cryptobench.shared.log.crypto_log import process_log
+
+DISCARDED = {eq.HOT: "temperature_discarded", eq.CAPPED: "clock_capped"}
 
 
 def hooked_case(process, case, hooks, run_case):
@@ -47,11 +50,11 @@ def run_of_case(device, plan, process, case, hooks, pulled):
 
 
 def attempts(device, plan, process, case, hooks, pulled, short):
-    """None, or the case's Failure. Heat discards the run and measures it again; a lost device is waited for and the same case held and
-    launched again; a case the device's preparation skipped with a final code is case_skipped, never launched again; an attempt that fails
-    a rule (validation/rules.py), ends hot or unreadable, or loses the device moves to rejected/; a rule failure, like any other, is
-    retried, then the next case goes on. Every launch again is one process.relaunched entry; short takes the bytes of a window launched
-    again for being short."""
+    """None, or the case's Failure. Heat, or a core capped at either end, discards the run and measures it again; a lost device is waited
+    for and the same case held and launched again; a case the device's preparation skipped with a final code is case_skipped, never
+    launched again; an attempt that fails a rule (validation/rules.py), ends hot, capped or unreadable, or loses the device moves to
+    rejected/; a rule failure, like any other, is retried, then the next case goes on. Every launch again is one process.relaunched entry;
+    short takes the bytes of a window launched again for being short."""
     gate, retries, discards, attempt, losses = plan.gate, plan.retries, 0, None, 0
     # a short energy window is launched once more with more samples, outside the retries; a case sized by an earlier process starts at its count
     (arguments, asked), relaunched = plan.sizing.first(case) if plan.sizing else (plan.arguments, None), False
@@ -65,9 +68,9 @@ def attempts(device, plan, process, case, hooks, pulled, short):
             if not gate.hold(case):
                 return case_failed.failure(case, "temperature_unreadable", case_failed.TEMPERATURE)
             # the gate's start reading goes to the Thermal hook and its end reading comes back for the verdict, so a run is read once at each end
-            process.start_reading, process.end_reading = gate.take_start(), None
+            process.start_reading, process.end_reading, process.capped = gate.take_start(), None, None
             failure = hooked_case(process, case, hooks, lambda: case_isolation.launch_case(device, plan.test_class, arguments, case, pulled))
-            verdict = gate.verdict(case, process.end_reading) if not failure else eq.IGNORED
+            verdict = gate.verdict(case, process.end_reading, process.capped) if not failure else eq.IGNORED
         except DeviceLost as lost:
             losses += 1
             aside("device_lost", one_line(lost))
@@ -78,12 +81,13 @@ def attempts(device, plan, process, case, hooks, pulled, short):
         if verdict == dynamic_temperature.UNREADABLE:
             aside("temperature_unreadable", "no skin reading after the run")
             return case_failed.failure(case, "temperature_unreadable", case_failed.TEMPERATURE, "after the run")
-        if verdict == eq.HOT:
-            aside("temperature_discarded", "the run ended at or above the kept temperature")
+        if verdict in DISCARDED:
+            code = DISCARDED[verdict]
+            aside(code, clocks.described(process.capped) if verdict == eq.CAPPED else "the run ended at or above the kept temperature")
             discards += 1
             if discards >= gate.discard_limit:
                 return gate.discard_limit_reached(case)
-            again("temperature_discarded")
+            again(code)
             continue
         result = rules.Result(run, case, pulled, asked)
         findings = [] if failure else rules.check_case(result, plan.expectation.planned(paths.RunTree(plan.unit).preparation.prepared))
