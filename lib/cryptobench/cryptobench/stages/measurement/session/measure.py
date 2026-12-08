@@ -186,7 +186,7 @@ def counted(process, repetitions):
     """process_measured: what the process measured, gave up by class, relaunched by code, kept short and discarded by code."""
     gave_up = [failure for failure in process.failures if failure.cls != case_failed.SKIPPED]
     codes = [entry["code"] for entry in process.relaunched]
-    relaunched, discarded = ([c for c in codes if (c in launch.DISCARDED.values()) == d] for d in (False, True))
+    relaunched, discarded = ([c for c in codes if (c in {code for code, _ in launch.DISCARDED.values()}) == d] for d in (False, True))
     short = sum(1 for entry in process.samples.values() if entry.get("shortWindow"))
     by = lambda codes: f" ({skipped.counts(codes)})" if codes else ""
     process_log.coded(f"process_measured: process {process.repetition} of {repetitions}: {len(process.cases) - len(process.failures)} measured, "

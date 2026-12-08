@@ -8,7 +8,9 @@ from cryptobench.stages.measurement.validation import rejected, rules
 from cryptobench.stages.measurement import start_margin as eq
 from cryptobench.shared.log.crypto_log import process_log
 
-DISCARDED = {eq.HOT: "temperature_discarded", eq.CAPPED: "clock_capped"}
+# a discarding verdict: its code and the rejected detail from the launch's process
+DISCARDED = {eq.HOT: ("temperature_discarded", lambda _process: "the run ended at or above the kept temperature"),
+             eq.CAPPED: ("clock_capped", lambda process: clocks.described(process.capped))}
 
 
 def hooked_case(process, case, hooks, run_case):
@@ -55,7 +57,7 @@ def attempts(device, plan, process, case, hooks, pulled, short):
     launched again; an attempt that fails a rule (validation/rules.py), ends hot, capped or unreadable, or loses the device moves to
     rejected/; a rule failure, like any other, is retried, then the next case goes on. Every launch again is one process.relaunched entry;
     short takes the bytes of a window launched again for being short."""
-    gate, retries, discards, attempt, losses = plan.gate, plan.retries, 0, None, 0
+    gate, retries, discards, attempt, losses = plan.gate, plan.retries, [], None, 0
     # a short energy window is launched once more with more samples, outside the retries; a case sized by an earlier process starts at its count
     (arguments, asked), relaunched = plan.sizing.first(case) if plan.sizing else (plan.arguments, None), False
     again = lambda code: process.relaunch(case, attempt, code)
@@ -82,11 +84,11 @@ def attempts(device, plan, process, case, hooks, pulled, short):
             aside("temperature_unreadable", "no skin reading after the run")
             return case_failed.failure(case, "temperature_unreadable", case_failed.TEMPERATURE, "after the run")
         if verdict in DISCARDED:
-            code = DISCARDED[verdict]
-            aside(code, clocks.described(process.capped) if verdict == eq.CAPPED else "the run ended at or above the kept temperature")
-            discards += 1
-            if discards >= gate.discard_limit:
-                return gate.discard_limit_reached(case)
+            code, detail = DISCARDED[verdict]
+            aside(code, detail(process))
+            discards.append(code)
+            if len(discards) >= gate.discard_limit:
+                return gate.discard_limit_reached(case, discards)
             again(code)
             continue
         result = rules.Result(run, case, pulled, asked)

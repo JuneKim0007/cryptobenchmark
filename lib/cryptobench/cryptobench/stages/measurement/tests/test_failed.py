@@ -48,7 +48,7 @@ def attempted(held=True, verdict=None, findings=()):
 def discarded(_tmp_path, _monkeypatch):
     gate = object.__new__(dynamic_temperature.DynamicTemperature)
     gate.settings = types.SimpleNamespace(discard_limit=3, on_discard_limit="skip")
-    return gate.discard_limit_reached("a")
+    return gate.discard_limit_reached("a", ["temperature_discarded"] * 2 + ["clock_capped"])
 
 
 def dry_skipped(tmp_path, capsys):
@@ -73,7 +73,8 @@ SKIP = failed.failure("a", "keystore_unsupported", failed.SKIPPED)
     (launched(raised=timeouts.StepTimeout("timeout: case ran past 1 s: adb")), ("timeout", "timeout", "case ran past 1 s: adb"), "case_failed: a: timeout: case ran past 1 s: adb", False),
     (lambda *_a: launch.hook_failed("a", types.SimpleNamespace(), "before_case", RuntimeError("broke")), ("hook_failed", "hook", "SimpleNamespace.before_case: RuntimeError: broke"),
      "case_failed: a: hook: hook_failed: SimpleNamespace.before_case: RuntimeError: broke", False),
-    (discarded, ("temperature_discard_limit", "temperature", "3 runs discarded"), "case_failed: a: temperature: temperature_discard_limit: 3 runs discarded", False),
+    (discarded, ("temperature_discard_limit", "temperature", "3 runs discarded (temperature_discarded: 2, clock_capped: 1)"),
+     "case_failed: a: temperature: temperature_discard_limit: 3 runs discarded (temperature_discarded: 2, clock_capped: 1)", False),
     (attempted(findings=[RULE]), ("sample_count", "rule", "1 samples, 2 expected"), "case_failed: a: rule: sample_count: 1 samples, 2 expected", False),
     (attempted(held=False), ("temperature_unreadable", "temperature", ""), "case_failed: a: temperature: temperature_unreadable", False),
     (attempted(verdict=dynamic_temperature.UNREADABLE), ("temperature_unreadable", "temperature", "after the run"),
