@@ -18,7 +18,7 @@ run:                                     # required: orderSeed; every other key 
     temperatureKeptCelsius: 36.0         # required: phone skin temperature no run may reach; a run ending at or above it is discarded
     pollSeconds: 10                      # optional, default 10: when it is too hot, read it this often until it is cool enough
     pollTerminateSeconds: 1800           # optional, default 1800: still too hot after this long: stop the benchmark
-    discardLimit: 5                      # optional, default 5: runs of one case discarded for heat before giving up on it
+    discardLimit: 5                      # optional, default 5: runs of one case discarded for heat or a capped core before giving up
     onDiscardLimit: nextCase             # optional, default nextCase: nextCase | stop
     readRetries: 2                       # optional, default 2: extra attempts when a temperature reading fails
     readRetrySeconds: 1                  # optional, default 1: seconds between those attempts

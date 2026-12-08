@@ -17,7 +17,7 @@ def spread(values):
 
 
 def rows(process_files):
-    """(case, runs kept, iters per run, calls per iter, runs discarded for heat, seconds waited for temperature), one per case."""
+    """(case, runs kept, iters per run, calls per iter, runs discarded (heat or capped core), seconds waited for temperature), one per case."""
     cases = {}
     for case_id, per_process in process_cases(process_files).items():
         runs = [(c["metrics"][TIME], c.get("gate") or {}) for c in per_process if (c.get("metrics") or {}).get(TIME)]
@@ -30,9 +30,9 @@ def rows(process_files):
 
 def write(out, process_files):
     table = rows(process_files)
-    lines = ["| case | runs | iters per run | calls per iter | runs discarded for heat | waited for temperature (s) |", "|---|---|---|---|---|---|"]
+    lines = ["| case | runs | iters per run | calls per iter | runs discarded (heat or capped core) | waited for temperature (s) |", "|---|---|---|---|---|---|"]
     lines += ["| " + " | ".join(map(str, row)) + " |" for row in table]
-    lines += ["", f"{sum(r[1] for r in table)} runs in all, {sum(r[4] for r in table)} discarded for heat, {sum(r[5] for r in table):.1f} s waited for temperature"]
+    lines += ["", f"{sum(r[1] for r in table)} runs in all, {sum(r[4] for r in table)} discarded for heat or a capped core, {sum(r[5] for r in table):.1f} s waited for temperature"]
     target = paths.Analysis(pathlib.Path(out)).run_counts
     target.parent.mkdir(parents=True, exist_ok=True)
     write_text(target, "\n".join(lines) + "\n")

@@ -20,4 +20,4 @@ def test_the_table_is_written_with_the_session_totals(tmp_path):
     run_counts.write(tmp_path / "out", [process(tmp_path, "1.json", 50, 40, {"waitedSeconds": 12.5, "discards": 2})])
     lines = (tmp_path / "out/run-counts.md").read_text().splitlines()
     assert [line for line in lines if line.startswith("| a |")] == ["| a | 1 | 50 | 40 | 2 | 12.5 |"]
-    assert [line for line in lines if "runs in all" in line] == ["2 runs in all, 2 discarded for heat, 12.5 s waited for temperature"]
+    assert [line for line in lines if "runs in all" in line] == ["2 runs in all, 2 discarded for heat or a capped core, 12.5 s waited for temperature"]
