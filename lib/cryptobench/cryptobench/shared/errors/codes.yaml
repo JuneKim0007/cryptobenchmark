@@ -1210,8 +1210,6 @@ codes:
   operation_refused: {kind: outcome}
   oracle_failed: {kind: outcome}
   order_mismatch: {kind: error}
-  # a case measured again that its run's order.txt does not hold (session/measure.py again)
-  order_unknown: {kind: error}
   orphan_vector: {kind: outcome}
   output_kept: {kind: warning}
   out_of_range: {kind: error}
@@ -1264,7 +1262,7 @@ codes:
   reverse_failed: {kind: outcome}
   root_not_found: {kind: error}
   round_trip_failed: {kind: error}
-  # a run that reached its end with absent cells (pipeline/partial.py absent): its manifest is partial, a rerun fills them
+  # a run that reached its end with absent cells (shared/results/absent_entries.py listed): its manifest is partial, a rerun fills them
   run_incomplete: {kind: warning}
   run_superseded: {kind: notice}
   runtime_differs: {kind: notice, tier: very_important}

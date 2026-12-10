@@ -274,7 +274,7 @@ def again(device, plan, process, hooks, run, failed):
     never the order the findings name them in; then benchmarkData.json merged again."""
     unplanned = sorted(set(failed) - set(process.cases))
     if unplanned:
-        raise CommandError(f"order_unknown: {', '.join(unplanned)}: not in {paths.Measurement(process.into).order}; a case is measured again "
+        raise CommandError(f"order_mismatch: {', '.join(unplanned)}: not in {paths.Measurement(process.into).order}; a case is measured again "
                            "only in its run's order")
     for case, found in sorted(failed.items(), key=lambda item: process.cases.index(item[0])):
         attempt = process.attempts.get(case, 1)

@@ -6,6 +6,8 @@ from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.shared.results import skipped
 
 ABSENT = "absent"
+# the name the single pass is counted and audited under
+SINGLE = "single"
 
 
 def key(entry):
@@ -38,7 +40,7 @@ def listed(cells, earlier):
     """The absent: entries of a run that reached its end, and its run_incomplete line when there are any."""
     entries = counted(cells, earlier)
     if entries:
-        by_pass = skipped.counts(entry["pass"] or "single" for entry in entries)
+        by_pass = skipped.counts(entry["pass"] or SINGLE for entry in entries)
         again = [entry["reruns"] for entry in entries if entry["reruns"]]
         process_log.coded(f"run_incomplete: {len(entries)} absent cell{'s' if len(entries) != 1 else ''} ({by_pass}), listed in "
                           f"{paths.MANIFEST} {ABSENT}; a rerun with the same identity measures them"

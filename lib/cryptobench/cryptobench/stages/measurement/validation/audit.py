@@ -105,7 +105,7 @@ def audit(root):
             continue
         attempts, listed = rejected(unit), absent_entries.read(unit)
         document["units"][name] = {
-            (resume.label(found) or "single"): audited_pass(unit, folder, found, attempts, listed) for folder, found in resume.passes(unit).items()}
+            (resume.label(found) or absent_entries.SINGLE): audited_pass(unit, folder, found, attempts, listed) for folder, found in resume.passes(unit).items()}
         printed(name, document["units"][name])
     return document
 

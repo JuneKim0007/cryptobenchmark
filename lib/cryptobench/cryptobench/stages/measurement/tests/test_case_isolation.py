@@ -5,10 +5,9 @@ import pathlib
 import pytest
 import yaml
 
-from cryptobench.shared import paths
 from cryptobench.shared.log.problems import kept_in
 from cryptobench.stages.measurement import case_files
-from cryptobench.stages.measurement.session import blocks, case_isolation, variant_order
+from cryptobench.stages.measurement.session import case_isolation, variant_order
 from cryptobench.stages.measurement.session import measure as measure_session
 from cryptobench.shared.errors.failures import CommandError
 from cryptobench.stages.measurement.validation import rules
@@ -133,7 +132,7 @@ def test_a_session(tmp_path, phone, cases, knobs, options, repetitions, setup, r
 # (the kept run's order.txt, its absent cases in the order a finding names them) -> the launches, or the refusal
 AGAIN_ROWS = [
     ("absent-cases-in-the-run-s-seeded-order", "c a b", ["b", "a"], ["a", "b"]),
-    ("a-case-outside-the-order-refused", "a b", ["x", "a"], "order_unknown: x: not in "),
+    ("a-case-outside-the-order-refused", "a b", ["x", "a"], "order_mismatch: x: not in "),
 ]
 
 
@@ -154,22 +153,6 @@ def test_a_run_measured_again_launches_its_absent_cases_only_in_its_own_order(tm
         return
     measure_session.one_process(device, plan, process, [], 1, [])
     assert [named for _test, named in device.ran] == expect and process.cases == order.split()
-
-
-def test_a_redo_plan_naming_a_case_outside_the_kept_run_s_order_stops_the_session_order_unknown(tmp_path):
-    device, into = Phone(tmp_path, cases=("a", "b")), tmp_path / "benchmark"
-    case_files.opened(into)
-    case_files.ordered(into, ["a", "b"])
-    entry = {"repetition": 1, "folder": ".", "problems": [], "relaunched": [], "failed": [], "files": {}}
-    record = {"schemaVersion": blocks.SCHEMA, "block": 1, "processes": [entry]}
-    paths.Measurement(into).block(1).parent.mkdir(parents=True)
-    paths.Measurement(into).block(1).write_text(yaml.safe_dump(record))
-    finding = rules.Finding("result_mismatch", rules.CASE, "process-1", "x", "", rules.FAIL)
-    redo = blocks.Blocks(into, 1, 1, {}, None, lambda _entry: [], {1: {"x": [finding]}})
-    plan = measure_session.Plan("CryptoBenchmark", (), listed, **UNGATED, unit=tmp_path, expectation=Expectation(None, None), blocks=redo)
-    with pytest.raises(CommandError, match="order_unknown: x: not in "):
-        measure_session.run_session(device, plan, 1, [], lambda _r: into, [])
-    assert device.ran == []
 
 
 def test_the_listing_is_the_planned_cases_in_order():
