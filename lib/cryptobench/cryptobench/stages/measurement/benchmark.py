@@ -18,7 +18,7 @@ from cryptobench.stages.measurement.session import blocks, case_isolation, energ
 from cryptobench.stages.measurement.session import measure as measure_session
 from cryptobench.stages.measurement.validation import absent, expectation, report
 from cryptobench.stages.measurement import case_files
-from cryptobench.stages.measurement.measuring import (Measuring, convert, energy_end, energy_preflight, gate_opened, listed, pass_arguments, pull_pins, record,
+from cryptobench.stages.measurement.measuring import (Measuring, convert, energy_end, energy_preflight, gate_opened, pass_arguments, pull_pins, record,
                                                          session_arguments, singles, thermal_flag, timed_hooks)
 from cryptobench.shared.device.plan import pull_plan, push, recorded_skips, warn_suppressed
 from cryptobench.pipeline.took import elapsed
@@ -62,14 +62,13 @@ def measure_on_device(run, one, captures, preparation, repetitions, folder, writ
         held(process)
         if energy is not None and paths.Measurement(process.into).energy.is_file():
             # a run measured again in its folder replaces its earlier process here: the later one's energy holds every case
-            redo[:] = [entry for entry in redo if entry[1] != process.into] + [(one, process.into, lambda: again(process),
-                                                                                lambda: energy.kept(process.into))]
+            redo[process.into] = (one, lambda: again(process))
 
     def held(process):
         if timed:
-            listed(written, paths.Measurement(process.into).json)
+            written[process.into] = paths.Measurement(process.into).json
         if sizing and process.samples:
-            listed(run.files.setdefault("energySamples", []), sizing.write(process, paths.Measurement(process.into).energy_samples))
+            run.files.setdefault("energySamples", {})[process.into] = sizing.write(process, paths.Measurement(process.into).energy_samples)
         record(run.files, process.into, captures, device)
 
     def kept(process):
@@ -88,6 +87,7 @@ def measure_on_device(run, one, captures, preparation, repetitions, folder, writ
                                 refused=lambda case: device_skips(device, preparation).get(case), sizing=sizing,
                                 plan_skips=lambda: pulled_skips(device, preparation))
     measure_session.run_session(device, plan, repetitions, hooks, folder, run.problems)
+    return energy
 
 
 
@@ -192,16 +192,16 @@ def device_cases(run, document, plan_files, captures, benchmark, preparation, in
     run.reconnect.retried(lambda: push(run.device, plan_files, energy_step, run.problems, run.cleared), "the plan push")
     run.reconnect.retried(lambda: warm_up(run, document, preparation), "the warm-up")
     boot = lambda: run.reconnect.retried(run.device.boot_id, "the boot id read")
-    redo, pass_blocks = [], {}
+    redo, pass_blocks, pass_energy = {}, {}, {}
 
     def measure_one(one, folder, written):
         pass_blocks[one] = in_blocks(one.folder(benchmark), one.name, boot)
-        measure_on_device(run, one, captures, preparation, repetitions, folder, written, pass_blocks[one], redo)
+        pass_energy[one] = measure_on_device(run, one, captures, preparation, repetitions, folder, written, pass_blocks[one], redo)
 
     def finish():
         redone = energy_end(run, redo, energy.gate)
         for one, folders in redone.items():
-            blocks.refreshed(pass_blocks[one], folders, run.problems)
+            blocks.refreshed(pass_blocks[one], {into: (lines, pass_energy[one].kept(into)) for into, lines in folders.items()}, run.problems)
         return redone
     return passes.run_all(chosen, repetitions, benchmark, measure_one, run.options, finish if energy else None), repetitions * len(chosen)
 

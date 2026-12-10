@@ -56,6 +56,9 @@ def manifest(results, mode, configuration, files, problems=(), partial=None, abs
     a same-identity rerun fills, finished or not; resumed: per pass the blocks an earlier
     run measured and this one kept; run: the run's record (run_record.py), the identity of every block it wrote; device_state: state.checked's
     snapshots."""
+    # a stopped run's per-process file maps {process folder: path}, as their paths
+    files = {key: list(value.values()) if isinstance(value, dict) else value for key, value in files.items()}
+
     def load(key):
         text = files[key].read_text()
         return json.loads(text) if files[key].suffix == ".json" else parse_yaml(text, str(files[key]))

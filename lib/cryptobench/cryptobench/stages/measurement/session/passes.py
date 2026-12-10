@@ -114,12 +114,13 @@ def duration(seconds):
 
 
 def run_all(chosen, repetitions, root, measure_one, options, finish=None):
-    """measure_one(pass, folder, written) runs one pass's session; finish(), after the last pass, returns the passes it converted again,
-    merged again here; returns the per-process files the manifest lists."""
+    """measure_one(pass, folder, written) runs one pass's session, written {process folder: its benchmark.json}; finish(), after the last
+    pass, returns the passes it converted again, merged again here; returns the per-process files the manifest lists."""
     results = {}
     for one in chosen:
-        started, into, written = time.monotonic(), one.folder(root), []
+        started, into, written = time.monotonic(), one.folder(root), {}
         measure_one(one, lambda repetition, into=into: process_folder(into, repetition, repetitions), written)
+        written = list(written.values())
         if repetitions > 1 and written:
             merge_runs(into, written, options)
         results[one] = (paths.Measurement(into).json, written)

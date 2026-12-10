@@ -123,9 +123,9 @@ def energy_preflight(run, gate):
 
 def energy_end(run, redo, gate):
     """After the last pass: the end idle reading, then each process's energy again over the line between the two readings.
-    redo holds (pass, process folder, step, kept) per process this run measured with an energy.json; a step writes into the process's staging
-    folder and returns (staged, kept) file pairs, swapped in only once every step succeeded; kept() the cases an earlier run's entry stands for.
-    Returns {pass: {folder converted again: (its energy lines, those kept cases)}}.
+    redo: {process folder: (pass, step)} of every process this run measured with an energy.json; a step writes into the process's staging
+    folder and returns (staged, kept) file pairs, swapped in only once every step succeeded. Returns {pass: {folder converted again: its
+    energy lines}}.
     Any failure leaves every energy.json on the start reading (idle_start_only), recorded, and the run goes on."""
     started = time.monotonic()
     try:
@@ -140,7 +140,7 @@ def energy_end(run, redo, gate):
     process_log.progress("idle", f"energy again for {len(redo)} process{'es' if len(redo) != 1 else ''} over the interpolated idle")
     swaps, redone = [], {}
     try:
-        for one, into, step, kept_cases in redo:
+        for into, (one, step) in redo.items():
             staging = paths.Measurement(into).redo
             shutil.rmtree(staging, ignore_errors=True)
             staging.mkdir(parents=True)
@@ -148,7 +148,7 @@ def energy_end(run, redo, gate):
             swaps += step()
             if missing := [str(staged) for staged, _ in swaps if not staged.is_file()]:
                 raise FileNotFoundError(f"missing_file: {', '.join(missing)}")
-            redone.setdefault(one, {})[into] = ([line for line in run.problems[before:] if line.startswith(blocks.ENERGY_LINES)], kept_cases())
+            redone.setdefault(one, {})[into] = [line for line in run.problems[before:] if line.startswith(blocks.ENERGY_LINES)]
     except Exception as error:  # one process failing leaves none redone: the run never mixes the two baselines
         process_log.coded(f"energy_failed: energy again: {one_line(error) or type(error).__name__}")
         process_log.coded("idle_start_only: energy again failed; every energy.json keeps the start reading alone")
@@ -157,32 +157,27 @@ def energy_end(run, redo, gate):
         for staged, kept in swaps:
             staged.replace(kept)
     finally:
-        for _, into, _, _ in redo:
+        for into in redo:
             shutil.rmtree(paths.Measurement(into).redo, ignore_errors=True)
     elapsed("energy end idle", started)
     return redone
 
 
-def listed(paths_of, path):
-    """A run measured again in its folder lists its files once."""
-    if path not in paths_of:
-        paths_of.append(path)
-    return path
-
-
 def record(files, into, captures, device):
+    """A process's files, each per-process file map {process folder: path}, so a run measured again in its folder lists them once."""
     if captures - {"none"} and paths.Measurement(into).energy.is_file():
-        listed(files.setdefault("energy", []), paths.Measurement(into).energy)
+        files.setdefault("energy", {})[into] = paths.Measurement(into).energy
     if device and captures - {"dry"}:
-        listed(files.setdefault("clocks", []), paths.Measurement(into).clocks)
+        files.setdefault("clocks", {})[into] = paths.Measurement(into).clocks
         if paths.Measurement(into).cpu_pins.is_file():
-            listed(files.setdefault("cpuPins", []), paths.Measurement(into).cpu_pins)
+            files.setdefault("cpuPins", {})[into] = paths.Measurement(into).cpu_pins
             for case, pin in (read_yaml(paths.Measurement(into).cpu_pins)).items():
                 if "failed" in pin:
                     process_log.coded(f"cpu_pin_failed: {case}: {pin['failed']}")
 
 
 def singles(files, repetitions):
+    """Each per-process file map as its paths; a single run's as its first."""
     for single in ("energy", "clocks", "cpuPins", "energySamples"):
-        if single in files and repetitions == 1:
-            files[single] = files[single][0]
+        if single in files:
+            files[single] = list(files[single].values()) if repetitions > 1 else next(iter(files[single].values()))
