@@ -112,15 +112,8 @@ def gated(gate=GATE, ends=(30.0, 30.0), clocks=None):
     """thermal.json of cases a and b ending at ends on the skin sensor, its gate as given; clocks.yaml's cases when given."""
     files = {"thermal.json": {"gate": gate, "cases": {case: {"end": {"skin": end, "other": 50.0}} for case, end in zip("ab", ends)}}}
     return files | ({"clocks.yaml": {"cases": clocks}} if clocks is not None else {})
-MEASURED = {"run": {"harness": {"energy": {"capture": "measured"}}}, "cases": [{"id": "a"}, {"id": "b"}]}
-GATE = {"sensors": ["skin"], "kept": 36.0}
-FREE, CAPPED = {"start": {}, "end": {}}, {"start": {"cpu7": 1800000}, "end": {}}
 
 
-def gated(gate=GATE, ends=(30.0, 30.0), clocks=None):
-    """thermal.json of cases a and b ending at ends on the skin sensor, its gate as given; clocks.yaml's cases when given."""
-    files = {"thermal.json": {"gate": gate, "cases": {case: {"end": {"skin": end, "other": 50.0}} for case, end in zip("ab", ends)}}}
-    return files | ({"clocks.yaml": {"cases": clocks}} if clocks is not None else {})
 # (run folder, expectation, the finding fields compared) -> those fields of each finding; extra: other properties of the run
 RUN_ROWS = [
     ("missing-case-named-given-up-case-not-extra-file-noted", lambda t: run_folder(t, ["a", "b", "c"], ["a", "x"], [CRASHED_B]), SINGLE,
