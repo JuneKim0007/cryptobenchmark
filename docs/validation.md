@@ -37,7 +37,7 @@ Every pulled `cases/<id>.json` is held against one rules table (`lib/cryptobench
 | when | what runs | on a fail |
 |---|---|---|
 | a process's end, its plan pulled, its hooks still open | `check_run` without a record and without the after-hooks rows | each case a fail names, but one it gave up, moves to `rejected/` and is launched once more in the process (one `relaunched` entry, its code the fail's; printed `case:      <id> launched again (<code>) ok`), then `benchmarkData.json` is merged again |
-| a run's end, its hooks closed, before its record | `check_run` per run, recorded in the record's `processes[].findings` and `validation.yaml` | the kept cases an after-hooks row fails are measured again once in the run's folder (a process of those cases, as a rerun's redo), the entry then rechecked; a case still wrong, or given up, stays absent |
+| a run's end, its hooks closed, before its record | `check_run` per run, recorded in the record's `processes[].findings` and `validation.yaml` | the kept cases an after-hooks row fails are measured again once in the run's folder (a process of those cases, as a rerun's redo), the entry then rechecked; after the end idle reading an energy run's entry is checked again over its final `energy.json` ([energy.md](energy.md#outputs)); a case still wrong, or given up, stays absent |
 
 ## Absent cells
 
