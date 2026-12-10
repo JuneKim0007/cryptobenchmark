@@ -39,15 +39,23 @@ def test_every_guide_file_the_apk_carries_is_timed_code():
     assert carried and carried <= {pattern.rsplit("/", 1)[1] for pattern in repo.timed_code if pattern.startswith("algorithms/")}
 
 
-def test_a_runner_edit_changes_only_code_runner_and_bytecode_is_not_code(tmp_path):
-    repo = types.SimpleNamespace(root=tmp_path, library=tmp_path / "lib", timed_code=("timed/*",), runner_code=("runner/**/*.py",))
-    written(tmp_path / "timed/Bench.kt"), written(tmp_path / "runner/session/launch.py")
+# (a file edited after the first digest) -> the identity fields that change
+RUNNER_EDITS = [
+    ("a-runner-edit-changes-only-code-runner", "runner/session/launch.py", ["code.runner"]),
+    ("bytecode-is-not-code", "runner/session/__pycache__/launch.cpython-314.pyc", []),
+    ("a-test-edit-is-not-another-run", "runner/session/tests/test_launch.py", []),
+]
+
+
+@pytest.mark.parametrize("edited, changed", [row[1:] for row in RUNNER_EDITS], ids=[row[0] for row in RUNNER_EDITS])
+def test_only_code_a_measuring_run_executes_is_its_identity(tmp_path, edited, changed):
+    repo = types.SimpleNamespace(root=tmp_path, library=tmp_path / "lib", timed_code=("timed/*",), runner_code=("runner/**/*.py",),
+                                 runner_left_out=paths.repo().runner_left_out)
+    for name in ("timed/Bench.kt", "runner/session/launch.py", "runner/session/tests/test_launch.py"):
+        written(tmp_path / name)
     before = identity.code(repo)
-    written(tmp_path / "runner/session/__pycache__/launch.cpython-314.pyc", "compiled")
-    assert identity.code(repo) == before
-    written(tmp_path / "runner/session/launch.py", "edited")
-    after = identity.code(repo)
-    assert identity.changed({"code": before}, {"code": after}) == ["code.runner"]
+    written(tmp_path / edited, "edited")
+    assert identity.changed({"code": before}, {"code": identity.code(repo)}) == changed
 
 
 def written(path, text="x"):

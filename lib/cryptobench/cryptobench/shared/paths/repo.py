@@ -26,6 +26,8 @@ _TIMED_CODE = (*(f"apps/benchmark/modules/{m}/src/main/**/*" for m in ("jca", "s
 _RUNNER_CODE = ("lib/cryptobench/cryptobench/stages/measurement/**/*.py", f"{roots.RUNNER}/energy/**/*.py", f"{roots.RUNNER}/energy/*.pbtx",
                 f"{roots.RUNNER}/energy/rails/*.yaml", "lib/cryptobench/cryptobench/shared/errors/codes.yaml",
                 "lib/cryptobench/cryptobench/shared/settings/defaults.yaml")
+# folders under those patterns that a measuring run never executes: an edit there is not another run
+_RUNNER_LEFT_OUT = (TESTS,)
 
 
 @dataclass(frozen=True)
@@ -51,6 +53,7 @@ class Repo:
     apk = property(lambda self: self.gradle_root / _APK)
     timed_code = property(lambda self: _TIMED_CODE)
     runner_code = property(lambda self: _RUNNER_CODE)
+    runner_left_out = property(lambda self: _RUNNER_LEFT_OUT)
     engine_operations = property(lambda self: self.algorithms / ENGINE_OPERATIONS)
     setup_catalog = property(lambda self: self.algorithms / SETUP_CATALOG)
     perf_repair = property(lambda self: self.root / "apps/perf-repair")

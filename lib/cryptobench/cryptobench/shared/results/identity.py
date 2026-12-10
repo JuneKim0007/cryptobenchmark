@@ -24,10 +24,11 @@ def timed_code(repo=None):
 
 
 def code(repo=None):
-    """timed: the measuring code's digest; runner: the digest of the host code around it, the cryptobench modules it imports included."""
+    """timed: the measuring code's digest; runner: the digest of the host code around it, the cryptobench modules it imports included, its
+    tests left out."""
     repo = repo or paths.repo()
     imported = lambda files: closure(repo.library, [f for f in files if f.suffix == ".py"])
-    return {"timed": timed_code(repo), "runner": digest_of(repo.root, repo.runner_code, CommandError, imported)}
+    return {"timed": timed_code(repo), "runner": digest_of(repo.root, repo.runner_code, CommandError, imported, repo.runner_left_out)}
 
 
 def of(effective, capture, order, suppress_errors):
