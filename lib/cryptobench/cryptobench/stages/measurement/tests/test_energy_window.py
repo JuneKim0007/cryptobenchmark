@@ -216,8 +216,10 @@ MERGED = [
 
 
 @pytest.mark.parametrize("earlier, now, launched, expect", [row[1:] for row in MERGED], ids=[row[0] for row in MERGED])
-def test_a_run_measured_again_keeps_the_energy_of_the_cases_it_did_not_launch(earlier, now, launched, expect):
-    assert energy_hook.merged(earlier, now, launched) == expect
+def test_a_run_measured_again_keeps_the_energy_of_the_cases_it_did_not_launch(tmp_path, earlier, now, launched, expect):
+    (tmp_path / "energy.json").write_text(json.dumps(earlier))
+    process = measure_session.Process(1, tmp_path, redo=dict.fromkeys(launched, []))
+    assert energy_hook.merged(*energy_hook.inherited(process, tmp_path / "energy.json"), now) == expect
 
 
 class Joules:

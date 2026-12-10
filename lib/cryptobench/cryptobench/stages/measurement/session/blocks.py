@@ -71,7 +71,7 @@ def run_files(run, pass_folder):
 
 def measured(blocks, folder, measure, keep, redo, problems):
     """A recorded block's runs go through keep(repetition), their recorded problem lines joining problems, but a run blocks.redo names, whose
-    absent cases go through redo(repetition, findings, its recorded failed entries less theirs) and whose record entry is then rewritten; any
+    absent cases go through redo(repetition, findings, its recorded failed entries) and whose record entry is then rewritten; any
     other block is measured run by run, each run's lines being what measure(repetition) added to problems, then recorded. A run whose kept cases
     blocks.remeasure names goes through redo once more before its record. Missing runs and cells come first, then runs only a rule marks wrong."""
     kept, later = recorded(blocks.folder), []
@@ -109,21 +109,20 @@ def filled(blocks, folder, redo, record, run, cases, problems):
 def remeasured(blocks, folder, redo, run, cases, problems, lines):
     """cases measured again in the run's folder, in its order; the run's entry then holds lines and the redo's, and every failed entry but those
     of the cases measured again, whose failed and energy lines leave it and problems once."""
-    left = [entry for entry in run["failed"] if entry["case"] not in cases]
     stale = {Failure(entry["case"], entry["code"], entry["class"], entry["detail"]).line for entry in run["failed"] if entry["case"] in cases}
     stale |= set(energy_lines(lines, lambda case: case in cases))
     for line in stale & set(problems):
         problems.remove(line)
     before = len(problems)
-    relaunched, failed = ran(redo(run["repetition"], cases, tuple(left)))
+    relaunched, failed = ran(redo(run["repetition"], cases, tuple(run["failed"])))
     kept = [line for line in lines if line not in stale]
-    run.update(run_entry(blocks, folder, run["repetition"], kept + problems[before:], run["relaunched"] + relaunched, left + failed))
+    run.update(run_entry(blocks, folder, run["repetition"], kept + problems[before:], run["relaunched"] + relaunched, failed))
     run["findings"] = blocks.check(run)
 
 
 def ran(process):
     """A measured process's relaunches and failed entries; a host run's (None) has neither."""
-    return (list(process.relaunched), [failure.record for failure in process.failures]) if process is not None else ([], [])
+    return (list(process.relaunched), list(process.failed)) if process is not None else ([], [])
 
 
 def run_entry(blocks, folder, repetition, lines, relaunched, failed):

@@ -22,12 +22,12 @@ MIXED_BASELINE = "mixed"
 
 @dataclasses.dataclass
 class Folder:
-    """One process folder in this run: the energy.json an earlier run left it (a kept run measured again), the rails sessions this run
-    recorded in it, the cases this run launched in it, the cases whose earlier energy.json entry it kept (kept_of)."""
-    inherited: dict | None = None
+    """One process folder in this run: the entries an earlier run's energy.json keeps (inherited) and its idleBaseline, the rails sessions
+    this run recorded in it, the cases this run launched in it."""
+    kept: dict = dataclasses.field(default_factory=dict)
+    baseline: str | None = None
     rails: list = dataclasses.field(default_factory=list)
     launched: set = dataclasses.field(default_factory=set)
-    kept: frozenset = frozenset()
 
 
 class EnergyCapture(Hooks):
@@ -46,9 +46,9 @@ class EnergyCapture(Hooks):
                 stale.unlink(missing_ok=True)
             self.folders[process.into] = Folder()
         elif process.into not in self.folders:
-            self.folders[process.into] = Folder(inherited(at.energy))
+            self.folders[process.into] = Folder(*inherited(process, at.energy))
         for case in process.redo:
-            energy_stage.guarded(lambda case=case: [trace.unlink(missing_ok=True) for trace in case_traces(at, case)])
+            energy_stage.guarded(lambda case=case: dropped_traces(at, case))
         self.stack, self.energy_on = contextlib.ExitStack(), False
         step = lambda: self.open(process.into)
         energy_stage.guarded(step) if self.timed else step()
@@ -110,45 +110,40 @@ class EnergyCapture(Hooks):
             case_files.merge(process.into, cases, data) if cases else write_text(data, json_text({"benchmarks": []}))
             self.source.joules(self.captures, paths.Discovery(self.discovery).energy, self.preparation, data, at.traces, at.energy_dry,
                                self.min_window, out, rails=[path for path in folder.rails if path.is_file()])
-        folder.kept = frozenset(kept_of(folder.inherited or {}, folder.launched))
         if folder.kept:
-            write_text(out, json_text(merged(folder.inherited, read_json(out), folder.launched)))
+            write_text(out, json_text(merged(folder.kept, folder.baseline, read_json(out))))
 
     def kept(self, into):
         """The cases of into's energy.json an earlier run's entry stands for, whose lines its record keeps (blocks.refreshed)."""
-        return self.folders[into].kept
+        return frozenset(self.folders[into].kept)
 
 
-def inherited(energy):
-    """A kept run's energy.json; one that cannot be read leaves its cases without energy, which the next check names (energy_failed)."""
+def inherited(process, energy):
+    """A kept run's energy.json: process.earlier's entries but a dry one, as each process's dry pass reads every dry case again, and its
+    idleBaseline; one that cannot be read keeps none, which the next check names (energy_failed)."""
     try:
-        return read_json(energy, missing=None)
+        kept = process.earlier(energy)
+        return {case: entry for case, entry in kept.items() if entry.get("capture") != "dry"}, read_json(energy, missing={}).get("idleBaseline")
     except InputError:
-        return None
+        return {}, None
 
 
-def case_traces(at, case):
-    """The Jetpack traces a kept case file names, removed before the case is launched again so the new ones are pulled; an unreadable file
+def dropped_traces(at, case):
+    """The Jetpack traces a kept case file names removed before the case is launched again, so the new ones are pulled; an unreadable file
     is an EnergyError, the guarded energy failure."""
     try:
         benchmarks = read_json(at.case(case), missing={}).get("benchmarks") or []
     except InputError as error:
         raise EnergyError(str(error)) from error
-    return [at.traces / output["filename"] for benchmark in benchmarks for output in benchmark.get("profilerOutputs") or []
-            if isinstance(output, dict) and output.get("filename")]
+    for output in (output for benchmark in benchmarks for output in benchmark.get("profilerOutputs") or []):
+        if isinstance(output, dict) and output.get("filename"):
+            (at.traces / output["filename"]).unlink(missing_ok=True)
 
 
-def kept_of(earlier, launched):
-    """An earlier run's measured entries of the cases this run did not launch; a dry entry never, as each process's dry pass reads every
-    dry case again over its own dry.pftrace."""
-    return {case: entry for case, entry in (earlier.get("cases") or {}).items() if case not in launched and entry.get("capture") != "dry"}
-
-
-def merged(earlier, now, launched):
-    """now's cases and those kept_of keeps; mixed when earlier's idleBaseline label is not now's."""
-    kept = kept_of(earlier, launched)
+def merged(kept, baseline, now):
+    """now's cases and the kept ones; mixed when the earlier idleBaseline label is not now's."""
     document = now | {"cases": (now.get("cases") or {}) | kept}
-    if kept and earlier.get("idleBaseline") != now.get("idleBaseline"):
+    if kept and baseline != now.get("idleBaseline"):
         document["idleBaseline"] = MIXED_BASELINE
     return document
 

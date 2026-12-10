@@ -13,7 +13,7 @@ from cryptobench.shared.device.adb import DeviceError, DeviceLost
 from cryptobench.shared.device.plan import clear_outputs
 from cryptobench.shared import paths
 from cryptobench.shared.log.crypto_log import process_log
-from cryptobench.shared.document.document import read_yaml
+from cryptobench.shared.document.versioned import read_document
 from cryptobench.shared.results import skipped
 
 COUNTED = re.compile(r"^Tests run: (\d+),\s+Failures: (\d+)", re.M)
@@ -67,7 +67,7 @@ class Process:
     attempts: dict = dataclasses.field(default_factory=dict)
     # {case: [Finding]}: a kept run's cases a restart launches again; empty measures every case
     redo: dict = dataclasses.field(default_factory=dict)
-    # the kept run's recorded failed entries, so its given-up cases stay given up
+    # the kept run's recorded failed entries, so its given-up cases not launched again stay given up
     recorded: tuple = ()
 
     def launched(self, case):
@@ -79,12 +79,17 @@ class Process:
         self.relaunched.append(case_failed.Relaunch(case, attempt, code).record)
 
     def earlier(self, path, key="cases"):
-        """A redo's per-case entries of a file the process rewrites, for the cases not launched again; {} otherwise."""
+        """A redo's per-case entries of a file the process rewrites, YAML or JSON, for the cases not launched again; {} otherwise."""
         if not self.redo or not path.is_file():
             return {}
-        document = read_yaml(path)
+        document = read_document(path)
         entries = document.get(key) if key else document
         return {case: entry for case, entry in (entries or {}).items() if case not in self.redo}
+
+    @property
+    def failed(self):
+        """The run's failed entries: the kept run's of the cases not launched again, then this process's."""
+        return tuple(entry for entry in self.recorded if entry["case"] not in self.redo) + tuple(failure.record for failure in self.failures)
 
     @property
     def data(self):
@@ -262,7 +267,7 @@ def each_case(device, plan, process, hooks):
 def completed(device, plan, process, hooks):
     """check_run at the process's end, its plan pulled, its hooks still open: a case without a file, or whose file now fails a rule, is launched
     once more in this process, before the next one starts; a case it gave up on stays absent."""
-    run = rules.RunFolder(plan.unit, process.into, process.into, process.repetition, process.recorded + tuple(f.record for f in process.failures),
+    run = rules.RunFolder(plan.unit, process.into, process.into, process.repetition, process.failed,
                           sized=process.earlier(paths.Measurement(process.into).energy_samples) | process.samples, hooks_open=True)
     findings = rules.failed(rules.check_run(run, plan.expectation))
     again(device, plan, process, hooks, run.run, {case: [f for f in findings if f.case == case] for case in rules.redone(findings, run.order)
