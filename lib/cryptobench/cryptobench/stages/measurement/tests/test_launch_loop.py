@@ -23,9 +23,13 @@ def got(repeat=70_000, runs=None):
     return lambda file: pulled_file(file, repeat=repeat, **({"runs": runs, "warmup": 1} if runs else {})) and None
 
 
-def crashed(file):
+def crashed(file, code="crash"):
     file.unlink(missing_ok=True)
-    return case_failed.failure("a", "crash", case_failed.CRASH, "Process crashed.")
+    return case_failed.failure("a", code, case_failed.CRASH, "Process crashed.")
+
+
+def failed_as(code):
+    return lambda file: crashed(file, code)
 
 
 RELAUNCH = {"samples": 10, "windowSeconds": 2.0, "relaunched": {"samples": 38, "windowSeconds": 7.6}}
@@ -57,6 +61,9 @@ ROWS = [
             "outcome": None, "asked": ["38"], "samples": {"a": {"samples": 38, "windowSeconds": 4.56, "shortWindow": True}},
             "out": "notice: short_window: a: 4.56 s with 38 samples, below 5 s; sized by an earlier process"}),
         ("benchmark/process-3", 3, [got(1000, [1e6] * 38)], {"asked": ["38"], "samples": {"a": {"samples": 38, "windowSeconds": 38.0}}})]),
+    *[(f"a-failed-launch-named-{code}-spends-the-retries", 2, False, {"retried": True}, [("benchmark", 1, [failed_as(code)] * 3, {
+        "outcome": (f"case_failed: a: crash: {code}", "crash"), "launches": 3, "relaunched_codes": [code] * 2})])
+      for code in ("short_window", "clock_capped", "device_lost")],
     ("long-first-window-decides-the-count", 0, True, {}, [
         ("benchmark/process-1", 1, [got(1000, [1e6] * 10)], {}),
         ("benchmark/process-2", 2, [got(1000, [2e5] * 10)], {"decided": {"a": 10}, "asked": ["10"]})]),
@@ -166,19 +173,19 @@ class Reconnect:
         self.in_a_row.append(in_a_row)
 
 
-# (codes spent in turn) -> whether each is launched again, the losses in a row each device_lost reached
+# (rows spent in turn) -> whether each is launched again, the losses in a row each device_lost reached
 BOUNDS = [
-    ("heat-and-caps-share-the-discard-limit", ["temperature_discarded", "clock_capped", "temperature_discarded"], [True, True, False], []),
-    ("a-short-window-is-launched-again-once", ["short_window", "short_window"], [True, False], []),
-    ("any-other-code-spends-the-retries", ["crash", "result_mismatch", "crash"], [True, True, False], []),
-    ("a-lost-device-waits-its-losses-count-in-a-row", ["device_lost", "device_lost", "crash", "device_lost"], [True, True, True, True], [1, 2, 1]),
+    ("heat-and-caps-share-the-discard-limit", [launch.HOT, launch.CAPPED, launch.HOT], [True, True, False], []),
+    ("a-short-window-is-launched-again-once", [launch.SHORT, launch.SHORT], [True, False], []),
+    ("any-other-fail-spends-the-retries", [launch.OTHER] * 3, [True, True, False], []),
+    ("a-lost-device-waits-its-losses-count-in-a-row", [launch.LOST, launch.LOST, launch.OTHER, launch.LOST], [True, True, True, True], [1, 2, 1]),
 ]
 
 
-@pytest.mark.parametrize("codes, again, losses", [row[1:] for row in BOUNDS], ids=[row[0] for row in BOUNDS])
-def test_each_code_is_bounded_by_its_row(codes, again, losses):
+@pytest.mark.parametrize("rows, again, losses", [row[1:] for row in BOUNDS], ids=[row[0] for row in BOUNDS])
+def test_each_launch_again_is_bounded_by_its_row(rows, again, losses):
     reconnect = Reconnect()
     plan = types.SimpleNamespace(gate=types.SimpleNamespace(discard_limit=3), reconnect=reconnect)
     budget = launch.Budget(plan, "a", 2)
-    assert [budget.spend(code, OSError("lost") if code == "device_lost" else None) for code in codes] == again
+    assert [budget.spend(row, OSError("lost") if row is launch.LOST else None) for row in rows] == again
     assert reconnect.in_a_row == losses
