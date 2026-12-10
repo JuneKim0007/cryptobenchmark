@@ -512,33 +512,35 @@ def test_a_window_a_rule_marks_wrong_after_the_hooks_is_measured_again_in_its_ru
     assert manifest.get("absent", []) == absent and "partial" not in manifest and paths.finished(rerun.device)
 
 
-def test_a_rerun_of_a_run_that_ended_with_absent_cells_launches_exactly_those_and_counts_each_rerun_that_left_them(tmp_path, monkeypatch, capsys):
+# (each rerun after a first run that left case a absent: stopped at that launch, or None for a whole one) -> the absent: entries after each,
+# the cases each whole one launched, and the rails sessions the last one's energy of process-1 read
+RERUNS = [
+    ("each-whole-rerun-that-leaves-them-counts-one-more", [None, None], [absent_a(1), absent_a(2)], [{"a"}, {"a"}], {("rails-4.pftrace",)}),
+    ("a-stopped-rerun-keeps-the-entries-it-read-so-the-next-counts-on", [1, None], [ABSENT_A, absent_a(1)], [None, {"a", "b"}], None),
+]
+
+
+@pytest.mark.parametrize("stops, absent, launched, rails", [row[1:] for row in RERUNS], ids=[row[0] for row in RERUNS])
+def test_a_rerun_of_a_run_that_ended_with_absent_cells_launches_exactly_those_and_counts_each_rerun_that_left_them(tmp_path, monkeypatch, capsys,
+                                                                                                                stops, absent, launched, rails):
     read = judged(monkeypatch, lambda _folder, _call, _final: True)
     rerun = Rerun(tmp_path, monkeypatch)
     rerun(ENERGY_THREE)
     # the run's own remeasure adds a rails session the folder's energy reads with the first
     assert read["process-1"][-1] == ["rails.pftrace", "rails-2.pftrace"]
-    for reruns in (1, 2):
+    for stop, entries, cases in zip(stops, absent, launched):
         since, read["process-1"] = len(rerun.phone.ran), []
         capsys.readouterr()
-        rerun(ENERGY_THREE)
-        assert {named for test, named in rerun.phone.ran[since:] if test == "CryptoBenchmark"} == {"a"}
-        assert manifest_of(rerun.device)["absent"] == absent_a(reruns)
-        assert lines(capsys.readouterr().out, "warning: run_incomplete:") == [
-            "warning: run_incomplete: 3 absent cells (energy: 3), listed in manifest.yaml absent; a rerun with the same identity measures them; "
-            f"3 still absent after earlier reruns, up to {reruns}"]
+        stopped(rerun, ENERGY_THREE, launch=stop) if stop else rerun(ENERGY_THREE)
+        manifest = manifest_of(rerun.device)
+        assert (manifest["absent"], "partial" in manifest) == (entries, stop is not None)
+        if stop is None:
+            assert {named for test, named in rerun.phone.ran[since:] if test == "CryptoBenchmark"} == cases
+            assert lines(capsys.readouterr().out, "warning: run_incomplete:") == [
+                "warning: run_incomplete: 3 absent cells (energy: 3), listed in manifest.yaml absent; a rerun with the same identity measures them; "
+                f"3 still absent after earlier reruns, up to {entries[0]['reruns']}"]
     # each rerun reads only the session it recorded: the other cases keep their earlier entries
-    assert set(map(tuple, read["process-1"])) == {("rails-4.pftrace",)}
-
-
-def test_a_stopped_rerun_keeps_the_absent_entries_it_read_so_the_next_rerun_counts_on(tmp_path, monkeypatch):
-    judged(monkeypatch, lambda _folder, _call, _final: True)
-    rerun = Rerun(tmp_path, monkeypatch)
-    rerun(ENERGY_THREE)
-    stopped(rerun, ENERGY_THREE, launch=1)
-    assert manifest_of(rerun.device)["absent"] == ABSENT_A and "partial" in manifest_of(rerun.device)
-    rerun(ENERGY_THREE)
-    assert manifest_of(rerun.device)["absent"] == absent_a(1)
+    assert rails is None or set(map(tuple, read["process-1"])) == rails
 
 
 CHECKED = yaml.safe_dump({"summary": {"cases": 1, "outcomes": {"pass": 1}, "oracles": {}}, "cases": [{"id": "a", "outcome": "pass"}]})
