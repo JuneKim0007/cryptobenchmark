@@ -8,7 +8,7 @@ import yaml
 
 from cryptobench.shared.device.adb import DeviceLost
 from cryptobench.stages.measurement import thermal
-from cryptobench.stages.measurement.session import clocks_hook, dynamic_temperature, failed as case_failed, measure, window
+from cryptobench.stages.measurement.session import clocks_hook, dynamic_temperature, failed as case_failed, launch, measure, window
 from cryptobench.stages.measurement.validation import expectation
 from testkit.flows.launch_loop import launch_loop, pulled_file
 
@@ -156,3 +156,29 @@ def test_a_launch_capped_at_either_end_is_discarded_like_a_hot_one(tmp_path, mon
     capsys.readouterr()
     measure.counted(run.process, 1)
     assert capsys.readouterr().out.rstrip().endswith(measured)
+
+
+class Reconnect:
+    def __init__(self):
+        self.in_a_row = []
+
+    def back(self, _lost, _step, _case, in_a_row):
+        self.in_a_row.append(in_a_row)
+
+
+# (codes spent in turn) -> whether each is launched again, the losses in a row each device_lost reached
+BOUNDS = [
+    ("heat-and-caps-share-the-discard-limit", ["temperature_discarded", "clock_capped", "temperature_discarded"], [True, True, False], []),
+    ("a-short-window-is-launched-again-once", ["short_window", "short_window"], [True, False], []),
+    ("any-other-code-spends-the-retries", ["crash", "result_mismatch", "crash"], [True, True, False], []),
+    ("a-lost-device-waits-its-losses-count-in-a-row", ["device_lost", "device_lost", "crash", "device_lost"], [True, True, True, True], [1, 2, 1]),
+]
+
+
+@pytest.mark.parametrize("codes, again, losses", [row[1:] for row in BOUNDS], ids=[row[0] for row in BOUNDS])
+def test_each_code_is_bounded_by_its_row(codes, again, losses):
+    reconnect = Reconnect()
+    plan = types.SimpleNamespace(gate=types.SimpleNamespace(discard_limit=3), reconnect=reconnect)
+    budget = launch.Budget(plan, "a", 2)
+    assert [budget.spend(code, OSError("lost") if code == "device_lost" else None) for code in codes] == again
+    assert reconnect.in_a_row == losses

@@ -10,8 +10,8 @@ from cryptobench.stages.measurement.validation import rejected, rules
 from cryptobench.stages.measurement import start_margin as eq
 from cryptobench.shared.log.crypto_log import process_log
 
-# what bounds a launch again: the gate's discard limit, the one relaunch of a short window, the reconnect wait; anything else run.launchRetries
-DISCARDS, ONCE, RECONNECT = "discards", "once", "reconnect"
+# what bounds a launch again: the gate's discard limit, the one relaunch of a short window, the reconnect wait, run.launchRetries
+DISCARDS, ONCE, RECONNECT, RETRIES = "discards", "once", "reconnect", "retries"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -22,16 +22,60 @@ class Again:
     detail: object = None
 
 
-# every reason the loop launches a case again but a failed launch or a case rule's fail; a fail found after the hooks closed, or a gave-up
-# case, is absent and measured again by the run's end check or a rerun (validation/absent.py), through run_of_case too
+# every reason the loop launches a case again, its bound read by Budget.spend; a failed launch or a case rule's fail is OTHER. A fail found
+# after the hooks closed, or a gave-up case, is absent and measured again by the run's end or a rerun (validation/absent.py), through here too
 AGAIN = {
     "temperature_discarded": Again(DISCARDS, eq.HOT, lambda _process: "the run ended at or above the kept temperature"),
     "clock_capped": Again(DISCARDS, eq.CAPPED, lambda process: clocks.described(process.capped)),
     "short_window": Again(ONCE),
     "device_lost": Again(RECONNECT),
 }
+OTHER = Again(RETRIES)
 VERDICTS = {again.verdict: code for code, again in AGAIN.items() if again.verdict}
 DISCARDED = frozenset(code for code, again in AGAIN.items() if again.bound == DISCARDS)
+
+
+@dataclasses.dataclass
+class Budget:
+    """What one case has left of each bound; spend(code) says whether it is launched again, by its AGAIN row's bound. A launch that comes back
+    ends a run of device losses."""
+    plan: object
+    case: str
+    left: int
+    discarded: list = dataclasses.field(default_factory=list)
+    used: set = dataclasses.field(default_factory=set)
+    losses: int = 0
+
+    def spend(self, code, lost=None):
+        bound = AGAIN.get(code, OTHER).bound
+        if bound != RECONNECT:
+            self.losses = 0
+        return getattr(self, bound)(code, lost)
+
+    def spent(self, code):
+        """A ONCE code already launched again."""
+        return code in self.used
+
+    def discards(self, code, _lost):
+        self.discarded.append(code)
+        return len(self.discarded) < self.plan.gate.discard_limit
+
+    def once(self, code, _lost):
+        fresh = code not in self.used
+        self.used.add(code)
+        return fresh
+
+    def reconnect(self, _code, lost):
+        """Returns once the device is back; DeviceGone past the wait or reconnect.SAME_CASE_LOSSES losses in a row."""
+        self.losses += 1
+        self.plan.reconnect.back(lost, f"the hold and launch of {self.case}", self.case, self.losses)
+        return True
+
+    def retries(self, _code, _lost):
+        if not self.left:
+            return False
+        self.left -= 1
+        return True
 
 
 def hooked_case(process, case, hooks, run_case):
@@ -78,9 +122,9 @@ def attempts(device, plan, process, case, hooks, pulled, short):
     launched again; an attempt that fails a rule (validation/rules.py), ends hot, capped or unreadable, or loses the device moves to
     rejected/; a rule failure, like any other, is retried, then the next case goes on. Every launch again is one process.relaunched entry;
     short takes the bytes of a window launched again for being short."""
-    gate, retries, discards, attempt, losses = plan.gate, plan.retries, [], None, 0
-    # a short energy window is launched once more with more samples, outside the retries; a case sized by an earlier process starts at its count
-    (arguments, asked), relaunched = plan.sizing.first(case) if plan.sizing else (plan.arguments, None), False
+    gate, budget, attempt = plan.gate, Budget(plan, case, plan.retries), None
+    # a case sized by an earlier process starts at its count
+    arguments, asked = plan.sizing.first(case) if plan.sizing else (plan.arguments, None)
     again = lambda code: process.relaunch(case, attempt, code)
     run = rejected.run_of(plan.unit, process.into, process.repetition)
     aside = lambda code, detail: rejected.moved(plan.unit, rules.Result(run, case, pulled), attempt,
@@ -95,21 +139,18 @@ def attempts(device, plan, process, case, hooks, pulled, short):
             failure = hooked_case(process, case, hooks, lambda: case_isolation.launch_case(device, plan.test_class, arguments, case, pulled))
             verdict = gate.verdict(case, process.end_reading, process.capped) if not failure else eq.IGNORED
         except DeviceLost as lost:
-            losses += 1
             aside("device_lost", one_line(lost))
             again("device_lost")
-            plan.reconnect.back(lost, f"the hold and launch of {case}", case, losses)
+            budget.spend("device_lost", lost)
             continue
-        losses = 0
         if verdict == dynamic_temperature.UNREADABLE:
             aside("temperature_unreadable", "no skin reading after the run")
             return case_failed.failure(case, "temperature_unreadable", case_failed.TEMPERATURE, "after the run")
         if verdict in VERDICTS:
             code = VERDICTS[verdict]
             aside(code, AGAIN[code].detail(process))
-            discards.append(code)
-            if len(discards) >= gate.discard_limit:
-                return gate.discard_limit_reached(case, discards)
+            if not budget.spend(code):
+                return gate.discard_limit_reached(case, budget.discarded)
             again(code)
             continue
         result = rules.Result(run, case, pulled, asked)
@@ -118,11 +159,11 @@ def attempts(device, plan, process, case, hooks, pulled, short):
         if not failure and not failed:
             for finding in findings:
                 process_log.coded(f"{finding.code}: {finding.detail}")
-            more = plan.sizing.sized(process, case, pulled, asked, relaunched) if plan.sizing else None
-            if more:
+            more = plan.sizing.sized(process, case, pulled, asked, budget.spent("short_window")) if plan.sizing else None
+            if more and budget.spend("short_window"):
                 short.append(pulled.read_bytes())
                 again("short_window")
-                arguments, asked, relaunched = plan.sizing.arguments(more), more, True
+                arguments, asked = plan.sizing.arguments(more), more
                 continue
             return None
         if failed:
@@ -131,8 +172,7 @@ def attempts(device, plan, process, case, hooks, pulled, short):
         code = failure and plan.reconnect.retried(lambda: plan.refused(case), "the skip record read")
         if code:
             return case_failed.failure(case, code, case_failed.SKIPPED)
-        if retries == 0:
+        if not budget.spend(reason.code):
             return reason
-        retries -= 1
         again(reason.code)
-        process_log.coded(f"case_retried: {one_line(reason.line)}; {retries} retries left")
+        process_log.coded(f"case_retried: {one_line(reason.line)}; {budget.left} retries left")
