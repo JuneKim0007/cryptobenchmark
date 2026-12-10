@@ -2,6 +2,7 @@
 import dataclasses
 
 from cryptobench.shared.document.document import read_yaml
+from cryptobench.stages.measurement.session.passes import PASS_ROWS
 
 
 @dataclasses.dataclass(frozen=True)
@@ -13,6 +14,11 @@ class Expectation:
     min_window: int | None = None
     # case -> harness.iterations of the run's prepared.yaml; read once the process pulled its plan
     iterations: dict = dataclasses.field(default_factory=dict)
+
+    @property
+    def captures(self):
+        """The pass keeps the run's energy capture (PASS_ROWS)."""
+        return PASS_ROWS[self.name].keeps_capture
 
     def samples_of(self, case, asked=None):
         """asked: the count a relaunch ran with; None when nothing says how many."""

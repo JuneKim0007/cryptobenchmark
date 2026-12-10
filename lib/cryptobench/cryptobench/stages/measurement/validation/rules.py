@@ -3,8 +3,12 @@ loop, the block end, the restart and the audit each decide what to do with them.
 import dataclasses, functools, pathlib, re, statistics
 
 from cryptobench.shared import paths
+from cryptobench.shared.device.clocks import described
 from cryptobench.shared.document.document import read_json, read_yaml
+from cryptobench.shared.errors.input_error import InputError
+from cryptobench.shared.settings import energy_capture
 from cryptobench.stages.measurement.session.blocks import run_files
+from cryptobench.stages.measurement.session.failed import SKIPPED
 from cryptobench.stages.measurement.validation.rejected import run_of
 
 FAIL, NOTE = "fail", "note"
@@ -100,6 +104,8 @@ class RunFolder:
     files: dict | None = None
     # energy-samples.yaml's cases while the process still holds them; None reads the file
     sized: dict | None = None
+    # the process's hooks have not yet written clocks.yaml, thermal.json and energy.json: their rows wait
+    hooks_open: bool = False
 
     @property
     def run(self):
@@ -128,6 +134,13 @@ class RunFolder:
     def result(self, case):
         return Result(self.run, case, paths.Measurement(self.folder).case(case), self.asked.get(case))
 
+    def written(self, path, read):
+        """A file a hook wrote: its document, None when absent, or why it cannot be read."""
+        try:
+            return read(path, missing=None)
+        except InputError as error:
+            return f"unreadable: {error}"
+
 
 def asked_samples(entry):
     """An energy-samples.yaml case entry's kept count: the relaunch's, else the first launch's."""
@@ -155,29 +168,99 @@ def files_match_record(run, _expectation):
 
 
 def window_kept_short(run, _expectation):
-    """Decision 32: a window still short after its one relaunch is kept and flagged; energy.json's short_window of the measured span too."""
+    """Decision 32: the sizing's record of a window still short after its one relaunch; energy.json's own verdict is energy_judged's."""
     samples = paths.Measurement(run.folder).energy_samples
     cases = read_yaml(samples, missing={}).get("cases") or {}
-    kept = [(case, f"{entry.get('windowSeconds')} s window kept below the minimum") for case, entry in cases.items() if entry.get("shortWindow")]
-    return kept + [(case, "energy.json: the measured window is below the minimum") for case in energy_invalid(run, "short_window")
-                   if case not in {c for c, _ in kept}]
+    return [(case, f"{entry.get('windowSeconds')} s window kept below the minimum") for case, entry in cases.items() if entry.get("shortWindow")]
 
 
-# energy.json's invalid reasons a pass notes per case; rails_gap keeps its joules, the others have none
-WINDOW_NOTES = {"window_uncovered": "the timed phase reaches past the rail samples; no energy number",
-                "rails_gap": "rail polls lost at a window edge or for over 1 s inside it; the joules are kept but invalid",
-                "rails_buffer_full": "the rails buffer filled and took no more rails; no energy number"}
+def gave_up(run, _expectation):
+    """A case the run gave up on (retries or the discard limit spent) has no measurement, named by its own code; a skip is no case of the plan."""
+    return [(entry["case"], f"{entry['class']}: {entry['detail']}" if entry["detail"] else entry["class"], entry["code"])
+            for entry in run.failed if entry["class"] != SKIPPED]
 
 
-def energy_invalid(run, code):
-    """The cases energy.json gives code among their invalid reasons."""
-    energy = paths.Measurement(run.folder).energy
-    cases = read_json(energy, missing={}).get("cases") or {}
-    return [case for case, entry in cases.items() if any(code in str(reason) for reason in entry.get("invalid") or [])]
+def unreadable(document, name):
+    """A hook's file that cannot be read fails the whole run, which is then measured again."""
+    return [(None, f"{name}: {document}")] if isinstance(document, str) else []
 
 
-def window_covered(code, run, _expectation):
-    return [(case, WINDOW_NOTES[code]) for case in energy_invalid(run, code)]
+def gate_of(run):
+    """(thermal.json's gate document, None when no gate judged the run; or why thermal.json cannot be read)."""
+    thermal = run.written(paths.Measurement(run.folder).thermal, read_json)
+    return (None, thermal) if isinstance(thermal, str) else ((thermal or {}).get("gate"), thermal or {})
+
+
+def clock_capped(run, _expectation):
+    """A kept launch that started or ended with a core capped, as the gate's verdict judges a launch; only a gated run, as only the gate
+    discards (an unreadable thermal.json is ended_hot's)."""
+    gate, _ = gate_of(run)
+    clocks = run.written(paths.Measurement(run.folder).clocks, read_yaml)
+    if not gate:
+        return []
+    if isinstance(clocks, str):
+        return unreadable(clocks, paths.CLOCKS)
+    cases = (clocks or {}).get("cases") or {}
+    return [(case, described({end: cases[case].get(end) or {} for end in ("start", "end")})) for case in run.expected
+            if case in cases and any(cases[case].values())]
+
+
+def clocks_unrecorded(run, _expectation):
+    """A gated run whose clocks.yaml holds no reading of a kept case: measured before per-case readings were kept, never judged by a guess."""
+    gate, _ = gate_of(run)
+    clocks = run.written(paths.Measurement(run.folder).clocks, read_yaml)
+    if not gate or isinstance(clocks, str):
+        return []
+    cases = (clocks or {}).get("cases") or {}
+    missing = [case for case in run.expected if case not in cases]
+    return [(None, f"{len(missing)} of {len(run.expected)} kept cases without a clock reading; not judged for capped cores")] if missing else []
+
+
+def ended_hot(run, _expectation):
+    """A kept launch whose end reading on the gate's sensors is at or above its kept temperature."""
+    gate, thermal = gate_of(run)
+    if not gate:
+        return unreadable(thermal, paths.THERMAL)
+    hot = []
+    for case in run.expected:
+        end = ((thermal.get("cases") or {}).get(case) or {}).get("end") or {}
+        readings = [end[sensor] for sensor in gate.get("sensors") or () if end.get(sensor) is not None]
+        if readings and max(readings) >= gate["kept"]:
+            hot.append((case, f"ended at {max(readings):.1f} C, at or above {gate['kept']:.1f} C"))
+    return hot
+
+
+def energy_wanted(run):
+    """The kept cases prepared.yaml gives an energy capture."""
+    prepared = read_yaml(paths.RunTree(run.unit).preparation.prepared, missing={})
+    default = energy_capture.capture(prepared.get("run"))
+    wanted = {case["id"] for case in prepared.get("cases") or [] if energy_capture.capture(case, default) != "none"}
+    return [case for case in run.expected if case in wanted]
+
+
+def energy_cases(run):
+    energy = run.written(paths.Measurement(run.folder).energy, read_json)
+    return energy, (energy.get("cases") or {}) if isinstance(energy, dict) else {}
+
+
+def energy_judged(run, expectation):
+    """energy.json's verdict, judge() in apps/benchmark-runner/energy/energy.py, the one place energy validity is decided: no valid window,
+    no energy."""
+    if not expectation.captures:
+        return []
+    _, cases = energy_cases(run)
+    return [(case, ", ".join(map(str, cases[case].get("invalid") or ()))) for case in run.expected
+            if isinstance(cases.get(case), dict) and cases[case].get("valid") is False]
+
+
+def energy_written(run, expectation):
+    """A case the plan gives an energy capture without an energy.json entry: the energy step failed, or its file cannot be read."""
+    wanted = energy_wanted(run) if expectation.captures else []
+    if not wanted:
+        return []
+    energy, cases = energy_cases(run)
+    why = f"{paths.ENERGY_JSON} {energy}" if isinstance(energy, str) else f"no {paths.ENERGY_JSON}" if energy is None else f"no entry in {paths.ENERGY_JSON}"
+    return [(case, why) for case in wanted if case not in cases]
 
 
 @dataclasses.dataclass(frozen=True)
@@ -186,6 +269,8 @@ class Rule:
     scope: str
     severity: str
     check: object
+    # reads a file the process's hooks write after its last case
+    after_hooks: bool = False
 
 
 # in order; check_case stops at a case's first fail, so a later row reads a file the earlier ones accepted
@@ -199,7 +284,12 @@ RULES = (
     Rule("case_extra", RUN, NOTE, no_extra_case),
     Rule("files_differ", RUN, FAIL, files_match_record),
     Rule("short_window", PASS, NOTE, window_kept_short),
-    *(Rule(code, PASS, NOTE, functools.partial(window_covered, code)) for code in WINDOW_NOTES),
+    Rule("case_failed", RUN, FAIL, gave_up),
+    Rule("temperature_discarded", RUN, FAIL, ended_hot, True),
+    Rule("clock_capped", RUN, FAIL, clock_capped, True),
+    Rule("clocks_unrecorded", RUN, NOTE, clocks_unrecorded, True),
+    Rule("energy_case_invalid", RUN, FAIL, energy_judged, True),
+    Rule("energy_failed", RUN, FAIL, energy_written, True),
 )
 
 
@@ -226,11 +316,14 @@ def check_run(run, expectation):
     for case in (case for case in run.expected if paths.Measurement(run.folder).case(case).is_file()):
         findings += check_case(run.result(case), expectation)
     scopes = (RUN, PASS) if expectation.min_window is not None else (RUN,)
-    for rule in (row for row in RULES if row.scope in scopes):
-        findings += [Finding(rule.code, rule.scope, run.run, case, detail, rule.severity) for case, detail in rule.check(run, expectation)]
+    for rule in (row for row in RULES if row.scope in scopes and not (row.after_hooks and run.hooks_open)):
+        # a gave-up case keeps the code it gave up with
+        findings += [Finding(code[0] if code else rule.code, rule.scope, run.run, case, detail, rule.severity)
+                     for case, detail, *code in rule.check(run, expectation)]
     return findings
 
 
-def redone(findings):
-    """The cases a fail names, each once, in order: what a run launches again."""
-    return list(dict.fromkeys(finding.case for finding in failed(findings) if finding.case))
+def redone(findings, order):
+    """The cases a fail names, each once, in the run's order.txt, its seeded shuffle: what a run launches again, never in another order."""
+    named = {finding.case for finding in failed(findings) if finding.case}
+    return [case for case in order or () if case in named]

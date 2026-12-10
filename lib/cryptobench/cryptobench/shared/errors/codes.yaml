@@ -955,6 +955,8 @@ codes:
   check_problem: {kind: error}
   cipher_needs_a_key: {kind: error}
   clock_capped: {kind: notice}
+  # a gated stored run without a clock reading of a kept case (validation/rules.py): never judged for caps
+  clocks_unrecorded: {kind: notice}
   config_invalid: {kind: error, class: config}
   config_summary: {kind: outcome}
   constant_iv: {kind: outcome}
@@ -1208,6 +1210,8 @@ codes:
   operation_refused: {kind: outcome}
   oracle_failed: {kind: outcome}
   order_mismatch: {kind: error}
+  # a case measured again that its run's order.txt does not hold (session/measure.py again)
+  order_unknown: {kind: error}
   orphan_vector: {kind: outcome}
   output_kept: {kind: warning}
   out_of_range: {kind: error}
