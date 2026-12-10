@@ -121,17 +121,14 @@ def absent_cells(unit, folder, found):
         if block not in kept:
             whole.update(dict.fromkeys(range(start, end + 1), absent.NEVER_MEASURED if block not in recorded else "block_unverified"))
     skipped = {entry["case"] for run in runs.values() for entry in run.failed if entry["class"] == SKIPPED}
-    planned = [case for case in dict.fromkeys(case for run in runs.values() for case in run.order or ()) if case not in skipped] or prepared(unit)
+    # a pass no run of which was kept plans prepared.yaml's cases
+    planned = [case for case in dict.fromkeys(case for run in runs.values() for case in run.order or ()) if case not in skipped] or list(
+        expectation.of(first["identity"]["run"], first["pass"]).planned(paths.RunTree(unit).preparation.prepared).cases)
     cells = [(absent.SHORT, repetition, case, code) for repetition, code in whole.items() for case in planned]
     for (_, repetition), found_cases in cases.items():
         cells += [(absent.priority(runs[repetition], case), repetition, case, failed[0].code) for case, failed in found_cases.items()]
     rank = {case: at for at, case in enumerate(planned)}
     return [(repetition, case, code) for _, repetition, case, code in sorted(cells, key=lambda cell: (cell[0], cell[1], rank.get(cell[2], len(rank))))]
-
-
-def prepared(unit):
-    """The cases of the unit's prepared.yaml: the plan of a pass no run of which was kept."""
-    return [case["id"] for case in read_yaml(paths.RunTree(unit).preparation.prepared, missing={}).get("cases") or []]
 
 
 def passes(target):

@@ -6,9 +6,8 @@ from cryptobench.shared import paths
 from cryptobench.shared.device.clocks import described
 from cryptobench.shared.document.document import read_json, read_yaml
 from cryptobench.shared.errors.input_error import InputError
-from cryptobench.shared.settings import energy_capture
 from cryptobench.stages.measurement.session.blocks import run_files
-from cryptobench.stages.measurement.session.failed import SKIPPED
+from cryptobench.stages.measurement.session.failed import CASE_FAILED, SKIPPED
 from cryptobench.stages.measurement.validation.rejected import run_of
 
 FAIL, NOTE = "fail", "note"
@@ -235,14 +234,6 @@ def ended_hot(run, _expectation):
     return hot
 
 
-def energy_wanted(run):
-    """The kept cases prepared.yaml gives an energy capture."""
-    prepared = read_yaml(paths.RunTree(run.unit).preparation.prepared, missing={})
-    default = energy_capture.capture(prepared.get("run"))
-    wanted = {case["id"] for case in prepared.get("cases") or [] if energy_capture.capture(case, default) != "none"}
-    return [case for case in run.expected if case in wanted]
-
-
 def energy_cases(run):
     energy = run.written(paths.Measurement(run.folder).energy, read_json)
     return energy, (energy.get("cases") or {}) if isinstance(energy, dict) else {}
@@ -260,7 +251,7 @@ def energy_judged(run, expectation):
 
 def energy_written(run, expectation):
     """A case the plan gives an energy capture without an energy.json entry: the energy step failed, or its file cannot be read."""
-    wanted = energy_wanted(run) if expectation.captures else []
+    wanted = [case for case in run.expected if case in expectation.captured] if expectation.captures else []
     if not wanted:
         return []
     energy, cases = energy_cases(run)
@@ -289,7 +280,7 @@ RULES = (
     Rule("case_extra", RUN, NOTE, no_extra_case),
     Rule("files_differ", RUN, FAIL, files_match_record),
     Rule("short_window", PASS, NOTE, window_kept_short),
-    Rule("case_failed", RUN, FAIL, gave_up),
+    Rule(CASE_FAILED, RUN, FAIL, gave_up),
     Rule("temperature_discarded", RUN, FAIL, ended_hot, True),
     Rule("clock_capped", RUN, FAIL, clock_capped, True),
     Rule("clocks_unrecorded", RUN, NOTE, clocks_unrecorded, True),

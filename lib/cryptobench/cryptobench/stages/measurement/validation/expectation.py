@@ -2,6 +2,7 @@
 import dataclasses
 
 from cryptobench.shared.document.document import read_yaml
+from cryptobench.shared.settings import energy_capture
 from cryptobench.stages.measurement.session.passes import PASS_ROWS
 
 
@@ -14,6 +15,9 @@ class Expectation:
     min_window: int | None = None
     # case -> harness.iterations of the run's prepared.yaml; read once the process pulled its plan
     iterations: dict = dataclasses.field(default_factory=dict)
+    # prepared.yaml's case ids in its order, and those it gives an energy capture
+    cases: tuple = ()
+    captured: frozenset = frozenset()
 
     @property
     def captures(self):
@@ -25,12 +29,13 @@ class Expectation:
         return asked or self.samples or self.iterations.get(case)
 
     def planned(self, prepared):
-        """With the per-case iterations prepared.yaml holds, when the pass sets none and the file is there."""
-        if self.samples is not None or not prepared.is_file():
-            return self
-        cases = read_yaml(prepared).get("cases") or []
-        return dataclasses.replace(self, iterations={case["id"]: case["harness"]["iterations"] for case in cases
-                                                     if isinstance(case.get("harness"), dict) and case["harness"].get("iterations")})
+        """With prepared.yaml's cases, the ones it captures energy of and, when the pass sets no samples, each case's iterations."""
+        document = read_yaml(prepared, missing={})
+        cases, default = document.get("cases") or [], energy_capture.capture(document.get("run"))
+        iterations = self.iterations if self.samples is not None else {
+            case["id"]: case["harness"]["iterations"] for case in cases if isinstance(case.get("harness"), dict) and case["harness"].get("iterations")}
+        return dataclasses.replace(self, iterations=iterations, cases=tuple(case["id"] for case in cases),
+                                   captured=frozenset(case["id"] for case in cases if energy_capture.capture(case, default) != "none"))
 
 
 def of(run, name):
