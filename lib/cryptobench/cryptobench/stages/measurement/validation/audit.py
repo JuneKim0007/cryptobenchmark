@@ -11,6 +11,7 @@ from cryptobench.shared.document.write import write_text
 from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.shared.log.stdout import WROTE
+from cryptobench.shared.results import absent_entries
 from cryptobench.shared.stats.descriptive import summarize
 from cryptobench.stages.measurement import resume
 from cryptobench.stages.measurement.session import blocks
@@ -47,9 +48,9 @@ def outliers(medians):
     return sorted(run for run, median in medians.items() if not low <= median <= high)
 
 
-def audited_pass(unit, folder, found, attempts):
+def audited_pass(unit, folder, found, attempts, listed):
     """One pass of one unit, found its (record path, record)s: per case what its kept runs hold; its absent cells as a rerun finds them
-    (resume.absent_cells)."""
+    (resume.absent_cells), each with the reruns listed, the manifest's absent: entries, count for it."""
     cases = collections.defaultdict(lambda: {"runsPresent": 0, "relaunched": 0, "rejected": 0, "findings": collections.Counter(), "medians": {}})
     records = [record for _, record in found if isinstance(record, dict)]
     label, runs = records[0]["pass"], 0
@@ -72,19 +73,21 @@ def audited_pass(unit, folder, found, attempts):
     for (name, case), count in attempts.items():
         if name == label:
             cases[case]["rejected"] += count
-    cells = resume.absent_cells(unit, folder, found)
+    taken = absent_entries.reruns(listed)
+    cells = [{"run": run, "case": case, "code": code, "reruns": taken.get((label, run, case), 0)} for run, case, code in resume.absent_cells(unit, folder, found)]
     return {"runs": runs, "cases": {case: {"runsPresent": found["runsPresent"], "relaunched": found["relaunched"], "rejected": found["rejected"],
                                            "findings": dict(sorted(found["findings"].items())), "outliers": outliers(found["medians"])}
                                     for case, found in sorted(cases.items())},
-            "absent": [{"run": run, "case": case, "code": code} for run, case, code in cells],
-            "needed": dict(sorted(collections.Counter(case for _, case, _ in cells).items()))}
+            "absent": cells,
+            "needed": dict(sorted(collections.Counter(cell["case"] for cell in cells).items()))}
 
 
 def printed(name, document):
     """One absent line per cell and one needed line per pass, in the order a rerun fills them."""
     for label, audited in document.items():
         for cell in audited["absent"]:
-            process_log.progress("absent", f"{name} {label}: run {cell['run']}: {cell['case']} ({cell['code']})")
+            again = f", still absent after {cell['reruns']} rerun{'s' if cell['reruns'] != 1 else ''}" if cell["reruns"] else ""
+            process_log.progress("absent", f"{name} {label}: run {cell['run']}: {cell['case']} ({cell['code']}{again})")
         if audited["needed"]:
             process_log.progress("needed", f"{name} {label}: {sum(audited['needed'].values())} runs: "
                                  + ", ".join(f"{case} {count}" for case, count in audited["needed"].items()))
@@ -100,9 +103,9 @@ def audit(root):
         if other:
             document["units"][name] = {"refused": blocks.refused(other[1], str(other[0]))}
             continue
-        attempts = rejected(unit)
+        attempts, listed = rejected(unit), absent_entries.read(unit)
         document["units"][name] = {
-            (resume.label(found) or "single"): audited_pass(unit, folder, found, attempts) for folder, found in resume.passes(unit).items()}
+            (resume.label(found) or "single"): audited_pass(unit, folder, found, attempts, listed) for folder, found in resume.passes(unit).items()}
         printed(name, document["units"][name])
     return document
 

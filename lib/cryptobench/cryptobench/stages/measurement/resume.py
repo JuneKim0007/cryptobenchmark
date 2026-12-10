@@ -1,10 +1,10 @@
-"""A rerun of a stopped run keeps the blocks it finished when its identity is the same, checks every kept run under the current rules and
-launches its absent cases again (RedoPlan, validation/absent.py); any other rerun starts fresh."""
+"""A rerun of a stopped run, or of one whose manifest lists absent cells, keeps the blocks it finished when its identity is the same, checks
+every kept run under the current rules and launches its absent cases again (RedoPlan, validation/absent.py); any other rerun starts fresh."""
 import dataclasses, itertools, pathlib
 
 from cryptobench.shared import paths
 from cryptobench.shared.document.document import read_yaml
-from cryptobench.shared.results import run_record
+from cryptobench.shared.results import absent_entries, run_record
 from cryptobench.shared.settings.effective_view import RunView
 from cryptobench.stages.measurement.session import blocks, variant_order
 from cryptobench.stages.measurement.session.failed import SKIPPED
@@ -16,11 +16,12 @@ from cryptobench.shared.log.crypto_log import process_log
 class RedoPlan:
     """kept: the paths a publish leaves in place; cases: (pass, repetition) -> {case: [Finding]}, the absent cases of a kept run, launched
     again in it; later: the (pass, repetition)s whose absent cases a rule marks wrong, none missing; findings: run -> [Finding], every kept
-    run's content check."""
+    run's content check; absent: the earlier manifest's absent: entries, the reruns each cell already took."""
     kept: tuple = ()
     cases: dict = dataclasses.field(default_factory=dict)
     findings: dict = dataclasses.field(default_factory=dict)
     later: frozenset = frozenset()
+    absent: tuple = ()
 
     def of_pass(self, label):
         return {repetition: failed for (name, repetition), failed in self.cases.items() if name == label}
@@ -40,8 +41,9 @@ def record(effective, capture, options):
 
 def planned(effective, capture, target, options):
     """At the publish of a measuring run: per pass the leading blocks whose records verify and whose runs pass check_run or fail only by
-    case, their run folders, records and preparation/ beside them; printed before anything runs."""
-    if paths.finished(target):
+    case, their run folders, records and preparation/ beside them; printed before anything runs. A finished unit resumes only for the
+    absent cells its manifest lists."""
+    if absent_entries.complete(target):
         return NOTHING
     found = records(target)
     if not found:
@@ -58,7 +60,7 @@ def planned(effective, capture, target, options):
         keep += leading(target, folder, [(path, record) for at, path, record in found if at == folder], now, (cases, findings, later), size)
     # the plan the kept runs were converted with; a newly measured process pulls its own over it
     plan = paths.RunTree(target).preparation.root
-    redo = RedoPlan(tuple(keep + ([relative(target, plan)] if keep and plan.is_dir() else [])), cases, findings, frozenset(later))
+    redo = RedoPlan(tuple(keep + ([relative(target, plan)] if keep and plan.is_dir() else [])), cases, findings, frozenset(later), absent_entries.read(target))
     for (label, repetition), failed in sorted(cases.items(), key=lambda item: item[0] in later):
         process_log.progress("redo", f"{label + ' pass: ' if label else ''}run {repetition}: "
                              + ", ".join(f"{case} ({found[0].code})" for case, found in failed.items()))

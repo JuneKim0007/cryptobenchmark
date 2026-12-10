@@ -63,12 +63,12 @@ CAPPED = {"start": {"cpu7": 1800000}, "end": {}}
 GAVE_UP = {"case": "a", "code": "temperature_discard_limit", "class": "temperature", "detail": "5 runs discarded (clock_capped: 5)"}
 
 
-def campaign(root):
+def campaign(root, listed=()):
     """A single pass of 3 runs in blocks of 1, cases a and b in each run's seeded order: run 1 kept b with a core capped, run 2 gave a up,
-    run 3 never measured."""
+    run 3 never measured; listed the manifest's absent: entries."""
     folder = root / "dev/suite"
     (folder / "manifest.yaml").parent.mkdir(parents=True)
-    (folder / "manifest.yaml").write_text("{}\n")
+    (folder / "manifest.yaml").write_text(yaml.safe_dump({"absent": list(listed)} if listed else {}))
     benchmark = paths.RunTree(folder).benchmark.root
     for repetition, order, files, failed, clocks in ((1, "b a", "ab", [], {"a": {"start": {}, "end": {}}, "b": CAPPED}),
                                                       (2, "a b", "b", [GAVE_UP], {"b": {"start": {}, "end": {}}})):
@@ -87,18 +87,28 @@ def campaign(root):
     return folder
 
 
-def test_the_audit_lists_every_absent_cell_missing_first_and_the_runs_each_case_needs(tmp_path, capsys):
-    campaign(tmp_path)
+CELLS = [(2, "a", "temperature_discard_limit"), (3, "b", "never_measured"), (3, "a", "never_measured"), (1, "b", "clock_capped")]
+# the manifest's absent: entries -> each cell's reruns in CELLS order
+RERUNS = [
+    ("no-earlier-rerun", [], [0, 0, 0, 0]),
+    ("a-cell-listed-after-reruns-shows-its-count", [{"pass": None, "run": 2, "case": "a", "code": "temperature_discard_limit", "reruns": 2},
+                                                   {"pass": None, "run": 1, "case": "b", "code": "clock_capped", "reruns": 1}], [2, 0, 0, 1]),
+    ("an-entry-of-another-pass-is-not-this-pass-s", [{"pass": "energy", "run": 2, "case": "a", "code": "x", "reruns": 4}], [0, 0, 0, 0]),
+]
+
+
+@pytest.mark.parametrize("listed, reruns", [row[1:] for row in RERUNS], ids=[row[0] for row in RERUNS])
+def test_the_audit_lists_every_absent_cell_missing_first_and_the_runs_each_case_needs(tmp_path, capsys, listed, reruns):
+    campaign(tmp_path, listed)
     before = sorted((p, p.stat().st_mtime_ns) for p in tmp_path.rglob("*") if p.is_file())
     single = audit.audit(tmp_path)["units"]["dev/suite"]["single"]
     assert sorted((p, p.stat().st_mtime_ns) for p in tmp_path.rglob("*") if p.is_file()) == before
-    assert single["absent"] == [{"run": 2, "case": "a", "code": "temperature_discard_limit"}, {"run": 3, "case": "b", "code": "never_measured"},
-                                {"run": 3, "case": "a", "code": "never_measured"}, {"run": 1, "case": "b", "code": "clock_capped"}]
+    assert single["absent"] == [{"run": run, "case": case, "code": code, "reruns": n} for (run, case, code), n in zip(CELLS, reruns)]
     assert single["needed"] == {"a": 2, "b": 2}
     out = capsys.readouterr().out.splitlines()
+    again = lambda n: f", still absent after {n} rerun{'s' if n != 1 else ''}" if n else ""
     assert [line for line in out if line.startswith(("absent:", "needed:"))] == [
-        "absent:    dev/suite single: run 2: a (temperature_discard_limit)", "absent:    dev/suite single: run 3: b (never_measured)",
-        "absent:    dev/suite single: run 3: a (never_measured)", "absent:    dev/suite single: run 1: b (clock_capped)",
+        f"absent:    dev/suite single: run {run}: {case} ({code}{again(n)})" for (run, case, code), n in zip(CELLS, reruns)] + [
         "needed:    dev/suite single: 4 runs: a 2, b 2"]
 
 

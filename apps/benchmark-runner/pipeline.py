@@ -21,7 +21,7 @@ from cryptobench.pipeline.stage import Stage, StageContext
 from cryptobench.shared.settings.global_file import global_config
 from cryptobench.shared import paths
 from cryptobench.shared.results import layout as results_layout
-from cryptobench.shared.results import identity as run_identity, run_inputs
+from cryptobench.shared.results import absent_entries, identity as run_identity, run_inputs
 from cryptobench.shared.process.lock import DeviceLock
 from cryptobench.shared.device import state as device_state
 from cryptobench.shared.document.document import read_yaml
@@ -209,10 +209,11 @@ def measured(context):
         redo = plans[-1] if plans else resume.NOTHING
         files = found.files
         mode, resumed = "device" if device else "host", resume.note(results) if measuring else []
-        run, state, unfinished = resume.record(found.effective, found.capture, options), {}, None
+        run, state, absent = resume.record(found.effective, found.capture, options), {}, ()
         if measuring:
-            stopped = lambda record, pulled: manifest(results, mode, configuration, files | pulled, context.problems, partial=record, resumed=resumed, run=run,
-                                                      device_state=state)
+            # a stopped rerun keeps the absent: entries it read, so their reruns carry to the next
+            stopped = lambda record, pulled: manifest(results, mode, configuration, files | pulled, context.problems, partial=record, absent=redo.absent,
+                                                      resumed=resumed, run=run, device_state=state)
             # the resolved settings CheckConfigKt already gave this run: a composition starts no second JVM
             rules = authored.Authored(configuration, (context.checked or {}).get("resolved") or {}).device_state
             with partial.kept(results, stopped):
@@ -224,8 +225,8 @@ def measured(context):
                 # a source that unplugs charging in software (manafa) makes the after acPower read off
                 source = effective_view.EnergyView(read_yaml(found.effective)).source if "energy" in files else None
                 device_state.checked(device, root, rules, device_state.AFTER, source, into=state)
-            unfinished = partial.absent(results, resume.unfilled(results))
-        manifest(results, mode, configuration, files, context.problems, partial=unfinished, resumed=resumed, run=run, device_state=state)
+            absent = absent_entries.listed(resume.unfilled(results), redo.absent)
+        manifest(results, mode, configuration, files, context.problems, absent=absent, resumed=resumed, run=run, device_state=state)
         results_layout.report_superseded(results)
 
 

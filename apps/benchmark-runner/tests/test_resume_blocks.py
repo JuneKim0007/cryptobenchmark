@@ -2,18 +2,21 @@
 measure, the block records and the manifest are real."""
 import json
 import pathlib
+import types
 
 import pytest
 import yaml
 
 import test_rerun_safety
 from cryptobench.shared import paths
-from cryptobench.shared.results import identity, run_record
+from cryptobench.shared.results import absent_entries, identity, run_record
+from cryptobench.stages.verification import check
+from perfrepair.config.device_results import fill_device_results, select_device
 from cryptobench.stages.measurement.session import blocks
 from cryptobench.stages.measurement.session import variant_order
 from testkit.fakes.device import OK, PROBE, Energy, Phone
 from test_device_benchmark_flow import MEASURED
-from test_rerun_safety import Rerun, manifest_of
+from test_rerun_safety import Rerun, manifest_of, written
 
 
 def stopped(rerun, run, **at):
@@ -476,7 +479,11 @@ def judged(monkeypatch, invalid):
     return read
 
 
-ABSENT_A = [{"pass": "energy", "run": run, "case": "a", "code": "energy_case_invalid"} for run in (1, 2, 3)]
+def absent_a(reruns=0):
+    return [{"pass": "energy", "run": run, "case": "a", "code": "energy_case_invalid", "reruns": reruns} for run in (1, 2, 3)]
+
+
+ABSENT_A = absent_a()
 # (when case a's window is invalid) -> per energy run: the relaunch codes, its record's fails, a's final validity; the absent cells
 REMEASURE = [
     ("an-invalid-window-is-measured-again-before-the-next-run", lambda folder, call, _final: folder == "process-1" and call == 1,
@@ -501,21 +508,81 @@ def test_a_window_a_rule_marks_wrong_after_the_hooks_is_measured_again_in_its_ru
     assert [sum(finding["severity"] == "fail" for finding in run["findings"]) for run in runs] == fails
     assert [json.loads((folder / run["folder"] / "energy.json").read_text())["cases"]["a"]["valid"] for run in runs] == valid
     assert all(run["files"] == blocks.run_files(folder / run["folder"], folder) for run in runs)
-    assert (manifest_of(rerun.device).get("partial") or {}).get("absent", []) == absent and paths.finished(rerun.device) == (not absent)
+    manifest = manifest_of(rerun.device)
+    assert manifest.get("absent", []) == absent and "partial" not in manifest and paths.finished(rerun.device)
 
 
-def test_a_rerun_of_a_run_that_ended_with_absent_cells_launches_exactly_those(tmp_path, monkeypatch):
+def test_a_rerun_of_a_run_that_ended_with_absent_cells_launches_exactly_those_and_counts_each_rerun_that_left_them(tmp_path, monkeypatch, capsys):
     read = judged(monkeypatch, lambda _folder, _call, _final: True)
     rerun = Rerun(tmp_path, monkeypatch)
     rerun(ENERGY_THREE)
     # the run's own remeasure adds a rails session the folder's energy reads with the first
     assert read["process-1"][-1] == ["rails.pftrace", "rails-2.pftrace"]
-    since, read["process-1"] = len(rerun.phone.ran), []
+    for reruns in (1, 2):
+        since, read["process-1"] = len(rerun.phone.ran), []
+        capsys.readouterr()
+        rerun(ENERGY_THREE)
+        assert {named for test, named in rerun.phone.ran[since:] if test == "CryptoBenchmark"} == {"a"}
+        assert manifest_of(rerun.device)["absent"] == absent_a(reruns)
+        assert lines(capsys.readouterr().out, "warning: run_incomplete:") == [
+            "warning: run_incomplete: 3 absent cells (energy: 3), listed in manifest.yaml absent; a rerun with the same identity measures them; "
+            f"3 still absent after earlier reruns, up to {reruns}"]
+    # each rerun reads only the session it recorded: the other cases keep their earlier entries
+    assert set(map(tuple, read["process-1"])) == {("rails-4.pftrace",)}
+
+
+def test_a_stopped_rerun_keeps_the_absent_entries_it_read_so_the_next_rerun_counts_on(tmp_path, monkeypatch):
+    judged(monkeypatch, lambda _folder, _call, _final: True)
+    rerun = Rerun(tmp_path, monkeypatch)
     rerun(ENERGY_THREE)
-    assert {named for test, named in rerun.phone.ran[since:] if test == "CryptoBenchmark"} == {"a"}
-    assert manifest_of(rerun.device)["partial"]["absent"] == ABSENT_A
-    # a rerun reads only the session it recorded: the other cases keep their earlier entries
-    assert set(map(tuple, read["process-1"])) == {("rails-3.pftrace",)}
+    stopped(rerun, ENERGY_THREE, launch=1)
+    assert manifest_of(rerun.device)["absent"] == ABSENT_A and "partial" in manifest_of(rerun.device)
+    rerun(ENERGY_THREE)
+    assert manifest_of(rerun.device)["absent"] == absent_a(1)
+
+
+CHECKED = yaml.safe_dump({"summary": {"cases": 1, "outcomes": {"pass": 1}, "oracles": {}}, "cases": [{"id": "a", "outcome": "pass"}]})
+
+
+def checked_beside(rerun, monkeypatch):
+    monkeypatch.setattr(check, "on_device", lambda *arguments: written(paths.CheckFolder(arguments[-1]).result, CHECKED))
+    monkeypatch.setattr(check.answers, "write_known_answers", lambda effective, *_rest: written(paths.Configuration.holding(effective).known_answers, "{}"))
+    rerun(check=True)
+    tree = paths.RunTree(rerun.device)
+    return manifest_of(rerun.device)["files"]["check"], tree.superseded.exists(), manifest_of(rerun.device)["absent"] == ABSENT_A
+
+
+def filled(rerun, _monkeypatch):
+    since = len(rerun.phone.ran)
+    rerun.valid[0] = True
+    rerun(ENERGY_THREE)
+    return {named for test, named in rerun.phone.ran[since:] if test == "CryptoBenchmark"}, "absent" in manifest_of(rerun.device)
+
+
+# what a reader or a run does with a finished run that left absent cells -> what it gives
+FINISHED_WITH_ABSENT = [
+    ("a-same-identity-rerun-fills-them", filled, ({"a"}, False)),
+    ("check-publishes-beside-it", checked_beside, ("check/check.yaml", False, True)),
+    ("devices-lists-it", lambda rerun, _m: paths.Results(rerun.root).devices() == [rerun.device.name], True),
+    ("perf-repair-selects-it", lambda rerun, _m: select_device(rerun.root, None) == rerun.device, True),
+    ("perf-repair-takes-it-as-device-results", lambda rerun, _m: (fill_device_results(None, flagged(rerun.device)) or True), True),
+    ("it-is-not-complete", lambda rerun, _m: (paths.finished(rerun.device), absent_entries.complete(rerun.device)), (True, False)),
+]
+
+
+def flagged(folder):
+    return types.SimpleNamespace(device_results=folder)
+
+
+@pytest.mark.parametrize("act, gives", [row[1:] for row in FINISHED_WITH_ABSENT], ids=[row[0] for row in FINISHED_WITH_ABSENT])
+def test_a_run_that_reached_its_end_with_absent_cells_is_finished(tmp_path, monkeypatch, act, gives):
+    valid = [False]
+    judged(monkeypatch, lambda _folder, _call, _final: not valid[0])
+    rerun = Rerun(tmp_path, monkeypatch)
+    rerun.valid = valid
+    rerun(ENERGY_THREE)
+    assert manifest_of(rerun.device)["absent"] == ABSENT_A
+    assert act(rerun, monkeypatch) == gives
 
 
 def test_a_resume_launches_the_cases_kept_processes_sized_at_their_count(tmp_path, monkeypatch):

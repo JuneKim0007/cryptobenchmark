@@ -51,8 +51,9 @@ def survived(problems):
     return {"problems": list(dict.fromkeys(problems))} if problems else {}
 
 
-def manifest(results, mode, configuration, files, problems=(), partial=None, resumed=(), run=None, device_state=None):
-    """partial: the record of a run that stopped, which marks the manifest unfinished (paths.finished); resumed: per pass the blocks an earlier
+def manifest(results, mode, configuration, files, problems=(), partial=None, absent=(), resumed=(), run=None, device_state=None):
+    """partial: the record of a run that stopped, which marks the manifest unfinished (paths.finished); absent: the absent_entries.py entries
+    a same-identity rerun fills, finished or not; resumed: per pass the blocks an earlier
     run measured and this one kept; run: the run's record (run_record.py), the identity of every block it wrote; device_state: state.checked's
     snapshots."""
     def load(key):
@@ -78,7 +79,7 @@ def manifest(results, mode, configuration, files, problems=(), partial=None, res
                    for count, (key, field) in counted.items() if key in files},
         "operations": operations(),
     } | units(files) | estimated_mark(files.get("energy")) | survived(problems) | ({"resumed": list(resumed)} if resumed else {}) | ({"partial": partial} if partial else {}) \
-        | ({"deviceState": device_state} if device_state else {})
+        | ({"absent": list(absent)} if absent else {}) | ({"deviceState": device_state} if device_state else {})
     process_log.data(WROTE, write(results, document))
 
 
@@ -132,6 +133,7 @@ class BenchmarkManifest:
     problems: tuple[str, ...] = ()
     resumed: tuple[dict, ...] = ()
     partial: dict | None = None
+    absent: tuple[dict, ...] = ()
     deltas: tuple[dict, ...] = ()
     retried: tuple[str, ...] = ()
     # the run's record (cryptobench shared/results/run_record.py)
@@ -149,7 +151,7 @@ class BenchmarkManifest:
 
     def to_json(self) -> dict:
         optional = {"units": self.units, "energy": self.energy, "problems": list(self.problems),
-                    "resumed": list(self.resumed), "partial": self.partial, "deltas": list(self.deltas), "retried": list(self.retried)}
+                    "resumed": list(self.resumed), "partial": self.partial, "absent": list(self.absent), "deltas": list(self.deltas), "retried": list(self.retried)}
         return {"schemaVersion": MANIFEST_DOC.version, "mode": self.mode, "config": self.config, "deviceId": self.deviceId,
                 "inputs": self.inputs, **({"run": self.run} if self.run else {}), "runtime": self.runtime, "providers": [vars(p) for p in self.providers], "files": self.files,
                 "counts": self.counts,
@@ -171,7 +173,7 @@ class BenchmarkManifest:
                    doc.get("files") or {}, doc.get("counts") or {}, doc["deviceId"],
                    doc.get("inputs") or {}, _units(doc.get("units")), _operations(doc.get("operations")),
                    doc.get("energy"), tuple(doc.get("problems") or ()), tuple(doc.get("resumed") or ()), doc.get("partial"),
-                   tuple(doc.get("deltas") or ()), tuple(doc.get("retried") or ()), doc.get("run") or {})
+                   tuple(doc.get("absent") or ()), tuple(doc.get("deltas") or ()), tuple(doc.get("retried") or ()), doc.get("run") or {})
 
 
 def not_device_results(folder: Path) -> str:

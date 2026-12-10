@@ -6,5 +6,5 @@ block-2:
 manifest:
 - 'case_failed: b: crash: INSTRUMENTATION_RESULT: shortMsg=Process crashed.'
 - 'not_measured: b'
-- 'run_incomplete: 3 absent cells (single: 3), listed in manifest.yaml partial.absent;
-  a rerun with the same identity measures them'
+- 'run_incomplete: 3 absent cells (single: 3), listed in manifest.yaml absent; a rerun
+  with the same identity measures them'
