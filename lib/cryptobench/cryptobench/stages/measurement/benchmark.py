@@ -62,7 +62,8 @@ def measure_on_device(run, one, captures, preparation, repetitions, folder, writ
         held(process)
         if energy is not None and paths.Measurement(process.into).energy.is_file():
             # a run measured again in its folder replaces its earlier process here: the later one's energy holds every case
-            redo[:] = [entry for entry in redo if entry[1] != process.into] + [(one, process.into, lambda: again(process))]
+            redo[:] = [entry for entry in redo if entry[1] != process.into] + [(one, process.into, lambda: again(process),
+                                                                                lambda: energy.kept(process.into))]
 
     def held(process):
         if timed:

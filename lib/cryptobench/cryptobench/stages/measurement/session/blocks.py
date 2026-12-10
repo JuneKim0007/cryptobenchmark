@@ -7,7 +7,7 @@ from cryptobench.shared.digest.tree import file_digest
 from cryptobench.shared.document.document import DocumentKind, read_yaml
 from cryptobench.shared.document.dump import dump_yaml
 from cryptobench.shared.document.write import write_text
-from cryptobench.shared.log.crypto_log import process_log
+from cryptobench.shared.log.crypto_log import coded_parts, process_log
 from cryptobench.stages.measurement.session.failed import Failure
 
 SCHEMA = 4
@@ -108,9 +108,10 @@ def filled(blocks, folder, redo, record, run, cases, problems):
 
 def remeasured(blocks, folder, redo, run, cases, problems, lines):
     """cases measured again in the run's folder, in its order; the run's entry then holds lines and the redo's, and every failed entry but those
-    of the cases measured again, whose lines leave it and problems once."""
+    of the cases measured again, whose failed and energy lines leave it and problems once."""
     left = [entry for entry in run["failed"] if entry["case"] not in cases]
     stale = {Failure(entry["case"], entry["code"], entry["class"], entry["detail"]).line for entry in run["failed"] if entry["case"] in cases}
+    stale |= set(energy_lines(lines, lambda case: case in cases))
     for line in stale & set(problems):
         problems.remove(line)
     before = len(problems)
@@ -146,19 +147,27 @@ def write(blocks, block, span, runs, boot):
 
 
 def refreshed(blocks, redone, problems):
-    """Runs whose energy the end idle reading redid after their record: redone {process folder: the redo's energy lines}. Each record's
-    digests follow and its energy lines become the redo's, durably; each stale line leaves problems once, so the manifest holds the final verdicts."""
+    """Runs whose energy the end idle reading redid after their record: redone {process folder: (the redo's energy lines, the cases an earlier
+    run's entry stands for)}. Each record's digests and findings follow the final energy.json; the energy lines of every other case become the
+    redo's, durably, each stale one leaving problems once, so the manifest holds the final verdicts."""
     for record in recorded(blocks.folder).values():
         runs = [run for run in record["processes"] if blocks.folder / run["folder"] in redone]
         for run in runs:
-            stale = [line for line in run["problems"] if line.startswith(ENERGY_LINES)]
-            run["problems"] = [line for line in run["problems"] if not line.startswith(ENERGY_LINES)] + redone[blocks.folder / run["folder"]]
+            lines, kept = redone[blocks.folder / run["folder"]]
+            stale = energy_lines(run["problems"], lambda case: case not in kept)
+            run["problems"] = [line for line in run["problems"] if line not in stale] + lines
             run["files"] = run_files(blocks.folder / run["folder"], blocks.folder)
+            run["findings"] = blocks.check(run)
             for line in stale:
                 if line in problems:
                     problems.remove(line)
         if runs:
             rewritten(blocks, record)
+
+
+def energy_lines(lines, of):
+    """The energy lines of the cases of(case) holds; energy.py's report_cases writes `<code>: <case>: <detail>`."""
+    return [line for line in lines if line.startswith(ENERGY_LINES) and of(coded_parts(line)[1].split(": ", 1)[0])]
 
 
 def rewritten(blocks, record):

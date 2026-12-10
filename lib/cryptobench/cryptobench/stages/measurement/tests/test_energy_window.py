@@ -1,6 +1,11 @@
 """The energy hook around a device process: the window spans the device run, joules comes after it, a failed energy step costs only
 energy; the perfetto sessions a window, a reading and a process clear start and stop."""
+import contextlib, json, types
+
 import pytest
+import yaml
+
+from cryptobench.shared import paths
 
 from cryptobench.shared.device.adb import DeviceError
 from cryptobench.shared.errors.failures import EnergyError
@@ -196,16 +201,64 @@ def test_the_rails_process(tmp_path, timed, kept, expect):
 
 
 START, END = {"idleBaseline": "idle_start_only"}, {"idleBaseline": "interpolated"}
+OLD, NEW = {"capture": "measured", "by": 1}, {"capture": "measured", "by": 2}
+DRY_OLD, DRY_NEW = {"capture": "dry", "by": 1}, {"capture": "dry", "by": 2}
 # (an earlier run's energy.json, this run's, the cases this run launched in the folder) -> the folder's energy.json
 MERGED = [
-    ("launched-cases-take-this-run-s-the-others-keep-theirs", START | {"cases": {"a": 1, "b": 1}}, START | {"cases": {"a": 2, "b": 2}}, {"a"},
-     START | {"cases": {"a": 2, "b": 1}}),
-    ("kept-entries-on-another-idle-line-make-the-file-mixed", START | {"cases": {"a": 1, "b": 1}}, END | {"cases": {"a": 2, "b": 2}}, {"a"},
-     {"idleBaseline": "mixed", "cases": {"a": 2, "b": 1}}),
-    ("every-case-launched-again-is-this-run-s-alone", START | {"cases": {"a": 1}}, END | {"cases": {"a": 2}}, {"a"}, END | {"cases": {"a": 2}}),
+    ("launched-cases-take-this-run-s-the-others-keep-theirs", START | {"cases": {"a": OLD, "b": OLD}}, START | {"cases": {"a": NEW}}, {"a"},
+     START | {"cases": {"a": NEW, "b": OLD}}),
+    ("kept-entries-on-another-idle-label-make-the-file-mixed", START | {"cases": {"a": OLD, "b": OLD}}, END | {"cases": {"a": NEW}}, {"a"},
+     {"idleBaseline": "mixed", "cases": {"a": NEW, "b": OLD}}),
+    ("every-case-launched-again-is-this-run-s-alone", START | {"cases": {"a": OLD}}, END | {"cases": {"a": NEW}}, {"a"}, END | {"cases": {"a": NEW}}),
+    ("a-dry-entry-is-this-run-s-dry-pass-never-the-earlier", END | {"cases": {"a": OLD, "d": DRY_OLD}}, END | {"cases": {"a": NEW, "d": DRY_NEW}},
+     {"a"}, END | {"cases": {"a": NEW, "d": DRY_NEW}}),
 ]
 
 
 @pytest.mark.parametrize("earlier, now, launched, expect", [row[1:] for row in MERGED], ids=[row[0] for row in MERGED])
 def test_a_run_measured_again_keeps_the_energy_of_the_cases_it_did_not_launch(earlier, now, launched, expect):
     assert energy_hook.merged(earlier, now, launched) == expect
+
+
+class Joules:
+    """A source whose energy.json holds each launched case over the rails sessions it is given and each dry case of energy-dry.yaml."""
+
+    def window(self, _session, _into, _captures, rails):
+        rails.parent.mkdir(parents=True, exist_ok=True)
+        rails.write_text("rails")
+        return contextlib.nullcontext()
+
+    def joules(self, _captures, _capability, _preparation, data, _traces, energy_dry, _min_window, out, rails=()):
+        names = [benchmark["name"] for benchmark in json.loads(data.read_text())["benchmarks"]]
+        dry = yaml.safe_load(energy_dry.read_text()) if energy_dry.is_file() else {}
+        out.write_text(json.dumps(END | {"cases": {**{name: {"capture": "measured", "rails": [path.name for path in rails]} for name in names},
+                                                   **{case: {"capture": "dry", "by": by} for case, by in dry.items()}}}))
+
+
+def test_a_dry_and_measured_run_measured_again_takes_its_new_dry_pass_and_keeps_the_other_measured_cases(tmp_path):
+    into, at = tmp_path / "process-1", paths.Measurement(tmp_path / "process-1")
+    at.cases.mkdir(parents=True), at.traces.mkdir()
+    at.case("a").write_text(json.dumps({"benchmarks": [{"name": "a", "profilerOutputs": [{"filename": "a-1.perfetto-trace"}]}]}))
+    (at.traces / "a-1.perfetto-trace").write_text("old"), at.rails_trace.write_text("old")
+    at.energy.write_text(json.dumps(START | {"cases": {"a": OLD, "b": OLD, "d": DRY_OLD}}))
+    dry = lambda folder, guarded: paths.Measurement(folder).energy_dry.write_text(yaml.safe_dump({"d": 2}))
+    phone = types.SimpleNamespace(log=[])
+    hook = energy_hook.EnergyCapture(Joules(), Session(phone, ()), {"measured", "dry"}, tmp_path, tmp_path, dry, True)
+    process = measure_session.Process(1, into, cases=["a"], redo={"a": []})
+    hook.before_process(process)
+    assert not (at.traces / "a-1.perfetto-trace").exists() and at.rails_trace.is_file()
+    hook.before_case(process, "a"), hook.after_case(process, "a", None), hook.after_process(process)
+    assert json.loads(at.energy.read_text()) == {"idleBaseline": "mixed", "cases": {
+        "a": {"capture": "measured", "rails": ["rails-2.pftrace"]}, "b": OLD, "d": {"capture": "dry", "by": 2}}}
+    assert hook.kept(into) == {"b"}
+
+
+@pytest.mark.parametrize("held, expect", [((), "rails.pftrace"), (("rails.pftrace",), "rails-2.pftrace"),
+                                          (("rails.pftrace", "rails-2.pftrace"), "rails-3.pftrace")],
+                         ids=["the-first-session-is-rails", "the-second-is-rails-2", "each-next-numbers-on"])
+def test_each_rails_session_of_a_folder_has_its_own_file(tmp_path, held, expect):
+    at = paths.Measurement(tmp_path)
+    at.traces.mkdir()
+    for name in held:
+        (at.traces / name).write_text("")
+    assert at.next_rails_trace().name == expect
