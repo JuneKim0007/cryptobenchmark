@@ -110,7 +110,7 @@ def absent_cells(unit, folder, found):
     """(run, case, code) of every cell a same-identity rerun of the pass measures again (kept_records against block 1's identity): a block
     never recorded, or one a rerun cannot keep, with every block after it, holds every planned case absent; cells short of a measurement
     come first, then measured ones a rule marks wrong, each in run and order.txt order."""
-    first = next(record for _, record in found if isinstance(record, dict))
+    first = first_record(found)
     cases, recorded = {}, {block_of(path) for path, _ in found}
     records, _ = kept_records(unit, folder, found, first["identity"], (cases, {}, set()))
     runs = {entry["repetition"]: rules.RunFolder.recorded(unit, folder, entry) for _, record in records for entry in record["processes"]}
@@ -146,8 +146,13 @@ def unfilled(target):
             for run, case, code in absent_cells(target, folder, found)]
 
 
+def first_record(found):
+    """The first readable record of a pass's (path, record)s: its identity, pass, repetitions and size are every block's."""
+    return next(record for _, record in found if isinstance(record, dict))
+
+
 def label(found):
-    return next(record for _, record in found if isinstance(record, dict))["pass"]
+    return first_record(found)["pass"]
 
 
 def content(target, folder, record, cases, findings, later):
