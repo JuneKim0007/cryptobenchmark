@@ -212,11 +212,12 @@ cryptobench/stages/measurement/session/warmup.py : run.warmup: a pre-flight run 
 cryptobench/stages/measurement/start_margin.py : the temperature gate's start margin: hot, clean and ignored outcomes, the start limit and how the margin moves; no I/O
 cryptobench/stages/measurement/tests/ : pytest tests of the measurement stage
 cryptobench/stages/measurement/validation/__init__.py : package of result validation: the rules table, the expectation it reads, rejected attempts, validation.yaml, the audit
-cryptobench/stages/measurement/validation/audit.py : pipeline.py --audit: every measured unit under a results root read only, per case runs, relaunches, rejected attempts, findings, outliers; audit.yaml
+cryptobench/stages/measurement/validation/absent.py : absent cells: a run's cases without a valid measurement under the current rules, in its order; missing before wrong; the run end's cases measured again
+cryptobench/stages/measurement/validation/audit.py : pipeline.py --audit: every measured unit under a results root read only, per case runs, relaunches, rejected attempts, findings, outliers, the absent cells a rerun fills and the runs each case needs; audit.yaml
 cryptobench/stages/measurement/validation/expectation.py : what a run of one pass promised, from the run record's run block: samples per case, minimum window
 cryptobench/stages/measurement/validation/rejected.py : rejected/<UTC>/[<pass>/]process-<n>/<case>.json with why.yaml: an attempt that failed a rule
 cryptobench/stages/measurement/validation/report.py : validation.yaml: per run the last check_run result; the block end's checker
-cryptobench/stages/measurement/validation/rules.py : the one rules table (code, scope, severity, check), Finding, Result, RunFolder, check_case, check_run
+cryptobench/stages/measurement/validation/rules.py : the one rules table (code, scope, severity, check, after the hooks), Finding, Result, RunFolder, check_case, check_run; gave-up, heat, capped cores, energy validity
 cryptobench/stages/measurement/thermal.py : device temperatures from dumpsys thermalservice: sensors by HAL name, status, sentinels skipped, unavailable as a reason; the skin and CPU extremes a line prints
 cryptobench/stages/verification/__init__.py : package of the verification stage
 cryptobench/stages/verification/check.py : --check run: every planned case once through the real harness (host CheckKt, device EndToEndCheck under the dry run), check.yaml, its summary and failures, published beside a finished run or as a new device folder; discovery's steps passed in

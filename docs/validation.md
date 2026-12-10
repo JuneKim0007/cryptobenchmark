@@ -14,6 +14,7 @@ Every pulled `cases/<id>.json` is held against one rules table (`lib/cryptobench
 
 - A fail: the attempt's file moves to `rejected/<UTC>/[<pass>/]process-<n>/<id>.json` beside `why.yaml` (`schemaVersion`, `case`, `run`, `attempt`, `findings`), the line is `case_failed: <id>: rule: <code>: <detail>`, and the case is retried as a failed launch (`launchRetries`); the main tree holds only files that passed.
 - Every launch again is one `{case, attempt, code}` in the process's `relaunched` of its block record: a fail's code, a failed launch's class code (`crash`, `launch_timeout`, `test_failed`, `timeout`, `hook_failed`), `device_lost`, `temperature_discarded`, `clock_capped`, `short_window`.
+- What bounds each launch again (`AGAIN` in `lib/cryptobench/cryptobench/stages/measurement/session/launch.py`): `temperature_discarded` and `clock_capped` the gate's `discardLimit`, `short_window` its one relaunch, `device_lost` the reconnect wait, any other fail or failed launch `launchRetries`. A fail found after the hooks closed, or a case given up, is absent ([Absent cells](#absent-cells)).
 - An attempt that ends hot (`temperature_discarded`), starts or ends with a core capped (`clock_capped`) or ends unreadable (`temperature_unreadable`), or loses the device (`device_lost`), moves to `rejected/` the same way, its `why.yaml` holding one finding with that code; `why.yaml` alone when no file was pulled.
 
 ## Run rules
@@ -25,13 +26,26 @@ Every pulled `cases/<id>.json` is held against one rules table (`lib/cryptobench
 | `case_missing` | fail | a case of `order.txt` with no `cases/<id>.json` and no entry in the run's `failed` |
 | `case_extra` | note | a `cases/*.json` the run did not launch |
 | `files_differ` | fail | a file missing, added or changed against the block record's `files`; the case named when the file is `cases/<id>.json` |
-| `short_window` | note | energy pass only: `energy-samples.yaml` flags the case `shortWindow` (kept below `minWindowSeconds`), or `energy.json` gives it `short_window`; one note per case |
-| `window_uncovered`, `rails_gap`, `rails_buffer_full` | note | energy pass only: `energy.json` gives the case that code among its `invalid` reasons (`WINDOW_NOTES` in `lib/cryptobench/cryptobench/stages/measurement/validation/rules.py`); none relaunches the case |
+| `short_window` | note | energy pass only: `energy-samples.yaml` flags the case `shortWindow` (kept below `minWindowSeconds` after its relaunch) |
+| the case's own code | fail | a case of the run's `failed` that is not a skip: it gave up (`launchRetries` or `discardLimit` spent), e.g. `temperature_discard_limit`, `crash`; detail `<class>: <detail>` |
+| `temperature_discarded` | fail | after the hooks: a gated run (`thermal.json` `gate` not null) whose case's end reading on the gate's `sensors` is at or above its `kept`; an unreadable `thermal.json` fails the run without a case |
+| `clock_capped` | fail | after the hooks: a gated run whose `clocks.yaml` `cases` reading of the case has a capped core at its start or end; an unreadable `clocks.yaml` fails the run without a case |
+| `clocks_unrecorded` | note | after the hooks: a gated run whose `clocks.yaml` holds no reading of a kept case (measured before per-case readings); no case named, the caps not judged |
+| `energy_case_invalid` | fail | after the hooks, a pass that keeps the energy capture: `energy.json` gives the case `valid: false`, its `invalid` reasons the detail; `judge()` in `apps/benchmark-runner/energy/energy.py` is the one place validity is decided |
+| `energy_failed` | fail | after the hooks, a pass that keeps the energy capture: a case `prepared.yaml` gives an energy capture has no `energy.json` entry (`no energy.json`, `energy.json unreadable: ...`, `no entry in energy.json`) |
 
 | when | what runs | on a fail |
 |---|---|---|
-| a process's end, its plan pulled, its hooks still open | `check_run` without a record | each case a fail names moves to `rejected/` and is launched once more in the process (one `relaunched` entry, its code the fail's; printed `case:      <id> launched again (<code>) ok`), then `benchmarkData.json` is merged again |
-| a block's end, before its record and the next run | `check_run` per run of the block | recorded only: the record's `processes[].findings` and `validation.yaml` |
+| a process's end, its plan pulled, its hooks still open | `check_run` without a record and without the after-hooks rows | each case a fail names, but one it gave up, moves to `rejected/` and is launched once more in the process (one `relaunched` entry, its code the fail's; printed `case:      <id> launched again (<code>) ok`), then `benchmarkData.json` is merged again |
+| a run's end, its hooks closed, before its record | `check_run` per run, recorded in the record's `processes[].findings` and `validation.yaml` | the kept cases an after-hooks row fails are measured again once in the run's folder (a process of those cases, as a rerun's redo), the entry then rechecked; a case still wrong, or given up, stays absent |
+
+## Absent cells
+
+A planned case of a run (pass, run, case) with no valid measurement under the current rules is absent, the same as one never measured: a fail of `check_run` naming the case, a case given up, every case of a run never recorded or not kept. A run is complete when no cell is absent (`lib/cryptobench/cryptobench/stages/measurement/validation/absent.py`).
+
+- A rerun of a stopped run checks every kept run under the current rules ([results.md](results.md#resuming-a-stopped-run)) and measures its absent cases again in the kept run's folder; a stored run measured before a rule existed is judged by it when its files hold the readings, else noted (`clocks_unrecorded`), never guessed.
+- Order: never-recorded runs and runs holding a cell without a measurement (given up, missing) first, in run order; then runs whose absent cells a rule marks wrong. Inside a run, its cases launch in its `order.txt` (its seeded shuffle); a case outside it stops the run `order_unknown: <ids>: not in <order.txt>; ...`.
+- Bounds: a run's end measures its wrong cases again once; each rerun once more; the launch loop's own bounds hold inside each.
 
 ## validation.yaml
 
@@ -41,4 +55,7 @@ In the device folder, part of the unit (a publish moves it aside with `manifest.
 
 `pipeline.py --audit RESULTS` (`lib/cryptobench/cryptobench/stages/measurement/validation/audit.py`) reads, never changes: every unit under `RESULTS` holding `manifest.yaml` and `benchmark/`, outside `superseded/` and `rejected/`, through its block records and `check_run`; a unit holding a record of another `schemaVersion` is refused by its line (`refused:` in its entry), the other units are audited, and the audit ends `unsupported_schema_version: <n> of <m> units refused, ...`, exit 65.
 
-`RESULTS/audit.yaml`: `schemaVersion: 1`, `units: {<unit>: {<pass or single>: {runs, cases: {<id>: {runsPresent, relaunched, rejected, findings {code: runs}, outliers}}}}}`; `outliers`: the runs whose median of `timeNs.runs` is outside Tukey's fences (1.5 × IQR) over the case's runs, from 4 runs on; flagged only.
+`RESULTS/audit.yaml`: `schemaVersion: 1`, `units: {<unit>: {<pass or single>: {runs, cases: {<id>: {runsPresent, relaunched, rejected, findings {code: runs}, outliers}}, absent, needed}}}`; `outliers`: the runs whose median of `timeNs.runs` is outside Tukey's fences (1.5 × IQR) over the case's runs, from 4 runs on; flagged only.
+
+- `absent`: `[{run, case, code}]`, every cell a rerun measures again, by the rerun's own checks (`resume.unverified`, `resume.content`), in the order it fills them ([Absent cells](#absent-cells)); `code` the first fail's, `never_measured` for a block never recorded, `block_unverified` for a block a rerun cannot keep and every block after it. `needed`: `{<id>: runs}` the valid runs each case still lacks against the pass's `repetitions`.
+- Printed per cell `absent:    <unit> <pass>: run <n>: <id> (<code>)`, then per pass `needed:    <unit> <pass>: <total> runs: <id> <k>, ...`; nothing is measured and the device is not touched.
