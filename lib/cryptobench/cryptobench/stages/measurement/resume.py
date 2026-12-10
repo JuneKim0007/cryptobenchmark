@@ -7,6 +7,7 @@ from cryptobench.shared.document.document import read_yaml
 from cryptobench.shared.results import run_record
 from cryptobench.shared.settings.effective_view import RunView
 from cryptobench.stages.measurement.session import blocks, variant_order
+from cryptobench.stages.measurement.session.failed import SKIPPED
 from cryptobench.stages.measurement.validation import absent, expectation, rules
 from cryptobench.shared.log.crypto_log import process_log
 
@@ -78,25 +79,75 @@ def records(target):
 
 
 def leading(target, folder, found, now, checked, size):
-    """The kept paths of one pass: blocks 1..m in order, each verified and its runs checked; every block after the first that fails is not
-    kept. checked: (cases, findings, later) a kept run's absent cases, check findings and wrong-only mark join."""
+    """The kept paths of one pass (kept_records), each block's runs and record; its block_unverified and resumed: lines."""
+    records, stopped = kept_records(target, folder, found, now, checked)
+    if stopped:
+        process_log.coded(f"block_unverified: {stopped[0]}: {stopped[1]}; it and every later block of this pass are measured again")
+    kept = []
+    for path, record in records:
+        kept += [relative(target, folder / run["folder"]) for run in record["processes"]] + [relative(target, path)]
+    if records:
+        resumed(records[-1][1], size)
+    return kept
+
+
+def kept_records(target, folder, found, now, checked):
+    """The (path, record)s of blocks 1..m in order a rerun keeps, each verified and its runs checked; the (path, reason) of the first block after
+    them that fails, or None. checked: (cases, findings, later) a kept run's absent cases, check findings and wrong-only mark join."""
     by_block = {block_of(path): (path, record) for path, record in found}
-    kept, last = [], None
+    kept = []
     for block in itertools.count(1):
         if block not in by_block:
-            break
+            return kept, None
         path, record = by_block[block]
-        reason = unverified(record, block, now) or sized(record, last) or content(target, folder, record, *checked)
+        reason = unverified(record, block, now) or sized(record, kept[-1][1] if kept else None) or content(target, folder, record, *checked)
         if reason:
-            process_log.coded(f"block_unverified: {path}: {reason}; it and every later block of this pass are measured again")
-            break
-        last = record
-        for run in record["processes"]:
-            kept.append(relative(target, folder / run["folder"]))
-        kept.append(relative(target, path))
-    if last:
-        resumed(last, size)
-    return kept
+            return kept, (path, reason)
+        kept.append((path, record))
+
+
+def absent_cells(unit, folder, found):
+    """(run, case, code) of every cell a same-identity rerun of the pass measures again (kept_records against block 1's identity): a block
+    never recorded, or one a rerun cannot keep, with every block after it, holds every planned case absent; cells short of a measurement
+    come first, then measured ones a rule marks wrong, each in run and order.txt order."""
+    first = next(record for _, record in found if isinstance(record, dict))
+    cases, recorded = {}, {block_of(path) for path, _ in found}
+    records, _ = kept_records(unit, folder, found, first["identity"], (cases, {}, set()))
+    runs = {entry["repetition"]: rules.RunFolder.recorded(unit, folder, entry) for _, record in records for entry in record["processes"]}
+    whole, kept = {}, {record["block"] for _, record in records}
+    for block, start, end in blocks.ranges(first["repetitions"], first["size"]):
+        if block not in kept:
+            whole.update(dict.fromkeys(range(start, end + 1), absent.NEVER_MEASURED if block not in recorded else "block_unverified"))
+    skipped = {entry["case"] for run in runs.values() for entry in run.failed if entry["class"] == SKIPPED}
+    planned = [case for case in dict.fromkeys(case for run in runs.values() for case in run.order or ()) if case not in skipped] or prepared(unit)
+    cells = [(absent.SHORT, repetition, case, code) for repetition, code in whole.items() for case in planned]
+    for (_, repetition), found_cases in cases.items():
+        cells += [(absent.priority(runs[repetition], case), repetition, case, failed[0].code) for case, failed in found_cases.items()]
+    rank = {case: at for at, case in enumerate(planned)}
+    return [(repetition, case, code) for _, repetition, case, code in sorted(cells, key=lambda cell: (cell[0], cell[1], rank.get(cell[2], len(rank))))]
+
+
+def prepared(unit):
+    """The cases of the unit's prepared.yaml: the plan of a pass no run of which was kept."""
+    return [case["id"] for case in read_yaml(paths.RunTree(unit).preparation.prepared, missing={}).get("cases") or []]
+
+
+def passes(target):
+    """{pass folder: [(record path, record)]} of every pass under benchmark/ holding a readable record."""
+    by_pass = {}
+    for folder, path, record in records(target):
+        by_pass.setdefault(folder, []).append((path, record))
+    return {folder: found for folder, found in by_pass.items() if any(isinstance(record, dict) for _, record in found)}
+
+
+def unfilled(target):
+    """[{pass, run, case, code}] every absent cell of the unit, the ones a same-identity rerun measures again."""
+    return [{"pass": label(found), "run": run, "case": case, "code": code} for folder, found in passes(target).items()
+            for run, case, code in absent_cells(target, folder, found)]
+
+
+def label(found):
+    return next(record for _, record in found if isinstance(record, dict))["pass"]
 
 
 def content(target, folder, record, cases, findings, later):
@@ -106,7 +157,7 @@ def content(target, folder, record, cases, findings, later):
     want = expectation.of(record["identity"]["run"], record["pass"])
     again, wrong = {}, set()
     for run in record["processes"]:
-        checked = rules.RunFolder(target, folder / run["folder"], folder, run["repetition"], tuple(run["failed"]), run["files"])
+        checked = rules.RunFolder.recorded(target, folder, run)
         found = rules.check_run(checked, want)
         findings[checked.run] = found
         failed = rules.failed(found)

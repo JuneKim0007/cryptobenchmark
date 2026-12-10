@@ -31,7 +31,7 @@ def remeasured(unit, pass_folder, expectation):
     """blocks.Blocks.remeasure: a just measured run's cases whose kept file a rule read after its hooks marks wrong (energy, a capped core,
     heat); gave-up and missing cases stay absent for a rerun."""
     def again(entry):
-        run = rules.RunFolder(unit, pass_folder / entry["folder"], pass_folder, entry["repetition"], tuple(entry["failed"]), entry["files"])
+        run = rules.RunFolder.recorded(unit, pass_folder, entry)
         found = [rules.Finding(**document) for document in entry["findings"]]
         cases = of_run(run, found) or {}
         return {case: failed for case, failed in cases.items() if priority(run, case) == INVALID}

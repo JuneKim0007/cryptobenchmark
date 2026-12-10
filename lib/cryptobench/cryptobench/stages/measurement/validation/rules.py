@@ -107,6 +107,11 @@ class RunFolder:
     # the process's hooks have not yet written clocks.yaml, thermal.json and energy.json: their rows wait
     hooks_open: bool = False
 
+    @classmethod
+    def recorded(cls, unit, pass_folder, entry):
+        """The run a block record's process entry names."""
+        return cls(unit, pass_folder / entry["folder"], pass_folder, entry["repetition"], tuple(entry["failed"]), entry["files"])
+
     @property
     def run(self):
         return run_of(self.unit, self.folder, self.repetition)

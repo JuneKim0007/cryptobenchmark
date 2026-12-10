@@ -14,8 +14,7 @@ from cryptobench.shared.log.stdout import WROTE
 from cryptobench.shared.stats.descriptive import summarize
 from cryptobench.stages.measurement import resume
 from cryptobench.stages.measurement.session import blocks
-from cryptobench.stages.measurement.session.failed import SKIPPED
-from cryptobench.stages.measurement.validation import absent, expectation, rules
+from cryptobench.stages.measurement.validation import expectation, rules
 
 AUDIT_DOC = DocumentKind("audit", 1)
 # Tukey's fences over the runs' medians; fewer runs give no spread to stand outside of
@@ -48,15 +47,17 @@ def outliers(medians):
     return sorted(run for run, median in medians.items() if not low <= median <= high)
 
 
-def audited_pass(unit, folder, records, attempts):
-    """One pass of one unit: per case what its kept runs hold."""
+def audited_pass(unit, folder, found, attempts):
+    """One pass of one unit, found its (record path, record)s: per case what its kept runs hold; its absent cells as a rerun finds them
+    (resume.absent_cells)."""
     cases = collections.defaultdict(lambda: {"runsPresent": 0, "relaunched": 0, "rejected": 0, "findings": collections.Counter(), "medians": {}})
+    records = [record for _, record in found if isinstance(record, dict)]
     label, runs = records[0]["pass"], 0
     for record in records:
         want = expectation.of(record["identity"]["run"], record["pass"])
         for entry in record["processes"]:
             runs += 1
-            run = rules.RunFolder(unit, folder / entry["folder"], folder, entry["repetition"], tuple(entry["failed"]), entry["files"])
+            run = rules.RunFolder.recorded(unit, folder, entry)
             for finding in rules.check_run(run, want):
                 if finding.case:
                     cases[finding.case]["findings"][finding.code] += 1
@@ -71,41 +72,12 @@ def audited_pass(unit, folder, records, attempts):
     for (name, case), count in attempts.items():
         if name == label:
             cases[case]["rejected"] += count
-    cells = absent_cells(unit, folder, records)
+    cells = resume.absent_cells(unit, folder, found)
     return {"runs": runs, "cases": {case: {"runsPresent": found["runsPresent"], "relaunched": found["relaunched"], "rejected": found["rejected"],
                                            "findings": dict(sorted(found["findings"].items())), "outliers": outliers(found["medians"])}
                                     for case, found in sorted(cases.items())},
             "absent": [{"run": run, "case": case, "code": code} for run, case, code in cells],
             "needed": dict(sorted(collections.Counter(case for _, case, _ in cells).items()))}
-
-
-def absent_cells(unit, folder, records):
-    """(run, case, code) of every cell a rerun of the pass measures again, by its own rules (resume.unverified and resume.content): a block
-    never recorded, or one a rerun cannot keep, with every block after it, holds every planned case absent; cells short of a measurement come
-    first, then measured ones a rule marks wrong, each in run and order.txt order."""
-    first, by_block = records[0], {record.get("block"): record for record in records}
-    cases, findings, later, runs, whole, kept = {}, {}, set(), {}, {}, True
-    for block, start, end in blocks.ranges(first["repetitions"], first["size"]):
-        record = by_block.get(block)
-        kept = kept and record is not None and not (resume.unverified(record, block, record["identity"])
-                                                    or resume.content(unit, folder, record, cases, findings, later))
-        if not kept:
-            whole.update(dict.fromkeys(range(start, end + 1), absent.NEVER_MEASURED if record is None else "block_unverified"))
-            continue
-        for entry in record["processes"]:
-            runs[entry["repetition"]] = rules.RunFolder(unit, folder / entry["folder"], folder, entry["repetition"], tuple(entry["failed"]), entry["files"])
-    skipped = {entry["case"] for run in runs.values() for entry in run.failed if entry["class"] == SKIPPED}
-    planned = [case for case in dict.fromkeys(case for run in runs.values() for case in run.order or ()) if case not in skipped] or prepared(unit)
-    cells = [(absent.SHORT, repetition, case, code) for repetition, code in whole.items() for case in planned]
-    for (_, repetition), found in cases.items():
-        cells += [(absent.priority(runs[repetition], case), repetition, case, failed[0].code) for case, failed in found.items()]
-    rank = {case: at for at, case in enumerate(planned)}
-    return [(repetition, case, code) for _, repetition, case, code in sorted(cells, key=lambda cell: (cell[0], cell[1], rank.get(cell[2], len(rank))))]
-
-
-def prepared(unit):
-    """The cases of the unit's prepared.yaml: the plan of a pass no run of which was kept."""
-    return [case["id"] for case in read_yaml(paths.RunTree(unit).preparation.prepared, missing={}).get("cases") or []]
 
 
 def printed(name, document):
@@ -122,17 +94,15 @@ def audit(root):
     """The audit document of every unit under root; reads only."""
     document = {"schemaVersion": AUDIT_DOC.version, "units": {}}
     for unit in units(root):
-        by_pass, name = collections.defaultdict(list), unit.relative_to(root).as_posix() or "."
-        found = [(folder, path, record) for folder, path, record in resume.records(unit) if isinstance(record, dict)]
-        other = next(((path, record) for _folder, path, record in found if not blocks.RECORD_DOC.accepts(record.get("schemaVersion"))), None)
+        name = unit.relative_to(root).as_posix() or "."
+        other = next(((path, record) for _folder, path, record in resume.records(unit)
+                      if isinstance(record, dict) and not blocks.RECORD_DOC.accepts(record.get("schemaVersion"))), None)
         if other:
             document["units"][name] = {"refused": blocks.refused(other[1], str(other[0]))}
             continue
-        for folder, _path, record in found:
-            by_pass[folder].append(record)
         attempts = rejected(unit)
         document["units"][name] = {
-            (records[0]["pass"] or "single"): audited_pass(unit, folder, records, attempts) for folder, records in by_pass.items()}
+            (resume.label(found) or "single"): audited_pass(unit, folder, found, attempts) for folder, found in resume.passes(unit).items()}
         printed(name, document["units"][name])
     return document
 

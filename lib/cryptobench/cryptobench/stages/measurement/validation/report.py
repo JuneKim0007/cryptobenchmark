@@ -22,7 +22,7 @@ def written(unit, by, findings):
 def checker(unit, pass_folder, expectation):
     """blocks.Blocks.check: a just recorded run's findings, as its record entry holds them, also written to validation.yaml."""
     def check(entry):
-        run = rules.RunFolder(unit, pass_folder / entry["folder"], pass_folder, entry["repetition"], tuple(entry["failed"]), entry["files"])
+        run = rules.RunFolder.recorded(unit, pass_folder, entry)
         found = rules.check_run(run, expectation)
         written(unit, BLOCK_END, {run.run: found})
         return [finding.document() for finding in found]
