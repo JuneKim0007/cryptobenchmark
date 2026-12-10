@@ -40,12 +40,13 @@ class Host:
         return os.environ | ({"PATH": f"{self.platform_tools}{os.pathsep}{path}"} if self.platform_tools else {})
 
 
-def case_arguments(captures_found, capability, preparation, data, traces, dry_calls, min_window, out):
-    """min_window: run.passes.energy.minWindowSeconds of the pass, None without an energy pass."""
+def case_arguments(captures_found, capability, preparation, data, traces, dry_calls, min_window, out, rails=()):
+    """min_window: run.passes.energy.minWindowSeconds of the pass, None without an energy pass; rails: the rails sessions' files to read, the
+    first session's when none named."""
     arguments = ["--capability", capability, "-o", out] + (["--min-window-seconds", min_window] if min_window is not None else [])
     if "measured" in captures_found:
         arguments += ["--prepared", paths.Preparation(preparation).prepared, "--benchmark-data", data, "--traces", traces,
-                      "--rails-trace", traces / paths.RAILS_TRACE]
+                      "--rails-trace", *(rails or [traces / paths.RAILS_TRACE])]
     if "dry" in captures_found:
         arguments += ["--dry-trace", traces / paths.DRY_TRACE, "--dry-calls", dry_calls]
     return arguments

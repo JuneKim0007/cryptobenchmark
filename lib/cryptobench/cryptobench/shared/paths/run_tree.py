@@ -70,6 +70,14 @@ class Measurement(Section):
     dry_trace = property(lambda self: self.root / n.TRACES / n.DRY_TRACE)
     rails_trace = property(lambda self: self.root / n.TRACES / n.RAILS_TRACE)
     rails_config = property(lambda self: self.root / n.TRACES / n.RAILS_PBTX)
+
+    def rails_traces(self) -> list[Path]:
+        return sorted(self.traces.glob(n.RAILS_PATTERN))
+
+    def next_rails_trace(self) -> Path:
+        """The first rails session's file, else the next rails-<n>.pftrace after those the folder holds."""
+        held = len(self.rails_traces())
+        return self.rails_trace if not held else self.traces / n.RAILS_FORM.format(held + 1)
     manafa = property(lambda self: self.root / n.MANAFA)
     cases = property(lambda self: self.root / n.CASES)
     order = property(lambda self: self.root / n.ORDER)

@@ -112,7 +112,7 @@ def measured_two(tmp_path, rails_path, windows):
     jetpack = {f"{c}.trace": Jetpack(ms) for c, ms in windows.items()}
     for name in jetpack:
         (tmp_path / name).write_text("")
-    return energy.measured_cases(tmp_path / "data.json", tmp_path / "prepared.yaml", tmp_path, rails_path, no_idle,
+    return energy.measured_cases(tmp_path / "data.json", tmp_path / "prepared.yaml", tmp_path, [rails_path], no_idle,
                                  lambda p: jetpack.get(p.name) or Trace(p))
 
 

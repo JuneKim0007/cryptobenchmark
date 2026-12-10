@@ -212,7 +212,7 @@ def test_one_measured_case(tmp_path, trace, runs, fields, judged):
     prepared.write_text("cases: [{id: c1, harness: {energy: {capture: measured}}}]\n")
     (tmp_path / "c1.trace").write_text("")
     (tmp_path / "rails.pftrace").write_text("")
-    result = energy.measured_cases(data, prepared, tmp_path, tmp_path / "rails.pftrace", NO_IDLE, lambda path: trace)["c1"]
+    result = energy.measured_cases(data, prepared, tmp_path, [tmp_path / "rails.pftrace"], NO_IDLE, lambda path: trace)["c1"]
     assert {key: result[key] for key in fields} == fields
     assert {key: energy.judge(result, True)[key] for key in judged} == judged
 
@@ -278,7 +278,7 @@ def test_one_bad_measured_case_is_its_own_invalid_reason_and_the_others_still_me
         (tmp_path / "bad.trace").write_text("")
     (tmp_path / "rails.pftrace").write_text("")
     traces = {"good.trace": SuspendedDeviceTrace(), "bad.trace": trace, "rails.pftrace": SuspendedDeviceTrace()}
-    cases = energy.measured_cases(data, prepared, tmp_path, tmp_path / "rails.pftrace", NO_IDLE, lambda path: traces[path.name])
+    cases = energy.measured_cases(data, prepared, tmp_path, [tmp_path / "rails.pftrace"], NO_IDLE, lambda path: traces[path.name])
     bad, good = (energy.judge(cases[c], True) for c in ("bad", "good"))
     assert bad["invalid"] == [reason] and bad["joulesPerOperation"] is None and bad["operations"] == 10
     assert good["joulesPerOperation"] is not None and good["operations"] == 20 and "notMeasured" not in good
@@ -335,7 +335,7 @@ def two_traces(tmp_path, rails_trace, pulled=True):
     for name in ("c1.trace", "c2.trace") + (("rails.pftrace",) if pulled else ()):
         (tmp_path / name).write_text("")
     traces = {"c1.trace": JetpackOnly(), "c2.trace": JetpackOnly(), "rails.pftrace": rails_trace}
-    cases = energy.measured_cases(data, prepared, tmp_path, tmp_path / "rails.pftrace", NO_IDLE, lambda path: traces[path.name])
+    cases = energy.measured_cases(data, prepared, tmp_path, [tmp_path / "rails.pftrace"], NO_IDLE, lambda path: traces[path.name])
     return {c: energy.judge(r, True) for c, r in cases.items()}
 
 
@@ -364,3 +364,19 @@ def test_skipped_rail_packets_are_one_coded_line_per_capture(capsys):
     lines = [line for line in capsys.readouterr().out.splitlines() if line.startswith("rails_")]
     assert lines == ["rails_packets_skipped: measured: the trace reader skipped 5 rail packets after a dropped packet; a window across the loss is rails_gap",
                      "rails_buffer_full: dry: the rails buffer discarded 2 chunks and took no more rails; every window after that is rails_buffer_full"]
+
+
+FIRST, SECOND = Rails({"r": [(0, 0.0), (100, 10.0)]}, {}, {}), Rails({"r": [(200, 0.0), (300, 10.0)]}, {}, {})
+# (the rails sessions, a case's window) -> the session it is cut from
+COVERING = [
+    ("the-first-session-covers-it", [FIRST, SECOND], (10, 90), 0),
+    ("a-window-of-the-later-session-is-cut-from-it", [FIRST, SECOND], (210, 290), 1),
+    ("between-the-sessions-the-first-says-why-not", [FIRST, SECOND], (150, 160), 0),
+    ("an-unread-session-is-passed-over", [energy.NotMeasured("trace_not_pulled"), SECOND], (210, 290), 1),
+]
+
+
+@pytest.mark.parametrize("sessions, span, chosen", [row[1:] for row in COVERING], ids=[row[0] for row in COVERING])
+def test_a_case_window_is_cut_from_the_rails_session_that_covers_it(sessions, span, chosen):
+    windows = [(rails, {"session": n}) for n, rails in enumerate(sessions)]
+    assert energy.covering(windows, *span) == windows[chosen]

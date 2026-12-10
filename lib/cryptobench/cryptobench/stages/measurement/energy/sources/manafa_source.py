@@ -48,14 +48,14 @@ class ManafaSource:
         """manafa subtracts no idle: there is nothing to bracket."""
         return False
 
-    def window(self, _session, folder, _captures):
+    def window(self, _session, folder, _captures, _rails=None):
         return ManafaWindow(self, paths.Measurement(pathlib.Path(folder).resolve()).manafa)
 
-    def joules(self, *case_paths):
+    def joules(self, *case_paths, rails=()):
         if self.process is None:
             raise EnergyError("manafa_not_started: joules without a window around the run")
         process, self.process = self.process, None
-        request = [str(a.resolve()) if isinstance(a, pathlib.Path) else str(a) for a in case_arguments(*case_paths)]
+        request = [str(a.resolve()) if isinstance(a, pathlib.Path) else str(a) for a in case_arguments(*case_paths, rails=rails)]
         try:
             output, _ = process.communicate(json.dumps(request) + "\n", timeout=self.host.timeout)
         except subprocess.TimeoutExpired:

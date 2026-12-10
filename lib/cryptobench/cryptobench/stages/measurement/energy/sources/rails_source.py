@@ -46,8 +46,9 @@ class RailsSource:
         return True
 
     @contextlib.contextmanager
-    def window(self, session, folder, captures):
-        """measured: the process's rails in a session of their own beside Jetpack's traces, pulled after its last case; dry has its pass's session."""
+    def window(self, session, folder, captures, rails=None):
+        """measured: the process's rails in a session of their own beside Jetpack's traces, pulled after its last case into rails (the first
+        session's file when None); dry has its pass's session."""
         if "measured" not in captures:
             yield
             return
@@ -57,7 +58,7 @@ class RailsSource:
         remote = f"{paths.DeviceDirs.TRACES}/{paths.RAILS_TRACE}"
         with session.traced(at.rails_config, remote):
             yield
-        session.fetched(remote, at.rails_trace)
+        session.fetched(remote, rails or at.rails_trace)
 
-    def joules(self, *case_paths):
-        self.host.tool("energy.py", *case_arguments(*case_paths))
+    def joules(self, *case_paths, rails=()):
+        self.host.tool("energy.py", *case_arguments(*case_paths, rails=rails))

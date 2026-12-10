@@ -106,18 +106,27 @@ def captures(prepared_path):
     return {c["id"]: capture(c, run) for c in prepared.get("cases") or []}
 
 
-def measured_cases(data_path, prepared_path, traces, rails_path, idle, open_trace, measure=window):
-    """Each case's window from its own Jetpack trace, its rails from the process's rails trace (rails_source.py's session)."""
+def measured_cases(data_path, prepared_path, traces, rails_paths, idle, open_trace, measure=window):
+    """Each case's window from its own Jetpack trace, its rails from the process's rails trace that covers it: one per rails session
+    (rails_source.py's window), a run measured again in its folder holding several."""
     data = json.loads(pathlib.Path(data_path).read_text())
     wanted = {case for case, capture in captures(prepared_path).items() if capture == "measured"}
-    rails, loss = rails_of(rails_path, open_trace) if wanted else (None, {})
+    windows = [rails_of(path, open_trace) for path in rails_paths or [None]] if wanted else []
     out = {}
     for benchmark in data["benchmarks"]:
         name = benchmark["name"]
         case_id = name[name.index("[") + 1:-1] if "[" in name and name.endswith("]") else name
         if case_id in wanted:
-            out[case_id] = measured_case(benchmark, traces, rails, idle, open_trace, measure) | loss
+            out[case_id] = measured_case(benchmark, traces, windows, idle, open_trace, measure)
     return out
+
+
+def covering(windows, start, end):
+    """The (rails, loss) of the first rails session whose samples span [start, end]; else the first, whose window then says why it has none."""
+    def spans(rails):
+        samples = [s for s in rails.summed.values() if s] if not isinstance(rails, NotMeasured) else []
+        return bool(samples) and all(s[0][0] <= start and end <= s[-1][0] for s in samples)
+    return next((window for window in windows if spans(window[0])), windows[0])
 
 
 def rails_of(path, open_trace):
@@ -142,11 +151,12 @@ def sealed(rails, loss):
     return rails._replace(sealed=last) if loss["railsChunksDiscarded"] and last is not None else rails
 
 
-def measured_case(benchmark, traces, rails, idle, open_trace, measure):
+def measured_case(benchmark, traces, windows, idle, open_trace, measure):
     operations = benchmark.get("repeatIterations", 0) * len(((benchmark.get("metrics") or {}).get("timeNs") or {}).get("runs") or [])
     trace_file = next((o["filename"] for o in benchmark.get("profilerOutputs") or [] if o.get("type") == "PerfettoTrace"), None)
+    loss = windows[0][1]
     if trace_file is None or not (pathlib.Path(traces) / trace_file).is_file():
-        return not_measured("trace_not_pulled", operations) | {"capture": "measured"}
+        return not_measured("trace_not_pulled", operations) | {"capture": "measured"} | loss
     offset, slept, path = None, None, pathlib.Path(traces) / trace_file
     try:
         trace = open_trace(path)
@@ -155,12 +165,13 @@ def measured_case(benchmark, traces, rails, idle, open_trace, measure):
         finally:
             trace.close()
         # both traces stamp BOOTTIME of one boot; the offset moves only Jetpack's MONOTONIC slices
+        rails, loss = covering(windows, start, end)
         result = measure(rails, start, end, idle, operations)
     except NotMeasured as reason:
         result = not_measured(str(reason), operations)
     except Exception as error:  # a truncated trace fails inside trace_processor; that case alone has no energy
         result = not_measured(f"trace_unreadable: {one_line(error)}", operations)
-    return result | {"capture": "measured", "clockOffsetNs": offset, "heatSleepAfterKeptRuns": slept, "traceBytes": path.stat().st_size}
+    return result | {"capture": "measured", "clockOffsetNs": offset, "heatSleepAfterKeptRuns": slept, "traceBytes": path.stat().st_size} | loss
 
 
 def kept_runs(phase):
@@ -216,7 +227,7 @@ def parser():
     ap.add_argument("--prepared")
     ap.add_argument("--benchmark-data")
     ap.add_argument("--traces")
-    ap.add_argument("--rails-trace")
+    ap.add_argument("--rails-trace", nargs="+", default=[])
     ap.add_argument("--min-window-seconds", type=float)
     ap.add_argument("--dry-trace")
     ap.add_argument("--dry-calls")
