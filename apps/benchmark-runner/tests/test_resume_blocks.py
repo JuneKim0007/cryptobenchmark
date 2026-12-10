@@ -461,8 +461,8 @@ def energy_samples(phone, since=0):
 
 def judged(monkeypatch, invalid):
     """energy.json per call: case a invalid (rails_gap) while invalid(folder, its call number in that folder, the end reading's call) holds,
-    b always valid."""
-    calls = {}
+    b always valid; returns {folder: the rails files each call read}."""
+    calls, read = {}, {}
 
     def joules(self, *paths_given, rails=()):
         out = paths_given[-1]
@@ -470,8 +470,10 @@ def judged(monkeypatch, invalid):
         folder = out.parent.parent if final else out.parent
         calls[folder.name] = calls.get(folder.name, 0) + 1
         bad = invalid(folder.name, calls[folder.name], final)
+        read.setdefault(folder.name, []).append([path.name for path in rails])
         out.write_text(json.dumps({"cases": {"a": {"valid": not bad, "invalid": ["rails_gap"] if bad else []}, "b": {"valid": True, "invalid": []}}}))
     monkeypatch.setattr(Energy, "joules", joules)
+    return read
 
 
 ABSENT_A = [{"pass": "energy", "run": run, "case": "a", "code": "energy_case_invalid"} for run in (1, 2, 3)]
@@ -503,13 +505,17 @@ def test_a_window_a_rule_marks_wrong_after_the_hooks_is_measured_again_in_its_ru
 
 
 def test_a_rerun_of_a_run_that_ended_with_absent_cells_launches_exactly_those(tmp_path, monkeypatch):
-    judged(monkeypatch, lambda _folder, _call, _final: True)
+    read = judged(monkeypatch, lambda _folder, _call, _final: True)
     rerun = Rerun(tmp_path, monkeypatch)
     rerun(ENERGY_THREE)
-    since = len(rerun.phone.ran)
+    # the run's own remeasure adds a rails session the folder's energy reads with the first
+    assert read["process-1"][-1] == ["rails.pftrace", "rails-2.pftrace"]
+    since, read["process-1"] = len(rerun.phone.ran), []
     rerun(ENERGY_THREE)
     assert {named for test, named in rerun.phone.ran[since:] if test == "CryptoBenchmark"} == {"a"}
     assert manifest_of(rerun.device)["partial"]["absent"] == ABSENT_A
+    # a rerun reads only the session it recorded: the other cases keep their earlier entries
+    assert set(map(tuple, read["process-1"])) == {("rails-3.pftrace",)}
 
 
 def test_a_resume_launches_the_cases_kept_processes_sized_at_their_count(tmp_path, monkeypatch):

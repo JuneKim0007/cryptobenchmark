@@ -18,7 +18,7 @@ PROCESS = ("benchmark.json", "benchmarkData.json", "cases/a.json", "cases/b.json
     ({"processRepetitions": 2}, {}, [f"benchmark/process-{n}/{name}" for n in (1, 2) for name in PROCESS] + ["benchmark/blocks/block-1.yaml"], None),
     (MEASURED, {}, [f"benchmark/{folder}/{name}" for folder in ("energy", "timing") for name in PROCESS]
      + [f"benchmark/{folder}/blocks/block-1.yaml" for folder in ("energy", "timing")]
-     + ["benchmark/energy/energy.json", "benchmark/energy/energy-samples.yaml", "discovery/energy.yaml"], None),
+     + ["benchmark/energy/energy.json", "benchmark/energy/energy-samples.yaml", "benchmark/energy/traces/rails.pftrace", "discovery/energy.yaml"], None),
 ], ids=["one-pass-one-process-per-case", "two-repetitions", "an-energy-and-a-timing-pass"])
 def test_result_tree(tmp_path, monkeypatch, run, phone, files, keys):
     _phone, written, problems, results = measured(tmp_path, monkeypatch, run, **phone)

@@ -216,11 +216,11 @@ class Phone(device_module.Device):
 
 
 class Energy:
-    """A rails source with no rails: logs the window and joules, writes nothing. The phone's rails, idle_end and energy_fails
-    knobs decide its answers."""
+    """A rails source whose window leaves an empty rails file and whose joules notes the rails files it is given (read); the phone's rails,
+    idle_end and energy_fails knobs decide its answers."""
 
     def __init__(self, phone):
-        self.phone, self.skins, self.written = phone, [], 0
+        self.phone, self.skins, self.written, self.read = phone, [], 0, []
         phone.energy = self
 
     def _fails(self, step):
@@ -244,7 +244,7 @@ class Energy:
         self.skins.append(held(lambda: None))
         return True
 
-    def window(self, _session, _folder, _captures, _rails=None):
+    def window(self, _session, _folder, _captures, rails=None):
         if "window" in self.phone.energy_fails:
             self.phone.log.append("window refused")
             self._fails("window")
@@ -255,10 +255,14 @@ class Energy:
             yield
             self.phone.log.append("window close")
             self._fails("close")
+            if rails is not None:
+                rails.parent.mkdir(parents=True, exist_ok=True)
+                rails.write_text("")
         return around()
 
     def joules(self, *paths, rails=()):
         self.phone.log.append("joules")
+        self.read.append([path.name for path in rails])
         if paths and isinstance(paths[-1], pathlib.Path):
             self.written += 1
             paths[-1].write_text(json.dumps({"written": self.written}))

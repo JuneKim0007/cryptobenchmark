@@ -380,3 +380,28 @@ COVERING = [
 def test_a_case_window_is_cut_from_the_rails_session_that_covers_it(sessions, span, chosen):
     windows = [(rails, {"session": n}) for n, rails in enumerate(sessions)]
     assert energy.covering(windows, *span) == windows[chosen]
+
+
+class Phased(JetpackOnly):
+    def __init__(self, start, end):
+        self.span = (start, end)
+
+    def timed_phases(self):
+        return [phase(*self.span)]
+
+
+def test_a_folder_measured_again_cuts_each_case_from_the_rails_file_of_its_session(tmp_path):
+    data = tmp_path / "data.json"
+    data.write_text(json.dumps({"benchmarks": [_benchmark("c1", "c1.trace"), _benchmark("c2", "c2.trace")]}))
+    prepared = tmp_path / "prepared.yaml"
+    prepared.write_text("run: {harness: {energy: {capture: measured}}}\ncases: [{id: c1}, {id: c2}]\n")
+    traces = {"c1.trace": Phased(100, 200), "c2.trace": Phased(4100, 4200),
+              "rails.pftrace": RailsOnly(Rails({"r": [(t, float(t)) for t in range(1000, 1300, 10)]}, {}, {})),
+              "rails-2.pftrace": RailsOnly(Rails({"r": [(t, 2.0 * t) for t in range(5000, 5300, 10)]}, {}, {}))}
+    for name in traces:
+        (tmp_path / name).write_text("")
+    cases = energy.measured_cases(data, prepared, tmp_path, [tmp_path / "rails.pftrace", tmp_path / "rails-2.pftrace"], NO_IDLE,
+                                  lambda path: traces[path.name])
+    judged = {case: energy.judge(result, True) for case, result in cases.items()}
+    assert {case: (result["joules"], result["invalid"]) for case, result in judged.items()} == {
+        "c1": (pytest.approx(100 / 1e6), []), "c2": (pytest.approx(200 / 1e6), [])}
