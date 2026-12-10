@@ -185,7 +185,7 @@ BOUNDS = [
 @pytest.mark.parametrize("rows, again, losses", [row[1:] for row in BOUNDS], ids=[row[0] for row in BOUNDS])
 def test_each_launch_again_is_bounded_by_its_row(rows, again, losses):
     reconnect = Reconnect()
-    plan = types.SimpleNamespace(gate=types.SimpleNamespace(discard_limit=3), reconnect=reconnect)
-    budget = launch.Budget(plan, "a", 2)
+    plan = types.SimpleNamespace(gate=types.SimpleNamespace(discard_limit=3), reconnect=reconnect, retries=2)
+    budget = launch.Budget.of(plan, "a")
     assert [budget.spend(row, OSError("lost") if row is launch.LOST else None) for row in rows] == again
     assert reconnect.in_a_row == losses

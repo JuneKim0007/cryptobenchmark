@@ -31,7 +31,7 @@ def launched(output=None, raised=None):
 
 
 def attempted(held=True, verdict=None, findings=()):
-    """launch.attempts with no retry over a gate that holds or not and gives verdict, and a rules check that finds findings."""
+    """Launches.attempts with no retry over a gate that holds or not and gives verdict, and a rules check that finds findings."""
     def produce(tmp_path, monkeypatch):
         monkeypatch.setattr(rules, "check_case", lambda *_a: list(findings))
         gate = types.SimpleNamespace(hold=lambda _c: held, take_start=lambda: None, verdict=lambda *_a: verdict, discard_limit=3)
@@ -41,7 +41,7 @@ def attempted(held=True, verdict=None, findings=()):
                                      expectation=types.SimpleNamespace(planned=lambda _p: None))
         process = types.SimpleNamespace(launched=lambda _c: 1, relaunch=lambda *_a: None, into=paths.RunTree(unit).benchmark.root / "process-1",
                                         repetition=1, start_reading=None, end_reading=None)
-        return launch.attempts(device(), plan, process, "a", [], tmp_path / "a.json", [])
+        return launch.Launches(device(), plan, process, "a", [], tmp_path / "a.json").attempts()
     return produce
 
 
