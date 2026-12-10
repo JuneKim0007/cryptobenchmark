@@ -8,3 +8,5 @@ manifest:
 - 'case_failed: crash: crash: INSTRUMENTATION_RESULT: shortMsg=Process crashed.'
 - 'cpu_pin_failed: a: sched_setaffinity EINVAL'
 - 'not_measured: crash'
+- 'run_incomplete: 2 absent cells (single: 2), listed in manifest.yaml partial.absent;
+  a rerun with the same identity measures them'

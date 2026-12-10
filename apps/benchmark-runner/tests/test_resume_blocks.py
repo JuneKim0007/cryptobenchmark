@@ -460,29 +460,36 @@ def energy_samples(phone, since=0):
 
 
 def judged(monkeypatch, invalid):
-    """energy.json per call: case a invalid (rails_gap) while invalid(folder, its call number in that folder) holds, b always valid."""
+    """energy.json per call: case a invalid (rails_gap) while invalid(folder, its call number in that folder, the end reading's call) holds,
+    b always valid."""
     calls = {}
 
     def joules(self, *paths_given, rails=()):
         out = paths_given[-1]
-        folder = out.parent.parent if out.parent.name == "energy-redo" else out.parent
+        final = out.parent.name == "energy-redo"
+        folder = out.parent.parent if final else out.parent
         calls[folder.name] = calls.get(folder.name, 0) + 1
-        bad = invalid(folder.name, calls[folder.name])
+        bad = invalid(folder.name, calls[folder.name], final)
         out.write_text(json.dumps({"cases": {"a": {"valid": not bad, "invalid": ["rails_gap"] if bad else []}, "b": {"valid": True, "invalid": []}}}))
     monkeypatch.setattr(Energy, "joules", joules)
 
 
-# (when case a's window is invalid) -> per energy run: the relaunch codes, its record's fails, a's final validity
+ABSENT_A = [{"pass": "energy", "run": run, "case": "a", "code": "energy_case_invalid"} for run in (1, 2, 3)]
+# (when case a's window is invalid) -> per energy run: the relaunch codes, its record's fails, a's final validity; the absent cells
 REMEASURE = [
-    ("an-invalid-window-is-measured-again-before-the-next-run", lambda folder, call: folder == "process-1" and call == 1,
-     [["energy_case_invalid"], [], []], [0, 0, 0], [True] * 3),
-    ("invalid-in-every-run-measured-again-once-each-and-left-absent", lambda _folder, _call: True,
-     [["energy_case_invalid"]] * 3, [1, 1, 1], [False] * 3),
+    ("an-invalid-window-is-measured-again-before-the-next-run", lambda folder, call, _final: folder == "process-1" and call == 1,
+     [["energy_case_invalid"], [], []], [0, 0, 0], [True] * 3, []),
+    ("invalid-in-every-run-measured-again-once-each-left-absent-the-run-unfinished", lambda _folder, _call, _final: True,
+     [["energy_case_invalid"]] * 3, [1, 1, 1], [False] * 3, ABSENT_A),
+    ("the-end-reading-s-judgment-is-the-record-s-a-case-it-fails-is-absent", lambda _folder, _call, final: final,
+     [[], [], []], [1, 1, 1], [False] * 3, ABSENT_A),
+    ("a-case-the-end-reading-finds-valid-is-not-absent", lambda _folder, _call, final: not final,
+     [["energy_case_invalid"]] * 3, [0, 0, 0], [True] * 3, []),
 ]
 
 
-@pytest.mark.parametrize("invalid, codes, fails, valid", [row[1:] for row in REMEASURE], ids=[row[0] for row in REMEASURE])
-def test_a_window_a_rule_marks_wrong_after_the_hooks_is_measured_again_in_its_run(tmp_path, monkeypatch, invalid, codes, fails, valid):
+@pytest.mark.parametrize("invalid, codes, fails, valid, absent", [row[1:] for row in REMEASURE], ids=[row[0] for row in REMEASURE])
+def test_a_window_a_rule_marks_wrong_after_the_hooks_is_measured_again_in_its_run(tmp_path, monkeypatch, invalid, codes, fails, valid, absent):
     judged(monkeypatch, invalid)
     rerun = Rerun(tmp_path, monkeypatch)
     rerun(ENERGY_THREE)
@@ -491,7 +498,18 @@ def test_a_window_a_rule_marks_wrong_after_the_hooks_is_measured_again_in_its_ru
     assert [[entry["code"] for entry in run["relaunched"] if entry["code"] != "short_window"] for run in runs] == codes
     assert [sum(finding["severity"] == "fail" for finding in run["findings"]) for run in runs] == fails
     assert [json.loads((folder / run["folder"] / "energy.json").read_text())["cases"]["a"]["valid"] for run in runs] == valid
-    assert all(run["files"] == blocks.run_files(folder / run["folder"], folder) for run in runs) and paths.finished(rerun.device)
+    assert all(run["files"] == blocks.run_files(folder / run["folder"], folder) for run in runs)
+    assert (manifest_of(rerun.device).get("partial") or {}).get("absent", []) == absent and paths.finished(rerun.device) == (not absent)
+
+
+def test_a_rerun_of_a_run_that_ended_with_absent_cells_launches_exactly_those(tmp_path, monkeypatch):
+    judged(monkeypatch, lambda _folder, _call, _final: True)
+    rerun = Rerun(tmp_path, monkeypatch)
+    rerun(ENERGY_THREE)
+    since = len(rerun.phone.ran)
+    rerun(ENERGY_THREE)
+    assert {named for test, named in rerun.phone.ran[since:] if test == "CryptoBenchmark"} == {"a"}
+    assert manifest_of(rerun.device)["partial"]["absent"] == ABSENT_A
 
 
 def test_a_resume_launches_the_cases_kept_processes_sized_at_their_count(tmp_path, monkeypatch):

@@ -209,7 +209,7 @@ def measured(context):
         redo = plans[-1] if plans else resume.NOTHING
         files = found.files
         mode, resumed = "device" if device else "host", resume.note(results) if measuring else []
-        run, state = resume.record(found.effective, found.capture, options), {}
+        run, state, unfinished = resume.record(found.effective, found.capture, options), {}, None
         if measuring:
             stopped = lambda record, pulled: manifest(results, mode, configuration, files | pulled, context.problems, partial=record, resumed=resumed, run=run,
                                                       device_state=state)
@@ -224,7 +224,8 @@ def measured(context):
                 # a source that unplugs charging in software (manafa) makes the after acPower read off
                 source = effective_view.EnergyView(read_yaml(found.effective)).source if "energy" in files else None
                 device_state.checked(device, root, rules, device_state.AFTER, source, into=state)
-        manifest(results, mode, configuration, files, context.problems, resumed=resumed, run=run, device_state=state)
+            unfinished = partial.absent(results, resume.unfilled(results))
+        manifest(results, mode, configuration, files, context.problems, partial=unfinished, resumed=resumed, run=run, device_state=state)
         results_layout.report_superseded(results)
 
 

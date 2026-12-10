@@ -1264,6 +1264,8 @@ codes:
   reverse_failed: {kind: outcome}
   root_not_found: {kind: error}
   round_trip_failed: {kind: error}
+  # a run that reached its end with absent cells (pipeline/partial.py absent): its manifest is partial, a rerun fills them
+  run_incomplete: {kind: warning}
   run_superseded: {kind: notice}
   runtime_differs: {kind: notice, tier: very_important}
   same_output: {kind: outcome}

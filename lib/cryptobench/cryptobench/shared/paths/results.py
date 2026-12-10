@@ -11,7 +11,7 @@ PARTIAL = re.compile(r"^partial:", re.M)
 
 
 def finished(folder: Path | str) -> bool:
-    """A manifest not marked partial: a stopped run writes one with partial:, a killed one none."""
+    """A manifest not marked partial: a stopped run, or one that ended with absent cells, writes one with partial:, a killed one none."""
     manifest = RunTree(folder).manifest
     return manifest.is_file() and not PARTIAL.search(manifest.read_text())
 
