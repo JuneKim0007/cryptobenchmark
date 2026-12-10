@@ -3,7 +3,7 @@ each process and each case."""
 import dataclasses, pathlib, re
 
 from cryptobench.shared.device import timeouts
-from cryptobench.shared.errors.failures import ALL_CASES_SKIPPED, AllSkipped
+from cryptobench.shared.errors.failures import ALL_CASES_SKIPPED, AllSkipped, CommandError
 from cryptobench.shared.errors.line import one_line
 from cryptobench.stages.measurement import case_files
 from cryptobench.shared.device import reconnect
@@ -186,7 +186,7 @@ def counted(process, repetitions):
     """process_measured: what the process measured, gave up by class, relaunched by code, kept short and discarded by code."""
     gave_up = [failure for failure in process.failures if failure.cls != case_failed.SKIPPED]
     codes = [entry["code"] for entry in process.relaunched]
-    relaunched, discarded = ([c for c in codes if (c in {code for code, _ in launch.DISCARDED.values()}) == d] for d in (False, True))
+    relaunched, discarded = ([c for c in codes if (c in launch.DISCARDED) == d] for d in (False, True))
     short = sum(1 for entry in process.samples.values() if entry.get("shortWindow"))
     by = lambda codes: f" ({skipped.counts(codes)})" if codes else ""
     process_log.coded(f"process_measured: process {process.repetition} of {repetitions}: {len(process.cases) - len(process.failures)} measured, "
@@ -260,17 +260,23 @@ def each_case(device, plan, process, hooks):
 
 
 def completed(device, plan, process, hooks):
-    """check_run at the process's end, its plan pulled: a case without a file, or whose file now fails a rule, is launched once more in this
-    process, before the next one starts."""
+    """check_run at the process's end, its plan pulled, its hooks still open: a case without a file, or whose file now fails a rule, is launched
+    once more in this process, before the next one starts; a case it gave up on stays absent."""
     run = rules.RunFolder(plan.unit, process.into, process.into, process.repetition, process.recorded + tuple(f.record for f in process.failures),
-                          sized=process.samples)
+                          sized=process.earlier(paths.Measurement(process.into).energy_samples) | process.samples, hooks_open=True)
     findings = rules.failed(rules.check_run(run, plan.expectation))
-    again(device, plan, process, hooks, run.run, {case: [f for f in findings if f.case == case] for case in rules.redone(findings)})
+    again(device, plan, process, hooks, run.run, {case: [f for f in findings if f.case == case] for case in rules.redone(findings, run.order)
+                                                  if not run.gave_up(case)})
 
 
 def again(device, plan, process, hooks, run, failed):
-    """failed: {case: [Finding]}; each case's file moves to rejected/ and the case is launched again, then benchmarkData.json merged again."""
-    for case, found in failed.items():
+    """failed: {case: [Finding]}; each case's file moves to rejected/ and the case is launched again in the process's order, its seeded shuffle,
+    never the order the findings name them in; then benchmarkData.json merged again."""
+    unplanned = sorted(set(failed) - set(process.cases))
+    if unplanned:
+        raise CommandError(f"order_unknown: {', '.join(unplanned)}: not in {paths.Measurement(process.into).order}; a case is measured again "
+                           "only in its run's order")
+    for case, found in sorted(failed.items(), key=lambda item: process.cases.index(item[0])):
         attempt = process.attempts.get(case, 1)
         rejected.moved(plan.unit, rules.Result(run, case, case_files.path(process.into, case)), attempt, found)
         process.relaunch(case, attempt, found[0].code)

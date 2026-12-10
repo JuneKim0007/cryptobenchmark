@@ -9,6 +9,7 @@ import yaml
 import test_rerun_safety
 from cryptobench.shared import paths
 from cryptobench.shared.results import identity, run_record
+from cryptobench.stages.measurement.session import blocks
 from cryptobench.stages.measurement.session import variant_order
 from testkit.fakes.device import OK, PROBE, Energy, Phone
 from test_device_benchmark_flow import MEASURED
@@ -234,7 +235,8 @@ def test_a_kept_runs_changed_case_file_is_rejected_and_only_that_case_launched_a
     assert out.index("notice: resumed: kept blocks 1-3 (runs 1-6), restarting at run 7") < out.index("redo:      run 3: a (result_mismatch)") < \
         next(n for n, line in enumerate(out) if line.startswith("measure:"))
     assert not [line for line in out if "block_unverified" in line] and stop.launches == 1 + 2
-    assert [named for _test, named in rerun.phone.ran[-3:]] == ["a", "a", "b"]
+    # the run never measured comes first, then the measured cell a rule marks wrong
+    assert [named for _test, named in rerun.phone.ran[-3:]] == ["a", "b", "a"]
     entry = record(rerun.device, 2)["processes"][0]
     assert entry["repetition"] == 3 and entry["relaunched"] == [{"case": "a", "attempt": 1, "code": "result_mismatch"}] and entry["findings"] == []
     [rejected] = paths.RunTree(rerun.device).rejected.iterdir()
@@ -289,6 +291,10 @@ def test_a_kept_run_brings_its_problem_lines_so_the_manifest_equals_an_uninterru
     assert problems == manifest_of(whole.device)["problems"] and sum("case_failed: b" in line for line in problems) == 1
     kept = [run["problems"] for block in (1, 2) for run in record(rerun.device, block)["processes"]]
     assert kept == [[problems[0]]] * 4
+    # a case given up is absent: the rerun launches it again in the kept runs, and its one failed entry is the latest
+    entries = [run for block in (1, 2) for run in record(rerun.device, block)["processes"]]
+    assert [[entry["case"] for entry in run["failed"]] for run in entries] == [["b"]] * 4
+    assert [any(entry["case"] == "b" for entry in run["relaunched"]) for run in entries] == [True, True, False, False]
 
 
 def test_a_new_fingerprint_is_another_device_folder_and_the_stopped_one_stays_as_it_was(tmp_path, monkeypatch, capsys):
@@ -408,7 +414,7 @@ def invocations(monkeypatch):
         count[0] += 1
         return preflight(self, *arguments)
 
-    def joules(self, *paths_given):
+    def joules(self, *paths_given, rails=()):
         self.phone.log.append("joules")
         out, redo = paths_given[-1], "energy-redo" in str(paths_given[-1])
         out.write_text(json.dumps({"idleBaseline": "interpolated" if redo else "idle_start_only", "cases": {c: {"by": count[0]} for c in ("a", "b")}}))
@@ -431,22 +437,61 @@ def test_a_resume_reads_energy_again_only_for_the_processes_it_measured_and_kept
     assert "idle_start_only" not in " ".join(manifest_of(rerun.device).get("problems") or [])
 
 
-def test_a_kept_energy_run_failing_one_case_is_measured_again_whole_so_no_earlier_trace_meets_this_invocations_line(tmp_path, monkeypatch, capsys):
+def test_a_kept_energy_run_failing_one_case_measures_that_case_again_and_keeps_the_others_energy(tmp_path, monkeypatch, capsys):
     invocations(monkeypatch)
     rerun = Rerun(tmp_path, monkeypatch)
     stopped(rerun, ENERGY_THREE, launch=sum(ENERGY_LAUNCHES) + 1)
-    kept = energy_of(rerun, 1)
+    kept = [energy_of(rerun, n) for n in (1, 3)]
     paths.RunTree(rerun.device).benchmark.root.joinpath("energy/process-2/cases/a.json").write_text("{}")
+    since = len(rerun.phone.ran)
     capsys.readouterr()
     rerun(ENERGY_THREE)
-    assert "notice: resumed: energy pass: kept block 1 (run 1), restarting at run 2" in lines(capsys.readouterr().out, "notice: resumed:")
-    assert energy_of(rerun, 1) == kept and kept["idleBaseline"] == "idle_start_only"
-    for process in (2, 3):
-        assert energy_of(rerun, process) == {"idleBaseline": "interpolated", "cases": {"a": {"by": 2}, "b": {"by": 2}}}
+    out = capsys.readouterr().out
+    assert "notice: resumed: energy pass: kept blocks 1-3 (runs 1-3), every run of it measured" in lines(out, "notice: resumed:")
+    assert "redo:      energy pass: run 2: a (result_mismatch)" in out.splitlines()
+    assert [energy_of(rerun, n) for n in (1, 3)] == kept and kept[0]["idleBaseline"] == "idle_start_only"
+    # a stands on this run's idle line, b on the earlier run's: the file says mixed
+    assert energy_of(rerun, 2) == {"idleBaseline": "mixed", "cases": {"a": {"by": 2}, "b": {"by": 1}}}
+    assert [named for test, named in rerun.phone.ran[since:] if test == "CryptoBenchmark"][0] == "a"
 
 
 def energy_samples(phone, since=0):
     return [int(a[a.index("cryptobench.samples") + 1]) for a in phone.arguments[since:] if a[a.index("cryptobench.pass") + 1] == "energy"]
+
+
+def judged(monkeypatch, invalid):
+    """energy.json per call: case a invalid (rails_gap) while invalid(folder, its call number in that folder) holds, b always valid."""
+    calls = {}
+
+    def joules(self, *paths_given, rails=()):
+        out = paths_given[-1]
+        folder = out.parent.parent if out.parent.name == "energy-redo" else out.parent
+        calls[folder.name] = calls.get(folder.name, 0) + 1
+        bad = invalid(folder.name, calls[folder.name])
+        out.write_text(json.dumps({"cases": {"a": {"valid": not bad, "invalid": ["rails_gap"] if bad else []}, "b": {"valid": True, "invalid": []}}}))
+    monkeypatch.setattr(Energy, "joules", joules)
+
+
+# (when case a's window is invalid) -> per energy run: the relaunch codes, its record's fails, a's final validity
+REMEASURE = [
+    ("an-invalid-window-is-measured-again-before-the-next-run", lambda folder, call: folder == "process-1" and call == 1,
+     [["energy_case_invalid"], [], []], [0, 0, 0], [True] * 3),
+    ("invalid-in-every-run-measured-again-once-each-and-left-absent", lambda _folder, _call: True,
+     [["energy_case_invalid"]] * 3, [1, 1, 1], [False] * 3),
+]
+
+
+@pytest.mark.parametrize("invalid, codes, fails, valid", [row[1:] for row in REMEASURE], ids=[row[0] for row in REMEASURE])
+def test_a_window_a_rule_marks_wrong_after_the_hooks_is_measured_again_in_its_run(tmp_path, monkeypatch, invalid, codes, fails, valid):
+    judged(monkeypatch, invalid)
+    rerun = Rerun(tmp_path, monkeypatch)
+    rerun(ENERGY_THREE)
+    folder = paths.RunTree(rerun.device).benchmark.root / "energy"
+    runs = [run for block in sorted(blocks.recorded(folder)) for run in blocks.recorded(folder)[block]["processes"]]
+    assert [[entry["code"] for entry in run["relaunched"] if entry["code"] != "short_window"] for run in runs] == codes
+    assert [sum(finding["severity"] == "fail" for finding in run["findings"]) for run in runs] == fails
+    assert [json.loads((folder / run["folder"] / "energy.json").read_text())["cases"]["a"]["valid"] for run in runs] == valid
+    assert all(run["files"] == blocks.run_files(folder / run["folder"], folder) for run in runs) and paths.finished(rerun.device)
 
 
 def test_a_resume_launches_the_cases_kept_processes_sized_at_their_count(tmp_path, monkeypatch):

@@ -193,3 +193,19 @@ def test_the_rails_process(tmp_path, timed, kept, expect):
         "problems": lambda: problems, "cases": lambda: processes[0].cases, "failures": lambda: processes[0].failures,
     }
     assert {key: checks[key]() for key in expect} == expect
+
+
+START, END = {"idleBaseline": "idle_start_only"}, {"idleBaseline": "interpolated"}
+# (an earlier run's energy.json, this run's, the cases this run launched in the folder) -> the folder's energy.json
+MERGED = [
+    ("launched-cases-take-this-run-s-the-others-keep-theirs", START | {"cases": {"a": 1, "b": 1}}, START | {"cases": {"a": 2, "b": 2}}, {"a"},
+     START | {"cases": {"a": 2, "b": 1}}),
+    ("kept-entries-on-another-idle-line-make-the-file-mixed", START | {"cases": {"a": 1, "b": 1}}, END | {"cases": {"a": 2, "b": 2}}, {"a"},
+     {"idleBaseline": "mixed", "cases": {"a": 2, "b": 1}}),
+    ("every-case-launched-again-is-this-run-s-alone", START | {"cases": {"a": 1}}, END | {"cases": {"a": 2}}, {"a"}, END | {"cases": {"a": 2}}),
+]
+
+
+@pytest.mark.parametrize("earlier, now, launched, expect", [row[1:] for row in MERGED], ids=[row[0] for row in MERGED])
+def test_a_run_measured_again_keeps_the_energy_of_the_cases_it_did_not_launch(earlier, now, launched, expect):
+    assert energy_hook.merged(earlier, now, launched) == expect

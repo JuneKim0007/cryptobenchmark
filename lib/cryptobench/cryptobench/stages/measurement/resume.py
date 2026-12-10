@@ -1,5 +1,5 @@
-"""A rerun of a stopped run keeps the blocks it finished when its identity is the same, checks the content of every kept run and launches its
-failing cases again (RedoPlan); any other rerun starts fresh."""
+"""A rerun of a stopped run keeps the blocks it finished when its identity is the same, checks every kept run under the current rules and
+launches its absent cases again (RedoPlan, validation/absent.py); any other rerun starts fresh."""
 import dataclasses, itertools, pathlib
 
 from cryptobench.shared import paths
@@ -7,23 +7,25 @@ from cryptobench.shared.document.document import read_yaml
 from cryptobench.shared.results import run_record
 from cryptobench.shared.settings.effective_view import RunView
 from cryptobench.stages.measurement.session import blocks, variant_order
-from cryptobench.stages.measurement.validation import expectation, rules
+from cryptobench.stages.measurement.validation import absent, expectation, rules
 from cryptobench.shared.log.crypto_log import process_log
-
-# a run whose energy capture spans the process is measured again whole, never by case
-ENERGY_FILES = (paths.ENERGY_JSON, paths.ENERGY_DRY, paths.ENERGY_SAMPLES)
 
 
 @dataclasses.dataclass(frozen=True)
 class RedoPlan:
-    """kept: the paths a publish leaves in place; cases: (pass, repetition) -> {case: [Finding]}, the failing cases of a kept run, launched
-    again in it; findings: run -> [Finding], every kept run's content check."""
+    """kept: the paths a publish leaves in place; cases: (pass, repetition) -> {case: [Finding]}, the absent cases of a kept run, launched
+    again in it; later: the (pass, repetition)s whose absent cases a rule marks wrong, none missing; findings: run -> [Finding], every kept
+    run's content check."""
     kept: tuple = ()
     cases: dict = dataclasses.field(default_factory=dict)
     findings: dict = dataclasses.field(default_factory=dict)
+    later: frozenset = frozenset()
 
     def of_pass(self, label):
         return {repetition: failed for (name, repetition), failed in self.cases.items() if name == label}
+
+    def later_of(self, label):
+        return frozenset(repetition for name, repetition in self.later if name == label)
 
 
 NOTHING = RedoPlan()
@@ -49,14 +51,14 @@ def planned(effective, capture, target, options):
     if changed:
         process_log.coded(f"identity_changed: {', '.join(changed)}; starting fresh")
         return NOTHING
-    keep, cases, findings, order = [], {}, {}, list(now["run"].get("passes") or {})
+    keep, cases, findings, later, order = [], {}, {}, set(), list(now["run"].get("passes") or {})
     size = RunView(read_yaml(effective)).resume_block_runs
     for folder in sorted(dict.fromkeys(folder for folder, _, _ in found), key=lambda folder: order.index(folder.name) if folder.name in order else -1):
-        keep += leading(target, folder, [(path, record) for at, path, record in found if at == folder], now, cases, findings, size)
+        keep += leading(target, folder, [(path, record) for at, path, record in found if at == folder], now, (cases, findings, later), size)
     # the plan the kept runs were converted with; a newly measured process pulls its own over it
     plan = paths.RunTree(target).preparation.root
-    redo = RedoPlan(tuple(keep + ([relative(target, plan)] if keep and plan.is_dir() else [])), cases, findings)
-    for (label, repetition), failed in cases.items():
+    redo = RedoPlan(tuple(keep + ([relative(target, plan)] if keep and plan.is_dir() else [])), cases, findings, frozenset(later))
+    for (label, repetition), failed in sorted(cases.items(), key=lambda item: item[0] in later):
         process_log.progress("redo", f"{label + ' pass: ' if label else ''}run {repetition}: "
                              + ", ".join(f"{case} ({found[0].code})" for case, found in failed.items()))
     return redo
@@ -75,16 +77,16 @@ def records(target):
     return found
 
 
-def leading(target, folder, found, now, cases, findings, size):
+def leading(target, folder, found, now, checked, size):
     """The kept paths of one pass: blocks 1..m in order, each verified and its runs checked; every block after the first that fails is not
-    kept. A kept run's failing cases join cases, its check findings."""
+    kept. checked: (cases, findings, later) a kept run's absent cases, check findings and wrong-only mark join."""
     by_block = {block_of(path): (path, record) for path, record in found}
     kept, last = [], None
     for block in itertools.count(1):
         if block not in by_block:
             break
         path, record = by_block[block]
-        reason = unverified(record, block, now) or sized(record, last) or content(target, folder, record, cases, findings)
+        reason = unverified(record, block, now) or sized(record, last) or content(target, folder, record, *checked)
         if reason:
             process_log.coded(f"block_unverified: {path}: {reason}; it and every later block of this pass are measured again")
             break
@@ -97,21 +99,27 @@ def leading(target, folder, found, now, cases, findings, size):
     return kept
 
 
-def content(target, folder, record, cases, findings):
+def content(target, folder, record, cases, findings, later):
     """check_run of every run of a verified record against its own run block; why the block cannot be kept, or None. A run failing only by
-    case keeps the block with those cases to launch again; a fail of a whole-run file, or any fail in a run that captured energy, does not."""
+    case keeps the block with those absent cases to launch again, in an energy run too: each case's window is its own; a fail of a whole-run
+    file does not."""
     want = expectation.of(record["identity"]["run"], record["pass"])
-    again = {}
+    again, wrong = {}, set()
     for run in record["processes"]:
         checked = rules.RunFolder(target, folder / run["folder"], folder, run["repetition"], tuple(run["failed"]), run["files"])
         found = rules.check_run(checked, want)
         findings[checked.run] = found
         failed = rules.failed(found)
-        if failed and (any(finding.case is None for finding in failed) or any(name in ENERGY_FILES for name in run["files"])):
+        if not failed:
+            continue
+        absent_cases = absent.of_run(checked, found)
+        if absent_cases is None:
             return f"{run['folder']}: {failed[0].code}: {failed[0].detail}"
-        if failed:
-            again[(record["pass"], run["repetition"])] = {case: [f for f in failed if f.case == case] for case in rules.redone(failed)}
+        again[(record["pass"], run["repetition"])] = absent_cases
+        if absent.run_priority(checked, absent_cases) == absent.INVALID:
+            wrong.add((record["pass"], run["repetition"]))
     cases.update(again)
+    later.update(wrong)
     return None
 
 

@@ -16,10 +16,10 @@ from cryptobench.shared import paths
 from cryptobench.shared.device import reconnect
 from cryptobench.stages.measurement.session import blocks, case_isolation, energy_hook, failed as case_failed, passes, skips, variant_order, warmup, window
 from cryptobench.stages.measurement.session import measure as measure_session
-from cryptobench.stages.measurement.validation import expectation, report
+from cryptobench.stages.measurement.validation import absent, expectation, report
 from cryptobench.stages.measurement import case_files
-from cryptobench.stages.measurement.measuring import (Measuring, convert, energy_end, energy_preflight, gate_opened, pass_arguments, pull_pins, record, session_arguments,
-                                                         singles, thermal_flag, timed_hooks)
+from cryptobench.stages.measurement.measuring import (Measuring, convert, energy_end, energy_preflight, gate_opened, listed, pass_arguments, pull_pins, record,
+                                                         session_arguments, singles, thermal_flag, timed_hooks)
 from cryptobench.shared.device.plan import pull_plan, push, recorded_skips, warn_suppressed
 from cryptobench.pipeline.took import elapsed
 from cryptobench.shared.document.document import read_yaml
@@ -61,13 +61,14 @@ def measure_on_device(run, one, captures, preparation, repetitions, folder, writ
             conversion(process, paths.Measurement(process.into).energy, process.into)
         held(process)
         if energy is not None and paths.Measurement(process.into).energy.is_file():
-            redo.append((one, process.into, lambda: again(process)))
+            # a run measured again in its folder replaces its earlier process here: the later one's energy holds every case
+            redo[:] = [entry for entry in redo if entry[1] != process.into] + [(one, process.into, lambda: again(process))]
 
     def held(process):
         if timed:
-            written.append(paths.Measurement(process.into).json)
+            listed(written, paths.Measurement(process.into).json)
         if sizing and process.samples:
-            run.files.setdefault("energySamples", []).append(sizing.write(process, paths.Measurement(process.into).energy_samples))
+            listed(run.files.setdefault("energySamples", []), sizing.write(process, paths.Measurement(process.into).energy_samples))
         record(run.files, process.into, captures, device)
 
     def kept(process):
@@ -134,7 +135,8 @@ def measure_cases(options, device, results, found, problems, require_energy, rec
     timed = bool(captures - {"dry"})
     size = view.resume_block_runs
     in_blocks = lambda folder, label, boot: blocks.Blocks(folder, blocks.size(folder, size), repetitions, record, document.get("runId"),
-                                                          report.checker(results, folder, expectation.of(record["run"], label)), redo.of_pass(label), label, boot)
+                                                          report.checker(results, folder, expectation.of(record["run"], label)), redo.of_pass(label), label, boot,
+                                                          redo.later_of(label), absent.remeasured(results, folder, expectation.of(record["run"], label)))
     if redo.findings:
         report.written(results, report.RESTART, redo.findings)
     if captures - {"none"} and not device:

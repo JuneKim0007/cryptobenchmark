@@ -8,6 +8,7 @@ from cryptobench.shared.document.document import DocumentKind, read_yaml
 from cryptobench.shared.document.dump import dump_yaml
 from cryptobench.shared.document.write import write_text
 from cryptobench.shared.log.crypto_log import process_log
+from cryptobench.stages.measurement.session.failed import Failure
 
 SCHEMA = 4
 RECORD_DOC = DocumentKind("block record", SCHEMA)
@@ -27,10 +28,14 @@ class Blocks:
     run_id: str | None
     # a recorded run's entry -> its check_run findings as documents (validation/report.py checker)
     check: object
-    # repetition -> {case: [Finding]}: a kept run's cases the restart launches again (resume.RedoPlan)
+    # repetition -> {case: [Finding]}: a kept run's absent cases the restart launches again (resume.RedoPlan)
     redo: dict
     label: str | None = None
     boot: object = lambda: None
+    # the redo repetitions holding only cells a rule marks wrong: filled after the missing runs and cells (validation/absent.py)
+    later: frozenset = frozenset()
+    # a just measured run's entry -> {case: [Finding]}: its kept cases a rule read after its hooks marks wrong, measured again at once
+    remeasure: object = lambda _entry: {}
 
 
 def ranges(repetitions, size):
@@ -66,33 +71,53 @@ def run_files(run, pass_folder):
 
 def measured(blocks, folder, measure, keep, redo, problems):
     """A recorded block's runs go through keep(repetition), their recorded problem lines joining problems, but a run blocks.redo names, whose
-    cases go through redo(repetition, findings, its recorded failed entries) and whose record entry is then rewritten; any other block is measured
-    run by run, each run's lines being what measure(repetition) added to problems, its relaunches and failures the process it returns (None: none),
-    then recorded."""
-    kept = recorded(blocks.folder)
+    absent cases go through redo(repetition, findings, its recorded failed entries less theirs) and whose record entry is then rewritten; any
+    other block is measured run by run, each run's lines being what measure(repetition) added to problems, then recorded. A run whose kept cases
+    blocks.remeasure names goes through redo once more before its record. Missing runs and cells come first, then runs only a rule marks wrong."""
+    kept, later = recorded(blocks.folder), []
     for block, first, last in ranges(blocks.repetitions, blocks.size):
         if block in kept:
             for run in kept[block]["processes"]:
-                before = len(problems)
                 problems += run["problems"]
                 if run["repetition"] not in blocks.redo:
                     keep(run["repetition"])
-                    continue
-                process = redo(run["repetition"], blocks.redo[run["repetition"]], tuple(run["failed"]))
-                relaunched, failed = ran(process)
-                run.update(run_entry(blocks, folder, run["repetition"], problems[before:], run["relaunched"] + relaunched, run["failed"] + failed))
-                run["findings"] = blocks.check(run)
-            if any(run["repetition"] in blocks.redo for run in kept[block]["processes"]):
-                rewritten(blocks, kept[block])
+                elif run["repetition"] in blocks.later:
+                    later.append((kept[block], run))
+                else:
+                    filled(blocks, folder, redo, kept[block], run, blocks.redo[run["repetition"]], problems)
             continue
         start, runs = blocks.boot(), []
         for repetition in range(first, last + 1):
             before = len(problems)
             relaunched, failed = ran(measure(repetition))
             runs.append(run_entry(blocks, folder, repetition, problems[before:], relaunched, failed))
-        for run in runs:
-            run["findings"] = blocks.check(run)
+            runs[-1]["findings"] = blocks.check(runs[-1])
+            again = blocks.remeasure(runs[-1]) if redo else {}
+            if again:
+                remeasured(blocks, folder, redo, runs[-1], again, problems, problems[before:])
         write(blocks, block, (first, last), runs, (start, blocks.boot()))
+    for record, run in later:
+        filled(blocks, folder, redo, record, run, blocks.redo[run["repetition"]], problems)
+
+
+def filled(blocks, folder, redo, record, run, cases, problems):
+    """A kept run's absent cases measured again and its record rewritten, durably."""
+    remeasured(blocks, folder, redo, run, cases, problems, run["problems"])
+    rewritten(blocks, record)
+
+
+def remeasured(blocks, folder, redo, run, cases, problems, lines):
+    """cases measured again in the run's folder, in its order; the run's entry then holds lines and the redo's, and every failed entry but those
+    of the cases measured again, whose lines leave it and problems once."""
+    left = [entry for entry in run["failed"] if entry["case"] not in cases]
+    stale = {Failure(entry["case"], entry["code"], entry["class"], entry["detail"]).line for entry in run["failed"] if entry["case"] in cases}
+    for line in stale & set(problems):
+        problems.remove(line)
+    before = len(problems)
+    relaunched, failed = ran(redo(run["repetition"], cases, tuple(left)))
+    kept = [line for line in lines if line not in stale]
+    run.update(run_entry(blocks, folder, run["repetition"], kept + problems[before:], run["relaunched"] + relaunched, left + failed))
+    run["findings"] = blocks.check(run)
 
 
 def ran(process):

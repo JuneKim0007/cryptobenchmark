@@ -162,13 +162,20 @@ def energy_end(run, redo, gate):
     return redone
 
 
+def listed(paths_of, path):
+    """A run measured again in its folder lists its files once."""
+    if path not in paths_of:
+        paths_of.append(path)
+    return path
+
+
 def record(files, into, captures, device):
     if captures - {"none"} and paths.Measurement(into).energy.is_file():
-        files.setdefault("energy", []).append(paths.Measurement(into).energy)
+        listed(files.setdefault("energy", []), paths.Measurement(into).energy)
     if device and captures - {"dry"}:
-        files.setdefault("clocks", []).append(paths.Measurement(into).clocks)
+        listed(files.setdefault("clocks", []), paths.Measurement(into).clocks)
         if paths.Measurement(into).cpu_pins.is_file():
-            files.setdefault("cpuPins", []).append(paths.Measurement(into).cpu_pins)
+            listed(files.setdefault("cpuPins", []), paths.Measurement(into).cpu_pins)
             for case, pin in (read_yaml(paths.Measurement(into).cpu_pins)).items():
                 if "failed" in pin:
                     process_log.coded(f"cpu_pin_failed: {case}: {pin['failed']}")

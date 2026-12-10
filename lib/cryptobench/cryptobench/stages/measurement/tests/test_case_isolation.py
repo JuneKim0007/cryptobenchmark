@@ -9,6 +9,8 @@ from cryptobench.shared.log.problems import kept_in
 from cryptobench.stages.measurement import case_files
 from cryptobench.stages.measurement.session import case_isolation, variant_order
 from cryptobench.stages.measurement.session import measure as measure_session
+from cryptobench.shared.errors.failures import CommandError
+from cryptobench.stages.measurement.validation import rules
 from cryptobench.stages.measurement.validation.expectation import Expectation
 from testkit.fakes.device import OK, UNGATED, Phone, jetpack_case, listed
 
@@ -125,6 +127,32 @@ def test_a_session(tmp_path, phone, cases, knobs, options, repetitions, setup, r
         expect["check"](processes, device, cases)
     assert {key: checks[key]() for key in expect if key != "check"} == {key: value for key, value in expect.items() if key != "check"}
     assert "rejected_files" not in expect or len(list(rejected.iterdir())) == 1
+
+
+# (the kept run's order.txt, its absent cases in the order a finding names them) -> the launches, or the refusal
+AGAIN_ROWS = [
+    ("absent-cases-in-the-run-s-seeded-order", "c a b", ["b", "a"], ["a", "b"]),
+    ("a-case-outside-the-order-refused", "a b", ["x", "a"], "order_unknown: x: not in "),
+]
+
+
+@pytest.mark.parametrize("order, redo, expect", [row[1:] for row in AGAIN_ROWS], ids=[row[0] for row in AGAIN_ROWS])
+def test_a_run_measured_again_launches_its_absent_cases_only_in_its_own_order(tmp_path, order, redo, expect):
+    device, into = Phone(tmp_path, cases=tuple(order.split())), tmp_path / "benchmark"
+    case_files.opened(into)
+    case_files.ordered(into, order.split())
+    for case in order.split():
+        case_files.path(into, case).write_text(json.dumps({"context": {}, "benchmarks": [jetpack_case(case)]}))
+    plan = measure_session.Plan("CryptoBenchmark", (), listed, **UNGATED, unit=tmp_path, expectation=Expectation(None, None))
+    finding = rules.Finding("result_mismatch", rules.CASE, "process-1", None, "", rules.FAIL)
+    process = measure_session.Process(1, into, redo={case: [finding] for case in redo})
+    if isinstance(expect, str):
+        with pytest.raises(CommandError, match=expect):
+            measure_session.one_process(device, plan, process, [], 1, [])
+        assert device.ran == []
+        return
+    measure_session.one_process(device, plan, process, [], 1, [])
+    assert [named for _test, named in device.ran] == expect and process.cases == order.split()
 
 
 def test_the_listing_is_the_planned_cases_in_order():

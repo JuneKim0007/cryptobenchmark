@@ -1,4 +1,6 @@
 """The only place a timed run of a case starts: each attempt is held for temperature, launched between the hooks, then judged."""
+import dataclasses
+
 from cryptobench.shared.device.adb import DeviceLost
 from cryptobench.shared.device import clocks
 from cryptobench.shared import paths
@@ -8,9 +10,28 @@ from cryptobench.stages.measurement.validation import rejected, rules
 from cryptobench.stages.measurement import start_margin as eq
 from cryptobench.shared.log.crypto_log import process_log
 
-# a discarding verdict: its code and the rejected detail from the launch's process
-DISCARDED = {eq.HOT: ("temperature_discarded", lambda _process: "the run ended at or above the kept temperature"),
-             eq.CAPPED: ("clock_capped", lambda process: clocks.described(process.capped))}
+# what bounds a launch again: the gate's discard limit, the one relaunch of a short window, the reconnect wait; anything else run.launchRetries
+DISCARDS, ONCE, RECONNECT = "discards", "once", "reconnect"
+
+
+@dataclasses.dataclass(frozen=True)
+class Again:
+    bound: str
+    # the launch's verdict that names it, and its rejected detail from the launch's process
+    verdict: str | None = None
+    detail: object = None
+
+
+# every reason the loop launches a case again but a failed launch or a case rule's fail; a fail found after the hooks closed, or a gave-up
+# case, is absent and measured again by the run's end check or a rerun (validation/absent.py), through run_of_case too
+AGAIN = {
+    "temperature_discarded": Again(DISCARDS, eq.HOT, lambda _process: "the run ended at or above the kept temperature"),
+    "clock_capped": Again(DISCARDS, eq.CAPPED, lambda process: clocks.described(process.capped)),
+    "short_window": Again(ONCE),
+    "device_lost": Again(RECONNECT),
+}
+VERDICTS = {again.verdict: code for code, again in AGAIN.items() if again.verdict}
+DISCARDED = frozenset(code for code, again in AGAIN.items() if again.bound == DISCARDS)
 
 
 def hooked_case(process, case, hooks, run_case):
@@ -83,9 +104,9 @@ def attempts(device, plan, process, case, hooks, pulled, short):
         if verdict == dynamic_temperature.UNREADABLE:
             aside("temperature_unreadable", "no skin reading after the run")
             return case_failed.failure(case, "temperature_unreadable", case_failed.TEMPERATURE, "after the run")
-        if verdict in DISCARDED:
-            code, detail = DISCARDED[verdict]
-            aside(code, detail(process))
+        if verdict in VERDICTS:
+            code = VERDICTS[verdict]
+            aside(code, AGAIN[code].detail(process))
             discards.append(code)
             if len(discards) >= gate.discard_limit:
                 return gate.discard_limit_reached(case, discards)

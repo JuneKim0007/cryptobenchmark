@@ -244,7 +244,7 @@ class Energy:
         self.skins.append(held(lambda: None))
         return True
 
-    def window(self, _session, _folder, _captures):
+    def window(self, _session, _folder, _captures, _rails=None):
         if "window" in self.phone.energy_fails:
             self.phone.log.append("window refused")
             self._fails("window")
@@ -257,7 +257,7 @@ class Energy:
             self._fails("close")
         return around()
 
-    def joules(self, *paths):
+    def joules(self, *paths, rails=()):
         self.phone.log.append("joules")
         if paths and isinstance(paths[-1], pathlib.Path):
             self.written += 1

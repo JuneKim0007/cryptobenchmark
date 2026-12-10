@@ -73,5 +73,6 @@ class MinWindow:
             self.decided.setdefault(case, asked_samples(entry))
 
     def write(self, process, path):
-        document = {"schemaVersion": ENERGY_SAMPLES_DOC.version, "minWindowSeconds": self.minimum, "cases": process.samples}
+        """A run measured again keeps the entries of the cases it did not launch again."""
+        document = {"schemaVersion": ENERGY_SAMPLES_DOC.version, "minWindowSeconds": self.minimum, "cases": process.earlier(path) | process.samples}
         return write_text(path, dump_yaml(document))

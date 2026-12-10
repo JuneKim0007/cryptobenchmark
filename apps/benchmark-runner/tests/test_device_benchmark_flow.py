@@ -102,7 +102,7 @@ def test_only_the_energy_pass_tells_jetpack_to_leave_other_perfetto_sessions_run
 
 def test_energy_py_gets_the_energy_passs_minimum_window(tmp_path, monkeypatch):
     seen = []
-    monkeypatch.setattr(Energy, "joules", lambda self, *paths: seen.append(paths[-2]) or paths[-1].write_text("{}"))
+    monkeypatch.setattr(Energy, "joules", lambda self, *paths, rails=(): seen.append(paths[-2]) or paths[-1].write_text("{}"))
     measured(tmp_path, monkeypatch, MEASURED)
     assert seen and set(seen) == {5}
 
@@ -118,7 +118,7 @@ def test_the_end_idle_reading_follows_the_last_pass_and_each_process_reads_its_e
 def test_the_block_records_follow_the_energy_files_the_end_idle_rewrote(tmp_path, monkeypatch):
     written = []
 
-    def joules(self, *paths):
+    def joules(self, *paths, rails=()):
         self.phone.log.append("joules")
         written.append(paths[-1])
         paths[-1].write_text(json.dumps({"call": len(written)}))
@@ -609,7 +609,7 @@ def test_a_dry_skip_the_device_still_reports_as_a_failed_test_stops_the_dry_only
 def test_every_dry_case_skipped_beside_a_timed_case_keeps_the_processes_measured_joules(tmp_path, monkeypatch):
     dry = list(REFUSED)
 
-    def joules(self, captures, capability, preparation, data, traces, energy_dry, _min_window, out):
+    def joules(self, captures, capability, preparation, data, traces, energy_dry, _min_window, out, rails=()):
         # energy.py reads energy-dry.yaml for a dry capture: without it the process's joules are lost
         if not energy_dry.is_file():
             raise EnergyError(f"apps/benchmark-runner/energy/energy.py: missing_file: {energy_dry}")
