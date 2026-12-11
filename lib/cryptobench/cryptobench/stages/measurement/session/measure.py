@@ -148,6 +148,8 @@ def run_session(device, plan, repetitions, hooks, folder, problems):
         for repetition in range(1, repetitions + 1):
             measured(repetition)
     else:
+        kept_run.left([folder(repetition) for repetition in range(1, repetitions + 1)], plan.blocks.folder)
+
         def redone(repetition, failed, recorded):
             with kept_run.restored_on_failure(folder(repetition), plan.blocks.folder):
                 processes.append(one_process(device, plan, Process(repetition, folder(repetition), redo=failed, recorded=recorded), hooks, repetitions,

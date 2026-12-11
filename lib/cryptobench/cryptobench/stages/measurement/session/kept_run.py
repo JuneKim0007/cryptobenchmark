@@ -1,29 +1,50 @@
-"""A kept run measured again in its folder: its files copied aside first and put back when the redo fails, so the run stays what its block
-record names; a redo that succeeds drops the copy."""
-import contextlib, pathlib, shutil, tempfile
+"""A kept run measured again in its folder: its files held in a copy beside the pass folder first and renamed back when the redo fails, so
+the run stays what its block record names; a redo that succeeds drops the copy, and a copy a redo left is reported by every later run."""
+import contextlib, fnmatch, os, pathlib, shutil, tempfile
 
+from cryptobench.shared import paths
+from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.stages.measurement.session.blocks import run_paths
 
 ASIDE_PREFIX = ".redo-"
+# written only under a new name and dropped by unlink, so the copy shares their bytes: a hard link
+LINKED = (f"{paths.TRACES}/*.perfetto-trace", f"{paths.TRACES}/{paths.RAILS_PATTERN}")
+
+
+def prefix(run, pass_folder):
+    return ASIDE_PREFIX + "-".join(run.relative_to(pass_folder.parent).parts) + "."
+
+
+def left(runs, pass_folder):
+    """redo_copy_left per copy of runs a redo did not remove: it was stopped or killed before its files were back or its copy dropped."""
+    for run in runs:
+        for copy in sorted(pass_folder.parent.glob(prefix(run, pass_folder) + "*")):
+            process_log.coded(f"redo_copy_left: {copy}: {run}'s files before a redo that did not finish; compare them with the run, then remove it by hand")
 
 
 @contextlib.contextmanager
 def restored_on_failure(run, pass_folder):
-    """The copy lies beside the pass folder, outside every run's files."""
     kept = run_paths(run, pass_folder)
-    with tempfile.TemporaryDirectory(prefix=ASIDE_PREFIX, dir=pass_folder.parent) as aside:
+    aside = pathlib.Path(tempfile.mkdtemp(prefix=prefix(run, pass_folder), dir=pass_folder.parent))
+    try:
         for path in kept:
-            copied(run / path, pathlib.Path(aside) / path)
-        try:
-            yield
-        except BaseException:
-            for path in set(run_paths(run, pass_folder)) - set(kept):
-                (run / path).unlink()
-            for path in kept:
-                copied(pathlib.Path(aside) / path, run / path)
-            raise
+            held(run / path, aside / path, any(fnmatch.fnmatch(path, pattern) for pattern in LINKED))
+    except BaseException:
+        shutil.rmtree(aside)
+        raise
+    try:
+        yield
+    except BaseException:
+        for path in set(run_paths(run, pass_folder)) - set(kept):
+            (run / path).unlink()
+        for path in kept:
+            (run / path).parent.mkdir(parents=True, exist_ok=True)
+            os.replace(aside / path, run / path)
+        shutil.rmtree(aside)
+        raise
+    shutil.rmtree(aside)
 
 
-def copied(source, target):
+def held(source, target, linked):
     target.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(source, target)
+    os.link(source, target) if linked else shutil.copy2(source, target)

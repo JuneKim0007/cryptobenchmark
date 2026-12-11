@@ -1078,6 +1078,7 @@ codes:
   probe_counted: {kind: outcome}
   probe_reused: {kind: notice}
   process_measured: {kind: outcome}
+  redo_copy_left: {kind: warning}
   result_mismatch: {kind: notice, tier: very_important}
   sample_count: {kind: notice, tier: very_important}
   screen_off: {kind: warning, class: device}
