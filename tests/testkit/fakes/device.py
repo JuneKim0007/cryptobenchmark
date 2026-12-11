@@ -28,6 +28,9 @@ NOT_PREPARED = "INSTRUMENTATION_STATUS: stack=java.lang.IllegalStateException: n
 CUT = "INSTRUMENTATION_STATUS: numtests=1\nINSTRUMENTATION_STATUS_CODE: 1\n"
 GONE = "adb: device unauthorized.\nThis adb server's $ADB_VENDOR_KEYS is not set\n"
 CLOCKS = "for c in /sys"
+# a launch without a case argument writes prepared.yaml (DevicePlan); one of these classes given a case edits it
+DEVICE_PLAN = ("CryptoBenchmark", "EnergyDryBenchmark")
+MISSING_PLAN = "INSTRUMENTATION_STATUS: stack=java.lang.IllegalArgumentException: missing_file: {0}/prepared.yaml\nTests run: 1,  Failures: 1\n"
 
 
 def listed(_repetition, cases):
@@ -71,6 +74,8 @@ class Phone(device_module.Device):
         self.lost_at, self.offline, self.polls, self.states = list(lost_at) if lost_at else None, False, 0, []
         self.stop_at, self.signal, self.clock_fails, self.launches, self.boots = dict(stop_at or {}), signal, clock_fails, 0, 0
         self.rails, self.idle_end_reads, self.energy_fails = rails, idle_end, dict(energy_fails or {})
+        # prepared.yaml on the device: a plan listing writes it, a clear naming it removes it
+        self.plan = False
 
     def raw(self, *arguments, step="adb"):
         if self.lost_at is None:
@@ -121,6 +126,8 @@ class Phone(device_module.Device):
         if remote != self.data:
             self.log.append(f"pull {pathlib.Path(remote).name}")
         if remote.endswith("prepared.yaml"):
+            if not self.plan:
+                raise device_module.DeviceError(f"adb pull {remote}: remote object '{remote}' does not exist")
             pathlib.Path(local).write_text("cases:\n" + "".join(f"- {{id: {c}, type: T, algorithm: {c}, provider: P}}\n" for c in self.cases))
         elif remote.endswith("skipped.yaml"):
             self.skipped_file(local)
@@ -158,6 +165,8 @@ class Phone(device_module.Device):
             self.written = []
             if "skipped.yaml" in command:
                 self.skips = []
+            if "prepared.yaml" in command:
+                self.plan = False
             self.log.append("clear")
         elif command == f"cat {device_module.paths.DeviceDirs.BOOT_ID}":
             return self.boot
@@ -192,9 +201,15 @@ class Phone(device_module.Device):
                 self.log.append(f"instrument {test_class} dropped")
                 return CUT
         if "log" in arguments:
+            self.plan = True
             self.log.append(f"list {test_class}")
             return "".join(f"INSTRUMENTATION_STATUS: test=measure[{c}]\n" for c in self.cases) + "OK (0 tests)\n"
         named = arguments[arguments.index(case_isolation.CASE_ARGUMENT) + 1] if case_isolation.CASE_ARGUMENT in arguments else None
+        if not named:
+            self.plan = True
+        elif test_class in DEVICE_PLAN and not self.plan:
+            self.log.append(f"instrument {test_class} {named} without a plan")
+            return MISSING_PLAN.format(self.files)
         self.log.append(f"instrument {test_class}" + (f" {named}" if named else ""))
         if test_class == "ScopedInterop":
             return "OK (1 test)\n"

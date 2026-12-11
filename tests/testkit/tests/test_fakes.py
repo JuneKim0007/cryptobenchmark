@@ -22,6 +22,12 @@ def launch(phone, case):
     return phone.instrument("CryptoBenchmark", case_isolation.CASE_ARGUMENT, case)
 
 
+def planned(phone):
+    """The phone after a case listing: the device plan a case launch reads is written."""
+    phone.instrument("CryptoBenchmark", "-e", "log", "true")
+    return phone
+
+
 def test_thermal_is_read_in_turn_its_last_kept(tmp_path):
     readings = ["hot", None, "cool"]
     phone = Phone(tmp_path, thermal=readings)
@@ -51,8 +57,30 @@ def test_stop_at_interrupts_each_armed_point_once_and_stop_off_disarms(tmp_path)
     assert outcomes(lambda: launch(phone, "a")) == ["ok"] * 3 and phone.launches == 3
 
 
+LIST, WHOLE, CLEAR = (lambda phone: planned(phone)), (lambda phone: phone.instrument("CryptoBenchmark")), (
+    lambda phone: phone.shell(f"rm -f {phone.files}/prepared.yaml {phone.files}/skipped.yaml"))
+# the device steps before a case launch -> whether prepared.yaml is on the device for it, as DevicePlan reads it
+PLAN_ROWS = [
+    ("a-fresh-device-holds-no-plan", [], False),
+    ("a-listing-writes-it", [LIST], True),
+    ("a-process-without-a-case-argument-writes-it", [WHOLE], True),
+    ("the-output-clear-removes-it", [LIST, CLEAR], False),
+]
+
+
+@pytest.mark.parametrize("done, held", [row[1:] for row in PLAN_ROWS], ids=[row[0] for row in PLAN_ROWS])
+def test_a_case_launch_reads_the_plan_only_a_listing_writes_and_the_clear_removes(tmp_path, done, held):
+    phone = Phone(tmp_path)
+    for step in done:
+        step(phone)
+    assert (launch(phone, "a").startswith("OK"), phone.plan) == (held, held)
+    if not held:
+        with pytest.raises(DeviceError, match="prepared.yaml"):
+            phone.pull(f"{phone.files}/prepared.yaml", tmp_path / "p.yaml")
+
+
 def test_lost_at_drops_inside_the_case_and_answers_after_its_polls(tmp_path):
-    phone = Phone(tmp_path, cases=("a", "b"), lost_at=("b", 2, 1))
+    phone = planned(Phone(tmp_path, cases=("a", "b"), lost_at=("b", 2, 1)))
     assert launch(phone, "a").startswith("OK") and launch(phone, "b") == CUT
     with pytest.raises(DeviceLost):
         phone.shell("ls")
@@ -73,7 +101,7 @@ def test_signal_is_raised_as_its_case_launches(tmp_path):
 
 
 def test_clock_fails_and_sdk_and_run_ns(tmp_path):
-    phone = Phone(tmp_path, clock_fails=DeviceError("adb shell: device offline"), sdk=26, run_ns=2e5)
+    phone = planned(Phone(tmp_path, clock_fails=DeviceError("adb shell: device offline"), sdk=26, run_ns=2e5))
     with pytest.raises(DeviceError, match="offline"):
         phone.shell(CLOCKS + "/x")
     assert phone.jetpack_trace == str(DeviceDirs(26).jetpack_trace)

@@ -148,10 +148,10 @@ WINDOW = DeviceError("perfetto did not start: no session")
     ({"energy_fails": {"window": WINDOW}}, 1, None, {"problems": [f"energy_failed: {WINDOW}"], "joules_and_pull": True, "tail": ["merge passes"],
                                                      "cases": ["a", "b"]}),
     ({"clock_fails": DeviceError("adb shell: device offline")}, 1, (DeviceError, "device offline"), {
-        "tail": ["window open", "window close", "pull prepared.yaml", "pull skipped.yaml", "pull pins"]}),
+        "tail": ["clear", "window open", "window close", "pull prepared.yaml"]}),
 ], ids=["an-end-idle-reading-that-fails-keeps-the-start-reading", "a-device-lost-before-the-end-reading", "a-gate-timeout-before-the-end-reading",
         "a-source-that-subtracts-no-idle-takes-no-end-reading", "a-window-that-cannot-open-leaves-each-case-to-joules-never-costing-timing",
-        "a-clock-read-failing-before-the-process-closes-the-open-window"])
+        "a-clock-read-failing-before-the-process-closes-the-open-window-and-finds-no-plan-to-salvage"])
 def test_an_energy_step_that_fails(tmp_path, monkeypatch, knobs, repetitions, raised, expect):
     phone, problems, results = Phone(tmp_path, **knobs), [], tmp_path / "results"
     run = MEASURED | ({"processRepetitions": repetitions} if repetitions > 1 else {})
@@ -284,6 +284,8 @@ class RefusingPhone(Phone):
         self.log.append(f"list {test_class}")
         if self.run_wide:
             return REFUSED_PLAN.format(self.run_wide)
+        # RunnablePlan writes the refusals and an empty prepared.yaml before it throws
+        self.plan = True
         self.skips = [{"stage": "benchmark", "provider": "P", "type": "T", "name": c, "caseId": c, "code": "no_power_rails", "reason": RAILS}
                       for c in self.cases]
         self.cases = []
@@ -562,6 +564,8 @@ class DryPhone(Phone):
         if test_class != "EnergyDryBenchmark":
             return super().instrument(test_class, *arguments, step=step)
         self.log.append("instrument EnergyDryBenchmark")
+        # a process without a case argument writes the device plan
+        self.plan = True
         refused = [c for c in self.dry_cases if c in self.refuse]
         self.skips += [self.refuse[c] for c in refused]
         self.dry = [c for c in self.dry_cases if c not in self.refuse]
