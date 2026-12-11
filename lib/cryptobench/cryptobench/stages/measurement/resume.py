@@ -4,9 +4,11 @@ import dataclasses, itertools, pathlib
 
 from cryptobench.shared import paths
 from cryptobench.shared.document.document import read_yaml
+from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared.results import absent_entries, run_record
 from cryptobench.shared.settings.effective_view import RunView
 from cryptobench.stages.measurement.session import blocks, variant_order
+from cryptobench.stages.measurement.session.measure import process_folder
 from cryptobench.stages.measurement.session.failed import SKIPPED
 from cryptobench.stages.measurement.validation import absent, expectation, rules
 from cryptobench.shared.log.crypto_log import process_log
@@ -109,7 +111,7 @@ def kept_records(target, folder, found, now, checked):
 def absent_cells(unit, folder, found):
     """(run, case, code) of every cell a same-identity rerun of the pass measures again (kept_records against block 1's identity): a block
     never recorded, or one a rerun cannot keep, with every block after it, holds every planned case absent; cells short of a measurement
-    come first, then measured ones a rule marks wrong, each in run and order.txt order."""
+    come first, then measured ones a rule marks wrong, each in run order and that run's own order.txt."""
     first = first_record(found)
     cases, recorded = {}, {block_of(path) for path, _ in found}
     records, _ = kept_records(unit, folder, found, first["identity"], (cases, {}))
@@ -119,14 +121,26 @@ def absent_cells(unit, folder, found):
         if block not in kept:
             whole.update(dict.fromkeys(range(start, end + 1), absent.NEVER_MEASURED if block not in recorded else BLOCK_UNVERIFIED))
     skipped = {entry["case"] for run in runs.values() for entry in run.failed if entry["class"] == SKIPPED}
-    # a pass no run of which was kept plans prepared.yaml's cases
-    planned = [case for case in dict.fromkeys(case for run in runs.values() for case in run.order or ()) if case not in skipped] or list(
-        expectation.of(first["identity"]["run"], first["pass"]).planned(paths.RunTree(unit).preparation.prepared).cases)
-    cells = [(absent.SHORT, repetition, case, code) for repetition, code in whole.items() for case in planned]
+    # a pass no run of which was kept plans prepared.yaml's cases; without a readable one, a run not kept plans its own order.txt
+    plan = expectation.of(first["identity"]["run"], first["pass"]).planned(paths.RunTree(unit).preparation.prepared)
+    planned = [case for case in dict.fromkeys(case for run in runs.values() for case in run.order or ()) if case not in skipped] or (
+        None if plan.unread else list(plan.cases))
+    order = {repetition: rules.RunFolder(unit, process_folder(folder, repetition, first["repetitions"]), folder, repetition).order
+             for repetition in whole} | {repetition: run.order for repetition, run in runs.items()}
+    cells = [(absent.SHORT, repetition, case, code) for repetition, code in whole.items()
+             for case in (planned if planned is not None else unplanned(plan, repetition, order[repetition], skipped))]
     for (_, repetition), found_cases in cases.items():
         cells += [(absent.priority(runs[repetition], case), repetition, case, failed[0].code) for case, failed in found_cases.items()]
-    rank = {case: at for at, case in enumerate(planned)}
-    return [(repetition, case, code) for _, repetition, case, code in sorted(cells, key=lambda cell: (cell[0], cell[1], rank.get(cell[2], len(rank))))]
+    rank = {repetition: {case: at for at, case in enumerate(order[repetition] or planned or ())} for repetition in order}
+    return [(repetition, case, code) for _, repetition, case, code in
+            sorted(cells, key=lambda cell: (cell[0], cell[1], rank[cell[1]].get(cell[2], len(rank[cell[1]]))))]
+
+
+def unplanned(plan, repetition, order, skipped):
+    """A run's cases when prepared.yaml cannot be read: its own order.txt; with none either, the plan's read error, never an empty plan."""
+    if order is None:
+        raise InputError(f"{plan.unread}; run {repetition} has no {paths.ORDER}, so its planned cases are unknown")
+    return [case for case in order if case not in skipped]
 
 
 def passes(target):
