@@ -1121,6 +1121,7 @@ codes:
   names_catalog_missing: {kind: error}
   negative: {kind: error}
   nested_layers: {kind: error}
+  never_measured: {kind: outcome}
   no_batterystats: {kind: outcome}
   no_bytes: {kind: outcome}
   no_call: {kind: outcome}
