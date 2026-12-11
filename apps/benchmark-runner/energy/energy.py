@@ -244,25 +244,6 @@ def read_cases(a, idle, open_trace, measure=window):
     return cases
 
 
-def report_cases(cases):
-    invalid = {c: r["invalid"] for c, r in cases.items() if not r["valid"]}
-    print(f"energy:    {len(cases)} cases, {len(cases) - len(invalid)} valid")
-    for c, reasons in invalid.items():
-        print(f"energy_case_invalid: {c}: {', '.join(reasons)}")
-    for c in (c for c, r in cases.items() if r.get("heatSleepAfterKeptRuns")):
-        print(f"energy_case_flagged: {c}: Jetpack slept for heat after its kept runs started; they may be hot")
-    for c in (c for c, r in cases.items() if r.get("excludedHigh")):
-        print(f"energy_case_flagged: {c}: excluded rails {cases[c]['excludedShare']:.0%} of the summed load; the supply side carried load")
-    for capture in ("measured", "dry"):
-        lost = lambda field: max((r.get(field) or 0 for r in cases.values() if r["capture"] == capture), default=0)
-        if lost("railsPacketsSkipped"):
-            print(f"rails_packets_skipped: {capture}: the trace reader skipped {lost('railsPacketsSkipped')} rail packets after a dropped packet; "
-                  "a window across the loss is rails_gap")
-        if lost("railsChunksDiscarded"):
-            print(f"rails_buffer_full: {capture}: the rails buffer discarded {lost('railsChunksDiscarded')} chunks and took no more rails; "
-                  "every window after that is rails_buffer_full")
-
-
 def main(argv=None):
     a = parser().parse_args(argv)
     from rails.trace import Trace
@@ -276,7 +257,6 @@ def main(argv=None):
     document = {"schemaVersion": SCHEMA_VERSION, "source": SOURCE, "kind": KIND, "railsResponsive": capability["railsResponsive"],
                 "idleBaseline": baseline, "excludedSubsystems": sorted(selection.excluded_subsystems()), "cases": cases}
     pathlib.Path(a.out).write_text(json.dumps(document, indent=1))
-    report_cases(cases)
     print(f"idle:      {'interpolated between the start and end readings' if baseline == INTERPOLATED else 'the start reading alone (idle_start_only)'}")
     return 0
 

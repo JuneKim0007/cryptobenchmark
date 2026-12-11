@@ -46,3 +46,8 @@ def failure(case: str, code: str, cls: str, detail: str = "") -> Failure:
         raise ValueError(f"{cls}: not a failure class, one of {CLASSES}")
     return Failure(case, code, cls, detail)
 
+
+
+def lines(records) -> list[str]:
+    """The line each block-record failed entry was logged as."""
+    return [Failure(record["case"], record["code"], record["class"], record["detail"]).line for record in records]

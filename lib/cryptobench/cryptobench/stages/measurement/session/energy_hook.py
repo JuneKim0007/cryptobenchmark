@@ -3,7 +3,7 @@ rails session and keeps the energy of the cases it did not launch again."""
 import contextlib, dataclasses, pathlib, statistics, tempfile
 
 from cryptobench.stages.measurement import case_files
-from cryptobench.stages.measurement.energy import steps as energy_stage
+from cryptobench.stages.measurement.energy import steps as energy_stage, verdicts
 from cryptobench.stages.measurement.session.measure import Hooks
 from cryptobench.shared import paths
 from cryptobench.shared.document.document import read_json
@@ -102,20 +102,21 @@ class EnergyCapture(Hooks):
 
     def written(self, process, out):
         """energy.json into out from the cases this run launched in the folder over its rails sessions, each case's window cut from the session
-        that covers it; an earlier run's entries kept for the others; run again, unguarded, after the end idle reading."""
+        that covers it; an earlier run's entries kept for the others; run again, unguarded, after the end idle reading. The cases judged
+        anew are reported and go into process.judged with the folder's entries before."""
         at, folder = paths.Measurement(process.into), self.folders[process.into]
+        before = verdicts.cases(at.energy)
         cases = [case for case in process.cases if case in folder.launched and at.case(case).is_file()]
         with tempfile.TemporaryDirectory() as scratch:
             data = pathlib.Path(scratch) / paths.BENCHMARK_DATA
             case_files.merge(process.into, cases, data) if cases else write_text(data, json_text({"benchmarks": []}))
             self.source.joules(self.captures, paths.Discovery(self.discovery).energy, self.preparation, data, at.traces, at.energy_dry,
                                self.min_window, out, rails=[path for path in folder.rails if path.is_file()])
+        judged = verdicts.cases(out)
+        verdicts.reported(judged)
+        process.judged = {case: before.get(case) for case in judged}
         if folder.kept:
             write_text(out, json_text(merged(folder.kept, folder.baseline, read_json(out))))
-
-    def kept(self, into):
-        """The cases of into's energy.json an earlier run's entry stands for, whose lines its record keeps (blocks.refreshed)."""
-        return frozenset(self.folders[into].kept)
 
 
 def inherited(process, energy):
@@ -149,12 +150,8 @@ def merged(kept, baseline, now):
 
 
 def summarized(repetition, energy_json):
-    """energy_summary from the process's energy.json: its cases, how many are valid, the invalid ones by reason, the window spread; a
-    damaged file is an EnergyError, the guarded energy failure."""
-    try:
-        cases = (read_json(energy_json, missing={}).get("cases") or {}).values()
-    except InputError as error:
-        raise EnergyError(str(error)) from error
+    """energy_summary from the process's energy.json: its cases, how many are valid, the invalid ones by reason, the window spread."""
+    cases = verdicts.cases(energy_json).values()
     if not cases:
         return
     reasons = [reason for case in cases if not case.get("valid") for reason in case.get("invalid") or []]

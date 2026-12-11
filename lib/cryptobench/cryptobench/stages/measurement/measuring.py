@@ -6,7 +6,7 @@ from cryptobench.shared.device.adb import NO_DEFAULT_PROFILER, Device
 from cryptobench.shared.device.plan import suppress_arguments
 from cryptobench.stages.measurement.energy.session import EnergySession
 from cryptobench.stages.measurement import thermal
-from cryptobench.stages.measurement.session import blocks, clocks_hook, cooldown_hook, dynamic_temperature, thermal_hook
+from cryptobench.stages.measurement.session import clocks_hook, cooldown_hook, dynamic_temperature, thermal_hook
 from cryptobench.pipeline.took import elapsed
 from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.shared.errors.line import one_line
@@ -122,9 +122,9 @@ def energy_preflight(run, gate):
 
 def energy_end(run, redo, gate):
     """After the last pass: the end idle reading, then each process's energy again over the line between the two readings.
-    redo: {process folder: (pass, step)} of every process this run measured with an energy.json; a step writes into the process's staging
-    folder and returns (staged, kept) file pairs, swapped in only once every step succeeded. Returns {pass: {folder converted again: its
-    energy lines}}.
+    redo: {process folder: (pass, process, step)} of every process this run measured with an energy.json; step(process) writes into the
+    process's staging folder and returns (staged, kept) file pairs, swapped in only once every step succeeded. Returns {pass: {folder
+    converted again: its Process.judged}}.
     Any failure leaves every energy.json on the start reading (idle_start_only), recorded, and the run goes on."""
     started = time.monotonic()
     try:
@@ -139,15 +139,14 @@ def energy_end(run, redo, gate):
     process_log.progress("idle", f"energy again for {len(redo)} process{'es' if len(redo) != 1 else ''} over the interpolated idle")
     swaps, redone = [], {}
     try:
-        for into, (one, step) in redo.items():
+        for into, (one, process, step) in redo.items():
             staging = paths.Measurement(into).redo
             shutil.rmtree(staging, ignore_errors=True)
             staging.mkdir(parents=True)
-            before = len(run.problems)
-            swaps += step()
+            swaps += step(process)
             if missing := [str(staged) for staged, _ in swaps if not staged.is_file()]:
                 raise FileNotFoundError(f"missing_file: {', '.join(missing)}")
-            redone.setdefault(one, {})[into] = [line for line in run.problems[before:] if line.startswith(blocks.ENERGY_LINES)]
+            redone.setdefault(one, {})[into] = process.judged
     except Exception as error:  # one process failing leaves none redone: the run never mixes the two baselines
         process_log.coded(f"energy_failed: energy again: {one_line(error) or type(error).__name__}")
         process_log.coded("idle_start_only: energy again failed; every energy.json keeps the start reading alone")

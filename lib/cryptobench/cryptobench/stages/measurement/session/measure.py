@@ -69,6 +69,8 @@ class Process:
     redo: dict = dataclasses.field(default_factory=dict)
     # the kept run's recorded failed entries, so its given-up cases not launched again stay given up
     recorded: tuple = ()
+    # the energy hook's last energy.json: {case it judged anew: the folder's entry before, None for none}
+    judged: dict = dataclasses.field(default_factory=dict)
 
     def launched(self, case):
         """The attempt number of a new launch of case: a relaunch after the process's end check numbers on from the launches before it."""

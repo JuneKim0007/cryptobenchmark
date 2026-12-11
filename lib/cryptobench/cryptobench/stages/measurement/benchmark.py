@@ -62,7 +62,7 @@ def measure_on_device(run, one, captures, preparation, repetitions, folder, writ
         held(process)
         if energy is not None and paths.Measurement(process.into).energy.is_file():
             # a run measured again in its folder replaces its earlier process here: the later one's energy holds every case
-            redo[process.into] = (one, lambda: again(process))
+            redo[process.into] = (one, process, again)
 
     def held(process):
         if timed:
@@ -87,8 +87,6 @@ def measure_on_device(run, one, captures, preparation, repetitions, folder, writ
                                 refused=lambda case: device_skips(device, preparation).get(case), sizing=sizing,
                                 plan_skips=lambda: pulled_skips(device, preparation))
     measure_session.run_session(device, plan, repetitions, hooks, folder, run.problems)
-    return energy
-
 
 
 def device_skips(device, preparation):
@@ -192,16 +190,16 @@ def device_cases(run, document, plan_files, captures, benchmark, preparation, in
     run.reconnect.retried(lambda: push(run.device, plan_files, energy_step, run.problems, run.cleared), "the plan push")
     run.reconnect.retried(lambda: warm_up(run, document, preparation), "the warm-up")
     boot = lambda: run.reconnect.retried(run.device.boot_id, "the boot id read")
-    redo, pass_blocks, pass_energy = {}, {}, {}
+    redo, pass_blocks = {}, {}
 
     def measure_one(one, folder, written):
         pass_blocks[one] = in_blocks(one.folder(benchmark), one.name, boot)
-        pass_energy[one] = measure_on_device(run, one, captures, preparation, repetitions, folder, written, pass_blocks[one], redo)
+        measure_on_device(run, one, captures, preparation, repetitions, folder, written, pass_blocks[one], redo)
 
     def finish():
         redone = energy_end(run, redo, energy.gate)
         for one, folders in redone.items():
-            blocks.refreshed(pass_blocks[one], {into: (lines, pass_energy[one].kept(into)) for into, lines in folders.items()}, run.problems)
+            blocks.refreshed(pass_blocks[one], folders, run.problems)
         return redone
     return passes.run_all(chosen, repetitions, benchmark, measure_one, run.options, finish if energy else None), repetitions * len(chosen)
 

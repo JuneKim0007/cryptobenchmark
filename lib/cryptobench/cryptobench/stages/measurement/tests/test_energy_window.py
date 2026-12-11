@@ -252,7 +252,7 @@ def test_a_dry_and_measured_run_measured_again_takes_its_new_dry_pass_and_keeps_
     hook.before_case(process, "a"), hook.after_case(process, "a", None), hook.after_process(process)
     assert json.loads(at.energy.read_text()) == {"idleBaseline": "mixed", "cases": {
         "a": {"capture": "measured", "rails": ["rails-2.pftrace"]}, "b": OLD, "d": {"capture": "dry", "by": 2}}}
-    assert hook.kept(into) == {"b"}
+    assert process.judged == {"a": OLD, "d": DRY_OLD}
 
 
 @pytest.mark.parametrize("held, expect", [((), "rails.pftrace"), (("rails.pftrace",), "rails-2.pftrace"),

@@ -191,6 +191,7 @@ cryptobench/stages/measurement/energy/install.py : an energy source's packages i
 cryptobench/stages/measurement/energy/session.py : Perfetto sessions on the device: start, stop, pull then remove; stale sessions stopped before each reading
 cryptobench/stages/measurement/energy/sources/ : one adapter per energy.source on the host; how the host runs apps/benchmark-runner/energy
 cryptobench/stages/measurement/energy/steps.py : energy steps of a --device run: capture selection, the run's energy source
+cryptobench/stages/measurement/energy/verdicts.py : energy.json's report: the summary, each case's energy_case_invalid and energy_case_flagged lines, the rails lost per capture; the one writer of those lines, regenerated from the entries
 cryptobench/stages/measurement/measuring.py : what a run's device sessions share: the Measuring context, the thermal gate's start, the androidx arguments of a session and a pass, timed hooks, ConvertKt, per-process files and core pins; the energy pre-flight and the end idle reading with its reconversion
 cryptobench/stages/measurement/resume.py : the run's record; at a measuring run's publish the RedoPlan: the blocks of a stopped or incomplete run with the same identity that stay in place, and the absent: entries it read, verified and content-checked, and the kept runs' failing cases launched again; the resumed, redo, identity_changed and block_unverified lines; the manifest's resumed: note; the absent cells such a rerun fills, for the audit and the run's end
 cryptobench/stages/measurement/session/__init__.py : package of one device measuring session: processes, cases, passes, order, warm-up, hooks
@@ -199,7 +200,7 @@ cryptobench/stages/measurement/session/case_isolation.py : one case's instrument
 cryptobench/stages/measurement/session/clocks_hook.py : session hook: the clock state around every process and case into clocks.yaml
 cryptobench/stages/measurement/session/cooldown_hook.py : session hook: run.caseCooldownSeconds of host sleep between measured cases, one line per pass
 cryptobench/stages/measurement/session/dynamic_temperature.py : run.thermalGate facade: the startup decision, hold, verdict and start margin; the only caller of start_margin's functions
-cryptobench/stages/measurement/session/energy_hook.py : session hook: the energy source's window around a process, traces pulled per case, dry pass, joules
+cryptobench/stages/measurement/session/energy_hook.py : session hook: the energy source's window around a process, traces pulled per case, dry pass, joules; the cases judged anew reported and kept in Process.judged
 cryptobench/stages/measurement/session/failed.py : Failure, one case's failure: its record {case, code, class, detail} for the block record's failed list and its one case_failed or case_skipped line; every producer goes through failure()
 cryptobench/stages/measurement/session/gate_history.py : what one temperature gate session did: per-case waits and discards for thermal.json, its per-pass line
 cryptobench/stages/measurement/session/launch.py : the only place a timed run of a case starts: hold, launch, verdict, check_case, rejected/, retries, relaunched entries

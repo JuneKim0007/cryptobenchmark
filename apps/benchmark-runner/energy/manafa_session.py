@@ -91,7 +91,6 @@ def write_energy(em, failure, request):
     document = {"schemaVersion": energy.SCHEMA_VERSION, "source": estimate.SOURCE, "kind": estimate.KIND,
                 "powerProfile": profile_of(em), "cases": cases}
     pathlib.Path(a.out).write_text(json.dumps(document, indent=1))
-    energy.report_cases(cases)
 
 
 def session():

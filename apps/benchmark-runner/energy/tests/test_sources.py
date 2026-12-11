@@ -5,6 +5,7 @@ import pytest
 import yaml
 
 import rails_run  # noqa: E402
+from cryptobench.stages.measurement.energy import verdicts
 from cryptobench.stages.measurement.energy.sources import SOURCES
 from cryptobench.stages.measurement.energy.sources.rails_source import RailsSource
 from cryptobench.stages.measurement.energy.sources.runner import Host, case_arguments
@@ -135,6 +136,12 @@ def test_a_window_without_a_number_is_not_measured_and_fills_none(tmp_path, monk
     case = run_window(manafa(monkeypatch, behaviour), tmp_path)["cases"]["m1"]
     assert case["valid"] is False and case["invalid"] == [f"not_measured: {reason}"] and case["notMeasured"] == reason
     assert case["joules"] is None and case["joulesPerOperation"] is None and case["operations"] == 120
+
+
+def test_manafa_s_energy_json_gives_the_host_its_lines_and_prints_none(tmp_path, monkeypatch, capsys):
+    cases = run_window(manafa(monkeypatch, "cover=0.000000001"), tmp_path)["cases"]
+    assert "energy_case_" not in capsys.readouterr().out
+    assert verdicts.case_lines(cases) == [f"energy_case_invalid: {case}: not_measured: window_uncovered" for case in cases]
 
 
 def test_a_run_that_fails_inside_the_window_stops_manafa_and_writes_nothing(tmp_path, monkeypatch):

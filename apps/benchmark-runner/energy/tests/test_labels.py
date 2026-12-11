@@ -21,4 +21,4 @@ def printed():
 
 def test_each_label_is_padded_to_the_runner_s_width_or_is_a_code():
     assert [(site, word) for site, word, width in printed() if word not in codes() and width != WIDTH] == []
-    assert {word for _, word, _ in printed() if word in codes()} >= {"energy_case_invalid", "energy_case_flagged", "rails_buffer_full"}
+    assert {word for _, word, _ in printed()} >= {"idle", "manafa", "rails"}

@@ -7,14 +7,13 @@ from cryptobench.shared.digest.tree import file_digest
 from cryptobench.shared.document.document import DocumentKind, read_yaml
 from cryptobench.shared.document.dump import dump_yaml
 from cryptobench.shared.document.write import write_text
-from cryptobench.shared.log.crypto_log import coded_parts, process_log
-from cryptobench.stages.measurement.session.failed import Failure
+from cryptobench.shared.log.crypto_log import process_log
+from cryptobench.stages.measurement.energy import verdicts
+from cryptobench.stages.measurement.session import failed as case_failed
 
 SCHEMA = 4
 RECORD_DOC = DocumentKind("block record", SCHEMA)
 FINISHED, BOOT_CHANGED = "finished", "boot_changed"
-# the per-case verdict lines of energy.py's report_cases, which the end idle reading's energy again words anew
-ENERGY_LINES = ("energy_case_invalid: ", "energy_case_flagged: ")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -117,15 +116,17 @@ class Measured:
 
     def remeasured(self, run, cases, lines):
         """cases measured again in the run's folder, in its order; the run's entry then holds lines and the redo's, and every failed entry but
-        those of the cases measured again, whose failed and energy lines leave it and problems once."""
-        stale = {Failure(entry["case"], entry["code"], entry["class"], entry["detail"]).line for entry in run["failed"] if entry["case"] in cases}
-        stale |= set(energy_lines(lines, lambda case: case in cases))
-        for line in stale & set(self.problems):
-            self.problems.remove(line)
+        those of the cases measured again. Their failed lines and the energy lines of the cases the redo judged anew, each regenerated from its
+        record, leave it and problems once."""
         before = len(self.problems)
-        relaunched, failed = ran(self.redo(run["repetition"], cases, tuple(run["failed"])))
+        process = self.redo(run["repetition"], cases, tuple(run["failed"]))
+        relaunched, failed = ran(process)
+        stale = set(case_failed.lines(entry for entry in run["failed"] if entry["case"] in cases)) | set(replaced(process.judged))
+        new = self.problems[before:]
+        for line in stale & set(self.problems[:before]):
+            self.problems.remove(line)
         kept = [line for line in lines if line not in stale]
-        run.update(self.entry(run["repetition"], kept + self.problems[before:], run["relaunched"] + relaunched, failed))
+        run.update(self.entry(run["repetition"], kept + new, run["relaunched"] + relaunched, failed))
 
     def entry(self, repetition, lines, relaunched, failed):
         """A run's record entry with its check_run findings."""
@@ -155,15 +156,16 @@ def write(blocks, block, span, runs, boot):
 
 
 def refreshed(blocks, redone, problems):
-    """Runs whose energy the end idle reading redid after their record: redone {process folder: (the redo's energy lines, the cases an earlier
-    run's entry stands for)}. Each record's digests and findings follow the final energy.json; the energy lines of every other case become the
-    redo's, durably, each stale one leaving problems once, so the manifest holds the final verdicts."""
+    """Runs whose energy the end idle reading redid after their record: redone {process folder: the redo's Process.judged}. Each record's
+    digests and findings follow the final energy.json; the energy lines of the cases judged anew become the final file's, durably, each
+    stale one leaving problems once, so the manifest holds the final verdicts."""
     for record in recorded(blocks.folder).values():
         runs = [run for run in record["processes"] if blocks.folder / run["folder"] in redone]
         for run in runs:
-            lines, kept = redone[blocks.folder / run["folder"]]
-            stale = energy_lines(run["problems"], lambda case: case not in kept)
-            run["problems"] = [line for line in run["problems"] if line not in stale] + lines
+            judged = redone[blocks.folder / run["folder"]]
+            stale = replaced(judged)
+            final = {case: entry for case, entry in verdicts.cases(paths.Measurement(blocks.folder / run["folder"]).energy).items() if case in judged}
+            run["problems"] = [line for line in run["problems"] if line not in stale] + verdicts.case_lines(final)
             run["files"] = run_files(blocks.folder / run["folder"], blocks.folder)
             run["findings"] = blocks.check(run)
             for line in stale:
@@ -173,9 +175,9 @@ def refreshed(blocks, redone, problems):
             rewritten(blocks, record)
 
 
-def energy_lines(lines, of):
-    """The energy lines of the cases of(case) holds; energy.py's report_cases writes `<code>: <case>: <detail>`."""
-    return [line for line in lines if line.startswith(ENERGY_LINES) and of(coded_parts(line)[1].split(": ", 1)[0])]
+def replaced(judged):
+    """The energy lines a Process.judged's earlier entries were reported as."""
+    return verdicts.case_lines({case: entry for case, entry in judged.items() if entry is not None})
 
 
 def rewritten(blocks, record):

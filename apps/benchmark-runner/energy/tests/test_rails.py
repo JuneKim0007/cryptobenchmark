@@ -358,14 +358,6 @@ def test_two_traces(tmp_path, rails_trace, pulled, fields):
     assert {case: {key: cases[case].get(key, ABSENT) for key in want} for case, want in fields.items()} == fields
 
 
-def test_skipped_rail_packets_are_one_coded_line_per_capture(capsys):
-    case = lambda capture, skipped: {"capture": capture, "railsPacketsSkipped": skipped, "valid": True}
-    energy.report_cases({"m1": case("measured", 5), "m2": case("measured", 5), "d1": case("dry", 0) | {"railsChunksDiscarded": 2}})
-    lines = [line for line in capsys.readouterr().out.splitlines() if line.startswith("rails_")]
-    assert lines == ["rails_packets_skipped: measured: the trace reader skipped 5 rail packets after a dropped packet; a window across the loss is rails_gap",
-                     "rails_buffer_full: dry: the rails buffer discarded 2 chunks and took no more rails; every window after that is rails_buffer_full"]
-
-
 FIRST, SECOND = Rails({"r": [(0, 0.0), (100, 10.0)]}, {}, {}), Rails({"r": [(200, 0.0), (300, 10.0)]}, {}, {})
 # (the rails sessions, a case's window) -> the session it is cut from
 COVERING = [
