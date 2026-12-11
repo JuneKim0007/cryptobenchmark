@@ -4,7 +4,7 @@ import time
 
 from cryptobench.shared.device import gradle_runner, instrumentation, reconnect
 from cryptobench.shared.device.adb import NO_DEFAULT_PROFILER
-from cryptobench.shared.device.plan import plan_pulls, push, suppress_arguments
+from cryptobench.shared.device.plan import plan_remotes, pull_plan, push, suppress_arguments
 from cryptobench.shared.errors.failures import CommandError
 from cryptobench.shared.results import layout as results_layout
 from cryptobench.shared.results.publish_unit import Route, publish_unit
@@ -60,10 +60,11 @@ def on_host(options, effective, capture, trial, known_answers, into):
 def on_device(device, options, effective, capture, trial, known_answers, into):
     waits = reconnect.Reconnect.of(device, options)
     waits.retried(lambda: push(device, [effective, paths.Configuration.holding(effective).guide, capture, trial, known_answers]), "the plan push")
-    row = instrumentation.Instrumented("EndToEndCheck", cleared=(device.data, f"{device.files}/{paths.CHECK_RESULT}"),
-                                       pulled=((f"{device.files}/{paths.CHECK_RESULT}", paths.CheckFolder(into).result),
-                                               *plan_pulls(device, paths.CheckFolder(into).preparation.root)))
+    # its plan files cleared too: a run again after a lost device lists afresh
+    row = instrumentation.Instrumented("EndToEndCheck", cleared=(device.data, f"{device.files}/{paths.CHECK_RESULT}", *plan_remotes(device)),
+                                       pulled=((f"{device.files}/{paths.CHECK_RESULT}", paths.CheckFolder(into).result),))
     instrumentation.run(device, waits, row, *NO_DEFAULT_PROFILER, *DRY_RUN, *suppress_arguments(options.suppress_errors))
+    waits.retried(lambda: pull_plan(device, paths.CheckFolder(into).preparation.root), "the plan pull")
 
 
 def summary(result):

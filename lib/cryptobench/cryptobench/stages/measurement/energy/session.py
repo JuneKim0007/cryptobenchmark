@@ -4,7 +4,6 @@ import contextlib
 from cryptobench.shared import paths
 from cryptobench.shared.device import captures, instrumentation, reconnect
 from cryptobench.shared.device.adb import NO_DEFAULT_PROFILER, DeviceError
-from cryptobench.shared.device.plan import plan_pulls
 
 TRACES, SCRATCH = paths.DeviceDirs.TRACES, paths.DeviceDirs.SCRATCH
 # a busy spinner outlasts its reading by this, perfetto's start before its duration counts; $SECONDS counts whole seconds
@@ -53,10 +52,11 @@ class EnergySession:
         self.device.pull(remote, local)
         self.device.shell(f"rm -f {remote}")
 
-    def dry_pass(self, config, trace, calls, preparation, test_class="EnergyDryBenchmark"):
-        """No Jetpack trace runs in this pass, so none kills the host session; the instrumentation's output."""
+    def dry_pass(self, config, trace, calls, cleared=(), test_class="EnergyDryBenchmark"):
+        """No Jetpack trace runs in this pass, so none kills the host session; cleared: device files removed before it, as its own; the
+        instrumentation's output."""
         remote, dry = f"{TRACES}/{trace.name}", f"{self.device.files}/{paths.ENERGY_DRY}"
-        row = instrumentation.Instrumented(test_class, cleared=(dry,), pulled=((dry, calls), *plan_pulls(self.device, preparation)))
+        row = instrumentation.Instrumented(test_class, cleared=(dry, *cleared), pulled=((dry, calls),))
         output = instrumentation.run(self.device, self.waits, row, *NO_DEFAULT_PROFILER, during=lambda: self.traced(config, remote))
         self.waits.retried(lambda: self.fetched(remote, trace), "the dry trace pull")
         return output

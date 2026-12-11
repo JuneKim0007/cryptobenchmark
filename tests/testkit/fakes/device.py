@@ -28,7 +28,7 @@ NOT_PREPARED = "INSTRUMENTATION_STATUS: stack=java.lang.IllegalStateException: n
 CUT = "INSTRUMENTATION_STATUS: numtests=1\nINSTRUMENTATION_STATUS_CODE: 1\n"
 GONE = "adb: device unauthorized.\nThis adb server's $ADB_VENDOR_KEYS is not set\n"
 CLOCKS = "for c in /sys"
-# a launch without a case argument writes prepared.yaml (DevicePlan); one of these classes given a case edits it
+# a launch without a case argument writes prepared.yaml where none is (DevicePlan); one of these classes given a case edits it
 DEVICE_PLAN = ("CryptoBenchmark", "EnergyDryBenchmark")
 MISSING_PLAN = "INSTRUMENTATION_STATUS: stack=java.lang.IllegalArgumentException: missing_file: {0}/prepared.yaml\nTests run: 1,  Failures: 1\n"
 RESOLVED = "resolvedParameters"
@@ -85,7 +85,7 @@ class Phone(device_module.Device):
         self.lost_at, self.offline, self.polls, self.states = list(lost_at) if lost_at else None, False, 0, []
         self.stop_at, self.signal, self.clock_fails, self.launches, self.boots = dict(stop_at or {}), signal, clock_fails, 0, 0
         self.rails, self.idle_end_reads, self.energy_fails = rails, idle_end, dict(energy_fails or {})
-        # prepared.yaml on the device, {id: entry} or None: a listing writes it afresh, a case's launch prepares its entry, a push replaces it
+        # prepared.yaml on the device, {id: entry} or None: a listing onto none writes it, a case's launch prepares its entry, a push replaces it
         self.plan = None
 
     def raw(self, *arguments, step="adb"):
@@ -161,8 +161,10 @@ class Phone(device_module.Device):
                 self.skips = list(yaml.safe_load(path.read_text()).get("skipped") or [])
 
     def listing(self, cases=None):
-        """RunnablePlan.list in a process without a case argument: prepared.yaml and skipped.yaml written afresh, every case listed."""
-        self.plan, self.skips = {case: listed_entry(case) for case in (self.cases if cases is None else cases)}, []
+        """RunnablePlan.listedOnDevice in a process without a case argument: prepared.yaml and skipped.yaml written afresh, every case
+        listed, only where the host removed them; beside a plan already there the process adds to it."""
+        if self.plan is None:
+            self.plan, self.skips = {case: listed_entry(case) for case in (self.cases if cases is None else cases)}, []
 
     def prepared(self, case):
         """RunnablePlan.prepared: the case's entry replaced by its prepared one, or removed when its preparation is refused."""

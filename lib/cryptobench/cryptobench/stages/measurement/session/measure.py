@@ -34,7 +34,7 @@ class Plan:
     expectation: object
     timed: bool = True
     cleared: tuple = ()
-    # (process, stopped): stopped, a plan the run already holds is kept, as the device's prepares only the cases launched before the stop
+    # (process, stopped): stopped, the device's plan holds only the cases launched before the stop, so a plan the run holds is kept
     pull_plan: object = lambda _process, stopped=False: None
     # a kept run's preparation pushed to the device before its redo launches
     push_plan: object = lambda: None

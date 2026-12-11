@@ -1,34 +1,52 @@
 """The device plan: pushed and AOT-compiled with the run's stale captures and leftovers cleared, prepared and skipped pulled back or a kept
-run's pushed again, the skips recorded so far, the per-run outputs cleared; a run's push with the energy settle's files; the androidx
+run's pushed again, read without keeping it, the per-run outputs cleared; a run's push with the energy settle's files; the androidx
 suppressErrors arguments and their warning."""
+import pathlib, tempfile
+
 from cryptobench.shared import paths
 from cryptobench.shared.device import captures
 from cryptobench.shared.device.adb import PACKAGE, DeviceError
 from cryptobench.shared.document.document import read_yaml
 from cryptobench.shared.log.crypto_log import process_log
 
-
-def plan_pulls(device, preparation):
-    """(remote, local) of the prepared and skipped files."""
-    return ((f"{device.files}/{paths.PREPARED}", paths.Preparation(preparation).prepared),
-            (f"{device.files}/{paths.SKIPPED}", paths.Preparation(preparation).skipped))
+# the device's plan files: a launch without named cases lists afresh only where the host removed them
+PLAN = (paths.PREPARED, paths.SKIPPED)
 
 
-def pull_plan(device, preparation):
+def plan_remotes(device):
+    return tuple(f"{device.files}/{name}" for name in PLAN)
+
+
+def pull_plan(device, preparation, partial=False):
+    """The one writer of a run's preparation/: the device's prepared.yaml and skipped.yaml. partial (a stopped process's plan) never
+    replaces a plan preparation/ already holds, a kept run's or an earlier process's."""
+    if partial and paths.Preparation(preparation).prepared.is_file():
+        return
     preparation.mkdir(parents=True, exist_ok=True)
-    for remote, local in plan_pulls(device, preparation):
-        device.pull(remote, local)
+    for remote, name in zip(plan_remotes(device), PLAN):
+        device.pull(remote, preparation / name)
 
 
 def push_plan(device, preparation):
     """A kept run's prepared.yaml and skipped.yaml back on the device, in place of a listing's: a case launch edits only its own entry."""
-    device.push_files(*(local for _, local in plan_pulls(device, preparation)))
+    device.push_files(*(preparation / name for name in PLAN))
 
 
-def recorded_skips(device, local):
-    """The device's skipped.yaml pulled to local, as its document; empty when it cannot be pulled."""
-    local.parent.mkdir(parents=True, exist_ok=True)
-    return read_yaml(local) if device.pull_optional(f"{device.files}/{paths.SKIPPED}", local) else {}
+def device_plan(device):
+    """The device's prepared.yaml as its document, read without touching preparation/ (the warm-up's listing)."""
+    return read(device, paths.PREPARED, device.pull)
+
+
+def recorded_skips(device):
+    """The device's skipped.yaml as its document, read without touching preparation/; empty when it cannot be pulled."""
+    return read(device, paths.SKIPPED, device.pull_optional)
+
+
+def read(device, name, pull):
+    with tempfile.TemporaryDirectory() as scratch:
+        local = pathlib.Path(scratch) / name
+        pull(f"{device.files}/{name}", local)
+        return read_yaml(local, missing={})
 
 
 def outputs(device, plan_files=()):
@@ -68,7 +86,7 @@ def push(device, plan, energy=None, problems=None, cleared=None):
         if "Success" not in compiled:
             raise DeviceError(f"AOT compile {package}: {compiled.strip()}")
     # a skipped.yaml an earlier run left must not answer this run's first listing
-    clear_outputs(device, (paths.PREPARED, paths.SKIPPED), problems)
+    clear_outputs(device, PLAN, problems)
     if cleared:
         cleared()
     if energy:

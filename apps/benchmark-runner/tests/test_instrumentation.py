@@ -1,6 +1,6 @@
 """Each instrumentation site's device calls in order against golden/instrumentation_*.txt (UPDATE_GOLDEN=1 rewrites them),
 a transport lost mid-step on the probe, check, interop, harness and energy dry pass waited out, and the probe's pass rule."""
-import re, types
+import re, tempfile, types
 
 import pytest
 
@@ -50,6 +50,8 @@ class Recording(RoutePhone):
 
 def normalised(calls, tmp_path):
     text = "".join(f"{c}\n" for c in calls).replace(str(tmp_path), "<tmp>")
+    # a plan read without keeping it lands in a fresh temporary folder
+    text = re.sub(re.escape(tempfile.gettempdir()) + r"/[^/\s]+/", "<scratch>/", text)
     return re.sub(r"hostMillis \d+", "hostMillis <ms>", text)
 
 
@@ -73,7 +75,7 @@ def site_harness(phone, tmp_path):
 
 
 def site_energy_dry(phone, tmp_path):
-    EnergySession(phone, Reconnect.of(phone, OPTIONS)).dry_pass(tmp_path / "config.txt", tmp_path / "dry.perfetto-trace", tmp_path / "calls.json", tmp_path / "preparation")
+    EnergySession(phone, Reconnect.of(phone, OPTIONS)).dry_pass(tmp_path / "config.txt", tmp_path / "dry.perfetto-trace", tmp_path / "calls.json")
 
 
 SITES = {f.__name__[5:]: f for f in (site_probe, site_check, site_interop, site_harness, site_energy_dry)}

@@ -470,7 +470,7 @@ def test_the_warm_up_runs_once_before_the_first_pass_and_never_reaches_the_resul
     phone, _files, problems, results = measured(tmp_path, monkeypatch, run, cases=("a", "b"))
     log = steps(phone)
     warm = log.index("instrument CryptoBenchmark b")
-    assert log[warm - 3:warm + 2] == ["list CryptoBenchmark", "pull prepared.yaml", "pull skipped.yaml", "instrument CryptoBenchmark b", "clear"]
+    assert log[warm - 2:warm + 2] == ["list CryptoBenchmark", "pull prepared.yaml", "instrument CryptoBenchmark b", "clear"]
     assert phone.arguments[0][-6:] == ("-e", "cryptobench.pass", "warmup", "-e", "cryptobench.samples", "10")
     assert sum(1 for args in phone.arguments if "warmup" in args) == 1 and problems == []
     names = [b["name"] for b in json.loads((results / "benchmark/timing/benchmarkData.json").read_text())["benchmarks"]]
@@ -564,7 +564,7 @@ class DryPhone(Phone):
         if test_class != "EnergyDryBenchmark":
             return super().instrument(test_class, *arguments, step=step)
         self.log.append("instrument EnergyDryBenchmark")
-        # a process without a case argument writes the device plan afresh, every case listed, and prepares its own
+        # a process without a case argument lists onto a cleared plan, else adds to it, and prepares its own
         self.listing(dict.fromkeys(self.cases + self.dry_cases))
         for case in self.dry_cases:
             self.prepared(case)
@@ -606,14 +606,20 @@ def test_a_dry_pass_whose_every_case_preparation_skipped_is_all_cases_skipped(tm
     assert files["skipped"].is_file() and "benchmark" not in files
 
 
+def test_each_dry_only_process_clears_the_device_plan_so_it_lists_afresh_and_skips_once(tmp_path, monkeypatch):
+    refused = next(iter(REFUSED))
+    phone = DryPhone(tmp_path, cases=("a", refused), refuse=REFUSED)
+    _phone, files, _problems, _results = measured(tmp_path, monkeypatch, {**DRY, "processRepetitions": 2}, phone=phone)
+    assert [record["caseId"] for record in yaml.safe_load(files["skipped"].read_text())["skipped"]] == [refused]
+
+
 def test_a_dry_skip_the_device_still_reports_as_a_failed_test_stops_the_dry_only_run(tmp_path, monkeypatch):
     refused = next(iter(REFUSED))
     with pytest.raises(DeviceError, match="EnergyDryBenchmark failed on the device"):
         measured(tmp_path, monkeypatch, DRY, phone=DryPhone(tmp_path, assumed=False, cases=("a", refused), refuse=REFUSED))
 
 
-# DevicePlan's dry process, given no case, writes the plan afresh: the timed cases' prepared entries the plan pull then brings lose their rows
-@pytest.mark.xfail(strict=True, raises=CommandError, reason="the dry pass rewrites prepared.yaml until DevicePlan writes it only where the device holds none")
+# the dry pass beside a timed case adds to the process's plan, so the plan pull keeps the timed cases' prepared entries
 def test_every_dry_case_skipped_beside_a_timed_case_keeps_the_processes_measured_joules(tmp_path, monkeypatch):
     dry = list(REFUSED)
 
