@@ -172,10 +172,3 @@ def record(files, into, captures, device):
             for case, pin in (read_yaml(paths.Measurement(into).cpu_pins)).items():
                 if "failed" in pin:
                     process_log.coded(f"cpu_pin_failed: {case}: {pin['failed']}")
-
-
-def singles(files, repetitions):
-    """Each per-process file map as its paths; a single run's as its first."""
-    for single in ("energy", "clocks", "cpuPins", "energySamples"):
-        if single in files:
-            files[single] = list(files[single].values()) if repetitions > 1 else next(iter(files[single].values()))

@@ -51,13 +51,17 @@ def survived(problems):
     return {"problems": list(dict.fromkeys(problems))} if problems else {}
 
 
+def as_paths(files, single=False):
+    """Each per-process file map {process folder: path} as its paths, a stopped run's too; single: a single run's as its one path."""
+    return {key: (next(iter(value.values())) if single else list(value.values())) if isinstance(value, dict) else value for key, value in files.items()}
+
+
 def manifest(results, mode, configuration, files, problems=(), partial=None, absent=(), resumed=(), run=None, device_state=None):
     """partial: the record of a run that stopped, which marks the manifest unfinished (paths.finished); absent: the absent_entries.py entries
     a same-identity rerun fills, finished or not; resumed: per pass the blocks an earlier
     run measured and this one kept; run: the run's record (run_record.py), the identity of every block it wrote; device_state: state.checked's
     snapshots."""
-    # a stopped run's per-process file maps {process folder: path}, as their paths
-    files = {key: list(value.values()) if isinstance(value, dict) else value for key, value in files.items()}
+    files = as_paths(files)
 
     def load(key):
         text = files[key].read_text()

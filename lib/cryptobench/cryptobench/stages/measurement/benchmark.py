@@ -19,11 +19,11 @@ from cryptobench.stages.measurement.session import measure as measure_session
 from cryptobench.stages.measurement.validation import absent, expectation, report
 from cryptobench.stages.measurement import case_files
 from cryptobench.stages.measurement.measuring import (Measuring, convert, energy_end, energy_preflight, gate_opened, pass_arguments, pull_pins, record,
-                                                         session_arguments, singles, thermal_flag, timed_hooks)
+                                                         session_arguments, thermal_flag, timed_hooks)
 from cryptobench.shared.device.plan import pull_plan, push, recorded_skips, warn_suppressed
 from cryptobench.pipeline.took import elapsed
 from cryptobench.shared.document.document import read_yaml
-from cryptobench.shared.results import skipped
+from cryptobench.shared.results import manifest, skipped
 
 # the ignored keys host_cases names in their own line
 OWN_LINES = ("run.passes", "run.thermalGate")
@@ -265,4 +265,4 @@ def kept(into, message):
 
 def collapse(files, preparation, repetitions):
     files.update(prepared=paths.Preparation(preparation).prepared, skipped=paths.Preparation(preparation).skipped)
-    singles(files, repetitions)
+    files.update(manifest.as_paths(files, repetitions == 1))
