@@ -1235,6 +1235,7 @@ codes:
   peer_setup_failed: {kind: outcome}
   peer_unavailable: {kind: outcome}
   pinning_unknown: {kind: notice}
+  plan_missing: {kind: notice, tier: very_important}
   plan_not_pulled: {kind: notice}
   preparation_failed: {kind: outcome}
   probe_exists: {kind: error}

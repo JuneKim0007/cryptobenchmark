@@ -2,6 +2,7 @@
 import dataclasses
 
 from cryptobench.shared.document.document import read_yaml
+from cryptobench.shared.errors.input_error import InputError
 from cryptobench.shared.settings import energy_capture
 from cryptobench.stages.measurement.session.passes import PASS_ROWS
 
@@ -18,6 +19,8 @@ class Expectation:
     # prepared.yaml's case ids in its order, and those it gives an energy capture
     cases: tuple = ()
     captured: frozenset = frozenset()
+    # why prepared.yaml cannot be read (missing_file, a parse error); None once it was
+    unread: str | None = None
 
     @property
     def captures(self):
@@ -29,8 +32,12 @@ class Expectation:
         return asked or self.samples or self.iterations.get(case)
 
     def planned(self, prepared):
-        """With prepared.yaml's cases, the ones it captures energy of and, when the pass sets no samples, each case's iterations."""
-        document = read_yaml(prepared, missing={})
+        """With prepared.yaml's cases, the ones it captures energy of and, when the pass sets no samples, each case's iterations; a plan that
+        cannot be read is unread, never an empty one."""
+        try:
+            document = read_yaml(prepared)
+        except InputError as error:
+            return dataclasses.replace(self, unread=str(error))
         cases, default = document.get("cases") or [], energy_capture.capture(document.get("run"))
         iterations = self.iterations if self.samples is not None else {
             case["id"]: case["harness"]["iterations"] for case in cases if isinstance(case.get("harness"), dict) and case["harness"].get("iterations")}

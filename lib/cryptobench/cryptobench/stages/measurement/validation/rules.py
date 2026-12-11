@@ -169,6 +169,11 @@ def asked_samples(entry):
     return entry["relaunched"]["samples"] if isinstance(entry.get("relaunched"), dict) else entry["samples"]
 
 
+def plan_read(_run, expectation):
+    """A run held against no plan fails whole: its expected samples and energy captures are unknown."""
+    return [(None, expectation.unread, None)] if expectation.unread else []
+
+
 def every_case_present(run, _expectation):
     return [(case, "no cases/<case>.json for a case the run launched and did not give up on", None)
             for case in run.expected if not paths.Measurement(run.folder).case(case).is_file()]
@@ -288,6 +293,7 @@ RULES = (
     Rule("miscalibrated", CASE, FAIL, calibrated),
     Rule("sample_count", CASE, FAIL, sample_count),
     Rule("warmup_near_cap", CASE, NOTE, warmup_near_cap),
+    Rule("plan_missing", RUN, FAIL, plan_read),
     Rule("case_missing", RUN, FAIL, every_case_present),
     Rule("case_extra", RUN, NOTE, no_extra_case),
     Rule("files_differ", RUN, FAIL, files_match_record),

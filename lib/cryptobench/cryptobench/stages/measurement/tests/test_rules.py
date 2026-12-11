@@ -63,7 +63,8 @@ def test_held_to(tmp_path, held, value):
 
 
 def run_folder(tmp_path, order, files, failed=(), *, repetition=1, sized=None, edit=None, energy=None, prepared=None, hooks_open=False):
-    """energy: the run's hook files by name, a str written as it is; prepared: prepared.yaml's document."""
+    """energy: the run's hook files by name, a str written as it is; prepared: prepared.yaml's document (None: the order's cases, a str written as
+    it is, False: no file)."""
     into = tmp_path / "benchmark"
     (into / "cases").mkdir(parents=True)
     (into / "order.txt").write_text("".join(f"{case}\n" for case in order))
@@ -72,15 +73,19 @@ def run_folder(tmp_path, order, files, failed=(), *, repetition=1, sized=None, e
     for name, content in (energy or {}).items():
         text = content if isinstance(content, str) else yaml.safe_dump(content) if name.endswith(".yaml") else json.dumps(content)
         (into / name).write_text(text)
-    if prepared is not None:
-        (tmp_path / "preparation").mkdir()
-        (tmp_path / "preparation/prepared.yaml").write_text(yaml.safe_dump(prepared))
+    if prepared is not False:
+        written_plan(tmp_path, {"cases": [{"id": case} for case in order]} if prepared is None else prepared)
     record = None
     if edit:
         record = blocks.run_files(into, into)
         (into / "cases/b.json").write_text((into / "cases/b.json").read_text() + " ")
         (into / "order.txt").write_text("a\nb\n\n")
     return rules.RunFolder(tmp_path, into, into, repetition, tuple(failed), record, sized, hooks_open)
+
+
+def written_plan(tmp_path, prepared):
+    (tmp_path / "preparation").mkdir(exist_ok=True)
+    (tmp_path / "preparation/prepared.yaml").write_text(prepared if isinstance(prepared, str) else yaml.safe_dump(prepared))
 
 
 def long_run(tmp_path, **options):
@@ -93,6 +98,7 @@ def host_folder(tmp_path, files):
     into = tmp_path / "benchmark/process-1"
     into.mkdir(parents=True)
     (into / "benchmark.json").write_text("{}")
+    written_plan(tmp_path, {"cases": [{"id": "a"}, {"id": "b"}]})
     for name in files:
         (into / name).write_text("a\nb\n")
     return rules.RunFolder(tmp_path, into, into.parent, 1, (), blocks.run_files(into, into.parent))
@@ -161,6 +167,10 @@ RUN_ROWS = [
      [("temperature_discarded", None)], {"redone": []}),
     ("unreadable-clocks-of-a-gated-run-fail-it", lambda t: run_folder(t, ["a"], ["a"], energy=gated() | {"clocks.yaml": "a: ["}), SINGLE,
      ("code", "case"), [("clock_capped", None)], {}),
+    ("no-plan-fails-the-whole-run-never-reads-as-empty", lambda t: run_folder(t, ["a"], ["a"], prepared=False), ENERGY, ("code", "case"),
+     [("plan_missing", None)], {"redone": [], "codes": ["missing_file"]}),
+    ("an-unreadable-plan-fails-the-whole-run", lambda t: run_folder(t, ["a"], ["a"], prepared="cases: ["), SINGLE, ("code", "case"),
+     [("plan_missing", None)], {"redone": [], "codes": ["unreadable_yaml"]}),
     ("host-folder-without-case-files", lambda t: host_folder(t, ()), SINGLE, ("code",), [], {"order": None}),
     ("host-folder-beside-its-order", lambda t: host_folder(t, ("order.txt",)), SINGLE, ("code",), [], {"order": None}),
 ]
@@ -173,5 +183,6 @@ def test_check_run(tmp_path, build, held, fields, found, extra):
     if fields:
         assert [tuple(getattr(f, name) for name in fields) for f in findings] == found
     properties = {"redone": lambda: rules.redone(findings, run.order), "gave_up": lambda: [c for c in run.order if run.gave_up(c)],
-                  "expected": lambda: run.expected, "order": lambda: run.order}
+                  "expected": lambda: run.expected, "order": lambda: run.order,
+                  "codes": lambda: [finding.detail.split(":")[0] for finding in findings]}
     assert {key: properties[key]() for key in extra} == extra
