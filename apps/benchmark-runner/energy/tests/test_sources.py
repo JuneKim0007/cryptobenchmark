@@ -59,16 +59,16 @@ def test_rails_records_the_idle_window_it_is_given_and_a_short_busy_one(tmp_path
     assert sessions[-2:] == ["held", (folder / "idle.pbtx", folder / "idle-end.pftrace", None)]
     assert calls == [("preflight.py", "--end", str(folder / "idle-end.pftrace"), "120", str(capability), "--skin", json.dumps(skin))]
     calls.clear()
-    with source.window(None, tmp_path, {"dry"}):
+    with source.window(None, tmp_path, {"dry"}, None):
         pass
     p, t = tmp_path / "p", tmp_path / "t"
-    source.joules({"measured", "dry"}, "cap", p, "data", t, "calls", 5, "out")
+    source.joules({"measured", "dry"}, "cap", p, "data", t, "calls", 5, "out", rails=[t / "rails.pftrace"])
     assert calls == [("energy.py", "--capability", "cap", "-o", "out", "--min-window-seconds", "5", "--prepared", str(p / "prepared.yaml"), "--benchmark-data", "data",
                       "--traces", str(t), "--rails-trace", str(t / "rails.pftrace"), "--dry-trace", str(t / "dry.pftrace"), "--dry-calls", "calls")]
 
 
 def test_a_run_without_dry_passes_no_dry_calls():
-    assert "--dry-calls" not in case_arguments({"measured"}, "c", pathlib.Path("s"), "d", pathlib.Path("t"), pathlib.Path("calls"), None, "o")
+    assert "--dry-calls" not in case_arguments({"measured"}, "c", pathlib.Path("s"), "d", pathlib.Path("t"), pathlib.Path("calls"), None, "o", [])
 
 
 def manafa(monkeypatch, behaviour="", on_path=True, idle_seconds=0):
@@ -79,17 +79,17 @@ def manafa(monkeypatch, behaviour="", on_path=True, idle_seconds=0):
 
 def run_window(source, folder):
     rails_run.inputs(folder)
-    with source.window(None, folder, {"dry"}):
+    with source.window(None, folder, {"dry"}, None):
         pass
     source.joules({"measured", "dry"}, folder / "energy.yaml", folder, folder / "data.json", folder, folder / "calls.yaml",
-                  None, folder / "energy.json")
+                  None, folder / "energy.json", rails=[])
     return json.loads((folder / "energy.json").read_text())
 
 
 def test_a_missing_manafa_is_one_coded_line(tmp_path, monkeypatch):
     source = manafa(monkeypatch, on_path=False)
     with pytest.raises(EnergyError) as window:
-        source.window(None, tmp_path, {"dry"}).__enter__()
+        source.window(None, tmp_path, {"dry"}, None).__enter__()
     assert str(window.value).startswith("manafa_missing: ") and "requirements-manafa.txt" in str(window.value) and "\n" not in str(window.value)
     with pytest.raises(EnergyError) as check:
         source.preflight(None, tmp_path, False, None)
@@ -147,20 +147,20 @@ def test_manafa_s_energy_json_gives_the_host_its_lines_and_prints_none(tmp_path,
 def test_a_run_that_fails_inside_the_window_stops_manafa_and_writes_nothing(tmp_path, monkeypatch):
     source = manafa(monkeypatch)
     with pytest.raises(ValueError):
-        with source.window(None, tmp_path, {"dry"}):
+        with source.window(None, tmp_path, {"dry"}, None):
             raise ValueError("the device run failed")
     assert source.process is None and not (tmp_path / "energy.json").exists()
     with pytest.raises(EnergyError, match="manafa_not_started"):
-        source.joules({"measured"}, "c", tmp_path, "d", tmp_path, None, None, "o")
+        source.joules({"measured"}, "c", tmp_path, "d", tmp_path, None, None, "o", rails=[])
 
 
 def test_a_minimum_window_reaches_manafas_energy_py_as_text(tmp_path, monkeypatch):
     source = manafa(monkeypatch)
     rails_run.inputs(tmp_path)
-    with source.window(None, tmp_path, {"dry"}):
+    with source.window(None, tmp_path, {"dry"}, None):
         pass
     source.joules({"measured", "dry"}, tmp_path / "energy.yaml", tmp_path, tmp_path / "data.json", tmp_path, tmp_path / "calls.yaml",
-                  5, tmp_path / "energy.json")
+                  5, tmp_path / "energy.json", rails=[])
     assert json.loads((tmp_path / "energy.json").read_text())["cases"]["m1"]["valid"]
 
 
@@ -225,7 +225,7 @@ def its_own_session(text):
 def test_the_rails_window(tmp_path, captures, failing, raised, calls):
     session = Traced(failing)
     with pytest.raises(raised[0], match=raised[1]) if raised else contextlib.nullcontext():
-        with RailsSource(Host("py"), 120).window(session, tmp_path, captures):
+        with RailsSource(Host("py"), 120).window(session, tmp_path, captures, tmp_path / "traces/rails.pftrace"):
             session.calls.append("cases")
     started = [call for call in session.calls if call[0] == "traced"]
     rest = [call if call[0] != "fetched" else (call[0], call[1], call[2].relative_to(tmp_path).as_posix()) for call in session.calls
@@ -249,7 +249,7 @@ def test_the_preflight_readings_use_the_window_config_but_their_own_length(tmp_p
             pass
 
     session, source = Traced(), RailsSource(Quiet("py"), 120)
-    with source.window(session, tmp_path, {"measured"}):
+    with source.window(session, tmp_path, {"measured"}, tmp_path / "traces/rails.pftrace"):
         pass
     source.preflight(Readings(), tmp_path, False, lambda record: record())
     window, idle = parsed(session.calls[0][1]), parsed((tmp_path / "energy-preflight/idle.pbtx").read_text())

@@ -93,7 +93,7 @@ def host_session(session, _device, tmp_path):
 
 
 def rails_window(session, _device, tmp_path):
-    with RailsSource(None, 120).window(session, tmp_path, {"measured"}):
+    with RailsSource(None, 120).window(session, tmp_path, {"measured"}, paths.Measurement(tmp_path).rails_trace):
         pass
 
 

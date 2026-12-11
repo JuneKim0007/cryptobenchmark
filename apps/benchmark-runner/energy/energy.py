@@ -227,7 +227,7 @@ def parser():
     ap.add_argument("--prepared")
     ap.add_argument("--benchmark-data")
     ap.add_argument("--traces")
-    ap.add_argument("--rails-trace", nargs="+", default=[])
+    ap.add_argument("--rails-trace", nargs="*", default=[])
     ap.add_argument("--min-window-seconds", type=float)
     ap.add_argument("--dry-trace")
     ap.add_argument("--dry-calls")
