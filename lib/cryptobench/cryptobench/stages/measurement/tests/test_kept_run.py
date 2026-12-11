@@ -1,4 +1,4 @@
-"""A kept run's redo: the run back by rename when it fails, its copy dropped when it ends, a copy it could not drop reported by the next run."""
+"""A kept run's redo: the run back by rename when it fails, its copy dropped when it ends, a copy it could not drop reported, complete or not."""
 import os
 
 import pytest
@@ -57,6 +57,23 @@ def stopped_twice(run, pass_folder, monkeypatch):
         raise KeyboardInterrupt
 
 
+def cleanup_fails(run, pass_folder, monkeypatch):
+    def refused(*_arguments):
+        raise OSError("busy")
+    with kept_run.restored_on_failure(run, pass_folder):
+        redone(run)
+        monkeypatch.setattr(kept_run.shutil, "rmtree", refused)
+
+
+def backup_fails(run, pass_folder, monkeypatch):
+    def refused(*_arguments):
+        raise OSError("busy")
+    monkeypatch.setattr(kept_run.shutil, "copy2", refused)
+    monkeypatch.setattr(kept_run.shutil, "rmtree", refused)
+    with pytest.raises(OSError), kept_run.restored_on_failure(run, pass_folder):
+        pass
+
+
 def entered(run, pass_folder):
     """A redo whose process is killed: its context never exits, so it stays referenced."""
     context = kept_run.restored_on_failure(run, pass_folder)
@@ -70,26 +87,28 @@ def killed(run, pass_folder, _monkeypatch):
 
 
 NEW = KEPT | {"energy.json": "new", "traces/rails-2.pftrace": "rails 2"}
-# how the redo ends -> the run's files after it, whether its copy is left and reported by the next run
+WHOLE = KEPT | {kept_run.COMPLETE: ""}
+# how the redo ends -> the run's files after it, the copy left (None when dropped), what the next run reports, reported at once
 ENDS = [
-    ("a-redo-that-succeeds-keeps-its-files-and-drops-the-copy", succeeds, NEW, False),
-    ("a-redo-that-fails-is-renamed-back-and-drops-the-copy", fails, KEPT, False),
-    ("a-second-interrupt-in-the-restore-keeps-the-copy", stopped_twice, KEPT | {"energy.json": "new"}, True),
-    ("a-killed-redo-keeps-the-copy", killed, NEW, True),
+    ("a-redo-that-succeeds-keeps-its-files-and-drops-the-copy", succeeds, NEW, None, None, False),
+    ("a-redo-that-fails-is-renamed-back-and-drops-the-copy", fails, KEPT, None, None, False),
+    ("a-second-interrupt-in-the-restore-keeps-the-copy", stopped_twice, KEPT | {"energy.json": "new"}, WHOLE, "a complete copy", False),
+    ("a-killed-redo-keeps-the-copy", killed, NEW, WHOLE, "a complete copy", False),
+    ("a-cleanup-that-fails-keeps-the-success-and-reports-the-copy", cleanup_fails, NEW, KEPT, "an incomplete copy", True),
+    ("a-backup-that-fails-leaves-an-incomplete-copy-and-the-run-untouched", backup_fails, KEPT, {}, "an incomplete copy", False),
 ]
 
 
-@pytest.mark.parametrize("end, files, left", [row[1:] for row in ENDS], ids=[row[0] for row in ENDS])
-def test_a_redo_leaves_the_run_whole_or_its_copy_reported(tmp_path, monkeypatch, capsys, end, files, left):
+@pytest.mark.parametrize("end, files, copy, report, now", [row[1:] for row in ENDS], ids=[row[0] for row in ENDS])
+def test_a_redo_leaves_the_run_whole_or_its_copy_reported(tmp_path, monkeypatch, capsys, end, files, copy, report, now):
     run, pass_folder = folder(tmp_path)
     end(run, pass_folder, monkeypatch)
     copies = list(pass_folder.parent.glob(kept_run.ASIDE_PREFIX + "*"))
-    assert held(run) == files and bool(copies) == left
-    if left:
-        assert held(copies[0]) == KEPT
-    capsys.readouterr()
+    assert held(run) == files and [held(left) for left in copies] == ([] if copy is None else [copy])
+    assert ("redo_copy_left: " in capsys.readouterr().out) == now
     kept_run.left([run], pass_folder)
-    assert ("redo_copy_left: " in capsys.readouterr().out) == left
+    out = capsys.readouterr().out
+    assert (f": {report} of " in out) if report else "redo_copy_left: " not in out
 
 
 def test_the_copy_links_the_traces_and_copies_the_files_written_in_place(tmp_path):
