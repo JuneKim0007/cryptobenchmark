@@ -256,8 +256,10 @@ def test_a_dry_and_measured_run_measured_again_takes_its_new_dry_pass_and_keeps_
 
 
 @pytest.mark.parametrize("held, expect", [((), "rails.pftrace"), (("rails.pftrace",), "rails-2.pftrace"),
-                                          (("rails.pftrace", "rails-2.pftrace"), "rails-3.pftrace")],
-                         ids=["the-first-session-is-rails", "the-second-is-rails-2", "each-next-numbers-on"])
+                                          (("rails.pftrace", "rails-2.pftrace"), "rails-3.pftrace"),
+                                          (("rails.pftrace", "rails-3.pftrace"), "rails-4.pftrace")],
+                         ids=["the-first-session-is-rails", "the-second-is-rails-2", "each-next-numbers-on",
+                              "a-gap-numbers-past-the-highest"])
 def test_each_rails_session_of_a_folder_has_its_own_file(tmp_path, held, expect):
     at = paths.Measurement(tmp_path)
     at.traces.mkdir()

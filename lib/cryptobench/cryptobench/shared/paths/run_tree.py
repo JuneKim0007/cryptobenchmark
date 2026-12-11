@@ -7,6 +7,7 @@ from pathlib import Path
 from . import names as n
 
 _APP_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+_RAILS_NUMBER = re.compile(r"rails(?:-(\d+))?\.pftrace")
 
 
 class Section:
@@ -75,9 +76,9 @@ class Measurement(Section):
         return sorted(self.traces.glob(n.RAILS_PATTERN))
 
     def next_rails_trace(self) -> Path:
-        """The first rails session's file, else the next rails-<n>.pftrace after those the folder holds."""
-        held = len(self.rails_traces())
-        return self.rails_trace if not held else self.traces / n.RAILS_FORM.format(held + 1)
+        """The first rails session's file, else rails-<n>.pftrace one past the highest held, so a gap never reuses a name."""
+        held = [int(m[1] or 1) for t in self.rails_traces() if (m := _RAILS_NUMBER.fullmatch(t.name))]
+        return self.rails_trace if not held else self.traces / n.RAILS_FORM.format(max(held) + 1)
     manafa = property(lambda self: self.root / n.MANAFA)
     cases = property(lambda self: self.root / n.CASES)
     order = property(lambda self: self.root / n.ORDER)
