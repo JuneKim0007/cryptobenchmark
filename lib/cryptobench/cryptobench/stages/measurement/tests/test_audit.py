@@ -9,6 +9,7 @@ from cryptobench.shared.errors.glossary import exit_of
 from cryptobench.shared.errors.input_error import InputError
 from cryptobench.stages.measurement.session import blocks
 from cryptobench.stages.measurement.validation import audit
+from testkit.files import yaml_file
 
 RUN = {"passes": {"energy": {"samples": 3, "minWindowSeconds": 5, "betweenSamples": "none"}}}
 
@@ -38,6 +39,7 @@ def unit(root, medians, name="dev/suite", schema=blocks.SCHEMA):
         into = pass_folder / f"process-{n}"
         case_file(into / "cases/a.json", "a", median)
         case_file(into / "cases/b.json", "b", 100.0)
+        yaml_file(into / "benchmark.json", {"cases": [{"id": "a"}, {"id": "b"}]})
         (into / "order.txt").write_text("a\nb\n")
         (into / "energy-samples.yaml").write_text(yaml.safe_dump({"cases": {"b": {"samples": 3, "windowSeconds": 1.0, "shortWindow": n == 1}}}))
         processes.append({"repetition": n, "folder": into.relative_to(pass_folder).as_posix(), "problems": [], "failed": [],
@@ -87,6 +89,7 @@ def campaign(root, listed=(), gave_up="a", repetitions=3, planned=True):
         (into / "cases").mkdir(parents=True)
         for case in files:
             case_file(into / f"cases/{case}.json", case, 100.0)
+        yaml_file(into / "benchmark.json", {"cases": [{"id": case} for case in files]})
         (into / "order.txt").write_text("\n".join(order.split()) + "\n")
         (into / "thermal.json").write_text(json.dumps(GATED))
         (into / "clocks.yaml").write_text(yaml.safe_dump({"cases": clocks}))

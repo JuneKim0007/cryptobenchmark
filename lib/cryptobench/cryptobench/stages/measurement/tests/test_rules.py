@@ -7,6 +7,7 @@ import yaml
 from cryptobench.stages.measurement.session import blocks
 from cryptobench.stages.measurement.validation import expectation, rules
 from testkit.flows.launch_loop import pulled_file
+from testkit.files import yaml_file
 
 SINGLE = expectation.Expectation(None, None)
 TIMING, ENERGY = expectation.Expectation("timing", 3), expectation.Expectation("energy", 3, 5)
@@ -62,14 +63,16 @@ def test_held_to(tmp_path, held, value):
     assert held(tmp_path) == value
 
 
-def run_folder(tmp_path, order, files, failed=(), *, repetition=1, sized=None, edit=None, energy=None, prepared=None, hooks_open=False):
+def run_folder(tmp_path, order, files, failed=(), *, repetition=1, sized=None, edit=None, energy=None, prepared=None, hooks_open=False, converted=None):
     """energy: the run's hook files by name, a str written as it is; prepared: prepared.yaml's document (None: the order's cases, a str written as
-    it is, False: no file)."""
+    it is, False: no file); converted: the case ids benchmark.json holds a row of (None: every case file's), a str written as it is."""
     into = tmp_path / "benchmark"
     (into / "cases").mkdir(parents=True)
     (into / "order.txt").write_text("".join(f"{case}\n" for case in order))
     for case in files:
         pulled_file(into / "cases" / f"{case}.json", name=f"measure[{case}]")
+    rows = converted if isinstance(converted, str) else {"cases": [{"id": case} for case in (files if converted is None else converted)]}
+    yaml_file(into / "benchmark.json", rows)
     for name, content in (energy or {}).items():
         text = content if isinstance(content, str) else yaml.safe_dump(content) if name.endswith(".yaml") else json.dumps(content)
         (into / name).write_text(text)
@@ -89,7 +92,7 @@ def written_plan(tmp_path, prepared):
 
 
 def long_run(tmp_path, **options):
-    run = run_folder(tmp_path, ["a"], [], **options)
+    run = run_folder(tmp_path, ["a"], [], converted=["a"], **options)
     pulled_file(run.folder / "cases/a.json", runs=[1600.0] * 75)
     return run
 
@@ -171,6 +174,11 @@ RUN_ROWS = [
      [("plan_missing", None)], {"redone": [], "codes": ["missing_file"]}),
     ("an-unreadable-plan-fails-the-whole-run", lambda t: run_folder(t, ["a"], ["a"], prepared="cases: ["), SINGLE, ("code", "case"),
      [("plan_missing", None)], {"redone": [], "codes": ["unreadable_yaml"]}),
+    ("a-kept-case-benchmark-json-holds-no-row-of-is-absent", lambda t: run_folder(t, ["a", "b"], ["a", "b"], converted=["a"]), SINGLE,
+     ("code", "case", "detail"), [("not_converted", "b", "no row in benchmark.json")], {"redone": ["b"]}),
+    ("an-unreadable-benchmark-json-fails-the-whole-run", lambda t: run_folder(t, ["a"], ["a"], converted="{"), SINGLE, ("code", "case"),
+     [("not_converted", None)], {"redone": []}),
+    ("rows-wait-while-the-hooks-are-open", lambda t: run_folder(t, ["a"], ["a"], converted=[], hooks_open=True), SINGLE, ("code",), [], {}),
     ("host-folder-without-case-files", lambda t: host_folder(t, ()), SINGLE, ("code",), [], {"order": None}),
     ("host-folder-beside-its-order", lambda t: host_folder(t, ("order.txt",)), SINGLE, ("code",), [], {"order": None}),
 ]

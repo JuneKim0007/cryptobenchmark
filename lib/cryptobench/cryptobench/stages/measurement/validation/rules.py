@@ -150,6 +150,10 @@ class RunFolder:
     def energy(self):
         return hook_file(paths.Measurement(self.folder).energy, read_json)
 
+    @functools.cached_property
+    def converted(self):
+        return hook_file(paths.Measurement(self.folder).json, read_json)
+
     @property
     def gate(self):
         """thermal.json's gate; None when no gate judged the run or the file cannot be read."""
@@ -276,13 +280,23 @@ def energy_written(run, expectation):
     return [(case, why, None) for case in wanted if case not in cases]
 
 
+def every_case_converted(run, _expectation):
+    """A kept case file benchmark.json holds no row of: ConvertKt dropped it (not_in_plan, no_metrics, not_converted, its line says why)."""
+    kept = [case for case in run.expected if paths.Measurement(run.folder).case(case).is_file()]
+    if not kept:
+        return []
+    converted, why = run.converted
+    rows = {case.get("id") for case in (converted or {}).get("cases") or [] if isinstance(case, dict)}
+    return unreadable(why, paths.BENCHMARK_JSON) or [(case, f"no row in {paths.BENCHMARK_JSON}", None) for case in kept if case not in rows]
+
+
 @dataclasses.dataclass(frozen=True)
 class Rule:
     code: str
     scope: str
     severity: str
     check: object
-    # reads a file the process's hooks write after its last case
+    # reads a file written once the process's hooks closed: theirs, or the conversion's benchmark.json
     after_hooks: bool = False
 
 
@@ -304,6 +318,7 @@ RULES = (
     Rule("clocks_unrecorded", RUN, NOTE, clocks_unrecorded, True),
     Rule("energy_case_invalid", RUN, FAIL, energy_judged, True),
     Rule("energy_failed", RUN, FAIL, energy_written, True),
+    Rule("not_converted", RUN, FAIL, every_case_converted, True),
 )
 
 

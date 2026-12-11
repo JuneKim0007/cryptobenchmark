@@ -34,6 +34,7 @@ Every pulled `cases/<id>.json` is held against one rules table (`lib/cryptobench
 | `clocks_unrecorded` | note | after the hooks: a gated run whose `clocks.yaml` holds no reading of a kept case; no case named, the caps not judged |
 | `energy_case_invalid` | fail | after the hooks, a pass that keeps the energy capture: `energy.json` gives the case `valid: false`, its `invalid` reasons the detail; `judge()` in `apps/benchmark-runner/energy/energy.py` is the one place validity is decided |
 | `energy_failed` | fail | after the hooks, a pass that keeps the energy capture: a case `prepared.yaml` gives an energy capture has no `energy.json` entry (`no energy.json`, `energy.json unreadable: ...`, `no entry in energy.json`) |
+| `not_converted` | fail | after the hooks: a case with a kept `cases/<id>.json` the run's `benchmark.json` holds no row of (`ConvertKt`'s `not_in_plan`, `no_metrics` or `not_converted` line says why); an unreadable `benchmark.json` fails the run without a case |
 
 | when | what runs | on a fail |
 |---|---|---|

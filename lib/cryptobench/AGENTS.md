@@ -219,7 +219,7 @@ cryptobench/stages/measurement/validation/audit.py : pipeline.py --audit: every 
 cryptobench/stages/measurement/validation/expectation.py : what a run of one pass promised, from the run record's run block: samples per case, minimum window
 cryptobench/stages/measurement/validation/rejected.py : rejected/<UTC>/[<pass>/]process-<n>/<case>.json with why.yaml: an attempt that failed a rule
 cryptobench/stages/measurement/validation/report.py : validation.yaml: per run the last check_run result; the block end's checker
-cryptobench/stages/measurement/validation/rules.py : the one rules table (code, scope, severity, check, after the hooks), Finding, Result, RunFolder, check_case, check_run; gave-up, heat, capped cores, energy validity
+cryptobench/stages/measurement/validation/rules.py : the one rules table (code, scope, severity, check, after the hooks), Finding, Result, RunFolder, check_case, check_run; gave-up, heat, capped cores, energy validity, a kept case without a benchmark.json row
 cryptobench/stages/measurement/thermal.py : device temperatures from dumpsys thermalservice: sensors by HAL name, status, sentinels skipped, unavailable as a reason; the skin and CPU extremes a line prints
 cryptobench/stages/verification/__init__.py : package of the verification stage
 cryptobench/stages/verification/check.py : --check run: every planned case once through the real harness (host CheckKt, device EndToEndCheck under the dry run), check.yaml, its summary and failures, published beside a finished run or as a new device folder; discovery's steps passed in
