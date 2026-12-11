@@ -20,6 +20,7 @@ traces:    b: 0 pulled, 2 expected
 case:      2 of 2 b ok
 clocks:    0 of 2 cases started or ended with a core capped below its maximum
 traces:    0 pulled
+energy:    0 cases, 0 valid
 process_measured: process 1 of 1: 2 measured, 0 failed, 0 skipped, 2 relaunched (short_window: 2), 0 short kept, 0 discarded
 thermal:   energy pass: skin skin 34.4 C at a case start, 34.4 C at an end; CPU unavailable; 0 pauses, 0 s paused; 0 cases ended throttled (status > 0)
 gate:      energy pass: 1 of 4 runs waited, 10 s; 0 runs discarded; start limit 34.75-34.75 C
@@ -38,6 +39,7 @@ pass:      timing pass: 1 process, <m s> on the device
 gate:      the end idle reading: 34.8 C, start limit 34.75 C => waiting, reading it every 10 s
 gate:      the end idle reading: passed at 34.3 C after 10 s
 idle:      energy again for 1 process over the interpolated idle
+energy:    0 cases, 0 valid
 took:      energy end idle in <s>s
 wrote:     <tmp>/results/preparation/prepared.yaml
 prepared_counted: 2 cases, 0 skipped
