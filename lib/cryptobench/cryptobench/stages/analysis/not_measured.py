@@ -5,6 +5,7 @@ from cryptobench.shared.settings.energy_capture import capture
 from cryptobench.shared.document.document import read_yaml
 from cryptobench.shared.log.crypto_log import process_log
 from cryptobench.shared.document.document import read_json
+from cryptobench.shared.results.rows import row_ids
 
 
 def timed(prepared):
@@ -14,7 +15,7 @@ def timed(prepared):
 
 
 def missing(prepared, benchmark):
-    measured = {case["id"] for case in read_json(benchmark).get("cases") or []}
+    measured = row_ids(read_json(benchmark))
     return [case for case in timed(prepared) if case not in measured]
 
 

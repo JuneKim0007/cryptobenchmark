@@ -6,6 +6,7 @@ from cryptobench.shared import paths
 from cryptobench.shared.device.clocks import described
 from cryptobench.shared.document.document import read_json, read_yaml
 from cryptobench.shared.errors.input_error import InputError
+from cryptobench.shared.results.rows import row_ids
 from cryptobench.stages.measurement.session.blocks import run_files
 from cryptobench.stages.measurement.session.failed import CASE_FAILED, CLOCK_CAPPED, SKIPPED, TEMPERATURE_DISCARDED
 from cryptobench.stages.measurement.validation.rejected import run_of
@@ -286,7 +287,7 @@ def every_case_converted(run, _expectation):
     if not kept:
         return []
     converted, why = run.converted
-    rows = {case.get("id") for case in (converted or {}).get("cases") or [] if isinstance(case, dict)}
+    rows = row_ids(converted)
     return unreadable(why, paths.BENCHMARK_JSON) or [(case, f"no row in {paths.BENCHMARK_JSON}", None) for case in kept if case not in rows]
 
 
