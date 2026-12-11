@@ -17,7 +17,7 @@ How a `--device` run measures: one session, its passes, its processes. Flags and
 | a process hook fails to close | every other hook's `after_process` still runs (later failures print `notice: hook_failed: ...`), the pulled data is converted to `benchmark.json`, then the first error ends the run |
 | Ctrl-C, SIGTERM, SIGHUP | the signals map to Ctrl-C (`shared/stop/interrupt.py` `stop_like_ctrl_c`; SIGHUP where the platform has it); the interrupt kills `adb`, not the test it started, so the session force-stops the app on the device before abandoning the hooks; the run then ends as an interrupt |
 | lost device | [Lost device](#lost-device) |
-| any stop inside a process | after the hooks are abandoned, `prepared.yaml` and `skipped.yaml` (only when the run holds no `prepared.yaml` yet: the device's prepares only the cases launched before the stop) and `cpu-pins.yaml` are pulled once more (a failed pull: `notice: plan_not_pulled: ...`); the process's `case_failed` lines are already in `problems`; the manifest is written marked `partial` ([results.md](results.md#manifestyaml)) |
+| any stop inside a process | after the hooks are abandoned, `prepared.yaml` and `skipped.yaml` (only when the run holds no `prepared.yaml` yet: the device's holds only the cases launched before the stop) and `cpu-pins.yaml` are pulled once more (a failed pull: `notice: plan_not_pulled: ...`); the process's `case_failed` lines are already in `problems`; the manifest is written marked `partial` ([results.md](results.md#manifestyaml)) |
 
 ## Lost device
 
