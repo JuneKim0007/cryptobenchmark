@@ -18,8 +18,8 @@ def plan_remotes(device):
 
 
 def pull_plan(device, preparation, partial=False):
-    """The one writer of a run's preparation/: the device's prepared.yaml and skipped.yaml. partial (a stopped process's plan) never
-    replaces a plan preparation/ already holds, a kept run's or an earlier process's."""
+    """The one device-side writer of a run's preparation/ (a host run's is written by ListCasesKt and BenchKt): the device's prepared.yaml
+    and skipped.yaml. partial (a stopped process's plan) never replaces a plan preparation/ already holds, a kept run's or an earlier process's."""
     if partial and paths.Preparation(preparation).prepared.is_file():
         return
     preparation.mkdir(parents=True, exist_ok=True)
