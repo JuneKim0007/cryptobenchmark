@@ -5,7 +5,6 @@ from cryptobench.shared.device import gradle_runner
 from cryptobench.shared.device.adb import NO_DEFAULT_PROFILER, Device
 from cryptobench.shared.device.plan import suppress_arguments
 from cryptobench.stages.measurement.energy.session import EnergySession
-from cryptobench.shared.device import reconnect
 from cryptobench.stages.measurement import thermal
 from cryptobench.stages.measurement.session import blocks, clocks_hook, cooldown_hook, dynamic_temperature, thermal_hook
 from cryptobench.pipeline.took import elapsed
