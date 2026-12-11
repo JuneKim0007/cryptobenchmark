@@ -77,7 +77,8 @@ PLAN_ROWS = [
     ("a-listing-writes-every-case-unprepared", [LIST], True, {"a": "prepared", "b": "listed"}),
     ("a-process-without-a-case-argument-prepares-every-case", [WHOLE], True, {"a": "prepared", "b": "prepared"}),
     ("the-output-clear-removes-it", [LIST, CLEAR], False, None),
-    ("a-listing-rewrites-a-prepared-entry-unprepared", [LIST, LAUNCH_B, LIST], True, {"a": "prepared", "b": "listed"}),
+    ("a-listing-beside-a-plan-keeps-its-prepared-entries", [LIST, LAUNCH_B, LIST], True, {"a": "prepared", "b": "prepared"}),
+    ("a-listing-after-the-clear-writes-every-case-unprepared", [LIST, LAUNCH_B, CLEAR, LIST], True, {"a": "prepared", "b": "listed"}),
     ("a-pushed-plan-is-the-device-s-and-a-launch-edits-only-its-own-entry", [CLEAR, pushed], True, {"a": "prepared", "b": "prepared"}),
 ]
 

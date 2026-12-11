@@ -43,8 +43,9 @@ def test_the_device_check_runs_every_case_in_one_dry_run_process_and_pulls_its_r
     device = FakeDevice("OK (12 tests)\n")
     check.on_device(device, OPTIONS, "e.yaml", "p.yaml", "t.yaml", "k.yaml", tmp_path)
     assert device.calls[0] == ("push", "e.yaml", str(pathlib.Path("e.yaml").with_name("guide.yaml")), "p.yaml", "t.yaml", "k.yaml")
-    # the push's clear, then the check's own: only the files it owns
-    assert [c[0] for c in device.calls[1:3]] == ["clear", "clear"] and device.calls[2][1] == f"rm -f /sdcard/media/data.json {FILES}/check.yaml"
+    # the push's clear, then the check's own: only the files it owns, its plan files among them
+    assert [c[0] for c in device.calls[1:3]] == ["clear", "clear"]
+    assert device.calls[2][1] == f"rm -f /sdcard/media/data.json {FILES}/check.yaml {FILES}/prepared.yaml {FILES}/skipped.yaml"
     test_class, *arguments = device.calls[3][1:]
     assert test_class == "EndToEndCheck"
     assert " ".join(check.DRY_RUN) in " ".join(arguments) and "EMULATOR,UNLOCKED" in arguments

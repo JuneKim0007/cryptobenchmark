@@ -11,7 +11,8 @@ TIMED = ["Cooldown", "Clocks", "Thermal"]
 
 
 def dry_only(monkeypatch):
-    monkeypatch.setattr(benchmark.EnergySession, "dry_pass", lambda *_arguments: "")
+    # the dry pass alone lists the device plan its pull then brings
+    monkeypatch.setattr(benchmark.EnergySession, "dry_pass", lambda session, *_arguments: session.device.listing() or "")
     monkeypatch.setattr(benchmark, "dry_skips", lambda *_arguments, **_options: None)
 
 
