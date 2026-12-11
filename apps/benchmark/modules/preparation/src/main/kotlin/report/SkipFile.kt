@@ -15,8 +15,8 @@ class SkipFile(private val directory: File) {
 
     fun write(skipped: List<Skip>): File = versioned.write(skipped)
 
-    // A process per case adds its own skip to what the listing wrote.
-    fun added(skip: Skip): File = write(read() + skip)
+    // A process per case adds its own skip to what the listing wrote; a case prepared again replaces its skip of the same stage.
+    fun added(skip: Skip): File = write(read().filterNot { skip.caseId != null && it.caseId == skip.caseId && it.stage == skip.stage } + skip)
 
     fun read(): List<Skip> = versioned.read()
 

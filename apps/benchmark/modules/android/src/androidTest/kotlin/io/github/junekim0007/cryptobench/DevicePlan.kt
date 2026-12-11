@@ -16,8 +16,8 @@ import io.github.junekim0007.cryptobench.records.Skip
 import java.io.File
 
 /**
- * The device's plan: the listed cases, each prepared only inside its own test. A process without the case argument (the listing, or one
- * process for every case) writes prepared.yaml and skipped.yaml afresh; a process given cases by name adds its own entries to them.
+ * The device's plan: the listed cases, each prepared only inside its own test. A process without the case argument writes prepared.yaml
+ * and skipped.yaml afresh where the host cleared them; a process given cases by name, or one beside a plan already there, adds to them.
  */
 object DevicePlan {
 
@@ -29,7 +29,7 @@ object DevicePlan {
         val effective = File(directory, FileNames.EFFECTIVE)
         check(effective.isFile) { "missing_file: ${effective.absolutePath}, push ${FileNames.EFFECTIVE} with the capture and the trial" }
         Bundled.installFrom(effective)
-        plan.list(effective, written = !CaseFilter.named).also { plan.stopIfSkipped() }
+        plan.listedOnDevice(effective, CaseFilter.named).also { plan.stopIfSkipped() }
     }
 
     // The listed cases a process runs: the named ones, else every one.

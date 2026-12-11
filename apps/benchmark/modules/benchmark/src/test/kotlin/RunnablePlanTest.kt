@@ -135,6 +135,33 @@ items:
     }
 
     @Test
+    fun aDeviceProcessWritesThePlanAfreshOnlyWithoutNamedCasesOntoAClearedOne() {
+        // (named, a plan already there) -> prepared.yaml written afresh
+        val rows = listOf(Triple(false, false, true), Triple(false, true, false), Triple(true, false, false), Triple(true, true, false))
+        for ((named, there, afresh) in rows) {
+            val out = File(folder.root, "out").apply { deleteRecursively(); mkdirs() }
+            val prepared = File(out, "prepared.yaml").apply { if (there) writeText("held\n") }
+            plan.listedOnDevice(effective(), named)
+            val text = prepared.takeIf { it.isFile }?.readText()
+            val found = when { text == null -> "absent"; text == "held\n" -> "held"; "SHA-256" in text -> "listed"; else -> text }
+            assertEquals("named=$named there=$there", if (afresh) "listed" else if (there) "held" else "absent", found)
+        }
+    }
+
+    @Test
+    fun aProcessBesideAPreparedPlanKeepsItsEntriesAndEachCaseSkipOnce() {
+        val timed = plan
+        val cases = timed.listedOnDevice(effective(), named = false)
+        cases.forEach { timed.prepared(it) }
+        val prepared = File(folder.root, "out/prepared.yaml").readText()
+        val dry = plan
+        dry.listedOnDevice(effective(), named = false).forEach { dry.prepared(it) }
+        assertEquals(prepared, File(folder.root, "out/prepared.yaml").readText())
+        val skipped = File(folder.root, "out/skipped.yaml").readText()
+        assertEquals(cases.size - 1, Regex("caseId: ").findAll(skipped).count())
+    }
+
+    @Test
     fun stopListsEveryFailureAndStillWritesTheReport() {
         val error = assertThrows(StoppedOnFailureException::class.java) { plan.preparedAll(effective("stop", "\n      SHA-512: {}")) }
         assertEquals(4, error.skipped.size)

@@ -62,6 +62,10 @@ class RunnablePlan(
         return checked.runnable
     }
 
+    // A device process lists afresh only onto a cleared plan; given its cases by name, or beside a plan already there (the dry pass after
+    // its process's timed cases), it adds to that plan.
+    fun listedOnDevice(effective: File, named: Boolean): List<BenchmarkCase> = list(effective, written = !named && !preparedFile.file.isFile)
+
     fun prepared(case: BenchmarkCase): PreparedCase? =
         guarded(case, Skip.PREPARATION, PREPARATION_FAILED, onFailure = { preparedFile.failed(case.id) }) {
             preparation.prepareOne(case).also(preparedFile::prepared)
