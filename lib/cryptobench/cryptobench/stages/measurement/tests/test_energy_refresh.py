@@ -33,50 +33,46 @@ def folder(tmp_path):
     return tmp_path, into
 
 
-# (the entries the redo judged anew, its energy.json after) -> the record's problems and the run's
-REFRESHED = [
-    ("a-re-measured-case-s-old-line-is-replaced", {"a", "b"}, {"a": HOT_A, "b": VALID}, [KEPT, FINAL], [KEPT, FINAL]),
-    ("an-unchanged-verdict-stays-once", {"a", "b"}, {"a": INVALID_A, "b": VALID}, [KEPT, STALE], [KEPT, STALE]),
-    ("a-kept-case-keeps-its-flag-line", {"a"}, {"a": HOT_A, "b": HOT_B}, [KEPT, FLAGGED_B, FINAL], [KEPT, FLAGGED_B, FINAL]),
-]
-
-
-@pytest.mark.parametrize("judged, after, record, left", [row[1:] for row in REFRESHED], ids=[row[0] for row in REFRESHED])
-def test_the_end_reading_s_record_and_problems_hold_the_final_lines_once(folder, judged, after, record, left):
-    root, into = folder
+def refresh(root, into, run, problems, judged, report):
+    """The end reading's energy again after the run's record."""
+    report()
     path = paths.Measurement(root).block(1)
     path.parent.mkdir(parents=True)
-    path.write_text(yaml.safe_dump({"schemaVersion": blocks.SCHEMA, "block": 1, "processes": [
-        {"repetition": 1, "folder": "process-1", "problems": [STALE, KEPT, FLAGGED_B], "relaunched": [], "failed": [], "files": {}}]}))
-    energy(into, after)
-    problems = [STALE, KEPT, FLAGGED_B] + verdicts.case_lines({case: after[case] for case in judged})
-    blocks.refreshed(blocks.Blocks(root, 1, 1, {}, None, lambda _entry: ["checked"], {}), {into: {case: BEFORE[case] for case in judged}}, problems)
-    [run] = yaml.safe_load(path.read_text())["processes"]
-    assert run["problems"] == record and problems == left
-    assert list(run["files"]) == ["energy.json"] and run["findings"] == ["checked"]
+    path.write_text(yaml.safe_dump({"schemaVersion": blocks.SCHEMA, "block": 1, "processes": [run]}))
+    blocks.refreshed(blocks.Blocks(root, 1, 1, {}, None, lambda _entry: ["checked"], {}), {into: judged}, problems)
+    return yaml.safe_load(path.read_text())["processes"][0]
 
 
-# (the run's failed entries, the cases the redo's energy judged anew, its energy.json after) -> the run entry's problems and the run's
-REMEASURED = [
-    ("a-re-measured-case-s-old-line-is-replaced", [], {"a"}, {"a": HOT_A, "b": HOT_B}, [KEPT, FLAGGED_B, FINAL]),
-    ("a-kept-case-s-flag-line-survives-the-redo-of-another", [], {"a"}, {"a": VALID, "b": HOT_B}, [KEPT, FLAGGED_B]),
-    ("a-case-judged-again-unlaunched-is-not-doubled", [], {"a", "b"}, {"a": VALID, "b": HOT_B}, [KEPT, FLAGGED_B]),
-    ("its-failed-line-leaves-with-it", [CRASH], {"a"}, {"a": VALID, "b": HOT_B}, [KEPT, FLAGGED_B]),
+def remeasure(root, into, run, problems, judged, report):
+    """Case a measured again in the run's folder."""
+    redo = lambda _repetition, _cases, _failed: report() or types.SimpleNamespace(relaunched=[], failed=[], judged=judged)
+    blocks.Measured(blocks.Blocks(root, 1, 1, {}, None, lambda _entry: ["checked"], {}), lambda _repetition: into, redo, problems).remeasured(run, {"a": []})
+    return run
+
+
+# (how energy.json is written again, the run's failed entries, the cases judged anew, energy.json after) -> the run's lines, in its entry and problems
+ROWS = [
+    ("refresh-a-re-measured-case-s-old-line-is-replaced", refresh, [], {"a", "b"}, {"a": HOT_A, "b": VALID}, [KEPT, FINAL]),
+    ("refresh-an-unchanged-verdict-stays-once", refresh, [], {"a", "b"}, {"a": INVALID_A, "b": VALID}, [KEPT, STALE]),
+    ("refresh-a-kept-case-keeps-its-flag-line", refresh, [], {"a"}, {"a": HOT_A, "b": HOT_B}, [KEPT, FLAGGED_B, FINAL]),
+    ("redo-a-re-measured-case-s-old-line-is-replaced", remeasure, [], {"a"}, {"a": HOT_A, "b": HOT_B}, [KEPT, FLAGGED_B, FINAL]),
+    ("redo-a-kept-case-s-flag-line-survives-the-redo-of-another", remeasure, [], {"a"}, {"a": VALID, "b": HOT_B}, [KEPT, FLAGGED_B]),
+    ("redo-a-case-judged-again-unlaunched-is-not-doubled", remeasure, [], {"a", "b"}, {"a": VALID, "b": HOT_B}, [KEPT, FLAGGED_B]),
+    ("redo-its-failed-line-leaves-with-it", remeasure, [CRASH], {"a"}, {"a": VALID, "b": HOT_B}, [KEPT, FLAGGED_B]),
 ]
 
 
-@pytest.mark.parametrize("failed, judged, after, expect", [row[1:] for row in REMEASURED], ids=[row[0] for row in REMEASURED])
-def test_a_case_measured_again_replaces_exactly_its_lines(folder, failed, judged, after, expect):
+@pytest.mark.parametrize("how, failed, judged, after, expect", [row[1:] for row in ROWS], ids=[row[0] for row in ROWS])
+def test_energy_written_again_swaps_exactly_the_lines_of_the_cases_judged_anew(folder, how, failed, judged, after, expect):
     root, into = folder
     lines = [CRASHED] * bool(failed) + [STALE, KEPT, FLAGGED_B]
     problems = list(lines)
+    energy(into, after)
 
-    def redo(_repetition, _cases, _failed):
-        energy(into, after)
+    def report():
         with kept_in(problems):
             verdicts.reported({case: after[case] for case in judged})
-        return types.SimpleNamespace(relaunched=[], failed=[], judged={case: BEFORE[case] for case in judged})
-    run = {"repetition": 1, "folder": "process-1", "relaunched": [], "failed": failed}
-    measured = blocks.Measured(blocks.Blocks(root, 1, 1, {}, None, lambda _entry: [], {}), lambda _repetition: into, redo, problems)
-    measured.remeasured(run, {"a": []}, lines)
+    run = how(root, into, {"repetition": 1, "folder": "process-1", "problems": lines, "relaunched": [], "failed": failed, "files": {}}, problems,
+              {case: BEFORE[case] for case in judged}, report)
     assert run["problems"] == expect and problems == expect
+    assert list(run["files"]) == ["energy.json"] and run["findings"] == ["checked"]

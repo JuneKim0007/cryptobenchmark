@@ -23,11 +23,15 @@ def priority(run, case):
     return INVALID if paths.Measurement(run.folder).case(case).is_file() and not run.gave_up(case) else SHORT
 
 
-def run_priority(run, cases):
-    return min((priority(run, case) for case in cases), default=INVALID)
+def filled_later(unit, pass_folder):
+    """blocks.Blocks.later: a kept run whose absent cases are all measured ones a rule marks wrong is filled after the missing runs and cells."""
+    def later(entry, cases):
+        run = rules.RunFolder.recorded(unit, pass_folder, entry)
+        return all(priority(run, case) == INVALID for case in cases)
+    return later
 
 
-def remeasured(unit, pass_folder, expectation):
+def remeasured(unit, pass_folder):
     """blocks.Blocks.remeasure: a just measured run's cases whose kept file a rule read after its hooks marks wrong (energy, a capped core,
     heat); gave-up and missing cases stay absent for a rerun."""
     def again(entry):

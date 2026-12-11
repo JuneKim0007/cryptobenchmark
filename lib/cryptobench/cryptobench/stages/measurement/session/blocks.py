@@ -31,8 +31,8 @@ class Blocks:
     redo: dict
     label: str | None = None
     boot: object = lambda: None
-    # the redo repetitions holding only cells a rule marks wrong: filled after the missing runs and cells (validation/absent.py)
-    later: frozenset = frozenset()
+    # (a kept run's entry, its absent cases) -> whether they are filled after the missing runs and cells (validation/absent.py)
+    later: object = lambda _entry, _cases: False
     # a just measured run's entry -> {case: [Finding]}: its kept cases a rule read after its hooks marks wrong, measured again at once
     remeasure: object = lambda _entry: {}
 
@@ -92,7 +92,7 @@ class Measured:
                     self.problems.extend(run["problems"])
                     if run["repetition"] not in self.blocks.redo:
                         keep(run["repetition"])
-                    elif run["repetition"] in self.blocks.later:
+                    elif self.blocks.later(run, self.blocks.redo[run["repetition"]]):
                         later.append((kept[block], run))
                     else:
                         self.filled(kept[block], run)
@@ -104,29 +104,25 @@ class Measured:
                 runs.append(self.entry(repetition, self.problems[before:], relaunched, failed))
                 again = self.blocks.remeasure(runs[-1]) if self.redo else {}
                 if again:
-                    self.remeasured(runs[-1], again, self.problems[before:])
+                    self.remeasured(runs[-1], again)
             write(self.blocks, block, (first, last), runs, (start, self.blocks.boot()))
         for record, run in later:
             self.filled(record, run)
 
     def filled(self, record, run):
         """A kept run's absent cases measured again and its record rewritten, durably."""
-        self.remeasured(run, self.blocks.redo[run["repetition"]], run["problems"])
+        self.remeasured(run, self.blocks.redo[run["repetition"]])
         rewritten(self.blocks, record)
 
-    def remeasured(self, run, cases, lines):
-        """cases measured again in the run's folder, in its order; the run's entry then holds lines and the redo's, and every failed entry but
-        those of the cases measured again. Their failed lines and the energy lines of the cases the redo judged anew, each regenerated from its
-        record, leave it and problems once."""
+    def remeasured(self, run, cases):
+        """cases measured again in the run's folder, in its order; the run's entry then holds its lines and the redo's, and every failed entry
+        but those of the cases measured again. Their failed lines and the energy lines of the cases the redo judged anew are swapped."""
         before = len(self.problems)
         process = self.redo(run["repetition"], cases, tuple(run["failed"]))
         relaunched, failed = ran(process)
-        stale = set(case_failed.lines(entry for entry in run["failed"] if entry["case"] in cases)) | set(replaced(process.judged))
-        new = self.problems[before:]
-        for line in stale & set(self.problems[:before]):
-            self.problems.remove(line)
-        kept = [line for line in lines if line not in stale]
-        run.update(self.entry(run["repetition"], kept + new, run["relaunched"] + relaunched, failed))
+        stale = set(case_failed.lines(entry for entry in run["failed"] if entry["case"] in cases)) | replaced(process.judged)
+        lines = swapped(run, self.problems, stale, self.problems[before:])
+        run.update(self.entry(run["repetition"], lines, run["relaunched"] + relaunched, failed))
 
     def entry(self, repetition, lines, relaunched, failed):
         """A run's record entry with its check_run findings."""
@@ -163,21 +159,24 @@ def refreshed(blocks, redone, problems):
         runs = [run for run in record["processes"] if blocks.folder / run["folder"] in redone]
         for run in runs:
             judged = redone[blocks.folder / run["folder"]]
-            stale = replaced(judged)
             final = {case: entry for case, entry in verdicts.cases(paths.Measurement(blocks.folder / run["folder"]).energy).items() if case in judged}
-            run["problems"] = [line for line in run["problems"] if line not in stale] + verdicts.case_lines(final)
+            run["problems"] = swapped(run, problems, replaced(judged), verdicts.case_lines(final))
             run["files"] = run_files(blocks.folder / run["folder"], blocks.folder)
             run["findings"] = blocks.check(run)
-            for line in stale:
-                if line in problems:
-                    problems.remove(line)
         if runs:
             rewritten(blocks, record)
 
 
+def swapped(run, problems, stale, new):
+    """The run's lines without the stale ones, then new; each stale line leaves problems once, its first."""
+    for line in stale & set(problems):
+        problems.remove(line)
+    return [line for line in run["problems"] if line not in stale] + list(new)
+
+
 def replaced(judged):
     """The energy lines a Process.judged's earlier entries were reported as."""
-    return verdicts.case_lines({case: entry for case, entry in judged.items() if entry is not None})
+    return set(verdicts.case_lines({case: entry for case, entry in judged.items() if entry is not None}))
 
 
 def rewritten(blocks, record):

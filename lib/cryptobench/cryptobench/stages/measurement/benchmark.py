@@ -135,7 +135,7 @@ def measure_cases(options, device, results, found, problems, require_energy, rec
     size = view.resume_block_runs
     in_blocks = lambda folder, label, boot: blocks.Blocks(folder, blocks.size(folder, size), repetitions, record, document.get("runId"),
                                                           report.checker(results, folder, expectation.of(record["run"], label)), redo.of_pass(label), label, boot,
-                                                          redo.later_of(label), absent.remeasured(results, folder, expectation.of(record["run"], label)))
+                                                          absent.filled_later(results, folder), absent.remeasured(results, folder))
     if redo.findings:
         report.written(results, report.RESTART, redo.findings)
     if captures - {"none"} and not device:
