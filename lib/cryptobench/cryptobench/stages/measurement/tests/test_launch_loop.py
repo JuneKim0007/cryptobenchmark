@@ -165,27 +165,21 @@ def test_a_launch_capped_at_either_end_is_discarded_like_a_hot_one(tmp_path, mon
     assert capsys.readouterr().out.rstrip().endswith(measured)
 
 
-class Reconnect:
-    def __init__(self):
-        self.in_a_row = []
-
-    def back(self, _lost, _step, _case, in_a_row):
-        self.in_a_row.append(in_a_row)
-
-
-# (rows spent in turn) -> whether each is launched again, the losses in a row each device_lost reached
+# (bound, code) spent in turn -> whether each is launched again
 BOUNDS = [
-    ("heat-and-caps-share-the-discard-limit", [launch.HOT, launch.CAPPED, launch.HOT], [True, True, False], []),
-    ("a-short-window-is-launched-again-once", [launch.SHORT, launch.SHORT], [True, False], []),
-    ("any-other-fail-spends-the-retries", [launch.OTHER] * 3, [True, True, False], []),
-    ("a-lost-device-waits-its-losses-count-in-a-row", [launch.LOST, launch.LOST, launch.OTHER, launch.LOST], [True, True, True, True], [1, 2, 1]),
+    ("heat-and-caps-share-the-discard-limit", [(launch.DISCARDS, "temperature_discarded"), (launch.DISCARDS, "clock_capped"),
+                                               (launch.DISCARDS, "temperature_discarded")], [True, True, False]),
+    ("any-other-fail-spends-the-retries", [(launch.RETRIES, "crash")] * 3, [True, True, False]),
 ]
 
 
-@pytest.mark.parametrize("rows, again, losses", [row[1:] for row in BOUNDS], ids=[row[0] for row in BOUNDS])
-def test_each_launch_again_is_bounded_by_its_row(rows, again, losses):
-    reconnect = Reconnect()
-    plan = types.SimpleNamespace(gate=types.SimpleNamespace(discard_limit=3), reconnect=reconnect, retries=2)
-    budget = launch.Budget.of(plan, "a")
-    assert [budget.spend(row, OSError("lost") if row is launch.LOST else None) for row in rows] == again
-    assert reconnect.in_a_row == losses
+@pytest.mark.parametrize("spent, again", [row[1:] for row in BOUNDS], ids=[row[0] for row in BOUNDS])
+def test_each_launch_again_is_bounded_by_its_bound(spent, again):
+    budget = launch.Budget.of(types.SimpleNamespace(gate=types.SimpleNamespace(discard_limit=3), retries=2))
+    assert [budget.spend(*row) for row in spent] == again
+
+
+def test_a_lost_devices_losses_count_in_a_row_until_a_launch_comes_back(tmp_path, monkeypatch):
+    in_a_row = []
+    launch_loop(monkeypatch, tmp_path / "unit", [lost, lost, crashed, lost, got()], retries=1, retried=True, back=lambda *a: in_a_row.append(a[-1]))
+    assert in_a_row == [1, 2, 1]

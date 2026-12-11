@@ -7,7 +7,7 @@ from cryptobench.shared.device.clocks import described
 from cryptobench.shared.document.document import read_json, read_yaml
 from cryptobench.shared.errors.input_error import InputError
 from cryptobench.stages.measurement.session.blocks import run_files
-from cryptobench.stages.measurement.session.failed import CASE_FAILED, SKIPPED
+from cryptobench.stages.measurement.session.failed import CASE_FAILED, CLOCK_CAPPED, SKIPPED, TEMPERATURE_DISCARDED
 from cryptobench.stages.measurement.validation.rejected import run_of
 
 FAIL, NOTE = "fail", "note"
@@ -293,8 +293,8 @@ RULES = (
     Rule("files_differ", RUN, FAIL, files_match_record),
     Rule("short_window", PASS, NOTE, window_kept_short),
     Rule(CASE_FAILED, RUN, FAIL, gave_up),
-    Rule("temperature_discarded", RUN, FAIL, ended_hot, True),
-    Rule("clock_capped", RUN, FAIL, clock_capped, True),
+    Rule(TEMPERATURE_DISCARDED, RUN, FAIL, ended_hot, True),
+    Rule(CLOCK_CAPPED, RUN, FAIL, clock_capped, True),
     Rule("clocks_unrecorded", RUN, NOTE, clocks_unrecorded, True),
     Rule("energy_case_invalid", RUN, FAIL, energy_judged, True),
     Rule("energy_failed", RUN, FAIL, energy_written, True),
