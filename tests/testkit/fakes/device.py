@@ -7,7 +7,7 @@ import yaml
 from cryptobench.stages.measurement.session import case_isolation, dynamic_temperature  # noqa: E402
 from cryptobench.shared.device import reconnect  # noqa: E402
 from cryptobench.shared.device import adb as device_module  # noqa: E402
-from cryptobench.shared.device import timeouts  # noqa: E402
+from cryptobench.shared.device import gradle_runner, timeouts  # noqa: E402
 from testkit.fakes.gradle import fake_gradle
 from cryptobench.stages.measurement.session import measure as measure_session  # noqa: E402
 
@@ -31,6 +31,17 @@ CLOCKS = "for c in /sys"
 # a launch without a case argument writes prepared.yaml (DevicePlan); one of these classes given a case edits it
 DEVICE_PLAN = ("CryptoBenchmark", "EnergyDryBenchmark")
 MISSING_PLAN = "INSTRUMENTATION_STATUS: stack=java.lang.IllegalArgumentException: missing_file: {0}/prepared.yaml\nTests run: 1,  Failures: 1\n"
+RESOLVED = "resolvedParameters"
+
+
+def listed_entry(case):
+    """PreparedDocument.listed: a case the listing wrote, not yet prepared."""
+    return {"id": case, "type": "T", "algorithm": case, "provider": "P"}
+
+
+def prepared_entry(case):
+    """PreparedDocument.case: the entry a case's own process wrote once it prepared the case."""
+    return listed_entry(case) | {RESOLVED: {"case": case}}
 
 
 def listed(_repetition, cases):
@@ -74,8 +85,8 @@ class Phone(device_module.Device):
         self.lost_at, self.offline, self.polls, self.states = list(lost_at) if lost_at else None, False, 0, []
         self.stop_at, self.signal, self.clock_fails, self.launches, self.boots = dict(stop_at or {}), signal, clock_fails, 0, 0
         self.rails, self.idle_end_reads, self.energy_fails = rails, idle_end, dict(energy_fails or {})
-        # prepared.yaml on the device: a plan listing writes it, a clear naming it removes it
-        self.plan = False
+        # prepared.yaml on the device, {id: entry} or None: a listing writes it afresh, a case's launch prepares its entry, a push replaces it
+        self.plan = None
 
     def raw(self, *arguments, step="adb"):
         if self.lost_at is None:
@@ -99,6 +110,8 @@ class Phone(device_module.Device):
         if arguments[0] == "shell":
             self.shell(arguments[1])
             return OK
+        if arguments[0] == "push":
+            self.pushed(*arguments[1:-1])
         self.log.append(f"adb {arguments[0]} " + " ".join(pathlib.Path(a).name for a in arguments[1:-1]))
         return OK
 
@@ -126,9 +139,9 @@ class Phone(device_module.Device):
         if remote != self.data:
             self.log.append(f"pull {pathlib.Path(remote).name}")
         if remote.endswith("prepared.yaml"):
-            if not self.plan:
+            if self.plan is None:
                 raise device_module.DeviceError(f"adb pull {remote}: remote object '{remote}' does not exist")
-            pathlib.Path(local).write_text("cases:\n" + "".join(f"- {{id: {c}, type: T, algorithm: {c}, provider: P}}\n" for c in self.cases))
+            pathlib.Path(local).write_text(yaml.safe_dump({"cases": list(self.plan.values())}, sort_keys=False))
         elif remote.endswith("skipped.yaml"):
             self.skipped_file(local)
         elif remote.endswith(device_module.paths.SCOPED_INTEROP):
@@ -138,6 +151,25 @@ class Phone(device_module.Device):
 
     def skipped_file(self, local):
         pathlib.Path(local).write_text(yaml.safe_dump({"schemaVersion": 2, "skipped": self.skips}))
+
+    def pushed(self, *files):
+        """adb push into the plan folder: a pushed prepared.yaml or skipped.yaml is the device's from then on."""
+        for path in map(pathlib.Path, files):
+            if path.name == "prepared.yaml":
+                self.plan = {case["id"]: case for case in yaml.safe_load(path.read_text()).get("cases") or []}
+            elif path.name == "skipped.yaml":
+                self.skips = list(yaml.safe_load(path.read_text()).get("skipped") or [])
+
+    def listing(self, cases=None):
+        """RunnablePlan.list in a process without a case argument: prepared.yaml and skipped.yaml written afresh, every case listed."""
+        self.plan, self.skips = {case: listed_entry(case) for case in (self.cases if cases is None else cases)}, []
+
+    def prepared(self, case):
+        """RunnablePlan.prepared: the case's entry replaced by its prepared one, or removed when its preparation is refused."""
+        if case in self.plan:
+            self.plan[case] = prepared_entry(case)
+        if case in self.refuse:
+            self.plan.pop(case, None)
 
     def shell(self, command):
         if self.offline:
@@ -166,7 +198,7 @@ class Phone(device_module.Device):
             if "skipped.yaml" in command:
                 self.skips = []
             if "prepared.yaml" in command:
-                self.plan = False
+                self.plan = None
             self.log.append("clear")
         elif command == f"cat {device_module.paths.DeviceDirs.BOOT_ID}":
             return self.boot
@@ -201,13 +233,13 @@ class Phone(device_module.Device):
                 self.log.append(f"instrument {test_class} dropped")
                 return CUT
         if "log" in arguments:
-            self.plan = True
+            self.listing()
             self.log.append(f"list {test_class}")
             return "".join(f"INSTRUMENTATION_STATUS: test=measure[{c}]\n" for c in self.cases) + "OK (0 tests)\n"
         named = arguments[arguments.index(case_isolation.CASE_ARGUMENT) + 1] if case_isolation.CASE_ARGUMENT in arguments else None
         if not named:
-            self.plan = True
-        elif test_class in DEVICE_PLAN and not self.plan:
+            self.listing()
+        elif test_class in DEVICE_PLAN and self.plan is None:
             self.log.append(f"instrument {test_class} {named} without a plan")
             return MISSING_PLAN.format(self.files)
         self.log.append(f"instrument {test_class}" + (f" {named}" if named else ""))
@@ -217,6 +249,9 @@ class Phone(device_module.Device):
         self.samples = int(arguments[arguments.index(SAMPLES) + 1]) if SAMPLES in arguments else 1
         wanted = named.split(",") if named else list(self.cases)
         self.ran.append((test_class, named))
+        if test_class in DEVICE_PLAN:
+            for case in wanted:
+                self.prepared(case)
         if named in self.crash:
             return CRASHED
         refused = [c for c in wanted if c in self.refuse]
@@ -284,10 +319,23 @@ class Energy:
         self._fails("joules")
 
 
-def fake_convert(phone, arguments, words):
+def converted(data, prepared):
+    """JetpackResults.convert over the plan: (the ids given a row, the dropped lines); a case without its prepared entry is not_converted."""
+    plan = {case["id"]: case for case in yaml.safe_load(pathlib.Path(prepared).read_text()).get("cases") or []}
+    names, dropped = [], []
+    for name in (b["name"][8:-1] for b in json.loads(pathlib.Path(data).read_text())["benchmarks"]):
+        if name not in plan:
+            dropped.append(f"not_in_plan: {name}")
+        elif RESOLVED not in plan[name]:
+            dropped.append(f"not_converted: {name}: missing_field: {RESOLVED} for {name}; prepared.yaml predates schemaVersion 2")
+        else:
+            names.append(name)
+    return names, dropped
+
+
+def fake_convert(phone, arguments, words, names):
     phone.log.append("convert")
-    data, into = pathlib.Path(words[0]), pathlib.Path(words[2])
-    names = [b["name"][8:-1] for b in json.loads(data.read_text())["benchmarks"]]
+    into = pathlib.Path(words[2])
     into.mkdir(parents=True, exist_ok=True)
     phone.converted.append(arguments)
     metric = {"ALLOCATION": "allocationCount"}.get(arguments.split("--metrics=TIME,")[-1].split()[0], None) if "--metrics=TIME," in arguments else None
@@ -328,7 +376,13 @@ def fake_tools(monkeypatch, phone):
             phone.log.append("convert failed")
             failed("nothing_converted: no benchmark gave a row")
             return []
-        fake_convert(phone, arguments, words)
+        names, dropped = converted(words[0], words[1])
+        gradle_runner.pass_on(dropped)
+        if not names:
+            phone.log.append("convert failed")
+            failed(f"nothing_converted: no benchmark in {words[0]} gave a row")
+            return []
+        fake_convert(phone, arguments, words, names)
         return []
     fake_gradle(monkeypatch, ConvertKt=convert, MergePassesKt=lambda arguments: fake_merge_passes(phone, arguments.split()) or [],
                 MergeRunsKt=lambda arguments: fake_merge_runs(phone, arguments.split()) or [])

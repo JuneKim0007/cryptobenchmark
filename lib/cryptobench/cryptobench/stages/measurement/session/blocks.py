@@ -62,10 +62,14 @@ def recorded(folder):
 
 
 def run_files(run, pass_folder):
-    """{path under the run's folder: sha256} of every file it holds but OS litter; a pass folder that is its only run's leaves its blocks/ out."""
+    """{path under the run's folder: sha256} of every file run_paths names."""
+    return {path: file_digest(run / path) for path in run_paths(run, pass_folder)}
+
+
+def run_paths(run, pass_folder):
+    """Every file the run's folder holds but OS litter, relative to it; a pass folder that is its only run's leaves its blocks/ out."""
     blocks = paths.Measurement(pass_folder).blocks
-    return {path.relative_to(run).as_posix(): file_digest(path) for path in sorted(run.rglob("*"))
-            if path.is_file() and not path.is_relative_to(blocks) and not paths.litter(path)}
+    return [path.relative_to(run).as_posix() for path in sorted(run.rglob("*")) if path.is_file() and not path.is_relative_to(blocks) and not paths.litter(path)]
 
 
 def measured(blocks, folder, measure, keep, redo, problems):

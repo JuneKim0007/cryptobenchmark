@@ -4,9 +4,9 @@ shell cmd package compile -f -m speed io.github.junekim0007.cryptobench.test
 shell pidof perfetto tracebox || true
 shell rm -f /media/*-benchmarkData.json /media/*.perfetto-trace /media/*.trace /data/misc/perfetto-traces/trace_output.pb /data/local/tmp/temporaryScript_* /media/temporaryScript_* /plan/prepared.yaml /plan/skipped.yaml /plan/cpu-pins.yaml 2>&1; true
 instrument CryptoBenchmark -e androidx.benchmark.profiling.mode None -e log true
-pull /plan/prepared.yaml <tmp>/results/preparation/prepared.yaml
-pull /plan/skipped.yaml <tmp>/results/preparation/skipped.yaml
-pull_optional /plan/skipped.yaml <tmp>/results/preparation/skipped.yaml
+pull /plan/prepared.yaml <tmp>/results/.warm-up-plan/prepared.yaml
+pull /plan/skipped.yaml <tmp>/results/.warm-up-plan/skipped.yaml
+pull_optional /plan/skipped.yaml <tmp>/results/.warm-up-plan/skipped.yaml
 shell dumpsys thermalservice
 instrument CryptoBenchmark -e androidx.benchmark.profiling.mode None -e case a,b -e cryptobench.pass warmup -e cryptobench.samples 5
 shell pidof perfetto tracebox || true

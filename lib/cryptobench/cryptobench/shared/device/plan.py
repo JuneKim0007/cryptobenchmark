@@ -1,5 +1,6 @@
-"""The device plan: pushed and AOT-compiled with the run's stale captures and leftovers cleared, prepared and skipped pulled back, the skips
-recorded so far, the per-run outputs cleared; a run's push with the energy settle's files; the androidx suppressErrors arguments and their warning."""
+"""The device plan: pushed and AOT-compiled with the run's stale captures and leftovers cleared, prepared and skipped pulled back or a kept
+run's pushed again, the skips recorded so far, the per-run outputs cleared; a run's push with the energy settle's files; the androidx
+suppressErrors arguments and their warning."""
 from cryptobench.shared import paths
 from cryptobench.shared.device import captures
 from cryptobench.shared.device.adb import PACKAGE, DeviceError
@@ -17,6 +18,11 @@ def pull_plan(device, preparation):
     preparation.mkdir(parents=True, exist_ok=True)
     for remote, local in plan_pulls(device, preparation):
         device.pull(remote, local)
+
+
+def push_plan(device, preparation):
+    """A kept run's prepared.yaml and skipped.yaml back on the device, in place of a listing's: a case launch edits only its own entry."""
+    device.push_files(*(local for _, local in plan_pulls(device, preparation)))
 
 
 def recorded_skips(device, local):

@@ -7,7 +7,7 @@ from cryptobench.shared.errors.failures import ALL_CASES_SKIPPED, AllSkipped, Co
 from cryptobench.shared.errors.line import one_line
 from cryptobench.stages.measurement import case_files
 from cryptobench.shared.device import reconnect
-from cryptobench.stages.measurement.session import blocks, case_isolation, failed as case_failed, launch, skips
+from cryptobench.stages.measurement.session import blocks, case_isolation, failed as case_failed, kept_run, launch, skips
 from cryptobench.stages.measurement.validation import rejected, rules
 from cryptobench.shared.device.adb import DeviceError, DeviceLost
 from cryptobench.shared.device.plan import clear_outputs
@@ -34,7 +34,10 @@ class Plan:
     expectation: object
     timed: bool = True
     cleared: tuple = ()
-    pull_plan: object = lambda _process: None
+    # (process, stopped): stopped, a plan the run already holds is kept, as the device's prepares only the cases launched before the stop
+    pull_plan: object = lambda _process, stopped=False: None
+    # a kept run's preparation pushed to the device before its redo launches
+    push_plan: object = lambda: None
     after_process: object = lambda _process: None
     # the pass's blocks.Blocks; None measures every repetition and records nothing
     blocks: object = None
@@ -146,7 +149,9 @@ def run_session(device, plan, repetitions, hooks, folder, problems):
             measured(repetition)
     else:
         def redone(repetition, failed, recorded):
-            processes.append(one_process(device, plan, Process(repetition, folder(repetition), redo=failed, recorded=recorded), hooks, repetitions, problems))
+            with kept_run.restored_on_failure(folder(repetition), plan.blocks.folder):
+                processes.append(one_process(device, plan, Process(repetition, folder(repetition), redo=failed, recorded=recorded), hooks, repetitions,
+                                             problems))
             return processes[-1]
         blocks.measured(plan.blocks, folder, measured, lambda repetition: plan.kept(Process(repetition, folder(repetition))), redone, problems)
     for hook in reversed(hooks):
@@ -203,7 +208,7 @@ def counted(process, repetitions):
 def salvaged(plan, process):
     """A stopped process still brings back what the device prepared and skipped, so its partial run can be read."""
     try:
-        plan.pull_plan(process)
+        plan.pull_plan(process, stopped=True)
     except (DeviceError, timeouts.StepTimeout, reconnect.DeviceGone) as error:
         process_log.coded(f"plan_not_pulled: {one_line(error)}")
 
@@ -234,14 +239,15 @@ def measure(device, plan, process, hooks):
 
 
 def each_case(device, plan, process, hooks):
-    # the listing alone writes the device's prepared.yaml, which every case launch reads; a kept run's relaunch needs it too
-    listed = plan.reconnect.retried(lambda: case_isolation.planned(device, plan.test_class, plan.arguments, plan.plan_skips), "the case listing")
     if process.redo:
+        # never a listing: it writes every entry unprepared, and the plan pull would bring them over the kept plan
+        plan.reconnect.retried(plan.push_plan, "the kept plan push")
         process.cases = paths.Measurement(process.into).order.read_text().split()
         process_log.progress("measure", f"{len(process.redo)} of {len(process.cases)} cases of a kept run launched again")
         again(device, plan, process, hooks, rejected.run_of(plan.unit, process.into, process.repetition), process.redo)
         return
     process.data.unlink(missing_ok=True)
+    listed = plan.reconnect.retried(lambda: case_isolation.planned(device, plan.test_class, plan.arguments, plan.plan_skips), "the case listing")
     process.cases = plan.order(process.repetition, listed)
     process_log.progress("measure", f"one process per case ({len(process.cases)} cases)")
     case_files.opened(process.into)

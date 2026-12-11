@@ -6,11 +6,12 @@ import subprocess
 import sys
 
 import pytest
+import yaml
 
 from cryptobench.shared.device.adb import DeviceError, DeviceLost
 from cryptobench.shared.paths import DeviceDirs
 from cryptobench.stages.measurement.session import case_isolation
-from testkit.fakes.device import CLOCKS, CUT, Energy, Phone, ScriptedShell
+from testkit.fakes.device import CLOCKS, CUT, RESOLVED, Energy, Phone, ScriptedShell, converted, jetpack_case, listed_entry, prepared_entry
 from testkit.fakes.pipeline import PIPELINE
 from testkit.flows.launch_loop import launch_loop, pulled_file
 from cryptobench.stages.measurement.session import failed as case_failed
@@ -59,24 +60,50 @@ def test_stop_at_interrupts_each_armed_point_once_and_stop_off_disarms(tmp_path)
 
 LIST, WHOLE, CLEAR = (lambda phone: planned(phone)), (lambda phone: phone.instrument("CryptoBenchmark")), (
     lambda phone: phone.shell(f"rm -f {phone.files}/prepared.yaml {phone.files}/skipped.yaml"))
-# the device steps before a case launch -> whether prepared.yaml is on the device for it, as DevicePlan reads it
+LAUNCH_B = lambda phone: launch(phone, "b")
+
+
+def pushed(phone):
+    """The host's kept plan, a and b prepared, pushed back."""
+    kept = phone.root / "kept" / "prepared.yaml"
+    kept.parent.mkdir(exist_ok=True)
+    kept.write_text(yaml.safe_dump({"cases": [prepared_entry("a"), prepared_entry("b")]}))
+    phone.push_files(kept)
+
+
+# the device steps before case a's launch -> whether it ran, then each entry of prepared.yaml as DevicePlan left it (None: no file)
 PLAN_ROWS = [
-    ("a-fresh-device-holds-no-plan", [], False),
-    ("a-listing-writes-it", [LIST], True),
-    ("a-process-without-a-case-argument-writes-it", [WHOLE], True),
-    ("the-output-clear-removes-it", [LIST, CLEAR], False),
+    ("a-fresh-device-holds-no-plan", [], False, None),
+    ("a-listing-writes-every-case-unprepared", [LIST], True, {"a": "prepared", "b": "listed"}),
+    ("a-process-without-a-case-argument-prepares-every-case", [WHOLE], True, {"a": "prepared", "b": "prepared"}),
+    ("the-output-clear-removes-it", [LIST, CLEAR], False, None),
+    ("a-listing-rewrites-a-prepared-entry-unprepared", [LIST, LAUNCH_B, LIST], True, {"a": "prepared", "b": "listed"}),
+    ("a-pushed-plan-is-the-device-s-and-a-launch-edits-only-its-own-entry", [CLEAR, pushed], True, {"a": "prepared", "b": "prepared"}),
 ]
 
 
-@pytest.mark.parametrize("done, held", [row[1:] for row in PLAN_ROWS], ids=[row[0] for row in PLAN_ROWS])
-def test_a_case_launch_reads_the_plan_only_a_listing_writes_and_the_clear_removes(tmp_path, done, held):
+@pytest.mark.parametrize("done, ran, plan", [row[1:] for row in PLAN_ROWS], ids=[row[0] for row in PLAN_ROWS])
+def test_a_case_launch_prepares_its_entry_of_the_plan_a_listing_or_a_push_wrote(tmp_path, done, ran, plan):
     phone = Phone(tmp_path)
     for step in done:
         step(phone)
-    assert (launch(phone, "a").startswith("OK"), phone.plan) == (held, held)
-    if not held:
+    assert launch(phone, "a").startswith("OK") == ran
+    if plan is None:
+        assert phone.plan is None
         with pytest.raises(DeviceError, match="prepared.yaml"):
             phone.pull(f"{phone.files}/prepared.yaml", tmp_path / "p.yaml")
+        return
+    phone.pull(f"{phone.files}/prepared.yaml", tmp_path / "p.yaml")
+    entries = yaml.safe_load((tmp_path / "p.yaml").read_text())["cases"]
+    assert {entry["id"]: "prepared" if RESOLVED in entry else "listed" for entry in entries} == plan
+
+
+def test_conversion_drops_a_case_outside_the_plan_and_one_whose_entry_is_unprepared_as_jetpack_results_does(tmp_path):
+    data, prepared = tmp_path / "benchmarkData.json", tmp_path / "prepared.yaml"
+    data.write_text(json.dumps({"benchmarks": [jetpack_case(c) for c in ("a", "b", "c")]}))
+    prepared.write_text(yaml.safe_dump({"cases": [prepared_entry("a"), listed_entry("b")]}))
+    assert converted(data, prepared) == (["a"], ["not_converted: b: missing_field: resolvedParameters for b; prepared.yaml predates schemaVersion 2",
+                                                 "not_in_plan: c"])
 
 
 def test_lost_at_drops_inside_the_case_and_answers_after_its_polls(tmp_path):

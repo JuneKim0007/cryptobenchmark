@@ -44,9 +44,9 @@ def test_thermal_json(tmp_path, monkeypatch, heat, run, written):
 def test_convert_reads_the_gate_keys(tmp_path, monkeypatch):
     seen, real = [], fake_phone.fake_convert
 
-    def convert(phone, arguments, words):
+    def convert(phone, arguments, words, names):
         seen.append(json.loads(pathlib.Path(arguments.split("--thermal=")[1].split()[0]).read_text()))
-        return real(phone, arguments, words)
+        return real(phone, arguments, words, names)
     monkeypatch.setattr(fake_phone, "fake_convert", convert)
     Heat(monkeypatch)
     measured(tmp_path, monkeypatch, CASE)

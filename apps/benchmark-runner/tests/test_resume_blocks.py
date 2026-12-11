@@ -9,6 +9,7 @@ import yaml
 
 import test_rerun_safety
 from cryptobench.shared import paths
+from cryptobench.shared.errors.failures import CommandError
 from cryptobench.shared.results import absent_entries, identity, run_record
 from cryptobench.stages.verification import check
 from perfrepair.config.device_results import fill_device_results, select_device
@@ -516,7 +517,7 @@ def test_a_window_a_rule_marks_wrong_after_the_hooks_is_measured_again_in_its_ru
 # the cases each whole one launched, and the rails sessions the last one's energy of process-1 read
 RERUNS = [
     ("each-whole-rerun-that-leaves-them-counts-one-more", [None, None], [absent_a(1), absent_a(2)], [{"a"}, {"a"}], {("rails-4.pftrace",)}),
-    ("a-stopped-rerun-keeps-the-entries-it-read-so-the-next-counts-on", [1, None], [ABSENT_A, absent_a(1)], [None, {"a", "b"}], None),
+    ("a-stopped-rerun-keeps-the-entries-it-read-and-its-runs-as-recorded-so-the-next-counts-on", [1, None], [ABSENT_A, absent_a(1)], [None, {"a"}], None),
 ]
 
 
@@ -587,26 +588,81 @@ def test_a_run_that_reached_its_end_with_absent_cells_is_finished(tmp_path, monk
     assert act(rerun, monkeypatch) == gives
 
 
-# a same-identity rerun of a run that left case a absent: whole, or stopped at its first relaunch
-RELAUNCHES = [
-    ("a-whole-relaunch-lists-the-device-plan-before-it-launches", None),
-    ("a-relaunch-stopped-at-its-launch-keeps-the-host-plan", 1),
+EIGHT, CRASHED = tuple(f"c{n}" for n in range(1, 9)), ("c3", "c6")
+TWO_RUNS = {"processRepetitions": 2, "resumeBlockRuns": 1}
+WARM = {**TWO_RUNS, "warmup": {"iterations": 5, "jobs": [], "cases": 3}}
+
+
+def plan_of(rerun):
+    return {case["id"]: case for case in yaml.safe_load(paths.RunTree(rerun.device).preparation.prepared.read_text())["cases"]}
+
+
+def unprepared(rerun, case):
+    """case's entry in the kept plan as a listing writes it: no conversion can read it."""
+    plan = paths.RunTree(rerun.device).preparation.prepared
+    document = yaml.safe_load(plan.read_text())
+    document["cases"] = [{k: v for k, v in entry.items() if k != "resolvedParameters" or entry["id"] != case} for entry in document["cases"]]
+    plan.write_text(yaml.safe_dump(document, sort_keys=False))
+
+
+def converted_cases(rerun):
+    benchmark = paths.RunTree(rerun.device).benchmark.root
+    return [sorted(c["id"] for c in json.loads((benchmark / f"process-{n}/benchmark.json").read_text())["cases"]) for n in (1, 2)]
+
+
+def as_recorded(rerun):
+    """Every kept run's files are what its block record names."""
+    benchmark = paths.RunTree(rerun.device).benchmark.root
+    return all(run["files"] == blocks.run_files(benchmark / run["folder"], benchmark)
+               for record in blocks.recorded(benchmark).values() for run in record["processes"])
+
+
+def whole(rerun, settings):
+    rerun(settings)
+
+
+def stopped_at_launch(rerun, settings):
+    stopped(rerun, settings, launch=1)
+
+
+def failing_conversion(rerun, settings):
+    rerun.phone.convert_fails = lambda _words: True
+    with pytest.raises(CommandError, match="nothing_converted"):
+        rerun(settings)
+
+
+GIVEN_UP = sorted(set(EIGHT) - set(CRASHED))
+PUSHED = "adb push prepared.yaml skipped.yaml"
+# a rerun of a run whose two runs gave up on c3 and c6: (its settings, the kept plan's damage, the rerun) -> each run's converted cases after it,
+# the manifest's absent (run, case, code) cells; every row: a redo launches on the kept plan pushed, never a listing, and the kept entries stay
+REDOS = [
+    ("a-whole-redo-converts-every-case-on-the-kept-plan", TWO_RUNS, None, whole, [list(EIGHT)] * 2, []),
+    ("the-warm-up-s-listing-never-reaches-the-kept-plan", WARM, None, whole, [list(EIGHT)] * 2, []),
+    ("a-redo-stopped-at-its-launch-leaves-each-kept-run-as-recorded", TWO_RUNS, None, stopped_at_launch, [GIVEN_UP] * 2,
+     [(run, case, "crash") for run in (1, 2) for case in CRASHED]),
+    ("a-redo-whose-conversion-fails-leaves-each-kept-run-as-recorded", TWO_RUNS, None, failing_conversion, [GIVEN_UP] * 2,
+     [(run, case, "crash") for run in (1, 2) for case in CRASHED]),
+    ("a-kept-case-its-plan-cannot-convert-is-absent-by-its-code", TWO_RUNS, "c1", whole, [sorted(set(EIGHT) - {"c1"})] * 2,
+     [(1, "c1", "not_converted"), (2, "c1", "not_converted")]),
 ]
 
 
-@pytest.mark.parametrize("stop", [row[1] for row in RELAUNCHES], ids=[row[0] for row in RELAUNCHES])
-def test_a_relaunch_in_a_kept_run_has_the_plan_on_the_device_and_the_host_as_a_first_launch_does(tmp_path, monkeypatch, stop):
-    judged(monkeypatch, lambda _folder, _call, _final: True)
-    rerun = Rerun(tmp_path, monkeypatch)
-    rerun(ENERGY_THREE)
-    since = len(rerun.phone.log)
-    stopped(rerun, ENERGY_THREE, launch=stop) if stop else rerun(ENERGY_THREE)
-    # a stopped launch logs no instrument line: the stop is the launch
-    launch = "instrument CryptoBenchmark a"
-    steps = [step for step in rerun.phone.log[since:] if step in ("clear", "list CryptoBenchmark", launch)] + [launch]
-    assert steps[steps.index(launch) - 1] == "list CryptoBenchmark"
-    preparation = paths.Preparation(paths.RunTree(rerun.device).preparation.root)
-    assert (preparation.prepared.is_file(), preparation.skipped.is_file()) == (True, True)
+@pytest.mark.parametrize("settings, damaged, redo, cases, absent", [row[1:] for row in REDOS], ids=[row[0] for row in REDOS])
+def test_a_redo_in_a_kept_run_keeps_its_plan_and_its_cases_and_leaves_it_as_recorded_until_it_succeeds(tmp_path, monkeypatch, settings, damaged,
+                                                                                                         redo, cases, absent):
+    rerun = Rerun(tmp_path, monkeypatch, Phone(tmp_path, cases=EIGHT, crash=CRASHED))
+    rerun(settings)
+    rerun.phone.crash = set()
+    if damaged:
+        unprepared(rerun, damaged)
+    kept, since = plan_of(rerun), len(rerun.phone.log)
+    redo(rerun, settings)
+    steps = [step for step in rerun.phone.log[since:] if step in ("clear", "list CryptoBenchmark", PUSHED) or step.startswith("instrument CryptoBenchmark")]
+    pushed = steps.index(PUSHED)
+    assert steps[pushed - 1] == "clear" and "list CryptoBenchmark" not in steps[pushed:]
+    assert {case: plan_of(rerun)[case] for case in kept if case not in CRASHED} == {case: entry for case, entry in kept.items() if case not in CRASHED}
+    assert converted_cases(rerun) == cases and as_recorded(rerun)
+    assert [(entry["run"], entry["case"], entry["code"]) for entry in manifest_of(rerun.device).get("absent", [])] == absent
 
 
 def test_a_resume_launches_the_cases_kept_processes_sized_at_their_count(tmp_path, monkeypatch):

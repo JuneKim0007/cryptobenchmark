@@ -17,7 +17,7 @@ How a `--device` run measures: one session, its passes, its processes. Flags and
 | a process hook fails to close | every other hook's `after_process` still runs (later failures print `notice: hook_failed: ...`), the pulled data is converted to `benchmark.json`, then the first error ends the run |
 | Ctrl-C, SIGTERM, SIGHUP | the signals map to Ctrl-C (`shared/stop/interrupt.py` `stop_like_ctrl_c`; SIGHUP where the platform has it); the interrupt kills `adb`, not the test it started, so the session force-stops the app on the device before abandoning the hooks; the run then ends as an interrupt |
 | lost device | [Lost device](#lost-device) |
-| any stop inside a process | after the hooks are abandoned, `prepared.yaml`, `skipped.yaml` and `cpu-pins.yaml` are pulled once more (a failed pull: `notice: plan_not_pulled: ...`); the process's `case_failed` lines are already in `problems`; the manifest is written marked `partial` ([results.md](results.md#manifestyaml)) |
+| any stop inside a process | after the hooks are abandoned, `prepared.yaml` and `skipped.yaml` (only when the run holds no `prepared.yaml` yet: the device's prepares only the cases launched before the stop) and `cpu-pins.yaml` are pulled once more (a failed pull: `notice: plan_not_pulled: ...`); the process's `case_failed` lines are already in `problems`; the manifest is written marked `partial` ([results.md](results.md#manifestyaml)) |
 
 ## Lost device
 
@@ -122,7 +122,7 @@ Why: a phone's power controller starts capping CPU frequency once skin reaches a
 | what it is | a pre-flight check that the app, the providers and the timed loop run on this device; not temperature stabilisation, and no number of it is kept |
 | cases | `jobs`: test-set rules, resolved by config to the entries they select; `[]` the plan's first `run.warmup.cases` (3); a case `skipped.yaml` holds as a final skip is left out, and a warm-up whose only failures are such skips prints `warm-up:   case_skipped: <id>: <code>` per case and counts the rest, or chooses again when none is left |
 | samples | `iterations` (10) per case, as `-e cryptobench.pass warmup`: no energy capture |
-| output | deleted on the device right after; never pulled, never converted, never in `benchmark.json` |
+| output | deleted on the device right after; never pulled, never converted, never in `benchmark.json`; the `prepared.yaml` and `skipped.yaml` its listing wrote are read from `.warm-up-plan/` beside `preparation/`, removed after it, never `preparation/`, but a refused listing's, which end the run there (all skipped) |
 | printed | `warm-up:   <n> cases x <i> samples in <s>s, a pre-flight check, not measured; skin <sensor> <c> C before, <c> C after; CPU <c> C before, <c> C after`, unavailable sides as per pass |
 | failure | `notice: warmup_failed: <reason>; measuring anyway`, in the manifest's `problems`; the app is force-stopped and the session goes on |
 | skipped | `notice: warmup_skipped: run.warmup.jobs select no planned case[ that prepares]; measuring without a warm-up`, or `notice: warmup_skipped: temperature_unreadable; measuring without a warm-up` when the gate cannot read the temperature; in the manifest's `problems` |

@@ -1,6 +1,7 @@
 """The benchmark of a plain run: on the device in passes and sessions, or on the host JVM."""
 import functools
 import re
+import shutil
 import time
 
 from cryptobench.shared.settings import bundled, effective_view
@@ -20,11 +21,13 @@ from cryptobench.stages.measurement.validation import absent, expectation, repor
 from cryptobench.stages.measurement import case_files
 from cryptobench.stages.measurement.measuring import (Measuring, convert, energy_end, energy_preflight, gate_opened, pass_arguments, pull_pins, record,
                                                          session_arguments, thermal_flag, timed_hooks)
-from cryptobench.shared.device.plan import pull_plan, push, recorded_skips, warn_suppressed
+from cryptobench.shared.device.plan import pull_plan, push, push_plan, recorded_skips, warn_suppressed
 from cryptobench.pipeline.took import elapsed
 from cryptobench.shared.document.document import read_yaml
 from cryptobench.shared.results import manifest, skipped
 
+# the warm-up's device plan, read beside preparation/ and removed after it
+WARM_UP_PLAN = ".warm-up-plan"
 # the ignored keys host_cases names in their own line
 OWN_LINES = ("run.passes", "run.thermalGate")
 # EnergyDryBenchmark's Parameterized name: capture[<caseId>]
@@ -82,11 +85,19 @@ def measure_on_device(run, one, captures, preparation, repetitions, folder, writ
     plan = measure_session.Plan("CryptoBenchmark", arguments, run.order, gate, run.retries, run.reconnect, run.unit,
                                 expectation.of(run.record["run"], one.name), timed=bool(timed),
                                 cleared=(paths.PREPARED, paths.SKIPPED),
-                                pull_plan=lambda process: (pull_plan(device, preparation), pull_pins(device, process)), after_process=converted,
+                                pull_plan=lambda process, stopped=False: pulled(device, preparation, process, stopped),
+                                push_plan=lambda: push_plan(device, preparation), after_process=converted,
                                 blocks=measured_blocks, kept=kept,
                                 refused=lambda case: device_skips(device, preparation).get(case), sizing=sizing,
                                 plan_skips=lambda: pulled_skips(device, preparation))
     measure_session.run_session(device, plan, repetitions, hooks, folder, run.problems)
+
+
+def pulled(device, preparation, process, stopped):
+    """A process's plan and core pins; a stopped one never pulls its partial plan over the one the run holds."""
+    if not (stopped and paths.Preparation(preparation).prepared.is_file()):
+        pull_plan(device, preparation)
+    pull_pins(device, process)
 
 
 def device_skips(device, preparation):
@@ -205,15 +216,20 @@ def device_cases(run, document, plan_files, captures, benchmark, preparation, in
 
 
 def warm_up(run, document, preparation):
-    """Before the first pass: the device lists its plan once, and the warm-up picks from it."""
+    """Before the first pass: the device lists its plan once, and the warm-up picks from it. A refused listing ends the run with its plan
+    files; any other plan read lands aside, never over the run's preparation/ a rerun kept."""
     if warmup.off(document):
         return
     arguments = session_arguments(run)
     planned = case_isolation.planned(run.device, "CryptoBenchmark", arguments, lambda: pulled_skips(run.device, preparation))
-    pull_plan(run.device, preparation)
-    cases = read_yaml(paths.Preparation(preparation).prepared).get("cases") or []
-    warmup.run(run.device, "CryptoBenchmark", arguments, planned, cases, document, run.gate.session("warm-up"),
-               lambda: run.reconnect.retried(lambda: device_skips(run.device, preparation), "the skip record read"), run.problems)
+    aside = preparation.parent / WARM_UP_PLAN
+    try:
+        pull_plan(run.device, aside)
+        cases = read_yaml(paths.Preparation(aside).prepared).get("cases") or []
+        warmup.run(run.device, "CryptoBenchmark", arguments, planned, cases, document, run.gate.session("warm-up"),
+                   lambda: run.reconnect.retried(lambda: device_skips(run.device, aside), "the skip record read"), run.problems)
+    finally:
+        shutil.rmtree(aside, ignore_errors=True)
 
 
 def host_cases(options, document, capture, trial, effective, benchmark, preparation, files, problems, measured_blocks, order):

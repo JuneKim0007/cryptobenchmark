@@ -5,6 +5,8 @@ import pathlib
 import pytest
 import yaml
 
+from cryptobench.shared import paths
+from cryptobench.shared.device.plan import push_plan
 from cryptobench.shared.log.problems import kept_in
 from cryptobench.stages.measurement import case_files
 from cryptobench.stages.measurement.session import case_isolation, variant_order
@@ -12,7 +14,8 @@ from cryptobench.stages.measurement.session import measure as measure_session
 from cryptobench.shared.errors.failures import CommandError
 from cryptobench.stages.measurement.validation import rules
 from cryptobench.stages.measurement.validation.expectation import Expectation
-from testkit.fakes.device import OK, UNGATED, Phone, jetpack_case, listed
+from testkit.fakes.device import OK, UNGATED, Phone, jetpack_case, listed, prepared_entry
+from testkit.files import yaml_file
 
 
 class Stale(Phone):
@@ -48,7 +51,7 @@ def stale_kept(tmp_path):
 
 
 def pulled_plan(tmp_path):
-    def pull(_process):
+    def pull(_process, stopped=False):
         (tmp_path / "preparation").mkdir(exist_ok=True)
         (tmp_path / "preparation/prepared.yaml").write_text("cases:\n- {id: a, harness: {iterations: 2}}\n- {id: b}\n")
     return pull
@@ -143,7 +146,11 @@ def test_a_run_measured_again_launches_its_absent_cases_only_in_its_own_order(tm
     case_files.ordered(into, order.split())
     for case in order.split():
         case_files.path(into, case).write_text(json.dumps({"context": {}, "benchmarks": [jetpack_case(case)]}))
-    plan = measure_session.Plan("CryptoBenchmark", (), listed, **UNGATED, unit=tmp_path, expectation=Expectation(None, None))
+    kept = tmp_path / "preparation"
+    yaml_file(paths.Preparation(kept).prepared, {"cases": [prepared_entry(case) for case in order.split()]})
+    yaml_file(paths.Preparation(kept).skipped, {"skipped": []})
+    plan = measure_session.Plan("CryptoBenchmark", (), listed, **UNGATED, unit=tmp_path, expectation=Expectation(None, None),
+                                push_plan=lambda: push_plan(device, kept))
     finding = rules.Finding("result_mismatch", rules.CASE, "process-1", None, "", rules.FAIL)
     process = measure_session.Process(1, into, redo={case: [finding] for case in redo})
     if isinstance(expect, str):

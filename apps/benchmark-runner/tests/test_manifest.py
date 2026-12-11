@@ -71,7 +71,8 @@ def test_a_line_every_process_met_is_one_manifest_line_and_the_block_records_kee
     assert [run["problems"] for run in runs] == [[line], [line]]
     (results / "global.yaml").write_text("schemaVersion: 1\n")
     manifest(results, "device", results / "global.yaml", layout(results / "m", measured=True), problems)
-    assert yaml.safe_load((results / "manifest.yaml").read_text())["problems"] == [line, f"not_measured: {refused}"]
+    # the refused case's preparation removed its entry from prepared.yaml, so no not_measured line names it
+    assert yaml.safe_load((results / "manifest.yaml").read_text())["problems"] == [line]
     assert manifest_module.survived(["x", "x", "y"]) == {"problems": ["x", "y"]}
 
 
