@@ -34,7 +34,6 @@ class Plan:
     expectation: object
     timed: bool = True
     cleared: tuple = ()
-    stale: tuple = ()
     pull_plan: object = lambda _process: None
     after_process: object = lambda _process: None
     # the pass's blocks.Blocks; None measures every repetition and records nothing
@@ -231,19 +230,19 @@ def closed(process, hooks, waits):
 
 def measure(device, plan, process, hooks):
     process_log.progress("measure", f"{plan.test_class} on the device" + ("" if device.stream else "; --stream shows each case"))
-    for stale in (process.data, *plan.stale):
-        stale.unlink(missing_ok=True)
     each_case(device, plan, process, hooks)
 
 
 def each_case(device, plan, process, hooks):
+    # the listing alone writes the device's prepared.yaml, which every case launch reads; a kept run's relaunch needs it too
+    listed = plan.reconnect.retried(lambda: case_isolation.planned(device, plan.test_class, plan.arguments, plan.plan_skips), "the case listing")
     if process.redo:
         process.cases = paths.Measurement(process.into).order.read_text().split()
         process_log.progress("measure", f"{len(process.redo)} of {len(process.cases)} cases of a kept run launched again")
         again(device, plan, process, hooks, rejected.run_of(plan.unit, process.into, process.repetition), process.redo)
         return
-    process.cases = plan.order(process.repetition, plan.reconnect.retried(
-        lambda: case_isolation.planned(device, plan.test_class, plan.arguments, plan.plan_skips), "the case listing"))
+    process.data.unlink(missing_ok=True)
+    process.cases = plan.order(process.repetition, listed)
     process_log.progress("measure", f"one process per case ({len(process.cases)} cases)")
     case_files.opened(process.into)
     case_files.ordered(process.into, process.cases)

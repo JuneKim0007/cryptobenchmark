@@ -587,6 +587,28 @@ def test_a_run_that_reached_its_end_with_absent_cells_is_finished(tmp_path, monk
     assert act(rerun, monkeypatch) == gives
 
 
+# a same-identity rerun of a run that left case a absent: whole, or stopped at its first relaunch
+RELAUNCHES = [
+    ("a-whole-relaunch-lists-the-device-plan-before-it-launches", None),
+    ("a-relaunch-stopped-at-its-launch-keeps-the-host-plan", 1),
+]
+
+
+@pytest.mark.parametrize("stop", [row[1] for row in RELAUNCHES], ids=[row[0] for row in RELAUNCHES])
+def test_a_relaunch_in_a_kept_run_has_the_plan_on_the_device_and_the_host_as_a_first_launch_does(tmp_path, monkeypatch, stop):
+    judged(monkeypatch, lambda _folder, _call, _final: True)
+    rerun = Rerun(tmp_path, monkeypatch)
+    rerun(ENERGY_THREE)
+    since = len(rerun.phone.log)
+    stopped(rerun, ENERGY_THREE, launch=stop) if stop else rerun(ENERGY_THREE)
+    # a stopped launch logs no instrument line: the stop is the launch
+    launch = "instrument CryptoBenchmark a"
+    steps = [step for step in rerun.phone.log[since:] if step in ("clear", "list CryptoBenchmark", launch)] + [launch]
+    assert steps[steps.index(launch) - 1] == "list CryptoBenchmark"
+    preparation = paths.Preparation(paths.RunTree(rerun.device).preparation.root)
+    assert (preparation.prepared.is_file(), preparation.skipped.is_file()) == (True, True)
+
+
 def test_a_resume_launches_the_cases_kept_processes_sized_at_their_count(tmp_path, monkeypatch):
     rerun = Rerun(tmp_path, monkeypatch)
     stopped(rerun, ENERGY_THREE, launch=sum(ENERGY_LAUNCHES[:2]) + 1)

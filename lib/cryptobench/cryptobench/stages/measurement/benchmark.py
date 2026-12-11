@@ -81,7 +81,7 @@ def measure_on_device(run, one, captures, preparation, repetitions, folder, writ
     sizing = window.MinWindow(one.min_window, one.samples, lambda samples: pass_arguments(run, one, measured, samples)) if one.row.sizing == passes.MIN_WINDOW else None
     plan = measure_session.Plan("CryptoBenchmark", arguments, run.order, gate, run.retries, run.reconnect, run.unit,
                                 expectation.of(run.record["run"], one.name), timed=bool(timed),
-                                cleared=(paths.PREPARED, paths.SKIPPED), stale=(paths.Preparation(preparation).prepared, paths.Preparation(preparation).skipped),
+                                cleared=(paths.PREPARED, paths.SKIPPED),
                                 pull_plan=lambda process: (pull_plan(device, preparation), pull_pins(device, process)), after_process=converted,
                                 blocks=measured_blocks, kept=kept,
                                 refused=lambda case: device_skips(device, preparation).get(case), sizing=sizing,
