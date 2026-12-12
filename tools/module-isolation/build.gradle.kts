@@ -44,8 +44,13 @@ configure(subprojects.filter { it.name in moduleDirectories }) {
             rootDir.resolve(moduleDirectories.getValue("preparation")).resolve("src/main/kotlin").takeIf { name == "benchmark" },
         )
         sourceSets["main"].kotlin.setSrcDirs(sources)
-        val fixtures = rootDir.resolve(moduleDirectories.getValue("files")).resolve("src/testFixtures/kotlin").takeIf { !leaf && name != "contract" }
-        sourceSets["test"].kotlin.setSrcDirs(listOfNotNull(File(moduleDirectory, "src/test/kotlin"), fixtures))
+        val filesDirectory = rootDir.resolve(moduleDirectories.getValue("files"))
+        val fixtures = name !in listOf("files", "jca", "contract")
+        sourceSets["test"].kotlin.setSrcDirs(listOfNotNull(
+            File(moduleDirectory, "src/test/kotlin"),
+            filesDirectory.resolve("src/testFixtures/kotlin").takeIf { fixtures },
+            filesDirectory.resolve("src/main/kotlin").takeIf { fixtures && leaf },
+        ))
     }
 
     val resourceDirectories = listOf(File(moduleDirectory, "src/main/resources"))
