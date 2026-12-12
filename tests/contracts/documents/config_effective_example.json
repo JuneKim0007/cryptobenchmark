@@ -23,7 +23,7 @@
   "layers": [
    {
     "path": "config_global_example.yaml",
-    "sha256": "6a300b70f2fd4f2c4a85dae43183fa0564eb6ef5a257b662c952c7316b3a967c"
+    "sha256": "6f5bb3bd0f251a695a2d2d162b247dbc249dd86102466c25570b046dc7a91136"
    }
   ],
   "settings": {
@@ -97,7 +97,29 @@
    "run.passOrder": "layer 1 config_global_example.yaml",
    "run.harness.cpu.core": "layer 1 config_global_example.yaml",
    "run.harness.cpu.required": "layer 1 config_global_example.yaml",
-   "providers.bundled": "layer 1 config_global_example.yaml"
+   "providers.bundled": "layer 1 config_global_example.yaml",
+   "deviceState.airplane.action": "layer 1 config_global_example.yaml",
+   "deviceState.airplane.want": "layer 1 config_global_example.yaml",
+   "deviceState.acPower.action": "layer 1 config_global_example.yaml",
+   "deviceState.acPower.want": "layer 1 config_global_example.yaml",
+   "deviceState.battery.action": "layer 1 config_global_example.yaml",
+   "deviceState.battery.minPercent": "layer 1 config_global_example.yaml",
+   "deviceState.brightness.action": "layer 1 config_global_example.yaml",
+   "deviceState.brightness.value": "layer 1 config_global_example.yaml",
+   "deviceState.adaptiveBrightness.action": "layer 1 config_global_example.yaml",
+   "deviceState.adaptiveBrightness.want": "layer 1 config_global_example.yaml",
+   "deviceState.stayAwake.action": "layer 1 config_global_example.yaml",
+   "deviceState.stayAwake.want": "layer 1 config_global_example.yaml",
+   "deviceState.screen.action": "layer 1 config_global_example.yaml",
+   "deviceState.screen.want": "layer 1 config_global_example.yaml",
+   "deviceState.phoneFree.action": "layer 1 config_global_example.yaml",
+   "deviceState.phoneFree.minGb": "layer 1 config_global_example.yaml",
+   "deviceState.hostFree.action": "layer 1 config_global_example.yaml",
+   "deviceState.hostFree.minGb": "layer 1 config_global_example.yaml",
+   "deviceState.perfetto.action": "layer 1 config_global_example.yaml",
+   "deviceState.perfetto.max": "layer 1 config_global_example.yaml",
+   "deviceState.appRunning.action": "layer 1 config_global_example.yaml",
+   "deviceState.appRunning.want": "layer 1 config_global_example.yaml"
   }
  },
  "run": {
